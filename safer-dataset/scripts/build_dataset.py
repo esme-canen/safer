@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.8).
+"""Build the Safer STI risk parameter dataset (v0.9).
 
 Writes data/parameters.csv and data/sources.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes.
@@ -108,6 +108,8 @@ P("diagnosed_relative_transmission", G, "hsv2", "all", "all", "all", "pert", 0.6
 P("diagnosed_relative_transmission", G, "hbv", "all", "all", "all", "pert", 0.5, 0.9, 1.0, "multiplier", "X", "", basis="assumed",
   notes="Assumed: a diagnosed chronic HBV carrier transmits like an undiagnosed one, slightly reduced because some are on antiviral therapy "
         "that lowers viral load.")
+P("diagnosed_relative_transmission", G, "hpv9v;hpv_other", "all", "all", "all", "point", "", 0.0, "", "multiplier", "A", "definition",
+  "No routine HPV testing or diagnosis in men or for partner selection (undiagnosed_fraction is 1), so there are no known-positive partners.")
 for pth in ["chlamydia", "gonorrhea", "trichomoniasis", "syphilis"]:
     P("diagnosed_relative_transmission", G, pth, "all", "all", "all", "point", "", 0.0, "", "multiplier", "A", "definition",
       "Curable: a diagnosed infection is treated within days, and nobody has sex while symptomatic, so diagnosed partners carry no risk.")
@@ -123,8 +125,8 @@ P("prevalence", G, "chlamydia", "2026", "all", "all", "pert", 0.013, 0.02, 0.03,
 P("prevalence", G, "chlamydia", "2016", "all", "all", "pert", 0.015, 0.022, 0.03, "proportion", "C",
   "kreisel2021_ctng", "Derived: 2.4M prevalent urogenital infections among ages 15-39 (2018) / ~108M people that age. Population denominator is our approximation.")
 for e in ERAS:
-    P("undiagnosed_fraction", G, "chlamydia", e, "all", "all", "pert", 0.85, 0.95, 1.0, "proportion", "X", "",
-      "Prevalent curable infections are almost all undiagnosed (diagnosed ones are treated within days).")
+    P("undiagnosed_fraction", G, "chlamydia", e, "all", "all", "point", "", 1.0, "", "proportion", "A", "definition",
+      "Point 1.0 (v0.9). Survey prevalence counts current, mostly asymptomatic infections; a diagnosed infection is treated within days and the model already excludes symptomatic partners, so no further discount applies. The earlier 0.85-0.95 double-counted treatment.")
 
 # Gonorrhea ------------------------------------------------------------------
 P("prevalence", G, "gonorrhea", "1996", "all", "all", "pert", 0.001, 0.0025, 0.005, "proportion", "C",
@@ -136,8 +138,8 @@ P("prevalence", G, "gonorrhea", "2026", "all", "all", "pert", 0.001, 0.002, 0.00
 P("prevalence", G, "gonorrhea", "2016", "all", "all", "pert", 0.001, 0.002, 0.004, "proportion", "C",
   "kreisel2021_ctng", "Derived: 209,000 prevalent urogenital infections ages 15-39 (2018) / ~108M. Extragenital infections not included.")
 for e in ERAS:
-    P("undiagnosed_fraction", G, "gonorrhea", e, "all", "all", "pert", 0.7, 0.85, 1.0, "proportion", "X", "",
-      "Lower than chlamydia because urethral gonorrhea in men is often symptomatic and treated quickly.")
+    P("undiagnosed_fraction", G, "gonorrhea", e, "all", "all", "point", "", 1.0, "", "proportion", "A", "definition",
+      "Point 1.0 (v0.9). Survey prevalence counts current, mostly asymptomatic infections; a diagnosed infection is treated within days and the model already excludes symptomatic partners, so no further discount applies. The earlier 0.85-0.95 double-counted treatment; in the msm pool the urethral site row is already lowered for symptomatic urethritis.")
 
 # Trichomoniasis -------------------------------------------------------------
 P("prevalence", G, "trichomoniasis", "1996", "wsm", "all", "pert", 0.02, 0.031, 0.045, "proportion", "C",
@@ -157,8 +159,8 @@ P("prevalence", G, "trichomoniasis", "2016", "msw", "all", "pert", 0.003, 0.005,
 P("prevalence", G, "trichomoniasis", "2026", "msw", "all", "pert", 0.003, 0.005, 0.009, "proportion", "C",
   "cdc_trich_stats", "Male partners. Extrapolated: carried forward from NHANES 2013-2016 men (0.5%); no newer male survey retrieved; upper bound widened.")
 for e in ERAS:
-    P("undiagnosed_fraction", G, "trichomoniasis", e, "all", "all", "pert", 0.85, 0.95, 1.0, "proportion", "X", "",
-      "Assumed: prevalent trichomoniasis is mostly asymptomatic (77% of infected male partners asymptomatic in Sena 2007) and any diagnosed case is treated, so nearly all prevalent infections are undiagnosed.")
+    P("undiagnosed_fraction", G, "trichomoniasis", e, "all", "all", "point", "", 1.0, "", "proportion", "A", "definition",
+      "Point 1.0 (v0.9). Survey prevalence counts current, mostly asymptomatic infections; a diagnosed infection is treated within days and the model already excludes symptomatic partners, so no further discount applies. The earlier 0.85-0.95 double-counted treatment.")
 
 # Syphilis -------------------------------------------------------------------
 # Infectious-syphilis prevalence = reported P&S rate (ages ~15-44) x factor k.
@@ -227,6 +229,8 @@ P("serology_sensitivity", G, "hsv2", "all", "all", "all", "pert", 0.85, 0.95, 1.
   notes="Assumed from validation studies: the gG-2 immunodot did not mistype any of 137 culture-proven genital herpes sera (Ashley 1988) "
         "but is less sensitive early after infection, and detected only 8 of 16 culture-proven HSV-2 infections in people with AIDS "
         "(Safrin). Range for a mostly immunocompetent population.")
+P("undiagnosed_infectivity_multiplier", G, "gonorrhea;chlamydia;syphilis;trichomoniasis;hbv;hpv9v;hpv_other", "all", "all", "all", "point", "", 1.0, "",
+  "multiplier", "A", "definition", "Partners unaware of these infections transmit like any other infected partner; no evidence of a difference.")
 P("undiagnosed_infectivity_multiplier", G, "hsv2", "all", "all", "all", "pert", 0.6, 0.8, 1.0, "multiplier", "C", "tronstein2011", basis="derived",
   notes="DERIVED. Per-act HSV-2 values come from couples whose source partner had recognized genital herpes and who avoided sex during "
         "lesions, so they reflect subclinical shedding in symptomatic infection: 13.1% of days (Tronstein 2011). Partners unaware of "
@@ -544,8 +548,6 @@ P("condom_effectiveness", G, "hpv9v", "all", "all", "all", "pert", 0.4, 0.7, 0.8
 P("condom_effectiveness", G, "hpv_other", "all", "all", "all", "pert", 0.4, 0.7, 0.85, "relative reduction", "B", "winer2006+",
   "~70% lower incident HPV with consistent use (young women); measured for any HPV type, so it applies to these types too.")
 P("condom_effectiveness", G, "hbv", "all", "all", "all", "pert", 0.5, 0.8, 0.95, "relative reduction", "X", "", "Extrapolated from heterosexual HIV condom effectiveness (Weller & Davis ~80%), both being fluid-borne; no direct HBV condom estimate.")
-P("condom_use_problem_rate", G, "all", "all", "all", "all", "pert", 0.07, 0.089, 0.095, "fraction of uses", "B", "warner2008",
-  "Informational: already embedded in effectiveness estimates. Do not apply twice.")
 
 # Realistic condom use probability per act with a new partner (strategy 'condoms_realistic')
 P("condom_use_prob_realistic", G, "all", "1996", "all", "vaginal", "pert", 0.3, 0.45, 0.65, "probability per act", "C", "bankole1999",
@@ -610,7 +612,7 @@ P("hpv_vaccine_efficacy_naive", G, "hpv9v", "all", "all", "all", "pert", 0.78, 0
   "castellsague2011;markowitz2022_hpv_ve;joura2015+",
   "Per-protocol efficacy vs vaccine-type persistent infection/disease in type-naive recipients. Women 24-45: 88.7% (78.1-94.8%); younger women ~97-98%. "
   "Men 27-45 efficacy inferred from immunobridging, not measured.")
-P("hpv_vaccine_type_coverage", G, "hpv9v", "1996", "all", "all", "point", "", 0.0, "", "fraction of 9v-type risk", "A", "fda_gardasil_2006", "No vaccine until June 2006.")
+# 1996: no HPV vaccine (hpv_vaccine_available_to_host = 0), so no type-coverage row.
 P("hpv_vaccine_type_coverage", G, "hpv9v", "2006", "all", "all", "pert", 0.4, 0.5, 0.6, "fraction of 9v-type risk", "C", "han2017_hpv_men",
   "4vHPV covers HPV 6/11/16/18 only: ~half of 9v-type infections (4v-type 7.1% vs 9v-type 15.4% prevalence in men, NHANES 2013-14).")
 P("hpv_vaccine_type_coverage", G, "hpv9v", "2016", "all", "all", "point", "", 1.0, "", "fraction of 9v-type risk", "A", "fda_gardasil9_2014", "9vHPV licensed Dec 2014.")
@@ -628,6 +630,7 @@ P("hpv_vaccine_available_to_host", G, "hpv9v", "2006", "f", "all", "point", "", 
 P("hpv_vaccine_available_to_host", G, "hpv9v", "2016", "all", "all", "point", "", 1, "", "boolean", "A", "fda_gardasil9_2014", "")
 P("hpv_vaccine_available_to_host", G, "hpv9v", "2026", "all", "all", "point", "", 1, "", "boolean", "A", "fda_gardasil9_2018", "")
 P("hpv_vaccine_available_to_host", G, "hpv9v", "1996", "all", "all", "point", "", 0, "", "boolean", "A", "fda_gardasil_2006", "")
+# Licensed-age rows exist only where the vaccine is available to the host (see hpv_vaccine_available_to_host).
 P("hpv_vaccine_licensed_max_age", G, "hpv9v", "2006", "f", "all", "point", "", 26, "", "years", "A", "fda_gardasil_2006",
   "Informational only: sets an off_label flag; vaccination above this age is still modeled.")
 P("hpv_vaccine_licensed_max_age", G, "hpv9v", "2016", "all", "all", "point", "", 26, "", "years", "A", "fda_gardasil9_2014",
@@ -638,30 +641,54 @@ P("hpv_vaccine_licensed_max_age", G, "hpv9v", "2026", "all", "all", "point", "",
 # ---------------------------------------------------------------------------
 # 4. Testing and natural history (used for duration / burden, not acquisition)
 # ---------------------------------------------------------------------------
+# Exposure sites (your anatomy) used to key natural history and test sensitivity (v0.9).
+_URE = "vaginal_insertive;anal_insertive;fellatio_receiving"
+_CVX = "vaginal_receptive;cunnilingus_receiving"
+_REC = "anal_receptive"
+_PHX = "fellatio_giving;cunnilingus_giving"
 G = "testing"
 P("bacterial_test_sensitivity", G, "chlamydia;gonorrhea", "1996", "all", "all", "pert", 0.6, 0.75, 0.9, "sensitivity", "C",
   "ridgway1996_lcr;lcr_military_1998", "Culture/EIA dominant; early LCR NAAT. Urine LCR 88.6% vs cervical culture 71.4%.")
 P("bacterial_test_sensitivity", G, "chlamydia;gonorrhea", "2006", "all", "all", "pert", 0.86, 0.92, 0.96, "sensitivity", "B", "lunny2015+", "Genital NAAT.")
 P("bacterial_test_sensitivity", G, "chlamydia;gonorrhea", "2016", "all", "all", "pert", 0.86, 0.92, 0.96, "sensitivity", "B", "lunny2015+", "Genital NAAT.")
 P("bacterial_test_sensitivity", G, "chlamydia;gonorrhea", "2026", "all", "all", "pert", 0.86, 0.92, 0.96, "sensitivity", "B", "lunny2015+", "NAAT incl. self-collected.")
-P("hiv_test_window_days", G, "hiv", "1996", "all", "all", "pert", 19, 25, 90, "days to reliable detection", "C",
-  "taylor2015_window;alexander2016_hivtests", "2nd/3rd-gen antibody EIA; 3rd-gen median 22 d (IQR 19-25).")
-P("hiv_test_window_days", G, "hiv", "2006", "all", "all", "pert", 19, 22, 90, "days to reliable detection", "B", "taylor2015_window", "3rd-gen.")
-P("hiv_test_window_days", G, "hiv", "2016", "all", "all", "pert", 13, 18, 45, "days to reliable detection", "B", "taylor2015_window", "4th-gen lab Ag/Ab (FDA 2010).")
-P("hiv_test_window_days", G, "hiv", "2026", "all", "all", "pert", 13, 18, 45, "days to reliable detection", "B", "taylor2015_window;report_cdc_windows+", "4th-gen lab Ag/Ab.")
+# Extragenital sites (v0.9): culture misses most pharyngeal/rectal infections; NAAT was off-label until 2019.
+_EXG = _REC + ";" + _PHX
+P("bacterial_test_sensitivity", G, "chlamydia;gonorrhea", "1996", "all", _EXG, "pert", 0.1, 0.3, 0.6, "sensitivity", "C", "ccdr2020_extragenital_naat",
+  "Extragenital culture, when done at all: culture detected 13% of pharyngeal gonorrhea and 38% of rectal chlamydia found by NAAT.")
+P("bacterial_test_sensitivity", G, "chlamydia;gonorrhea", "2006", "all", _EXG, "pert", 0.1, 0.4, 0.9, "sensitivity", "X", "ccdr2020_extragenital_naat", basis="assumed",
+  notes="Assumed: extragenital testing was uncommon and culture-based in 2006 (CDC first recommended rectal/pharyngeal screening of MSM in 2002; NAAT off-label), so sensitivity is between culture and NAAT.")
+P("bacterial_test_sensitivity", G, "chlamydia;gonorrhea", "2016", "all", _EXG, "pert", 0.6, 0.85, 0.96, "sensitivity", "C", "bachmann2020_extragenital_naat",
+  "Off-label NAAT at most clinics; assay sensitivity 82-96% (rectal CT) and 67-99% (rectal GC) across four assays.")
+P("bacterial_test_sensitivity", G, "chlamydia;gonorrhea", "2026", "all", _EXG, "pert", 0.8, 0.92, 0.98, "sensitivity", "B", "bachmann2020_extragenital_naat",
+  "FDA-cleared extragenital NAAT (2019); sensitivity 82-99% by assay and site.")
+# HIV test window periods were removed in v0.9: testing has no modelled effect on HIV acquisition.
 
 G = "natural_history"
-P("untreated_duration_years", G, "chlamydia", "all", "f", "all", "pert", 1.13, 1.35, 1.63, "years", "B", "lewis2017_ct_clear", "Slow-clearing infections (77% of incident).")
-P("untreated_duration_years", G, "chlamydia", "all", "m", "all", "lognormal", 0.87, 2.84, 18.79, "years", "B", "lewis2017_ct_clear", "Slow-clearing (68% of incident).")
-P("untreated_duration_years", G, "gonorrhea", "all", "all", "all", "pert", 0.17, 0.5, 1.0, "years", "X", "", "Assumed: published transmission models commonly use 1-6 months for untreated gonorrhea; no clearance synthesis comparable to chlamydia found.")
+# Natural history is keyed by the exposure site (v0.9): urethral and cervicovaginal rows carry the
+# host-specific genital values; rectal and pharyngeal rows are site-specific and host-independent.
+P("untreated_duration_years", G, "chlamydia", "all", "f", _CVX, "pert", 1.13, 1.35, 1.63, "years", "B", "lewis2017_ct_clear", "Cervicovaginal. Slow-clearing infections (77% of incident).")
+P("untreated_duration_years", G, "chlamydia", "all", "m", _URE, "lognormal", 0.43, 2.84, 18.79, "years", "B", "lewis2017_ct_clear",
+  "Urethral. Slow-clearing (68% of incident). Median 2.84 y, 97.5th percentile 18.79 y; the 2.5th percentile 0.43 is implied by the fitted lognormal.")
+P("untreated_duration_years", G, "gonorrhea", "all", "all", _URE + ";" + _CVX, "pert", 0.17, 0.5, 1.0, "years", "X", "", "Genital. Assumed: published transmission models commonly use 1-6 months for untreated gonorrhea; no clearance synthesis comparable to chlamydia found.")
+P("untreated_duration_years", G, "gonorrhea", "all", "all", _PHX, "pert", 0.1, 0.31, 0.5, "years", "B", "barbee2021_pharyngeal_gc",
+  "Pharyngeal. Natural-history study of 140 MSM, weekly NAAT: median 16.3 weeks (95% CI 5.1-19.7); ~10 weeks if single-positive blips count as infections.")
+P("untreated_duration_years", G, "gonorrhea", "all", "all", _REC, "pert", 0.17, 0.5, 1.0, "years", "X", "", basis="extrapolated",
+  notes="Rectal. Extrapolated: set equal to the genital assumption; no rectal clearance study found.")
+P("untreated_duration_years", G, "chlamydia", "all", "all", _REC + ";" + _PHX, "pert", 0.8, 1.35, 3.0, "years", "X", "lewis2017_ct_clear", basis="extrapolated",
+  notes="Rectal and pharyngeal. Extrapolated from the female genital clearance estimate (1.35 y), widened upward; no extragenital clearance synthesis found.")
 P("untreated_duration_years", G, "syphilis", "all", "all", "all", "pert", 0.25, 0.5, 1.0, "years", "C", "", "Infectious (primary/secondary/early latent).")
 P("untreated_duration_years", G, "trichomoniasis", "all", "f", "all", "pert", 0.5, 1.0, 3.0, "years", "X", "", basis="assumed",
   notes="Assumed: untreated infection in women can persist for months to years; no clearance-rate synthesis comparable to chlamydia was found.")
 P("untreated_duration_years", G, "trichomoniasis", "all", "m", "all", "pert", 0.03, 0.1, 0.5, "years", "X", "", "Assumed: trichomoniasis in men often clears within days to weeks, though some infections persist for months.")
-P("p_symptomatic", G, "chlamydia", "all", "m", "all", "pert", 0.082, 0.158, 0.262, "probability", "B", "chesson2021_cost", "")
-P("p_symptomatic", G, "chlamydia", "all", "f", "all", "pert", 0.177, 0.254, 0.344, "probability", "B", "chesson2021_cost", "")
-P("p_symptomatic", G, "gonorrhea", "all", "m", "all", "pert", 0.314, 0.589, 0.830, "probability", "B", "chesson2021_cost", "")
-P("p_symptomatic", G, "gonorrhea", "all", "f", "all", "pert", 0.155, 0.314, 0.510, "probability", "B", "chesson2021_cost", "")
+P("p_symptomatic", G, "chlamydia", "all", "m", _URE, "pert", 0.082, 0.158, 0.262, "probability", "B", "chesson2021_cost", "Urethral.")
+P("p_symptomatic", G, "chlamydia", "all", "f", _CVX, "pert", 0.177, 0.254, 0.344, "probability", "B", "chesson2021_cost", "Cervicovaginal.")
+P("p_symptomatic", G, "gonorrhea", "all", "m", _URE, "pert", 0.314, 0.589, 0.830, "probability", "B", "chesson2021_cost", "Urethral.")
+P("p_symptomatic", G, "gonorrhea", "all", "f", _CVX, "pert", 0.155, 0.314, 0.510, "probability", "B", "chesson2021_cost", "Cervicovaginal.")
+P("p_symptomatic", G, "chlamydia;gonorrhea", "all", "all", _REC, "pert", 0.08, 0.15, 0.25, "probability", "B", "kent2005_msm_sites",
+  "Rectal. ~85% of rectal chlamydia and gonorrhea infections were asymptomatic in San Francisco MSM clinics (2003).")
+P("p_symptomatic", G, "chlamydia;gonorrhea", "all", "all", _PHX, "pert", 0.02, 0.07, 0.15, "probability", "C", "kent2005_msm_sites;review2016_extragenital",
+  "Pharyngeal. Pharyngeal infections are rarely symptomatic (>90% asymptomatic in screening studies).")
 P("p_symptomatic", G, "trichomoniasis", "all", "m", "all", "pert", 0.051, 0.081, 0.224, "probability", "B", "chesson2021_cost", "")
 P("p_symptomatic", G, "trichomoniasis", "all", "f", "all", "pert", 0.118, 0.192, 0.328, "probability", "B", "chesson2021_cost", "")
 P("days_to_treatment_if_symptomatic", G, "all", "all", "all", "all", "pert", 3, 10, 30, "days", "X", "", basis="assumed",
@@ -735,10 +762,10 @@ P("qaly_loss_per_infection", G, "hbv", "all", "all", "all", "pert", 0.15, 0.29, 
 # 6. Behavior
 # ---------------------------------------------------------------------------
 G = "behavior"
-for n in [2, 5, 15]:
-    P(f"new_partners_per_year_{n}", G, "all", "all", "all", "all", "point", "", n, "", "partners/yr", "A", "user_scenario", "Scenario value chosen by user.")
-P("acts_per_partnership", G, "all", "all", "all", "all", "lognormal", 1, 3, 20, "sexual encounters", "X", "",
-  "Assumed number of encounters with each new/casual partner. Each encounter includes the profile's main act; other acts occur on a fraction of encounters (see act profiles in strategies.yaml).")
+# Partner counts per year are the scenario grid in strategies.yaml (scenarios.new_partners_per_year).
+P("acts_per_partnership", G, "all", "all", "all", "all", "lognormal", 0.45, 3, 20, "sexual encounters", "X", "",
+  "Assumed number of encounters with each new/casual partner (median 3, 97.5th percentile 20; the 2.5th percentile 0.45 is implied; the model "
+  "floors each partnership at one encounter, which puts ~13% of partnerships at exactly 1). Each encounter includes the profile's main act; other acts occur on a fraction of encounters (see act profiles in strategies.yaml).")
 P("p_partnership_includes_oral", G, "all", "all", "all", "all", "pert", 0.7, 0.85, 0.92, "probability", "C", "nsfg_2011_2019_behaviors",
   "~88% of men/85-89% of women had oral sex with an opposite-sex partner in the past year (person-level).")
 P("p_partnership_includes_oral", G, "all", "all", "msm", "all", "pert", 0.80, 0.90, 0.97, "probability", "X", "", basis="assumed",
@@ -856,6 +883,10 @@ SOURCES = [
     ("heffelfinger2007", "Heffelfinger JD, et al. Trends in primary and secondary syphilis among men who have sex with men in the United States. Am J Public Health 2007;97:1076-83.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC1874206"),
     ("cdc_sti_2023_msm", "CDC. Sexually Transmitted Infections Surveillance, 2023: MSM accounted for 32.7% of P&S syphilis; MSM cases fell 13.4% 2022-23.", "https://www.cdc.gov/sti-statistics/annual/index.html"),
     ("mmwr2019_extragenital_nhbs", "CDC. Extragenital chlamydia and gonorrhea among community venue-attending men who have sex with men - five cities, United States, 2017. MMWR 2019;68(14).", "https://www.cdc.gov/mmwr/volumes/68/wr/mm6814a1.htm"),
+    ("kent2005_msm_sites", "Kent CK, et al. Prevalence of rectal, urethral, and pharyngeal chlamydia and gonorrhea detected in 2 clinical settings among men who have sex with men: San Francisco, 2003. Clin Infect Dis 2005;41:67-74 (~85% of rectal infections asymptomatic).", "https://pubmed.ncbi.nlm.nih.gov/15937765/"),
+    ("barbee2021_pharyngeal_gc", "Barbee LA, et al. The duration of pharyngeal gonorrhea: a natural history study. Clin Infect Dis 2021;73:575-82 (median 16.3 weeks).", "https://pubmed.ncbi.nlm.nih.gov/33513222/"),
+    ("bachmann2020_extragenital_naat", "Bachmann LH, et al. Extragenital NAAT performance for Chlamydia trachomatis and Neisseria gonorrhoeae (multi-assay evaluation leading to FDA clearance, 2019). Details from abstract.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7393578"),
+    ("ccdr2020_extragenital_naat", "Nucleic acid amplification testing for gonorrhea and chlamydia at extragenital sites. Canada Communicable Disease Report 2020;46(9) (culture detected 13% of pharyngeal GC and 38% of rectal CT found by NAAT).", "https://www.canada.ca/en/public-health/services/reports-publications/canada-communicable-disease-report-ccdr/monthly-issue/2020-46/issue-9-september-3-2020/nucleic-acid-amplification-testing-gonorrhea-chlamydia.html"),
     ("review2016_extragenital", "Extragenital infections caused by Chlamydia trachomatis and Neisseria gonorrhoeae: a review of the literature (2016). MSM medians: rectal GC 5.9%, pharyngeal GC 4.6%, rectal CT 8.9%, pharyngeal CT 1.7%.", "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4913006/"),
     ("prep_demo_sites", "US PrEP Demonstration Project and SPARK (NYC): site distribution of incident CT/NG in MSM on PrEP (rectal > pharyngeal > urethral), via aidsmap.", "https://aidsmap.com/news/high-sexually-transmitted-infection-rates-among-men-prep-supports-more-frequent/"),
     ("lee1985_gg2", "Lee FK, Coleman RM, Pereira L, et al. Detection of herpes simplex virus type 2-specific antibody with glycoprotein G. J Clin Microbiol 1985 (0 of 631 HSV-2-negative sera reactive).", "https://pmc.ncbi.nlm.nih.gov/articles/PMC268483"),

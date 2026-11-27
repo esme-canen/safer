@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.8)
+# Safer — STI risk parameter dataset (v0.9)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -6,7 +6,14 @@ Population parameters are held fixed. Network feedback, meaning what happens if 
 
 Transmission is modeled from **acts and roles only** (receptive/insertive vaginal, receptive/insertive anal, giving/receiving fellatio and cunnilingus), with no sex or orientation. A population label enters in one place: the **partner pool**, which sets partner prevalence. Current scope: US partner pools of men who have sex with women (`msw`), women who have sex with men (`wsm`) and men who have sex with men (`msm`).
 
-**v0.8** refines HSV-2.
+**v0.9** is a correctness release (review pass 1).
+- Acts that occur on a fraction *r* of encounters now contribute per-encounter escape `1 − r·a`, not `(1 − a)^r`, in both models. The old form overstated gonorrhea and HPV risk from oral sex and from the versatile and anal act groups.
+- `undiagnosed_fraction` for the curable STIs is 1.0: survey prevalence already counts only current, mostly asymptomatic infections, so the earlier 0.85–0.95 discount double-counted treatment.
+- Natural history (`p_symptomatic`, `untreated_duration_years`) and `bacterial_test_sensitivity` are keyed by **exposure site** through the `act` column: urethral and cervicovaginal rows carry the genital values, and new rectal and pharyngeal rows (mostly asymptomatic; pharyngeal gonorrhea clears in ~16 weeks; extragenital tests were culture until NAAT) apply to anal-receptive and oral exposures. The full model weights each infection's untreated days by where it was acquired.
+- No silent defaults: every parameter the model reads has an explicit row, and a test checks that every row is reachable. Removed unused rows (`hiv_test_window_days`, `condom_use_problem_rate`, `new_partners_per_year_*`).
+- Lognormal rows must state the `low` implied by their median and 97.5th percentile (`acts_per_partnership` 0.45, male chlamydia duration 0.43).
+
+**v0.8** refined HSV-2.
 - `serology_specificity` and `serology_sensitivity` correct survey seroprevalence for assay error. NHANES uses a highly specific glycoprotein G-2 immunodot, so the correction mostly *raises* prevalence slightly for missed infections. The error is assigned to the never-diagnosed group.
 - `undiagnosed_infectivity_multiplier` (~0.8) makes partners unaware of their HSV-2 less infectious per act than the recognized-herpes partners the per-act values come from (Tronstein 2011 shedding rates).
 
@@ -20,8 +27,8 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 
 | File | Contents |
 |---|---|
-| `data/parameters.csv` | 309 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 125 sources (`source_id`, citation, URL/DOI) |
+| `data/parameters.csv` | 311 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 129 sources (`source_id`, citation, URL/DOI) |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `scripts/build_dataset.py` | Source of truth: regenerates both CSVs. Edit values here, not in the CSVs. |
 | `scripts/reference_model.py` | Validates the dataset, then runs the reference Bernoulli model over the heterosexual grid (4 eras × 6 strategies × 2 act profiles × 3 partner counts). It does not handle site-specific prevalence or multi-act profiles, so it skips the `msm` scenarios. Its pathogen list is fixed at the original eight, so it leaves out `hpv_other`. The full model is `lib/safer` in the parent repo. |
@@ -80,9 +87,10 @@ pi_k      = prevalence_k(era, partner pool) × undiagnosed_fraction_k(era, partn
             (syphilis: ps_rate_per_100k / 1e5 × infectious_prevalence_factor)
 a_k,act   = per_act_k(act) × (1 − u_group · condom_effectiveness_k(act))
             × (1 − PrEP_eff)                       [HIV only]
-            × (1 − vaccine_eff_k)                  [HBV, HPV]
-            × undiagnosed_infectivity_multiplier   [HIV only]
-P_site    = 1 − Π_{acts at site} (1 − a_k,act)
+            × (1 − vaccine_eff_k)                  [HBV, HPV; the full model applies vaccines per person instead]
+            × undiagnosed_infectivity_multiplier   [HIV >1: acute-infection enrichment; HSV-2 <1: no recognized outbreaks]
+escape_site(n) = Π_{acts at site} (1 − r_act · a_k,act)^n     r_act = share of the n encounters that include the act
+P_site    = 1 − escape_site(n)
 P_k       = pi_k × [1 − Π_sites (1 − (1 − doxyPEP_eff_k,site) × P_site)]
 annual_k  = 1 − (1 − P_k)^N ;  expected infections = N × P_k
 ```
@@ -111,7 +119,7 @@ days = min( natural clearance ~ Exp(untreated_duration),
 
 Test sensitivity varies by era: culture/EIA in 1996, NAAT from 2006. Trichomoniasis moves from wet mount to NAAT by 2016.
 
-The test window period (about 1–2 weeks for NAAT) and partner notification are ignored.
+Natural history and test sensitivity are keyed by exposure site (v0.9): the full model weights each infection's untreated days by the share of expected site infections (rectal and pharyngeal infections are mostly asymptomatic and, before NAAT, poorly detected); `reference_model.py` uses the host's genital site for every infection. Partner notification is ignored, and HIV testing has no modelled effect on acquisition.
 
 ### Outputs (per scenario)
 
@@ -161,24 +169,24 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 
 | Grade | Meaning | Rows |
 |---|---|---|
-| A | RCT, national probability survey, regulatory fact | 27 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 74 |
-| C | Weak, old, single-site, derived or extrapolated | 76 |
-| X | Our conjecture or a scenario choice | 132 |
+| A | RCT, national probability survey, regulatory fact | 37 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 73 |
+| C | Weak, old, single-site, derived or extrapolated | 78 |
+| X | Our conjecture or a scenario choice | 123 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 119 |
+| measured | Taken directly from a source, possibly with a range we set | 120 |
 | derived | Computed from sourced numbers (the arithmetic is in the note) | 18 |
-| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 73 |
-| assumed | No usable source; our judgment (the note says why) | 71 |
-| scenario | Project choices (partners/yr, condom "very good" use, age at vaccination, HIV disclosure) | 7 |
-| definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections) | 21 |
+| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 75 |
+| assumed | No usable source; our judgment (the note says why) | 60 |
+| scenario | Project choices (partners/yr, condom "very good" use, age at vaccination, HIV disclosure) | 4 |
+| definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections, undiagnosed fraction of curable STIs) | 34 |
 
 - Every derived, extrapolated and assumed row has an explanatory note. `reference_model.py` fails validation if one doesn't.
-- 41 rows carry a source ID ending in `+`. These figures came from the earlier research report and were not re-retrieved; verify them before publishing.
+- 40 rows carry a source ID ending in `+`. These figures came from the earlier research report and were not re-retrieved; verify them before publishing.
 - There are no remaining placeholders. HPV and HBV QALYs are now derived (see their notes).
 
 ## Biggest gaps

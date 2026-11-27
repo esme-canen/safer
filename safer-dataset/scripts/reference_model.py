@@ -134,14 +134,14 @@ def hpv_vaccine_effect(era, host):
     Licensed age band only sets off_label; a product not licensed for this host/era gives 0."""
     age = get("focal_age_at_hpv_vaccination")[0]
     band = "le18" if age <= 18 else "19_26" if age <= 26 else "27_45"   # >45 reuses 27_45 (optimistic)
-    available = get("hpv_vaccine_available_to_host", "hpv9v", era, host=host, default=0)[0] > 0
-    max_age = get("hpv_vaccine_licensed_max_age", "hpv9v", era, host=host, default=0)[0]
+    available = get("hpv_vaccine_available_to_host", "hpv9v", era, host=host)[0] > 0
+    if not available:
+        return np.zeros(NDRAW), False
+    max_age = get("hpv_vaccine_licensed_max_age", "hpv9v", era, host=host)[0]
     ve = (get("hpv_vaccine_efficacy_naive", "hpv9v")
           * get("hpv_vaccine_type_coverage", "hpv9v", era)
           * (1 - get(f"hpv_prior_exposure_fraction_{band}", "hpv9v")))
-    if not available:
-        ve = ve * 0
-    return ve, bool(available and age > max_age)
+    return ve, bool(age > max_age)
 
 
 def condom_use(mode, era, group):
@@ -186,25 +186,27 @@ def partner_risk(pathogen, era, scenario, strat):
     if s["vaccines"] == "era_available" and pathogen == "hpv9v":
         mult = mult * (1 - hpv_vaccine_effect(era, host)[0])
 
-    def log_escape(act, count):
+    def log_escape(act, rate):
+        """Per-encounter log-escape for an act that occurs on a fraction `rate` of encounters:
+        log(1 - rate * a), not rate * log(1 - a)."""
         a = np.clip(get("per_act", pathogen, act=act) * mult, 0, 1)
         group = ACT_GROUP[act]
         u = condom_use(s["condoms"][group], era, group)
         if not (np.isscalar(u) and u == 0):
             a = a * (1 - u * get("condom_effectiveness", pathogen, act=act))
-        return count * np.log1p(-np.clip(a, 0, 1 - 1e-12))
+        return np.log1p(-np.clip(rate * a, 0, 1 - 1e-12))
 
-    def by_site(acts_counts):
+    def by_site(acts_rates):
         out = {}
-        for act, count in acts_counts:
-            out[ACT_SITE[act]] = out.get(ACT_SITE[act], 0) + log_escape(act, count)
+        for act, rate in acts_rates:
+            out[ACT_SITE[act]] = out.get(ACT_SITE[act], 0) + n * log_escape(act, rate)
         return out
 
-    main = by_site([(prof["main"], n)])
+    main = by_site([(prof["main"], 1.0)])
     groups = []
     for g in prof["groups"].values():
         frac = get(g["frac"])
-        groups.append((get(g["p_include"]), by_site([(a, n * frac) for a in g["acts"]])))
+        groups.append((get(g["p_include"]), by_site([(a, frac) for a in g["acts"]])))
 
     # Mixture over which optional act groups a partnership includes.
     # DoxyPEP is applied per exposure site to the probability that the site is infected.
@@ -232,8 +234,11 @@ def partner_risk(pathogen, era, scenario, strat):
 
 def untreated_days(pathogen, era, host, interval):
     """Days an acquired curable infection goes untreated (one stochastic realization per draw)."""
-    t_clear = RNG.exponential(get("untreated_duration_years", pathogen, host=host) * 365.0)
-    symptomatic = RNG.random(NDRAW) < get("p_symptomatic", pathogen, host=host)
+    # Natural history is keyed by exposure site in the dataset (v0.9); the reference model uses the
+    # host's genital site for every infection.
+    genital = {"m": "vaginal_insertive", "f": "vaginal_receptive"}[host]
+    t_clear = RNG.exponential(get("untreated_duration_years", pathogen, host=host, act=genital) * 365.0)
+    symptomatic = RNG.random(NDRAW) < get("p_symptomatic", pathogen, host=host, act=genital)
     t_sym = get("days_to_treatment_if_symptomatic")
     if interval:
         if pathogen in ("chlamydia", "gonorrhea"):

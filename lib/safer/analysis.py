@@ -9,13 +9,25 @@ from scipy import stats
 from .model import Cell, Run
 
 
-def paired(run: Run, a: Cell, b: Cell, metric: str, partners: float) -> dict:
+def p_lower(x: np.ndarray, y: np.ndarray) -> float:
+    """Share of paired draws in which x is lower than y, counting exact ties as one half, so
+    P(x lower) + P(y lower) = 1. Identical arrays give 0.5 (a toss-up), not 0."""
+    return float(np.mean(x < y) + 0.5 * np.mean(x == y))
+
+
+def tie_share(x: np.ndarray, y: np.ndarray) -> float:
+    return float(np.mean(x == y))
+
+
+def paired(run: Run, a: Cell, b: Cell, metric: str, partners: float, run_b: Run | None = None) -> dict:
     """Compare cell `a` with cell `b` draw by draw (both use the same parameter draws).
 
-    Returns the median and 90% interval of the ratio a/b and the difference a-b, and
-    P(a < b): the share of parameter draws in which `a` gives the lower (better) value."""
+    `run_b` may be a different Run built with the same seed and draw count (per-row streams
+    make the draws identical), e.g. a variant model. Returns the median and 90% interval of
+    the ratio a/b and the difference a-b, P(a < b) with ties counted as one half, and the
+    tie share."""
     x = run.metrics(a, partners)[metric]
-    y = run.metrics(b, partners)[metric]
+    y = (run_b or run).metrics(b, partners)[metric]
     with np.errstate(divide="ignore", invalid="ignore"):
         ratio = x / y
     ratio = ratio[np.isfinite(ratio)]
@@ -24,14 +36,15 @@ def paired(run: Run, a: Cell, b: Cell, metric: str, partners: float) -> dict:
                 ratio_median=np.median(ratio), ratio_p05=np.quantile(ratio, 0.05),
                 ratio_p95=np.quantile(ratio, 0.95),
                 diff_median=np.median(d), diff_p05=np.quantile(d, 0.05), diff_p95=np.quantile(d, 0.95),
-                p_a_better=float(np.mean(x < y)))
+                p_a_better=p_lower(x, y), tie_share=tie_share(x, y))
 
 
 def p_better_matrix(run: Run, cells: dict[str, Cell], metric: str, partners: float) -> pd.DataFrame:
-    """P(row strategy gives a lower `metric` than column strategy), over parameter draws."""
+    """P(row strategy gives a lower `metric` than column strategy), over parameter draws.
+    Exact ties count as one half, so identical strategies show 50%."""
     vals = {k: run.metrics(c, partners)[metric] for k, c in cells.items()}
     names = list(cells)
-    return pd.DataFrame([[np.nan if r == c else float(np.mean(vals[r] < vals[c])) for c in names]
+    return pd.DataFrame([[np.nan if r == c else p_lower(vals[r], vals[c]) for c in names]
                          for r in names], index=names, columns=names)
 
 

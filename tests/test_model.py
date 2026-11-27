@@ -4,6 +4,8 @@ import pytest
 
 from safer import DEFAULT_DATASET, Cell, Dataset, Draws, Model, Options, expected_untreated_days
 
+from safer import analysis
+
 # The reference model (safer-dataset/scripts/reference_model.py) has a fixed list of eight pathogens
 REFERENCE_PATHOGENS = ("hiv", "hsv2", "gonorrhea", "chlamydia", "syphilis", "trichomoniasis", "hpv9v", "hbv")
 
@@ -199,3 +201,91 @@ def test_hsv2_serology_correction(ds):
     # other pathogens are uncorrected
     np.testing.assert_allclose(m.partner_prevalence("chlamydia", "2016", "wsm"),
                                g("prevalence", "chlamydia", "2016", "wsm") * g("undiagnosed_fraction", "chlamydia", "2016", "wsm"))
+
+
+def _bare(ds):
+    """A disclosing strategy with no interventions at all."""
+    return ds.with_strategies({"bare": dict(base="ideal_1996", condoms={"vaginal": "none", "anal": "none", "oral": "none"})})
+
+
+def test_fractional_acts_are_per_encounter(ds):
+    """An act on a fraction r of encounters contributes escape 1 - r*a per encounter, not (1-a)^r.
+    With exactly one encounter per partnership the per-partner risk has a closed form."""
+    m = Model(_bare(ds), Options(n_draws=500, acts="uncertainty", overrides={"acts_per_partnership": 1.0}))
+    g = m.draws.get
+    pi = m.partner_prevalence("chlamydia", "2016", "msw")
+    main, groups = m.profile_acts("receptive_vaginal", "msw")
+    a = {act: g("per_act", "chlamydia", act=act) for act in list(main) + [x for _, acts in groups for x in acts]}
+    expected = np.zeros(500)
+    import itertools
+    for mask in itertools.product((0, 1), repeat=len(groups)):
+        w, escape = np.ones(500), np.ones(500)
+        for act, r in main.items():
+            escape = escape * (1 - r * a[act])
+        for on, (p_inc, acts) in zip(mask, groups):
+            w = w * (p_inc if on else 1 - p_inc)
+            if on:
+                for act, r in acts.items():
+                    escape = escape * (1 - r * a[act])
+        expected += w * (1 - escape)
+    np.testing.assert_allclose(m.per_partner_risk("chlamydia", "2016", "receptive_vaginal", "msw", "bare"),
+                               pi * expected, rtol=1e-9)
+
+
+def test_untreated_days_follow_the_exposure_site(ds):
+    """Rectal gonorrhea is mostly asymptomatic, urethral gonorrhea mostly symptomatic, so a receptive
+    partner's infections go untreated longer than an insertive partner's. Site shares sum to 1."""
+    run = Model(ds, Options(n_draws=1000)).run(eras=["2026"], strategies=["none"],
+                                               scenarios=[("receptive_anal", "msm"), ("insertive_anal", "msm")])
+    rec = run.results[Cell("receptive_anal", "msm", "2026", "none")]
+    ins = run.results[Cell("insertive_anal", "msm", "2026", "none")]
+    k = run.pathogens.index("gonorrhea")
+    assert np.median(rec.days[k]) > 1.2 * np.median(ins.days[k])
+    for res in (rec, ins):
+        total = sum(res.site_share["gonorrhea"].values())
+        np.testing.assert_allclose(total, 1.0)
+
+
+def test_ties_count_as_half():
+    x = np.array([1.0, 2.0, 3.0])
+    assert analysis.p_lower(x, x) == 0.5
+    assert analysis.tie_share(x, x) == 1.0
+    assert analysis.p_lower(x, x + 1) == 1.0
+
+
+def test_options_rejects_unknown_values():
+    with pytest.raises(ValueError):
+        Options(vaccines="per-act")
+    with pytest.raises(ValueError):
+        Options(status_disclosure="never")
+
+
+def test_validate_rejects_inconsistent_lognormal(ds):
+    import copy
+    bad = copy.deepcopy(ds)
+    i = bad.match("acts_per_partnership")
+    bad.rows[i] = dict(bad.rows[i], low="1")
+    assert any("inconsistent" in e for e in bad.validate())
+    assert ds.validate() == []
+
+
+def test_every_dataset_row_is_consulted(ds):
+    """No row is dead: every dataset row is reached by some supported configuration. A row that
+    only an omitted lookup key could reach would show up here."""
+    variants = {
+        "typical": dict(base="ideal_2026_biomedical", prep="oral_typical"),
+        "lena": dict(base="ideal_2026_biomedical", prep="lenacapavir"),
+        "realistic": dict(base="ideal_2016", condoms={"vaginal": "realistic", "anal": "realistic", "oral": "none"}),
+        "msm_realistic": dict(base="ideal_msm_2016", condoms={"vaginal": "realistic", "anal": "realistic", "oral": "none"}),
+    }
+    used = set()
+    models = [Model(ds, Options(n_draws=4)), Model(ds.with_strategies(variants), Options(n_draws=4)),
+              Model(ds, Options(n_draws=4, vaccines="per_act", hpv_prior_exposure=True)),
+              *[Model(ds, Options(n_draws=4, hpv_prior_exposure=True, overrides={"focal_age_at_hpv_vaccination": a}))
+                for a in (15, 35)]]
+    for m in models:
+        m.run()
+        used |= set(m.draws.used)
+        used |= {m.ds.match("acts_per_partnership")}
+    unused = sorted(ds.row_label(i) for i in range(len(ds.rows)) if i not in used)
+    assert unused == [], unused

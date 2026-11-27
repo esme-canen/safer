@@ -138,6 +138,11 @@ class Dataset:
             elif r["dist"] == "lognormal":
                 if not (0 < float(r["low"]) < float(r["mode"]) < float(r["high"])):
                     errors.append(f"{tag}: bad lognormal")
+                else:
+                    implied_low = float(r["mode"]) ** 2 / float(r["high"])   # median^2 / p97.5 = p2.5
+                    if abs(float(r["low"]) - implied_low) > 0.1 * implied_low:
+                        errors.append(f"{tag}: lognormal low {r['low']} is inconsistent with median and 97.5th "
+                                      f"percentile (implied 2.5th percentile {implied_low:.3g})")
             elif r["dist"] == "uniform" and not float(r["low"]) < float(r["high"]):
                 errors.append(f"{tag}: bad uniform")
         errors += self._overlaps()
@@ -259,15 +264,14 @@ class Draws:
             self.used[i] = _inverse_cdf(self.ds.rows[i], self._uniform(i))
         return self.used[i]
 
-    def get(self, pid, pathogen="all", era="all", population="all", host="all", act="all",
-            default: float | None = None) -> np.ndarray:
+    def get(self, pid, pathogen="all", era="all", population="all", host="all", act="all") -> np.ndarray:
+        """Draws for the most specific row matching the query. Raises KeyError if no row matches:
+        there are no silent defaults, so a missing or mistyped row cannot quietly remove an effect."""
         if pid in self.overrides:
             return np.full(self.n, float(self.overrides[pid]))
         i = self.ds.match(pid, pathogen, era, population, host, act)
         if i is None:
-            if default is None:
-                raise KeyError((pid, pathogen, era, population, host, act))
-            return np.full(self.n, float(default))
+            raise KeyError((pid, pathogen, era, population, host, act))
         return self.row(i)
 
     def scalar(self, pid, **kw) -> float:

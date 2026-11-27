@@ -4,7 +4,7 @@ For pathogen k, a new partner from pool `pool` in era `e`:
 
     pi_k        = prevalence x undiagnosed_fraction          (syphilis: P&S rate/1e5 x factor)
     a_k,act     = per_act x (1 - u_group x condom_eff) x (1 - PrEP) x HIV multiplier
-    l_site      = sum over acts at the site of  rate_act x log(1 - a_k,act)     (log-escape per encounter)
+    l_site      = sum over acts at the site of  log(1 - rate_act x a_k,act)     (log-escape per encounter)
     P_site(n)   = 1 - exp(n x l_site)                         n = encounters with this partner
     P(n)        = 1 - prod_sites (1 - (1 - doxyPEP_site) x P_site(n))
     P_k         = pi_k x E_n,groups[ P(n) ]                   per-partner risk
@@ -37,7 +37,9 @@ so differences between strategies are paired.
 
 Testing does not change acquisition here; it changes how long a curable infection
 goes untreated. Expected untreated days per infection is computed in closed form
-(see `expected_untreated_days`).
+(see `expected_untreated_days`) for each exposure site the infection may be at
+(rectal and pharyngeal infections are mostly asymptomatic) and averaged with the
+sites' shares of expected infections from `per_partner_risk_by_site`.
 """
 
 from __future__ import annotations
@@ -72,6 +74,15 @@ class Options:
     status_disclosure: str = "by_strategy"  # or "always": every strategy excludes known-positive partners (reference)
     overrides: dict = field(default_factory=dict)
 
+    def __post_init__(self):
+        allowed = {"acts": ("between_partner", "uncertainty"), "era_coupling": ("independent", "comonotonic"),
+                   "vaccines": ("per_person", "per_act"), "status_disclosure": ("by_strategy", "always")}
+        for name, values in allowed.items():
+            if getattr(self, name) not in values:
+                raise ValueError(f"Options.{name} must be one of {values}, got {getattr(self, name)!r}")
+        if self.n_draws < 1 or self.quad_nodes < 2:
+            raise ValueError("Options.n_draws must be >= 1 and quad_nodes >= 2")
+
 
 class Cell(NamedTuple):
     profile: str
@@ -87,6 +98,7 @@ class CellResult:
     days: np.ndarray             # (pathogen, draw) expected untreated days per infection (0 if not curable)
     days_unscreened: np.ndarray  # (pathogen, draw) same, with no screening (symptom-driven care only)
     immune: np.ndarray           # (pathogen, draw) share protected by vaccination (per-person mode; else 0)
+    site_share: dict             # {pathogen: {exposure site: (draw,) share of expected infections at that site}}
 
 
 # ---------------------------------------------------------------- components
@@ -149,10 +161,9 @@ class Model:
         g = self.draws.get
         age = self.draws.scalar("focal_age_at_hpv_vaccination")
         band = "le18" if age <= 18 else "19_26" if age <= 26 else "27_45"
-        available = g("hpv_vaccine_available_to_host", HPV, era, host=host, default=0)[0] > 0
-        max_age = g("hpv_vaccine_licensed_max_age", HPV, era, host=host, default=0)[0]
-        if not available:
+        if not self.draws.scalar("hpv_vaccine_available_to_host", pathogen=HPV, era=era, host=host) > 0:
             return np.zeros(self.opt.n_draws), False
+        max_age = self.draws.scalar("hpv_vaccine_licensed_max_age", pathogen=HPV, era=era, host=host)
         ve = g("hpv_vaccine_efficacy_naive", HPV) * g("hpv_vaccine_type_coverage", HPV, era)
         if self.opt.hpv_prior_exposure:
             ve = ve * (1 - g(f"hpv_prior_exposure_fraction_{band}", HPV))
@@ -186,7 +197,7 @@ class Model:
         with HIV are assumed always to disclose; curable infections 0, since they are treated).
         Counts only when there is no status conversation."""
         g = self.draws.get
-        rel = g("diagnosed_relative_transmission", pathogen, era, pool, default=0)
+        rel = g("diagnosed_relative_transmission", pathogen, era, pool)
         if not np.any(rel):
             return np.zeros(self.opt.n_draws)
         return g("prevalence", pathogen, era, pool) * (1 - g("undiagnosed_fraction", pathogen, era, pool)) * rel
@@ -196,8 +207,9 @@ class Model:
         when the pool has site-specific rows)."""
         g = self.draws.get
         if pathogen == "syphilis":
-            return g("ps_rate_per_100k", pathogen, era, pool) / 1e5 * g("infectious_prevalence_factor", pathogen)
-        prev = g("prevalence", pathogen, era, pool, act=act)
+            prev = g("ps_rate_per_100k", pathogen, era, pool, act=act) / 1e5 * g("infectious_prevalence_factor", pathogen)
+        else:
+            prev = g("prevalence", pathogen, era, pool, act=act)
         undx = g("undiagnosed_fraction", pathogen, era, pool)
         if self.ds.match("serology_specificity", pathogen, era, pool) is None:
             return prev * undx
@@ -223,9 +235,8 @@ class Model:
     def source_sites(self, pathogen, era, pool, acts) -> dict[str, np.ndarray] | None:
         """Site-specific partner prevalence {source site: pi} if the pool has act-keyed
         prevalence rows for this pathogen, else None (one any-site infection per partner)."""
-        if pathogen == "syphilis":
-            return None
-        rows = {a: self.ds.match("prevalence", pathogen, era, pool, act=a) for a in acts}
+        pid = "ps_rate_per_100k" if pathogen == "syphilis" else "prevalence"
+        rows = {a: self.ds.match(pid, pathogen, era, pool, act=a) for a in acts}
         specific = {a for a, i in rows.items() if i is not None and self.ds.rows[i]["act"] != "all"}
         if not specific:
             return None
@@ -237,8 +248,17 @@ class Model:
             out.setdefault(self.source_site[a], self.partner_prevalence(pathogen, era, pool, act=a))
         return out
 
+    GENITAL_SITE = {"m": "urethral", "f": "cervicovaginal"}
+
     def per_partner_risk(self, pathogen, era, profile, pool, strategy) -> np.ndarray:
-        """P(acquiring `pathogen` from one new partner).
+        """P(acquiring `pathogen` from one new partner)."""
+        return self.per_partner_risk_by_site(pathogen, era, profile, pool, strategy)[0]
+
+    def per_partner_risk_by_site(self, pathogen, era, profile, pool, strategy) -> tuple[np.ndarray, dict]:
+        """(P(acquiring `pathogen` from one new partner), {exposure site: expected site infections}).
+        The per-site values are the expected number of your sites infected by one partner; they
+        can sum to more than the total when several sites are exposed, and are used as weights
+        for site-specific natural history.
 
         Each act has an exposure site (yours, for doxyPEP) and a source site (the
         partner's). In single-infection mode the partner is infected with probability
@@ -256,9 +276,10 @@ class Model:
             base = base * (1 - self.vaccine_effect(pathogen, era, host, strategy))
         # Partners unaware of their infection transmit differently per act: HIV (enriched for acute
         # infection) more, HSV-2 (no recognized outbreaks) less.
-        mult_undx = base * g("undiagnosed_infectivity_multiplier", pathogen, default=1)
+        mult_undx = base * g("undiagnosed_infectivity_multiplier", pathogen)
 
-        def log_escape(act, mult):
+        def per_act_prob(act, mult):
+            """Transmission probability of one act, after PrEP and condoms."""
             a = g("per_act", pathogen, act=act) * mult
             if pathogen == "hiv" and s["prep"] != "none":      # efficacy may differ by route
                 a = a * (1 - g(f"prep_efficacy_{s['prep']}", "hiv", INTERVENTION_ERA, act=act))
@@ -267,7 +288,13 @@ class Model:
             u = self.condom_use(s["condoms"][group], era, group)
             if u is not None:
                 a = a * (1 - u * g("condom_effectiveness", pathogen, act=act))
-            return np.log1p(-np.clip(a, 0, 1 - 1e-12))
+            return np.clip(a, 0, 1 - 1e-12)
+
+        def log_escape(act, rate, mult):
+            """Per-encounter log-escape for an act that occurs on a fraction `rate` of
+            encounters: log(1 - rate * a). (Not rate * log(1 - a), which would treat a
+            half-time act as half an exposure every encounter and overstate risk.)"""
+            return np.log1p(-np.clip(rate * per_act_prob(act, mult), 0, 1 - 1e-12))
 
         main, groups = self.profile_acts(profile, pool)
         all_acts = list(main) + [a for _, acts in groups for a in acts]
@@ -282,7 +309,7 @@ class Model:
         doxy = {}
         if s["doxypep"]:
             for site, acts in self.cfg["exposure_sites"].items():
-                doxy[site] = g("doxypep_efficacy", pathogen, INTERVENTION_ERA, act=acts[0], default=0)[:, None]
+                doxy[site] = g("doxypep_efficacy", pathogen, INTERVENTION_ERA, act=acts[0])[:, None]
 
         def evaluate(sources: dict, mult: np.ndarray) -> np.ndarray:
             """Per-partner risk for partners infected at `sources` sites with per-act multiplier `mult`."""
@@ -291,7 +318,7 @@ class Model:
                 out = {}
                 for act, r in acts.items():
                     k = (self.act_site[act], src_of(act))
-                    out[k] = out.get(k, 0) + r * log_escape(act, mult)
+                    out[k] = out.get(k, 0) + log_escape(act, r, mult)
                 return out
 
             main_l = accumulate(main)
@@ -299,6 +326,7 @@ class Model:
             n = self.n_nodes
             src_names = list(sources)
             risk = np.zeros(D)
+            site_inf = {}
             for mask in product((0, 1), repeat=len(group_l)):
                 w = np.ones(D)
                 L = dict(main_l)
@@ -326,10 +354,11 @@ class Model:
                         if exp_site in doxy:
                             p_site = p_site * (1 - doxy[exp_site])
                         escape = escape * (1 - p_site)
+                        site_inf[exp_site] = site_inf.get(exp_site, 0) + w * p_state * (p_site @ self.n_weights)
                     risk = risk + w * p_state * ((1 - escape) @ self.n_weights)
-            return risk
+            return risk, site_inf
 
-        risk = evaluate(sources, mult_undx)
+        risk, by_site = evaluate(sources, mult_undx)
         if not self.discloses(strategy):
             # No status conversation: partners who know they are infected are in the pool too.
             # Single-infection mode only (site-specific pathogens are curable or HPV: no such partners).
@@ -337,24 +366,50 @@ class Model:
             if np.any(pi_dx):
                 if sites is not None:
                     raise NotImplementedError(f"{pathogen}: diagnosed partners with site-specific prevalence")
-                risk = risk + evaluate({"any": pi_dx}, base)
-        return risk
+                risk_dx, by_site_dx = evaluate({"any": pi_dx}, base)
+                risk = risk + risk_dx
+                for k, v in by_site_dx.items():
+                    by_site[k] = by_site.get(k, 0) + v
+        return risk, by_site
 
-    def untreated_days(self, pathogen, era, host, interval):
-        g = self.draws.get
+    def untreated_days(self, pathogen, era, host, interval, site_share=None):
+        """Expected untreated days per infection, averaged over the exposure sites the infection
+        may be at (weights `site_share`; default: the host's genital site). Natural history and
+        test sensitivity are looked up by site through the `act` key (the site's first act)."""
         if pathogen not in CURABLE:
             return np.zeros(self.opt.n_draws)
+        if not site_share:
+            site_share = {self.GENITAL_SITE[host]: np.ones(self.opt.n_draws)}
+        out = np.zeros(self.opt.n_draws)
+        for site, share in site_share.items():
+            if not np.any(share):
+                continue
+            out = out + share * self._untreated_days_at(pathogen, era, host, interval, site)
+        return out
+
+    def _untreated_days_at(self, pathogen, era, host, interval, site):
+        g = self.draws.get
+        act = self.cfg["exposure_sites"][site][0]
         if pathogen in ("chlamydia", "gonorrhea"):
-            sens = g("bacterial_test_sensitivity", pathogen, era)
+            sens = g("bacterial_test_sensitivity", pathogen, era, act=act)
         elif pathogen == "syphilis":
             sens = g("syphilis_test_sensitivity", pathogen)
         else:
             sens = g("trich_test_sensitivity", pathogen, era)
         return expected_untreated_days(
-            g("untreated_duration_years", pathogen, host=host) * 365.0,
-            g("p_symptomatic", pathogen, host=host),
+            g("untreated_duration_years", pathogen, host=host, act=act) * 365.0,
+            g("p_symptomatic", pathogen, host=host, act=act),
             g("days_to_treatment_if_symptomatic"),
             sens, interval)
+
+    @staticmethod
+    def site_shares(by_site: dict) -> dict:
+        """Normalise expected site infections to shares (zeros where nothing is transmitted)."""
+        total = sum(by_site.values()) if by_site else 0
+        if not by_site or not np.any(total):
+            return {}
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return {k: np.where(total > 0, v / total, 0.0) for k, v in by_site.items()}
 
     # -------------------------------------------------------- flags
     def native(self, strategy, era, pool) -> bool:
@@ -396,12 +451,14 @@ class Model:
         for c in self.cells(**kw):
             host = self.cfg["act_profiles"][c.profile]["host"]
             interval = self.cfg["strategies"][c.strategy]["testing_interval_days"]
+            risks = {k: self.per_partner_risk_by_site(k, c.era, c.profile, c.pool, c.strategy) for k in self.pathogens}
+            shares = {k: self.site_shares(by_site) for k, (_, by_site) in risks.items()}
             results[c] = CellResult(
-                p_partner=np.stack([self.per_partner_risk(k, c.era, c.profile, c.pool, c.strategy)
-                                    for k in self.pathogens]),
+                p_partner=np.stack([risks[k][0] for k in self.pathogens]),
                 qaly=np.stack([g("qaly_loss_per_infection", k, c.era, host=host) for k in self.pathogens]),
-                days=np.stack([self.untreated_days(k, c.era, host, interval) for k in self.pathogens]),
-                days_unscreened=np.stack([self.untreated_days(k, c.era, host, None) for k in self.pathogens]),
+                days=np.stack([self.untreated_days(k, c.era, host, interval, shares[k]) for k in self.pathogens]),
+                days_unscreened=np.stack([self.untreated_days(k, c.era, host, None, shares[k]) for k in self.pathogens]),
+                site_share=shares,
                 immune=np.stack([self.vaccine_effect(k, c.era, host, c.strategy) if self.opt.vaccines == "per_person"
                                  else np.zeros(self.opt.n_draws) for k in self.pathogens]),
             )
@@ -424,7 +481,7 @@ METRIC_LABELS = {
     "infections": "Expected infections per year",
     "qaly": "QALYs lost per year",
     "qaly_duration_scaled": "QALYs lost per year (curable burden scaled by time untreated)",
-    "untreated_days": "Days per year with an untreated curable STI",
+    "untreated_days": "Expected untreated curable-STI days from the year's infections",
 }
 
 
