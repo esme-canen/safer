@@ -34,6 +34,26 @@ rows = list(csv.DictReader(open(ROOT / "data" / "parameters.csv")))
 sources = {r["source_id"] for r in csv.DictReader(open(ROOT / "data" / "sources.csv"))}
 cfg = yaml.safe_load(open(ROOT / "data" / "strategies.yaml"))
 
+
+def expand_strategies(cfg):
+    """One concrete strategy per adherence level (same rule as lib/safer/data.py)."""
+    levels, out = cfg.get("adherence_levels", {}), {}
+    for name, st in cfg["strategies"].items():
+        if "adherence" not in st:
+            out[name] = st
+            continue
+        for level in st["adherence"]:
+            lv = levels[level]
+            new = {k: v for k, v in st.items() if k != "adherence"}
+            new["base"], new["adherence"] = name, level
+            new["condoms"] = {g: (lv["condoms"] if use else "none") for g, use in st["condoms"].items()}
+            new["prep"] = lv["prep_oral"] if st["prep"] == "oral" else st["prep"]
+            out[name if len(st["adherence"]) == 1 else f"{name}_{level}"] = new
+    return out
+
+
+cfg["strategies"] = expand_strategies(cfg)
+
 ACT_VOCAB = {"all", "vaginal", "anal", "oral", "vaginal_receptive", "vaginal_insertive", "anal_receptive", "anal_insertive",
              "fellatio_giving", "fellatio_receiving", "cunnilingus_giving", "cunnilingus_receiving"}
 
@@ -144,12 +164,12 @@ def hpv_vaccine_effect(era, host):
     return ve, bool(age > max_age)
 
 
-def condom_use(mode, era, group):
+def condom_use(mode, era, group, pool):
     if mode == "none":
-        return 0.0
+        return 0
     if mode == "always":
         return 1.0
-    return get(f"condom_use_prob_{mode}", "all", era, act=group)
+    return get("condom_use_prob_realistic", "all", era, pool, act=group)
 
 
 def anachronisms(strat, era):
@@ -171,7 +191,8 @@ def partner_risk(pathogen, era, scenario, strat):
     prof = cfg["act_profiles"][scenario["profile"]]
     pool, host = scenario["partner_pool"], prof["host"]
     if pathogen == "syphilis":
-        pi = get("ps_rate_per_100k", pathogen, era, pool) / 1e5 * get("infectious_prevalence_factor", pathogen)
+        pi = (get("ps_rate_per_100k", pathogen, era, pool) / 1e5 * get("syphilis_underascertainment", pathogen)
+              * get("untreated_duration_years", pathogen))
     else:
         pi = get("prevalence", pathogen, era, pool) * get("undiagnosed_fraction", pathogen, era, pool)
 
@@ -181,17 +202,22 @@ def partner_risk(pathogen, era, scenario, strat):
         mult = mult * get("undiagnosed_infectivity_multiplier", "hiv")
         if s["prep"] != "none":
             mult = mult * (1 - get(f"prep_efficacy_{s['prep']}", "hiv", era))
-    if s["vaccines"] == "era_available" and pathogen == "hbv":
-        mult = mult * (1 - get("vaccine_efficacy", "hbv", era, host=host))
-    if s["vaccines"] == "era_available" and pathogen == "hpv9v":
-        mult = mult * (1 - hpv_vaccine_effect(era, host)[0])
+    # vaccines: a list of chosen vaccines, or "cohort" (age-cohort coverage x efficacy)
+    vac = s["vaccines"]
+    if pathogen == "hbv" or pathogen == "hpv9v":
+        ve = get("vaccine_efficacy", "hbv", era, host=host) if pathogen == "hbv" else hpv_vaccine_effect(era, host)[0]
+        if vac == "cohort":
+            ve = ve * get("vaccination_coverage", pathogen, era, host=host)
+        elif {"hbv": "hbv", "hpv9v": "hpv"}[pathogen] not in vac:
+            ve = ve * 0
+        mult = mult * (1 - ve)
 
     def log_escape(act, rate):
         """Per-encounter log-escape for an act that occurs on a fraction `rate` of encounters:
         log(1 - rate * a), not rate * log(1 - a)."""
         a = np.clip(get("per_act", pathogen, act=act) * mult, 0, 1)
         group = ACT_GROUP[act]
-        u = condom_use(s["condoms"][group], era, group)
+        u = condom_use(s["condoms"][group], era, group, pool)
         if not (np.isscalar(u) and u == 0):
             a = a * (1 - u * get("condom_effectiveness", pathogen, act=act))
         return np.log1p(-np.clip(rate * a, 0, 1 - 1e-12))
@@ -279,7 +305,7 @@ for sc in SCENARIOS:
                 d = sum(N * per[k] * days[k] for k in CURABLE)
                 row = dict(profile=sc["profile"], partner_pool=sc["partner_pool"], era=era, strategy=strat,
                            partners=N, native=native, anachronistic=";".join(anach),
-                           hpv_off_label=bool(off_label and s["vaccines"] != "none"))
+                           hpv_off_label=bool(off_label and "hpv" in s["vaccines"]))
                 for name, x in [("p_any", any_inf), ("p_any_ex_hpv", any_ex_hpv), ("qaly", q), ("untreated_days", d)]:
                     row[f"{name}_median"] = float(np.median(x))
                     row[f"{name}_p05"] = float(np.quantile(x, 0.05))

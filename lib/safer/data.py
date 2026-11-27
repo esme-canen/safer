@@ -50,6 +50,7 @@ class Dataset:
             sources = {r["source_id"]: r for r in csv.DictReader(f)}
         with open(root / "data" / "strategies.yaml") as f:
             config = yaml.safe_load(f)
+        config["strategies"] = expand_strategies(config)
         ds = cls(root, rows, sources, config)
         for i, r in enumerate(rows):
             ds._by_param.setdefault(r["param_id"], []).append(i)
@@ -68,6 +69,7 @@ class Dataset:
             base = copy.deepcopy(cfg["strategies"][spec.pop("base")]) if "base" in spec else {}
             base.update(spec)
             cfg["strategies"][name] = base
+        cfg["strategies"] = expand_strategies(cfg)
         return Dataset(self.root, self.rows, self.sources, cfg, self._by_param)
 
     # ------------------------------------------------------------ vocabulary
@@ -192,6 +194,31 @@ class Dataset:
         if tied:
             raise LookupError(f"ambiguous lookup {(pid, pathogen, era, population, host, act)}")
         return best
+
+
+def expand_strategies(cfg: dict) -> dict:
+    """Expand abstract strategy specs into concrete ones, one per adherence level.
+
+    A spec with an `adherence` list is written with abstract components: `condoms` as booleans
+    per act group and `prep` as none | oral | lenacapavir. For each level in the list a concrete
+    strategy is produced with `condoms` modes (always | realistic | none), `prep` resolved to an
+    efficacy row name, and `base` / `adherence` fields. A single-level spec keeps its name;
+    otherwise the name gets a `_<level>` suffix. Specs without `adherence` are already concrete
+    (e.g. what-if variants built from an expanded strategy) and pass through unchanged."""
+    levels = cfg.get("adherence_levels", {})
+    out = {}
+    for name, st in cfg["strategies"].items():
+        if "adherence" not in st or not isinstance(st["adherence"], list):
+            out[name] = st
+            continue
+        for level in st["adherence"]:
+            lv = levels[level]
+            new = {k: v for k, v in st.items() if k != "adherence"}
+            new["base"], new["adherence"] = name, level
+            new["condoms"] = {g: (lv["condoms"] if use else "none") for g, use in st["condoms"].items()}
+            new["prep"] = lv["prep_oral"] if st["prep"] == "oral" else st["prep"]
+            out[name if len(st["adherence"]) == 1 else f"{name}_{level}"] = new
+    return out
 
 
 # ---------------------------------------------------------------- sampling

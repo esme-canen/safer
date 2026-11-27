@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.9)
+# Safer — STI risk parameter dataset (v0.10)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -6,7 +6,14 @@ Population parameters are held fixed. Network feedback, meaning what happens if 
 
 Transmission is modeled from **acts and roles only** (receptive/insertive vaginal, receptive/insertive anal, giving/receiving fellatio and cunnilingus), with no sex or orientation. A population label enters in one place: the **partner pool**, which sets partner prevalence. Current scope: US partner pools of men who have sex with women (`msw`), women who have sex with men (`wsm`) and men who have sex with men (`msm`).
 
-**v0.9** is a correctness release (review pass 1).
+**v0.10** replaces the arbitrary "very good" (95%) condom use with an explicit **adherence** dimension, and corrects a set of inconsistent rows (review pass 2).
+- Every decade ideal is written once in `strategies.yaml` and expanded at load time into `<name>_perfect` and `<name>_realistic`. Perfect = a condom on every vaginal and anal act (the consistent-use effectiveness rows then apply directly) and PrEP at high adherence; realistic = era- and pool-specific survey condom use (`condom_use_prob_realistic`, with new `msm` anal rows from NHBS) and PrEP at trial intention-to-treat efficacy (new `prep_efficacy_oral_typical` row for anal exposure, iPrEx). DoxyPEP and testing are the same at both levels until adherence data exist. `condom_use_prob_ideal` is gone.
+- `ideal_2006` now includes the HBV vaccine (ACIP recommended it for adults with more than one partner); `ideal_1996` does not.
+- The no-prevention baseline carries age-cohort vaccination (`vaccines: cohort`, new `vaccination_coverage` rows for a 25-year-old's infant HBV and adolescent HPV coverage by era and sex) instead of being unvaccinated.
+- Syphilis prevalence = reported P&S rate × `syphilis_underascertainment` × `untreated_duration_years` (one shared duration draw), replacing `infectious_prevalence_factor`, which sampled the duration independently of the untreated-days duration.
+- Corrections: `prevalence/hiv/2016,2026/msw` follow their cited scaling (~0.09%, ~0.08%); `hpv9v/2016/msw` is the measured 15.4% with pre-vaccine proxies at or above it; HSV-2 `msm` rows match their notes (2016 = 19.5%); the HSV-2 assay correction applies only to the NHANES-scale pools (`msw`, `wsm`); HPV per-act lower bounds widened to 1% (the cited couple rates imply ~0.5–1% per act, so this row is a top research priority); HBV per-act lower bounds reach the chronic-carrier anchor; `p_partnership_includes_oral` is discounted from person-year to per-partnership; `hpv_other` for `wsm` is anchored on a measured 9v value; HPV QALY notes reconciled; several `basis` labels corrected.
+
+**v0.9** was a correctness release (review pass 1).
 - Acts that occur on a fraction *r* of encounters now contribute per-encounter escape `1 − r·a`, not `(1 − a)^r`, in both models. The old form overstated gonorrhea and HPV risk from oral sex and from the versatile and anal act groups.
 - `undiagnosed_fraction` for the curable STIs is 1.0: survey prevalence already counts only current, mostly asymptomatic infections, so the earlier 0.85–0.95 discount double-counted treatment.
 - Natural history (`p_symptomatic`, `untreated_duration_years`) and `bacterial_test_sensitivity` are keyed by **exposure site** through the `act` column: urethral and cervicovaginal rows carry the genital values, and new rectal and pharyngeal rows (mostly asymptomatic; pharyngeal gonorrhea clears in ~16 weeks; extragenital tests were culture until NAAT) apply to anal-receptive and oral exposures. The full model weights each infection's untreated days by where it was acquired.
@@ -27,26 +34,28 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 
 | File | Contents |
 |---|---|
-| `data/parameters.csv` | 311 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 129 sources (`source_id`, citation, URL/DOI) |
+| `data/parameters.csv` | 325 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 134 sources (`source_id`, citation, URL/DOI) |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `scripts/build_dataset.py` | Source of truth: regenerates both CSVs. Edit values here, not in the CSVs. |
-| `scripts/reference_model.py` | Validates the dataset, then runs the reference Bernoulli model over the heterosexual grid (4 eras × 6 strategies × 2 act profiles × 3 partner counts). It does not handle site-specific prevalence or multi-act profiles, so it skips the `msm` scenarios. Its pathogen list is fixed at the original eight, so it leaves out `hpv_other`. The full model is `lib/safer` in the parent repo. |
+| `scripts/reference_model.py` | Validates the dataset, then runs the reference Bernoulli model over the heterosexual grid (4 eras × 11 strategies × 2 act profiles × 3 partner counts). It does not handle site-specific prevalence or multi-act profiles, so it skips the `msm` scenarios. Its pathogen list is fixed at the original eight, so it leaves out `hpv_other`. The full model is `lib/safer` in the parent repo. |
 | `scripts/reference_output.csv` | Output of the reference run: medians, 5th/95th percentiles and per-pathogen risks, with `native` and `anachronistic` flags. |
 
 ## Strategies: each decade's ideal
 
+Each ideal runs at two adherence levels, `<name>_perfect` and `<name>_realistic` (see "Adherence" below).
+
 | Strategy | Native era | Condoms (vaginal/anal) | Testing | Vaccines | PrEP | DoxyPEP |
 |---|---|---|---|---|---|---|
-| `none` | reference in every era | – | – | – | – | – |
-| `ideal_1996` | 1996 | very good | – | – | – | – |
-| `ideal_2006` | 2006 | very good | yearly | – | – | – |
-| `ideal_2016` | 2016 | very good | yearly | HBV + HPV | – | – |
-| `ideal_2026_biomedical` | 2026 | – | quarterly | HBV + HPV | oral, high adherence | yes |
-| `ideal_2026_biomedical_condoms` | 2026 | very good | quarterly | HBV + HPV | oral, high adherence | yes |
-| `ideal_msm_1996` | 1996 (msm) | very good | – | HBV | – | – |
-| `ideal_msm_2006` | 2006 (msm) | very good | every 6 months | HBV | – | – |
-| `ideal_msm_2016` | 2016 (msm) | very good | quarterly | HBV + HPV | oral, high adherence | – |
+| `none` | reference in every era | – | – | age-cohort coverage | – | – |
+| `ideal_1996` | 1996 | yes | – | – | – | – |
+| `ideal_2006` | 2006 | yes | yearly | HBV | – | – |
+| `ideal_2016` | 2016 | yes | yearly | HBV + HPV | – | – |
+| `ideal_2026_biomedical` | 2026 | – | quarterly | HBV + HPV | oral | yes |
+| `ideal_2026_biomedical_condoms` | 2026 | yes | quarterly | HBV + HPV | oral | yes |
+| `ideal_msm_1996` | 1996 (msm) | yes | – | HBV | – | – |
+| `ideal_msm_2006` | 2006 (msm) | yes | every 6 months | HBV | – | – |
+| `ideal_msm_2016` | 2016 (msm) | yes | quarterly | HBV + HPV | oral | – |
 
 The `ideal_1996`/`2006`/`2016` strategies are the norms for the `msw` and `wsm` pools (`pools: [msw, wsm]`). The `ideal_msm_*` strategies are the norms for `msm` and follow MSM guidance of each era:
 - HBV vaccine for MSM recommended since 1982 (ACIP)
@@ -57,7 +66,8 @@ The 2026 strategies are shared by all pools.
 
 Notes on the strategy table:
 
-- **"Very good" condom use** = `condom_use_prob_ideal`, PERT(0.90, 0.95, 0.99) per act. This is a project choice, not data. Condoms are never used for oral sex.
+- **Adherence** (v0.10). *Perfect*: a condom on every vaginal and anal act, so the consistent-use effectiveness rows apply directly; PrEP at `prep_efficacy_oral_high_adherence`. *Realistic*: `condom_use_prob_realistic` (era-specific; separate `msm` anal rows) times effectiveness, the standard per-act approximation; PrEP at `prep_efficacy_oral_typical` (trial intention-to-treat). Condoms are never used for oral sex. DoxyPEP efficacy and the testing schedule are identical at both levels for now.
+- **Baseline vaccination**: `none` uses `vaccination_coverage` × efficacy, the protection a 25-year-old of that era had from infant HBV and adolescent HPV programmes without choosing a strategy (near zero before 2016).
 - **Vaccines** = whatever was licensed for that host in that era. HBV is available in all eras. HPV becomes available in 2006 (women ≤26, 4-valent), 2016 (9-valent, both sexes) and 2026 (9-valent to age 45). See the HPV section below.
 - **2016 and PrEP.** Oral PrEP existed in 2016 (approved 2012) but was not yet the norm outside MSM, so it is left out of `ideal_2016`.
 - **Primary comparison:** each strategy in its native era and pool (`native == True`).
@@ -84,7 +94,7 @@ Per-act values were measured in particular populations (heterosexual couples, MS
 
 ```
 pi_k      = prevalence_k(era, partner pool) × undiagnosed_fraction_k(era, partner pool)
-            (syphilis: ps_rate_per_100k / 1e5 × infectious_prevalence_factor)
+            (syphilis: ps_rate_per_100k / 1e5 × syphilis_underascertainment × untreated_duration_years)
 a_k,act   = per_act_k(act) × (1 − u_group · condom_effectiveness_k(act))
             × (1 − PrEP_eff)                       [HIV only]
             × (1 − vaccine_eff_k)                  [HBV, HPV; the full model applies vaccines per person instead]
@@ -169,24 +179,24 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 
 | Grade | Meaning | Rows |
 |---|---|---|
-| A | RCT, national probability survey, regulatory fact | 37 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 73 |
-| C | Weak, old, single-site, derived or extrapolated | 78 |
-| X | Our conjecture or a scenario choice | 123 |
+| A | RCT, national probability survey, regulatory fact | 41 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 77 |
+| C | Weak, old, single-site, derived or extrapolated | 83 |
+| X | Our conjecture or a scenario choice | 124 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 120 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 18 |
-| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 75 |
-| assumed | No usable source; our judgment (the note says why) | 60 |
-| scenario | Project choices (partners/yr, condom "very good" use, age at vaccination, HIV disclosure) | 4 |
-| definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections, undiagnosed fraction of curable STIs) | 34 |
+| measured | Taken directly from a source, possibly with a range we set | 121 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 19 |
+| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 84 |
+| assumed | No usable source; our judgment (the note says why) | 63 |
+| scenario | Project choices (age at vaccination, HIV disclosure) | 2 |
+| definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections, undiagnosed fraction of curable STIs) | 36 |
 
 - Every derived, extrapolated and assumed row has an explanatory note. `reference_model.py` fails validation if one doesn't.
-- 40 rows carry a source ID ending in `+`. These figures came from the earlier research report and were not re-retrieved; verify them before publishing.
+- 43 rows carry a source ID ending in `+`. These figures came from the earlier research report and were not re-retrieved; verify them before publishing.
 - There are no remaining placeholders. HPV and HBV QALYs are now derived (see their notes).
 
 ## Biggest gaps

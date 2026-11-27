@@ -2,7 +2,7 @@
 
 For pathogen k, a new partner from pool `pool` in era `e`:
 
-    pi_k        = prevalence x undiagnosed_fraction          (syphilis: P&S rate/1e5 x factor)
+    pi_k        = prevalence x undiagnosed_fraction          (syphilis: P&S rate/1e5 x under-ascertainment x untreated duration)
     a_k,act     = per_act x (1 - u_group x condom_eff) x (1 - PrEP) x HIV multiplier
     l_site      = sum over acts at the site of  log(1 - rate_act x a_k,act)     (log-escape per encounter)
     P_site(n)   = 1 - exp(n x l_site)                         n = encounters with this partner
@@ -169,23 +169,36 @@ class Model:
             ve = ve * (1 - g(f"hpv_prior_exposure_fraction_{band}", HPV))
         return ve, bool(age > max_age)
 
-    def vaccine_effect(self, pathogen, era, host, strategy) -> np.ndarray:
-        """Vaccine efficacy against `pathogen` for this strategy (0 if unvaccinated or no vaccine)."""
-        D = self.opt.n_draws
-        if self.cfg["strategies"][strategy]["vaccines"] != "era_available":
-            return np.zeros(D)
-        if pathogen == "hbv":
-            return self.draws.get("vaccine_efficacy", "hbv", era, host=host)
-        if pathogen == HPV:
-            return self.hpv_vaccine_effect(era, host)[0]
-        return np.zeros(D)
+    VACCINE_OF = {"hbv": "hbv", HPV: "hpv"}
 
-    def condom_use(self, mode, era, group):
+    def vaccine_effect(self, pathogen, era, host, strategy) -> np.ndarray:
+        """Share of people on this strategy protected against `pathogen` by vaccination.
+
+        `vaccines` is a list of chosen vaccines ([hbv, hpv]) giving the full vaccine efficacy,
+        or `cohort`: the age-cohort coverage a person has without choosing anything
+        (`vaccination_coverage`, for the no-prevention baseline) times efficacy."""
+        D = self.opt.n_draws
+        if pathogen not in self.VACCINE_OF:
+            return np.zeros(D)
+        vac = self.cfg["strategies"][strategy]["vaccines"]
+        if pathogen == "hbv":
+            ve = self.draws.get("vaccine_efficacy", "hbv", era, host=host)
+        else:
+            ve = self.hpv_vaccine_effect(era, host)[0]
+        if vac == "cohort":
+            return ve * self.draws.get("vaccination_coverage", pathogen, era, host=host)
+        return ve if self.VACCINE_OF[pathogen] in vac else np.zeros(D)
+
+    def condom_use(self, mode, era, group, pool):
+        """Probability a condom is used for an act of `group`: None (no condoms), 1 (always), or the
+        era- and pool-specific survey value (realistic)."""
         if mode == "none":
             return None
         if mode == "always":
             return np.ones(self.opt.n_draws)
-        return self.draws.get(f"condom_use_prob_{mode}", "all", era, act=group)
+        if mode != "realistic":
+            raise ValueError(f"unknown condom mode {mode!r}")
+        return self.draws.get("condom_use_prob_realistic", "all", era, population=pool, act=group)
 
     def discloses(self, strategy) -> bool:
         """Whether known-positive partners are excluded (a sexual-health conversation happens)."""
@@ -207,7 +220,9 @@ class Model:
         when the pool has site-specific rows)."""
         g = self.draws.get
         if pathogen == "syphilis":
-            prev = g("ps_rate_per_100k", pathogen, era, pool, act=act) / 1e5 * g("infectious_prevalence_factor", pathogen)
+            # reported cases x under-ascertainment x untreated infectious duration (the same draw that sets untreated days)
+            prev = (g("ps_rate_per_100k", pathogen, era, pool, act=act) / 1e5 * g("syphilis_underascertainment", pathogen)
+                    * g("untreated_duration_years", pathogen))
         else:
             prev = g("prevalence", pathogen, era, pool, act=act)
         undx = g("undiagnosed_fraction", pathogen, era, pool)
@@ -285,7 +300,7 @@ class Model:
                 a = a * (1 - g(f"prep_efficacy_{s['prep']}", "hiv", INTERVENTION_ERA, act=act))
             a = np.clip(a, 0, 1)
             group = self.act_group[act]
-            u = self.condom_use(s["condoms"][group], era, group)
+            u = self.condom_use(s["condoms"][group], era, group, pool)
             if u is not None:
                 a = a * (1 - u * g("condom_effectiveness", pathogen, act=act))
             return np.clip(a, 0, 1 - 1e-12)
@@ -418,10 +433,18 @@ class Model:
         st = self.cfg["strategies"][strategy]
         return st["native_era"] in (None, era) and pool in st.get("pools", [pool])
 
-    def native_strategies(self, pool) -> dict[str, str]:
-        """{strategy: native era} for the decade ideals of this pool, in config order."""
+    def native_strategies(self, pool, adherence=None) -> dict[str, str]:
+        """{strategy: native era} for the decade ideals of this pool, in config order, both
+        adherence levels unless `adherence` ("perfect" | "realistic") is given."""
         return {k: st["native_era"] for k, st in self.cfg["strategies"].items()
-                if st["native_era"] is not None and pool in st.get("pools", [pool])}
+                if st["native_era"] is not None and pool in st.get("pools", [pool])
+                and (adherence is None or st.get("adherence") == adherence)}
+
+    def strategy_base(self, strategy) -> str:
+        return self.cfg["strategies"][strategy].get("base", strategy)
+
+    def strategy_adherence(self, strategy) -> str | None:
+        return self.cfg["strategies"][strategy].get("adherence")
 
     def scenarios(self) -> list[tuple[str, str]]:
         return [(sc["profile"], sc["partner_pool"]) for sc in self.cfg["scenarios"]["profiles"]]

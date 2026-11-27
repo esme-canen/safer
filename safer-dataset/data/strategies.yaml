@@ -6,15 +6,25 @@
 # partner pool; the cross grid (every strategy in every era) separates the
 # effect of the strategy from the effect of the partner pool.
 #
-# condoms: per act type -> none | realistic | ideal | always
-#   realistic = condom_use_prob_realistic (era-specific survey data)
-#   ideal     = condom_use_prob_ideal ("very good" use, ~95% of acts)
-#   always    = every act (condom_effectiveness still applies)
-# vaccines: none | era_available
-#   era_available = HBV in all eras; HPV only if licensed for that sex in that era
+# Adherence (v0.10). A strategy is written once with abstract components, and
+# `adherence: [perfect, realistic]` expands it at load time into two concrete
+# strategies, `<name>_perfect` and `<name>_realistic`, with `base` and
+# `adherence` fields. `adherence_levels` says what each level means:
+#   condoms: true -> always (a condom on every act of that group; the
+#            consistent-use effectiveness rows then apply directly) under
+#            perfect, or condom_use_prob_realistic (era- and pool-specific
+#            survey data) under realistic. false -> no condoms.
+#   prep: none | oral | lenacapavir. `oral` resolves to
+#            prep_efficacy_oral_high_adherence (perfect) or
+#            prep_efficacy_oral_typical (realistic, trial intention-to-treat).
+#   doxypep and testing are the same at both levels until adherence data exist.
+# A strategy listing a single level keeps its name.
+#
+# vaccines: a list of [hbv, hpv] (the person chose to be vaccinated; HPV still
+#   needs a product licensed for their sex in that era), or `cohort`: the
+#   age-cohort coverage a 25-year-old had without choosing anything
+#   (vaccination_coverage rows), used by the no-prevention baseline.
 # testing_interval_days: null = symptom-driven care only
-# prep: none | oral_typical | oral_high_adherence | lenacapavir
-# doxypep: true | false
 # status_disclosure: true (default) | false. true = a sexual-health conversation surfaces known
 #   positive status, so only partners unaware of an infection count. false = known-positive partners
 #   with chronic infections are in the pool too (see diagnosed_relative_transmission).
@@ -22,64 +32,74 @@
 #   pool). A strategy is "native" in a cell when both its era and its pool match.
 #   Every strategy still runs in every cell of the cross grid.
 
+adherence_levels:
+  perfect:   {condoms: always,    prep_oral: oral_high_adherence}
+  realistic: {condoms: realistic, prep_oral: oral_typical}
+
 strategies:
   none:
-    label: "Baseline: no condoms, no vaccines, no testing, no status conversations"
+    label: "Baseline: no condoms, testing or status conversations; only age-cohort vaccination"
     native_era: null            # reference in every era and pool
-    status_disclosure: false    # partners who know they have a chronic infection (HIV, HSV-2, HBV) are in the pool
-    condoms: {vaginal: none, anal: none, oral: none}
-    vaccines: none
+    status_disclosure: false    # partners who know they have a chronic infection (HSV-2, HBV) are in the pool
+    condoms: {vaginal: false, anal: false, oral: false}
+    vaccines: cohort
     testing_interval_days: null
     prep: none
     doxypep: false
+    adherence: [perfect]
 
   ideal_1996:
     label: "1996 ideal: condoms"
     native_era: "1996"
     pools: [msw, wsm]
-    condoms: {vaginal: ideal, anal: ideal, oral: none}
-    vaccines: none
+    condoms: {vaginal: true, anal: true, oral: false}
+    vaccines: []                # HBV vaccine existed but was not yet in the public conversation for heterosexual adults
     testing_interval_days: null
     prep: none
     doxypep: false
+    adherence: [perfect, realistic]
 
   ideal_2006:
-    label: "2006 ideal: condoms + yearly testing"
+    label: "2006 ideal: condoms + HBV vaccine + yearly testing"
     native_era: "2006"
     pools: [msw, wsm]
-    condoms: {vaginal: ideal, anal: ideal, oral: none}
-    vaccines: none
+    condoms: {vaginal: true, anal: true, oral: false}
+    vaccines: [hbv]             # ACIP 2006: recommended for adults with more than one partner in six months (acip_hbv_adults_2006)
     testing_interval_days: 365
     prep: none
     doxypep: false
+    adherence: [perfect, realistic]
 
   ideal_2016:
     label: "2016 ideal: condoms + yearly testing + HBV/HPV vaccination"
     native_era: "2016"
     pools: [msw, wsm]
-    condoms: {vaginal: ideal, anal: ideal, oral: none}
-    vaccines: era_available
+    condoms: {vaginal: true, anal: true, oral: false}
+    vaccines: [hbv, hpv]
     testing_interval_days: 365
     prep: none                  # oral PrEP existed (2012) but was not the heterosexual norm
     doxypep: false
+    adherence: [perfect, realistic]
 
   ideal_2026_biomedical:
     label: "2026 ideal: PrEP + doxyPEP + vaccines + quarterly testing, no condoms"
     native_era: "2026"          # same package for every pool
-    condoms: {vaginal: none, anal: none, oral: none}
-    vaccines: era_available
+    condoms: {vaginal: false, anal: false, oral: false}
+    vaccines: [hbv, hpv]
     testing_interval_days: 90
-    prep: oral_high_adherence   # 'ideal' user; lenacapavir is a sensitivity option
+    prep: oral                  # lenacapavir is a sensitivity option
     doxypep: true
+    adherence: [perfect, realistic]
 
   ideal_2026_biomedical_condoms:
     label: "2026 ideal + condoms"
     native_era: "2026"
-    condoms: {vaginal: ideal, anal: ideal, oral: none}
-    vaccines: era_available
+    condoms: {vaginal: true, anal: true, oral: false}
+    vaccines: [hbv, hpv]
     testing_interval_days: 90
-    prep: oral_high_adherence
+    prep: oral
     doxypep: true
+    adherence: [perfect, realistic]
 
   # MSM decade ideals. They follow MSM-specific guidance of each era; 2026 uses
   # the shared 2026 strategies above.
@@ -87,31 +107,34 @@ strategies:
     label: "1996 MSM ideal: condoms + HBV vaccine"
     native_era: "1996"
     pools: [msm]
-    condoms: {vaginal: ideal, anal: ideal, oral: none}
-    vaccines: era_available     # HBV recommended for MSM since 1982 (ACIP); no HPV vaccine yet
+    condoms: {vaginal: true, anal: true, oral: false}
+    vaccines: [hbv]             # HBV recommended for MSM since 1982 (ACIP); no HPV vaccine yet
     testing_interval_days: null
     prep: none
     doxypep: false
+    adherence: [perfect, realistic]
 
   ideal_msm_2006:
     label: "2006 MSM ideal: condoms + HBV vaccine + testing every 6 months"
     native_era: "2006"
     pools: [msm]
-    condoms: {vaginal: ideal, anal: ideal, oral: none}
-    vaccines: era_available     # HPV vaccine not licensed for males until 2009
+    condoms: {vaginal: true, anal: true, oral: false}
+    vaccines: [hbv]             # HPV vaccine not licensed for males until 2009
     testing_interval_days: 182  # CDC 2006: 3-6 months for MSM with multiple/anonymous partners
     prep: none
     doxypep: false
+    adherence: [perfect, realistic]
 
   ideal_msm_2016:
     label: "2016 MSM ideal: condoms + PrEP + vaccines + quarterly testing"
     native_era: "2016"
     pools: [msm]
-    condoms: {vaginal: ideal, anal: ideal, oral: none}
-    vaccines: era_available
+    condoms: {vaginal: true, anal: true, oral: false}
+    vaccines: [hbv, hpv]
     testing_interval_days: 91   # PrEP guideline 2014: HIV every 3 months, STIs every 3-6
-    prep: oral_high_adherence
+    prep: oral
     doxypep: false
+    adherence: [perfect, realistic]
 
 # What existed in each era. A component used before it existed is flagged
 # 'anachronistic' in the cross grid (allowed, but it is a counterfactual).

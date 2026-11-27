@@ -39,13 +39,13 @@ STRATEGY_COLORS = {
 STRATEGY_LABELS = {
     "none": "No prevention",
     "ideal_1996": "1996 ideal: condoms",
-    "ideal_2006": "2006 ideal: + yearly testing",
+    "ideal_2006": "2006 ideal: + HBV vaccine, yearly testing",
     "ideal_2016": "2016 ideal: + HBV/HPV vaccines",
     "ideal_2026_biomedical": "2026 biomedical (no condoms)",
     "ideal_2026_biomedical_condoms": "2026 biomedical + condoms",
     "ideal_msm_1996": "1996 MSM ideal: condoms + HBV vaccine",
     "ideal_msm_2006": "2006 MSM ideal: + 6-monthly testing",
-    "ideal_msm_2016": "2016 MSM ideal: + PrEP, quarterly testing",
+    "ideal_msm_2016": "2016 MSM ideal: + HPV vaccine, PrEP, quarterly testing",
 }
 PATHOGEN_LABELS = {
     "hiv": "HIV", "chlamydia": "Chlamydia", "gonorrhea": "Gonorrhea", "trichomoniasis": "Trichomoniasis",
@@ -71,12 +71,35 @@ PROFILE_SHORT = {
 }
 
 
+ADHERENCE_SUFFIXES = ("_perfect", "_realistic")
+
+
+def strategy_base(s):
+    for suf in ADHERENCE_SUFFIXES:
+        if s.endswith(suf):
+            return s[: -len(suf)]
+    return s
+
+
+def strategy_adherence(s):
+    for suf in ADHERENCE_SUFFIXES:
+        if s.endswith(suf):
+            return suf[1:]
+    return None
+
+
 def strategy_color(s):
-    return STRATEGY_COLORS.get(s, INK_2)
+    return STRATEGY_COLORS.get(strategy_base(s), INK_2)
 
 
-def strategy_label(s):
-    return STRATEGY_LABELS.get(s, s)
+def strategy_label(s, adherence=True):
+    base = STRATEGY_LABELS.get(strategy_base(s), strategy_base(s))
+    adh = strategy_adherence(s)
+    return f"{base} · {adh}" if adh and adherence else base
+
+
+def is_realistic(s):
+    return strategy_adherence(s) == "realistic"
 
 
 def style():
@@ -99,8 +122,9 @@ def forest(ax, df: pd.DataFrame, metric: str, label_col: str = "label", color_co
     y = np.arange(len(df))[::-1]
     for yi, (_, r) in zip(y, df.iterrows()):
         c = strategy_color(r[color_col])
+        hollow = is_realistic(r[color_col])
         ax.plot([r[f"{metric}_p05"], r[f"{metric}_p95"]], [yi, yi], color=c, lw=2, alpha=0.55)
-        ax.plot(r[f"{metric}_median"], yi, "o", ms=7, color=c, mec=SURFACE, mew=1.5)
+        ax.plot(r[f"{metric}_median"], yi, "o", ms=7, color=SURFACE if hollow else c, mec=c if hollow else SURFACE, mew=1.8)
     ax.set_yticks(y, df[label_col])
     ax.grid(axis="y", visible=False)
     ax.tick_params(axis="y", length=0)
@@ -200,7 +224,7 @@ def curves(ax, run, cells: dict, metric: str, partners=np.arange(1, 31), band=(0
         c = strategy_color(cell.strategy)
         if band_for is None or name in band_for:
             ax.fill_between(partners, qs[:, 0], qs[:, 2], color=c, alpha=0.15, lw=0)
-        ax.plot(partners, qs[:, 1], color=c, label=name)
+        ax.plot(partners, qs[:, 1], color=c, label=name, ls="--" if is_realistic(cell.strategy) else "-")
         if label_ends:
             ax.annotate(name, (partners[-1], qs[-1, 1]), xytext=(6, 0), textcoords="offset points",
                         va="center", fontsize=8.5, color=INK_2)

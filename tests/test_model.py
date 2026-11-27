@@ -79,11 +79,11 @@ def test_matches_reference_model(ds):
 
 
 def test_monotone_in_partners_and_condoms(ds):
-    run = Model(ds, Options(n_draws=2000)).run(eras=["2026"], strategies=["ideal_2026_biomedical",
-                                                                          "ideal_2026_biomedical_condoms"])
+    run = Model(ds, Options(n_draws=2000)).run(eras=["2026"], strategies=["ideal_2026_biomedical_perfect",
+                                                                          "ideal_2026_biomedical_condoms_perfect"])
     for prof in ("receptive_vaginal", "insertive_vaginal"):
-        bio = run.cell(prof, "2026", "ideal_2026_biomedical")
-        both = run.cell(prof, "2026", "ideal_2026_biomedical_condoms")
+        bio = run.cell(prof, "2026", "ideal_2026_biomedical_perfect")
+        both = run.cell(prof, "2026", "ideal_2026_biomedical_condoms_perfect")
         assert np.all(run.metrics(bio, 5)["p_any"] <= run.metrics(bio, 15)["p_any"])
         assert np.all(run.metrics(both, 5)["p_any"] <= run.metrics(bio, 5)["p_any"] + 1e-12)
 
@@ -91,16 +91,20 @@ def test_monotone_in_partners_and_condoms(ds):
 @pytest.fixture(scope="module")
 def msm_run(ds):
     return Model(ds, Options(n_draws=3000)).run(
-        eras=["2026"], strategies=["none", "ideal_2026_biomedical"],
+        eras=["2026"], strategies=["none", "ideal_2026_biomedical_perfect"],
         scenarios=[("receptive_anal", "msm"), ("insertive_anal", "msm"), ("versatile_anal", "msm")])
 
 
 def test_native_strategies_by_pool(ds):
     m = Model(ds, Options(n_draws=10))
-    assert m.native_strategies("msm") == {"ideal_msm_1996": "1996", "ideal_msm_2006": "2006", "ideal_msm_2016": "2016",
-                                          "ideal_2026_biomedical": "2026", "ideal_2026_biomedical_condoms": "2026"}
-    assert "ideal_msm_2016" not in m.native_strategies("wsm")
-    assert m.native("none", "1996", "msm") and not m.native("ideal_2016", "2016", "msm")
+    assert m.native_strategies("msm", "perfect") == {
+        "ideal_msm_1996_perfect": "1996", "ideal_msm_2006_perfect": "2006", "ideal_msm_2016_perfect": "2016",
+        "ideal_2026_biomedical_perfect": "2026", "ideal_2026_biomedical_condoms_perfect": "2026"}
+    assert len(m.native_strategies("msm")) == 10 and "ideal_msm_2016_realistic" in m.native_strategies("msm")
+    assert "ideal_msm_2016_perfect" not in m.native_strategies("wsm")
+    assert m.native("none", "1996", "msm") and not m.native("ideal_2016_perfect", "2016", "msm")
+    assert m.strategy_base("ideal_msm_2016_realistic") == "ideal_msm_2016"
+    assert m.strategy_adherence("none") == "perfect"   # single-level strategies keep their name
 
 
 def test_msm_roles(msm_run):
@@ -138,12 +142,13 @@ def test_prep_efficacy_is_route_specific(ds):
 def test_vaccines_act_per_person(ds):
     """Per-person vaccine protection scales annual risk and expected infections by (1 - VE),
     whatever the number of partners; per-act protection is weaker for high per-act risks."""
-    kw = dict(eras=["2026"], strategies=["ideal_2026_biomedical"], scenarios=[("receptive_vaginal", "msw")])
-    pp = Model(ds, Options(n_draws=2000)).run(**kw)
-    pa = Model(ds, Options(n_draws=2000, vaccines="per_act")).run(**kw)
-    c = Cell("receptive_vaginal", "msw", "2026", "ideal_2026_biomedical")
+    kw = dict(eras=["2026"], strategies=["ideal_2026_biomedical_perfect"], scenarios=[("receptive_vaginal", "msw")])
+    bare = _bare(ds)      # an unvaccinated, disclosing, no-intervention strategy
+    pp = Model(bare, Options(n_draws=2000)).run(**kw)
+    pa = Model(bare, Options(n_draws=2000, vaccines="per_act")).run(**kw)
+    c = Cell("receptive_vaginal", "msw", "2026", "ideal_2026_biomedical_perfect")
     ve = pp.model.hpv_vaccine_effect("2026", "f")[0]
-    unvacc = pa.model.per_partner_risk("hpv9v", "2026", "receptive_vaginal", "msw", "none")
+    unvacc = pa.model.per_partner_risk("hpv9v", "2026", "receptive_vaginal", "msw", "bare")
     for N in (2, 15):
         m = pp.metrics(c, N)
         np.testing.assert_allclose(m["annual_hpv9v"], (1 - ve) * -np.expm1(N * np.log1p(-unvacc)), rtol=1e-6)
@@ -156,9 +161,9 @@ def test_vaccines_act_per_person(ds):
 def test_other_hpv_types(ds):
     """Non-9v high-risk HPV: unaffected by the vaccine, and excluded from P(any) excl. HPV."""
     run = Model(ds, Options(n_draws=2000)).run(eras=["2026"], scenarios=[("receptive_vaginal", "msw")],
-                                               strategies=["none", "ideal_2026_biomedical"])
+                                               strategies=["none", "ideal_2026_biomedical_perfect"])
     none = run.metrics(Cell("receptive_vaginal", "msw", "2026", "none"), 5)
-    bio = run.metrics(Cell("receptive_vaginal", "msw", "2026", "ideal_2026_biomedical"), 5)
+    bio = run.metrics(Cell("receptive_vaginal", "msw", "2026", "ideal_2026_biomedical_perfect"), 5)
     assert np.median(none["annual_hpv_other"]) > 0.01
     # bio uses no condoms and doxyPEP/PrEP don't touch HPV, so only the vaccine could change it
     np.testing.assert_allclose(bio["annual_hpv_other"], none["annual_hpv_other"])
@@ -172,12 +177,12 @@ def test_baseline_includes_known_positive_partners(ds):
     HBV count: HSV-2 risk is higher than under 2026 bio (which only drops condoms, absent in both).
     Curable infections and HIV (always disclosed) are unaffected."""
     sc = [("receptive_vaginal", "msw")]
-    kw = dict(eras=["2026"], scenarios=sc, strategies=["none", "ideal_2026_biomedical"])
+    kw = dict(eras=["2026"], scenarios=sc, strategies=["none", "ideal_2026_biomedical_perfect"])
     run = Model(ds, Options(n_draws=2000)).run(**kw)
     ref = Model(ds, Options(n_draws=2000, status_disclosure="always")).run(**kw)
     c = Cell("receptive_vaginal", "msw", "2026", "none")
     none, none_ref = run.metrics(c, 5), ref.metrics(c, 5)
-    bio = run.metrics(Cell("receptive_vaginal", "msw", "2026", "ideal_2026_biomedical"), 5)
+    bio = run.metrics(Cell("receptive_vaginal", "msw", "2026", "ideal_2026_biomedical_perfect"), 5)
     assert np.median(none["annual_hsv2"] / bio["annual_hsv2"]) > 1.05
     assert np.median(none["annual_hbv"] / none_ref["annual_hbv"]) > 1.05
     for k in ("chlamydia", "hiv"):
@@ -205,7 +210,7 @@ def test_hsv2_serology_correction(ds):
 
 def _bare(ds):
     """A disclosing strategy with no interventions at all."""
-    return ds.with_strategies({"bare": dict(base="ideal_1996", condoms={"vaginal": "none", "anal": "none", "oral": "none"})})
+    return ds.with_strategies({"bare": dict(base="ideal_1996_perfect", condoms={"vaginal": "none", "anal": "none", "oral": "none"})})
 
 
 def test_fractional_acts_are_per_encounter(ds):
@@ -272,12 +277,7 @@ def test_validate_rejects_inconsistent_lognormal(ds):
 def test_every_dataset_row_is_consulted(ds):
     """No row is dead: every dataset row is reached by some supported configuration. A row that
     only an omitted lookup key could reach would show up here."""
-    variants = {
-        "typical": dict(base="ideal_2026_biomedical", prep="oral_typical"),
-        "lena": dict(base="ideal_2026_biomedical", prep="lenacapavir"),
-        "realistic": dict(base="ideal_2016", condoms={"vaginal": "realistic", "anal": "realistic", "oral": "none"}),
-        "msm_realistic": dict(base="ideal_msm_2016", condoms={"vaginal": "realistic", "anal": "realistic", "oral": "none"}),
-    }
+    variants = {"lena": dict(base="ideal_2026_biomedical_perfect", prep="lenacapavir")}
     used = set()
     models = [Model(ds, Options(n_draws=4)), Model(ds.with_strategies(variants), Options(n_draws=4)),
               Model(ds, Options(n_draws=4, vaccines="per_act", hpv_prior_exposure=True)),
@@ -289,3 +289,46 @@ def test_every_dataset_row_is_consulted(ds):
         used |= {m.ds.match("acts_per_partnership")}
     unused = sorted(ds.row_label(i) for i in range(len(ds.rows)) if i not in used)
     assert unused == [], unused
+
+
+def test_adherence_levels(ds):
+    """Each ideal expands into perfect and realistic strategies; realistic has at least the risk of
+    perfect for every pathogen, strictly more where condoms or PrEP matter; msm realistic condoms
+    use the msm rows."""
+    st = ds.config["strategies"]
+    assert st["ideal_2016_perfect"]["condoms"] == {"vaginal": "always", "anal": "always", "oral": "none"}
+    assert st["ideal_2016_realistic"]["condoms"]["vaginal"] == "realistic"
+    assert st["ideal_2026_biomedical_perfect"]["prep"] == "oral_high_adherence"
+    assert st["ideal_2026_biomedical_realistic"]["prep"] == "oral_typical"
+    assert st["none"]["vaccines"] == "cohort" and "adherence" in st["none"]
+    m = Model(ds, Options(n_draws=500))
+    for k in m.pathogens:
+        p = m.per_partner_risk(k, "2016", "receptive_anal", "msm", "ideal_msm_2016_perfect")
+        r = m.per_partner_risk(k, "2016", "receptive_anal", "msm", "ideal_msm_2016_realistic")
+        assert np.all(r >= p - 1e-12), k
+    assert np.median(m.per_partner_risk("hiv", "2016", "receptive_anal", "msm", "ideal_msm_2016_realistic")) > \
+        2 * np.median(m.per_partner_risk("hiv", "2016", "receptive_anal", "msm", "ideal_msm_2016_perfect"))
+    g = m.draws.get
+    assert np.median(g("condom_use_prob_realistic", "all", "2016", "msm", act="anal")) != \
+        np.median(g("condom_use_prob_realistic", "all", "2016", "msw", act="anal"))
+
+
+def test_cohort_vaccination_in_baseline(ds):
+    """The baseline's vaccine protection is coverage x efficacy; chosen vaccines give full efficacy."""
+    m = Model(ds, Options(n_draws=300))
+    g = m.draws.get
+    cov = g("vaccination_coverage", "hbv", "2026")
+    ve = g("vaccine_efficacy", "hbv", "2026")
+    np.testing.assert_allclose(m.vaccine_effect("hbv", "2026", "m", "none"), cov * ve)
+    np.testing.assert_allclose(m.vaccine_effect("hbv", "2026", "m", "ideal_2016_perfect"), ve)
+    assert np.all(m.vaccine_effect("hbv", "1996", "m", "ideal_1996_perfect") == 0)
+    assert np.all(m.vaccine_effect("hbv", "2006", "f", "ideal_2006_perfect") > 0)
+
+
+def test_syphilis_duration_is_shared(ds):
+    """Prevalence and untreated days use the same untreated-duration draw."""
+    m = Model(ds, Options(n_draws=300))
+    g = m.draws.get
+    d = g("untreated_duration_years", "syphilis")
+    expected = g("ps_rate_per_100k", "syphilis", "2026", "msm") / 1e5 * g("syphilis_underascertainment", "syphilis") * d
+    np.testing.assert_allclose(m.partner_prevalence("syphilis", "2026", "msm"), expected)

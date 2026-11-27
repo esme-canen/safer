@@ -48,17 +48,17 @@ md(r'''
 | insertive anal | anal, insertive | oral | MSM |
 | versatile anal | anal, each role on half of encounters | oral | MSM |
 
-**Strategies** are each decade's "responsible" ideal for that pool, with very good condom use (~95% of vaginal/anal acts, never oral). MSM ideals follow MSM guidance in each era: HBV vaccine since 1982, 3–6-monthly testing from 2006, PrEP from 2016. Both pools share the 2026 strategies.
+**Strategies** are each decade's "responsible" ideal for that pool. Each runs at two **adherence** levels: *perfect* (a condom on every vaginal and anal act, never oral; PrEP at high adherence) and *realistic* (era- and pool-specific survey condom use; PrEP at trial-typical adherence). DoxyPEP and testing are the same at both levels. MSM ideals follow MSM guidance in each era: HBV vaccine since 1982, 3–6-monthly testing from 2006, PrEP from 2016. Both pools share the 2026 strategies.
 
 | Decade | MSW / WSM pools | MSM pool |
 |---|---|---|
 | 1996 | condoms | condoms + HBV vaccine |
-| 2006 | + yearly testing | + testing every 6 months |
+| 2006 | + HBV vaccine, yearly testing | + testing every 6 months |
 | 2016 | + HBV/HPV vaccines | + HPV vaccine, oral PrEP, quarterly testing |
 | 2026 | PrEP + doxyPEP + vaccines + quarterly testing, **no condoms** | same |
 | 2026 | the same **+ condoms** | same |
 
-Every strategy includes a **sexual-health conversation**, so a partner who knows they have an infection says so, and you don't have sex with them. The **no-prevention baseline** has no condoms, vaccines, testing *or* conversation, so partners who know they have HSV-2 or hepatitis B are in its pool too. People with HIV are assumed always to disclose, conversation or not. In every strategy, including the baseline, nobody has sex while symptomatic, and symptomatic curable infections get treated.
+Every strategy includes a **sexual-health conversation**, so a partner who knows they have an infection says so, and you don't have sex with them. The **no-prevention baseline** has no condoms, testing *or* conversation, so partners who know they have HSV-2 or hepatitis B are in its pool too. It does carry the vaccination a 25-year-old of that era had without choosing anything (infant hepatitis B and adolescent HPV coverage by birth cohort), so in 2016 and 2026 the baseline is partly vaccinated. People with HIV are assumed always to disclose, conversation or not. In every strategy, including the baseline, nobody has sex while symptomatic, and symptomatic curable infections get treated.
 
 **Model.** For pathogen *k* and one new partner, each act carries a per-act transmission probability reduced by condoms and PrEP. DoxyPEP acts on *your* exposed site. Vaccines (HBV, HPV) protect per person: a share VE of vaccinees cannot be infected. The HPV outcome is a *new* vaccine-type infection, so the vaccine works at its type-naive efficacy (§11a). Which of the *partner's* sites an act draws on matters when prevalence is site-specific. In the MSM pool, chlamydia, gonorrhea and HPV prevalence differ sharply by site: receptive anal sex exposes you to the partner's urethra, insertive anal sex to their rectum. There the partner's sites are treated as independent infections. In the heterosexual pools, a partner has one any-site infection. Annual risk is $(1-VE_k)\,[1-(1-P_k)^N]$, Only partners *unaware* of an infection count, except in the baseline. There, diagnosed partners with HSV-2 or hepatitis B are added, at about their usual infectiousness. Diagnosed HIV is always disclosed, and diagnosed curable infections are treated, so they add nothing.
 
@@ -114,26 +114,28 @@ print(f"dataset: {ds.root}  ({len(ds.rows)} rows, {len(ds.sources)} sources) —
 ''')
 
 md(r'''
-## Findings so far (dataset v0.9, default seed)
+## Findings so far (dataset v0.10, default seed)
 
 *Written from this notebook's own outputs. Re-check these against the cells below whenever the dataset changes.*
 
-All figures are at 5 new partners a year. "Beats" means a lower value in that share of paired parameter draws. "Bio" is the 2026 biomedical package without condoms.
+All figures are at 5 new partners a year. "Beats" means a lower value in that share of paired parameter draws. "Bio" is the 2026 biomedical package without condoms. Every ideal runs at two adherence levels (§3, §8): **perfect** (a condom on every vaginal/anal act, high-adherence PrEP) and **realistic** (survey condom use, trial-typical PrEP adherence). Numbers are at perfect adherence unless stated.
+
+**Adherence decides the ranking.** Realistic condom use multiplies the QALYs of the condom-based 2016 ideal by 1.35–1.37× (heterosexual) and by 2.7× (insertive anal) to 8–12× (receptive and versatile anal, where PrEP adherence also slips). Realistic PrEP adherence multiplies the 2026 package's QALYs by 3.4× (insertive anal) to 8.5× (receptive anal), and barely changes it for heterosexuals. So at realistic adherence 2026 bio beats the 2016 ideal in every heterosexual scenario, while for receptive and versatile anal sex the two become a toss-up.
 
 **Heterosexual pools (receptive vaginal / MSW, insertive vaginal / WSM)**
 
-1. **2026 bio vs the 2016 ideal on QALYs: bio usually wins for receptive, a toss-up leaning the other way for insertive.** The QALY ratio is 0.77 (90% interval 0.46–1.21) for receptive, with bio winning 82% of draws. For insertive it is 1.04 (0.82–1.30), with bio winning 37%: dropping condoms raises non-vaccine HPV, which is a large share of the small burden men carry in this scenario. Excluding HPV, infection probabilities are similar: ratios 0.88 and 0.94, with bio winning 71% and 63% of draws.
+1. **2026 bio vs the 2016 ideal on QALYs depends on adherence.** At perfect adherence bio usually wins for receptive (ratio 0.80, 90% interval 0.47–1.29, bio winning 77% of draws) and the comparison leans the other way for insertive (1.08, 0.83–1.36, bio winning 31%): dropping condoms raises non-vaccine HPV, which is a large share of the small burden men carry in this scenario. At realistic adherence bio wins clearly in both: 0.58 (0.37–0.87, 99%) for receptive and 0.80 (0.64–0.98, 97%) for insertive. Excluding HPV, infection probabilities are similar at perfect adherence (ratios 0.91 and 0.98) and favour bio at realistic adherence (0.69 and 0.73, bio winning 97–99%).
 2. **Uncertain inputs decide it.** For receptive: doxyPEP efficacy at the cervicovaginal site (grade X, extrapolated), and chlamydia condom effectiveness. For insertive QALYs: WSM-pool 9v-type HPV prevalence in 2016 and 2026, chlamydia QALYs in men, and QALYs per non-vaccine HPV infection in men. For insertive infection counts: 2026 trichomoniasis prevalence and the assumed condom effectiveness against trichomoniasis.
 3. **PrEP barely moves total burden**, because annual HIV risk is below 10⁻⁶. DoxyPEP matters more: removing it raises 2026 QALYs for receptive by about 80% (×1.8).
-4. **About half the gain from 1996 to 2026 is the partner pool, not the strategy.** Running the 1996 ideal against the 2026 pool cuts QALYs by 30% (receptive) and 50% (insertive).
+4. **About half the gain from 1996 to 2026 is the partner pool, not the strategy.** Running the 1996 ideal against the 2026 pool cuts QALYs by 28% (receptive) and 49% (insertive).
 
 **MSM pool (receptive, insertive, versatile anal)**
 
-5. **HIV dominates lifetime burden until PrEP arrives.** The MSM decade ideals cut QALYs sharply over time: 2026 bio comes to 3.4% of the 1996 MSM ideal for receptive and 7.8% for insertive. Most of that drop is PrEP. Without PrEP, the 2016 MSM ideal loses about 10× more QALYs for receptive.
-6. **2026 bio vs the 2016 MSM ideal (condoms + PrEP + quarterly testing): the two measures disagree.**
-   - Bio has *fewer infections*, because doxyPEP cuts bacterial STIs. The ratio of P(any, excl. HPV) is 0.57 for receptive, 0.45 for insertive and 0.54 for versatile, with bio winning in 94–99.9% of draws.
-   - Bio has *more lifetime burden* for receptive and versatile partners: QALY ratio 1.43 (0.90–2.34), bio winning only 10% of draws; versatile 1.20 (0.78–1.90), winning 24%. Dropping condoms gives back HIV protection that high-adherence oral PrEP does not fully replace for receptive anal sex.
-   - For insertive partners, bio usually wins on QALYs too: 0.73 (0.49–1.08), winning 91% of draws, mainly through less syphilis.
+5. **HIV dominates lifetime burden until PrEP arrives.** The MSM decade ideals cut QALYs sharply over time: 2026 bio comes to 3.9% of the 1996 MSM ideal for receptive and 8.6% for insertive. Most of that drop is PrEP. Without PrEP, the 2016 MSM ideal loses about 9.5× more QALYs for receptive.
+6. **2026 bio vs the 2016 MSM ideal (condoms + PrEP + quarterly testing): the two measures disagree, and adherence matters.**
+   - Bio has *fewer infections* at either adherence level, because doxyPEP cuts bacterial STIs. The ratio of P(any, excl. HPV) is 0.58 for receptive, 0.45 for insertive and 0.55 for versatile at perfect adherence (bio winning 94–99.9% of draws), and 0.56 / 0.41 / 0.51 at realistic.
+   - At perfect adherence bio has *more lifetime burden* for receptive and versatile partners: QALY ratio 1.50 (0.92–2.55), bio winning only 8% of draws; versatile 1.24 (0.79–2.02), winning 22%. Dropping condoms gives back HIV protection that high-adherence oral PrEP does not fully replace for receptive anal sex. For insertive partners bio usually wins: 0.73 (0.49–1.09), 90%.
+   - At realistic adherence the QALY comparison becomes a toss-up for receptive (1.13, 0.75–1.70, bio winning 32%) and versatile (1.11, 0.75–1.66, 34%), and insertive leans to bio (0.90, 0.64–1.31, 68%): imperfect condom use costs the 2016 ideal more than imperfect PrEP adherence costs bio.
 7. **What decides the QALY comparison:**
    - PrEP efficacy for anal exposure (grade B, modelled from drug levels)
    - lifetime QALYs per HIV infection in 2026 (grade X)
@@ -141,27 +143,27 @@ All figures are at 5 new partners a year. "Beats" means a lower value in that sh
    - the syphilis infectious-prevalence factor (grade X), which leads for insertive partners along with syphilis QALYs (grade B)
 
    For the infection-count comparison, the main driver is assumed partner *urethral* gonorrhea prevalence (grade X; NHBS did not test urethral sites).
-8. **Adding condoms to 2026 bio** cuts QALYs by 36–59% (lower in every draw), but infections excluding HPV only by 12–16%. Condoms don't cover oral sex, and doxyPEP already handles most bacterial STIs.
-9. **Lenacapavir instead of oral PrEP** lowers the receptive-anal QALYs of the bio package by about 43%. **Typical adherence** roughly quadruples them (×4.2). For MSM, PrEP adherence is the biggest strategy lever.
+8. **Adding condoms to 2026 bio** cuts QALYs by 37–63% at perfect adherence and 12–27% at realistic (lower in every draw), but infections excluding HPV only by 13–17%. Condoms don't cover oral sex, and doxyPEP already handles most bacterial STIs.
+9. **Lenacapavir instead of oral PrEP** lowers the receptive-anal QALYs of the bio package by about 43%. **Realistic PrEP adherence** multiplies them by 8.5× (4.7–18) for receptive anal and 3.4× for insertive. For MSM, PrEP adherence is the biggest strategy lever.
 10. **Roles differ as expected.** Receptive anal carries about 10× the HIV risk of insertive anal. Insertive anal carries more chlamydia and HPV, because the partner's rectum is the most commonly infected site.
-11. **Pool effect.** Bacterial STIs in the MSM pool rose from 1996 to 2026, so the 1996 MSM ideal does *worse* on infections against the 2026 pool (×1.4–1.5). It does far better on QALYs (×0.18–0.24), because the share of MSM partners with undiagnosed HIV fell.
+11. **Pool effect.** Bacterial STIs in the MSM pool rose from 1996 to 2026, so the 1996 MSM ideal does *worse* on infections against the 2026 pool (×1.45–1.5). It does far better on QALYs (×0.19–0.33). Part of that is the fall in MSM partners with undiagnosed HIV; part is the assumed fall in QALYs lost per HIV infection (13 in 1996 to 5 in 2026, grade X), which the cross grid also changes.
 
 **Per pathogen (§5)**
 
 12. **2026 bio trades some infections for others.** Against the 2016 ideal it lowers chlamydia (bio lower in 89–100% of draws), gonorrhea (57–97%) and, for MSM, syphilis (100%). But without condoms it raises the infections that neither PrEP nor doxyPEP covers:
-    - HSV-2 is about 3.5× higher for receptive vaginal and 4.4× for receptive anal; bio is never lower in any draw.
-    - 9v-type HPV is about 1.0–1.4× higher, with bio lower in 5–47% of draws. Both strategies include the HPV vaccine, so the difference is mostly the condoms.
-    - Non-vaccine high-risk HPV is 1.4–1.7× higher, with bio lower in no draw: only condoms act on it.
-    - For the heterosexual pools, trichomoniasis is higher (bio lower in 2–8%) and so is hepatitis B.
-    - For receptive and versatile anal sex, HIV is about 2.5× higher (0.052% vs 0.021% a year for receptive), with bio lower in no draw. For insertive it is 1.8× higher, with bio lower in 1% of draws.
-13. **The largest single risks under the 2026 strategies** are non-vaccine high-risk HPV (22–54% a year), gonorrhea for MSM (6–8%, since doxyPEP works least well against it), 9v-type HPV (1.6–6.3%, counting only new infections in a vaccinated person) and trichomoniasis for insertive vaginal sex (3–5%). Heterosexual HIV risk is below one in a million a year under bio.
+    - HSV-2 is about 4.6× higher for receptive vaginal and 5.7× for receptive anal; bio is never lower in any draw.
+    - 9v-type HPV is about 1.1–1.4× higher, with bio lower in 4–42% of draws. Both strategies include the HPV vaccine, so the difference is mostly the condoms.
+    - Non-vaccine high-risk HPV is 1.5–1.7× higher, with bio lower in no draw: only condoms act on it.
+    - For the heterosexual pools, trichomoniasis is higher (bio lower in 1–6%) and so is hepatitis B.
+    - For receptive and versatile anal sex, HIV is about 2.8× higher, with bio lower in no draw. For insertive it is 2.0× higher, with bio lower in 1% of draws.
+13. **The largest single risks under the 2026 strategies** are non-vaccine high-risk HPV (21–54% a year), gonorrhea for MSM (6–8%, since doxyPEP works least well against it), 9v-type HPV (1.5–6.1%, counting only new infections in a vaccinated person) and trichomoniasis for insertive vaginal sex (3–5%). Heterosexual HIV risk is below one in a million a year under bio.
 14. **Oral sex carries a large and growing share of bacterial STI risk, because no strategy uses barriers for it (§5a).**
-    - For MSM, oral sex accounts for 50–72% of expected infections excluding HPV under the 2016 ideal, 46–72% under 2026 bio, and 59–84% under 2026 bio + condoms. For gonorrhea the share is 50–90% under the 2026 strategies, and highest for insertive partners.
-    - In the heterosexual scenarios the share of all infections excluding HPV is smaller (4–20%), because chlamydia and trichomoniasis dominate the count. It is large for syphilis (30–61% under the 2026 strategies) and for HSV-2 once condoms are used (57–65%).
+    - For MSM, oral sex accounts for 52–73% of expected infections excluding HPV under the 2016 ideal, 46–72% under 2026 bio, and 60–84% under 2026 bio + condoms. For gonorrhea the share is 50–91% under the 2026 strategies, and highest for insertive partners.
+    - In the heterosexual scenarios the share of all infections excluding HPV is smaller (3–21%), because chlamydia and trichomoniasis dominate the count. It is large for syphilis (29–60% under the 2026 strategies) and for HSV-2 once condoms are used (66–70%).
     - The heterosexual shares are probably understated: those pools have no separate throat prevalence, and kissing is not modelled.
 15. **Non-vaccine high-risk HPV (types 35/39/51/56/59/66/68) is now the most common infection, but carries modest harm (§5).**
-    - No vaccine covers these types, so their risk is the same with or without vaccination: about 33% a year in the heterosexual scenarios and 33–54% for MSM under 2026 bio, and 22–36% with condoms. It dominates P(any) once the vaccine has removed most 9v-type risk.
-    - Per infection they carry about 15% of a 9v-type infection's harm for women (mostly cervical precancer and ~11% of HPV-attributable cervical cancers) and less for men. They are 13–14% of 2026 QALYs for receptive vaginal, 39% for insertive vaginal (where total burden is small), and 2–16% for MSM.
+    - No vaccine covers these types, so their risk is the same with or without vaccination: about 30–33% a year in the heterosexual scenarios and 33–54% for MSM under 2026 bio, and 21–34% with condoms. It dominates P(any) once the vaccine has removed most 9v-type risk.
+    - Per infection they carry about 15% of a 9v-type infection's harm for women (mostly cervical precancer and ~11% of HPV-attributable cervical cancers) and less for men. They are 12–13% of 2026 QALYs for receptive vaginal, 38% for insertive vaginal (where total burden is small), and 2–16% for MSM.
     - The annual risk inherits the assumed (grade X) HPV per-act values, so it is high and uncertain. Partner prevalence (~12%) is derived from NHANES; the MSM anal value is assumed.
 
 16. **What the sexual-health conversation is worth: little, for these pathogens.** Only the no-prevention baseline lacks it, and HIV is assumed always disclosed. Letting known-positive partners back in raises the baseline's HSV-2 risk only about 1.17× in 2026 (~87% of people with HSV-2 have never been diagnosed) and hepatitis B about 1.4×. Total QALYs rise by less than 4%.
@@ -198,21 +200,24 @@ summary = run.summary(partners=(2, 5, 15))
 native = summary[summary.native].copy()
 native["label"] = native.era + " · " + native.strategy.map(strategy_label)
 
-def ideal(pool, era):
-    # The (first) decade ideal of `pool` native to `era`
-    return next(s for s, e in model.native_strategies(pool).items() if e == era)
+BIO, BIOC = "ideal_2026_biomedical_perfect", "ideal_2026_biomedical_condoms_perfect"
+STRATEGY_POS = {s: i for i, s in enumerate(model.cfg["strategies"])}   # config order: perfect before realistic
 
-def decade_cells(prof, pool):
-    return {strategy_label(s): run.cell(prof, e, s, pool) for s, e in model.native_strategies(pool).items()}
+def ideal(pool, era, adherence="perfect"):
+    # The decade ideal of `pool` native to `era`, at the given adherence level
+    return next(s for s, e in model.native_strategies(pool, adherence).items() if e == era)
+
+def decade_cells(prof, pool, adherence="perfect"):
+    return {strategy_label(s): run.cell(prof, e, s, pool) for s, e in model.native_strategies(pool, adherence).items()}
 
 def native_order(d):
-    return d.sort_values(["era", "strategy"], key=lambda s: s if s.name == "era" else (s != "none"))
+    return d.sort_values(["era", "strategy"], key=lambda s: s if s.name == "era" else s.map(STRATEGY_POS))
 ''')
 
 md(r'''
 ## 3. Headline: each decade's ideal, in its own decade
 
-Each strategy runs against its own decade's partner pool, next to the no-prevention baseline for that decade. Dots are medians; lines are 90% uncertainty intervals over parameter draws. QALYs and untreated days use log scales.
+Each strategy runs against its own decade's partner pool, next to the no-prevention baseline for that decade, at two adherence levels: **perfect** (filled dots: a condom on every vaginal or anal act, PrEP at high adherence) and **realistic** (hollow dots: era- and pool-specific survey condom use, PrEP at trial-typical adherence). Dots are medians; lines are 90% uncertainty intervals over parameter draws. QALYs and untreated days use log scales.
 
 - **P(any)** is dominated by HPV, so it is shown with and without HPV.
 - **QALYs lost** weights infections by lifetime health burden and is the closest thing to "total harm".
@@ -287,7 +292,7 @@ def pathogen_risk_table(prof, pool, strategies):
 pathogen_order = ["hiv", "syphilis", "gonorrhea", "chlamydia", "trichomoniasis", "hsv2", "hbv", "hpv9v", "hpv_other"]
 risk, plotted = {}, {}
 for prof, pool in SCENARIOS:
-    native_ = sorted(((s, e) for s, e in model.native_strategies(pool).items() if s != "none"), key=lambda x: (x[1], x[0]))
+    native_ = sorted(((s, e) for s, e in model.native_strategies(pool, "perfect").items() if s != "none"), key=lambda x: (x[1], x[0]))
     strategies = [("none", "2026"), *native_]
     plotted[prof] = [s for s, _ in strategies]
     risk[prof] = pathogen_risk_table(prof, pool, strategies)
@@ -320,7 +325,7 @@ norm = LogNorm(10 ** np.floor(np.log10(med[med > 0].min())), 10 ** np.ceil(np.lo
 fig, axes = plt.subplots(1, 3, figsize=(18, 5.8), sharey=True, gridspec_kw=dict(width_ratios=(1, 1, 1.12)))
 for ax, (s_key, title) in zip(axes, [("none", "No prevention (2026)"),
                                      ("2016", "Each pool's 2016 ideal (2016)"),
-                                     ("ideal_2026_biomedical", "2026 biomedical (no condoms)")]):
+                                     (BIO, "2026 biomedical (no condoms)")]):
     t = {}
     for prof, pool in SCENARIOS:
         d = risk[prof]
@@ -345,8 +350,8 @@ code(r'''
 rows_ = []
 for prof, pool in SCENARIOS:
     i16 = run.metrics(run.cell(prof, "2016", ideal(pool, "2016"), pool), PARTNERS)
-    bio = run.metrics(run.cell(prof, "2026", "ideal_2026_biomedical", pool), PARTNERS)
-    bioc = run.metrics(run.cell(prof, "2026", "ideal_2026_biomedical_condoms", pool), PARTNERS)
+    bio = run.metrics(run.cell(prof, "2026", BIO, pool), PARTNERS)
+    bioc = run.metrics(run.cell(prof, "2026", BIOC, pool), PARTNERS)
     for k in pathogen_order:
         a, b, c = (m[f"annual_{k}"] for m in (i16, bio, bioc))
         fmt = lambda x: f"{plots.pct(np.median(x))} ({plots.pct(np.quantile(x, .05))}–{plots.pct(np.quantile(x, .95))})"
@@ -386,8 +391,8 @@ def oral_shares(prof, pool, era, strategy):
 
 panels = {"No prevention (2026)": lambda pool: ("2026", "none"),
           "Each pool's 2016 ideal (2016)": lambda pool: ("2016", ideal(pool, "2016")),
-          "2026 biomedical (no condoms)": lambda pool: ("2026", "ideal_2026_biomedical"),
-          "2026 biomedical + condoms": lambda pool: ("2026", "ideal_2026_biomedical_condoms")}
+          "2026 biomedical (no condoms)": lambda pool: ("2026", BIO),
+          "2026 biomedical + condoms": lambda pool: ("2026", BIOC)}
 oral = {title: pd.DataFrame({PROFILE_SHORT[prof]: oral_shares(prof, pool, *pick(pool)) for prof, pool in SCENARIOS})
         for title, pick in panels.items()}
 
@@ -421,13 +426,13 @@ The two 2026 strategies and the 2016 ideal across all five scenarios, at 5 partn
 code(r'''
 rows_ = []
 for prof, pool in SCENARIOS:
-    for s in (ideal(pool, "2016"), "ideal_2026_biomedical", "ideal_2026_biomedical_condoms"):
+    for s in (ideal(pool, "2016"), BIO, BIOC):
         e = "2016" if s == ideal(pool, "2016") else "2026"
         r = native[(native.profile == prof) & (native.strategy == s) & (native.era == e) & (native.partners == PARTNERS)].iloc[0]
         rows_.append(r)
 side = pd.DataFrame(rows_)
 side["label"] = side.profile.map(PROFILE_SHORT) + " · " + side.strategy.map(
-    lambda s: "2016 ideal" if "2016" in s else strategy_label(s).replace("2026 ", ""))
+    lambda s: "2016 ideal" if "2016" in s else strategy_label(s, adherence=False).replace("2026 ", ""))
 fig, axes = plt.subplots(1, 3, figsize=(17, 7), sharey=True)
 for ax, (m, log, pct) in zip(axes, [("p_any_ex_hpv", False, True), ("qaly", True, False), ("untreated_days", True, False)]):
     plots.forest(ax, side, m, log=log, percent=pct, title=SHORT_LABELS[m])
@@ -447,7 +452,7 @@ code(r'''
 for prof, pool in SCENARIOS:
     cells = decade_cells(prof, pool)
     cells["No prevention (2026)"] = run.cell(prof, "2026", "none", pool)
-    bands = [strategy_label(ideal(pool, "2016")), strategy_label("ideal_2026_biomedical")]
+    bands = [strategy_label(ideal(pool, "2016")), strategy_label(BIO)]
     fig, axes = plt.subplots(1, 3, figsize=(17, 4.4))
     for ax, m, pct in [(axes[0], "p_any_ex_hpv", True), (axes[1], "qaly", False), (axes[2], "untreated_days", False)]:
         plots.curves(ax, run, cells, m, percent=pct, label_ends=False, band_for=bands)
@@ -467,7 +472,7 @@ Every strategy uses the same parameter draws, so for each draw we can ask which 
 code(r'''
 for prof, pool in SCENARIOS:
     cells = {s: run.cell(prof, e, s, pool) for s, e in model.native_strategies(pool).items()}
-    fig, axes = plt.subplots(1, 2, figsize=(17, 5.4))
+    fig, axes = plt.subplots(1, 2, figsize=(20, 7.5))
     for ax, m in zip(axes, ("qaly", "p_any_ex_hpv")):
         plots.p_better(ax, analysis.p_better_matrix(run, cells, m, PARTNERS), title=SHORT_LABELS[m])
     fig.suptitle(f"P(row beats column) — {PROFILE_LABELS[prof]}, {PARTNERS} partners/yr", x=0.01, ha="left",
@@ -479,16 +484,22 @@ for prof, pool in SCENARIOS:
 code(r'''
 out = []
 for prof, pool in SCENARIOS:
-    pairs = [("ideal_2026_biomedical", "2026", ideal(pool, "2016"), "2016", "2026 bio vs 2016 ideal"),
-             ("ideal_2026_biomedical", "2026", ideal(pool, "1996"), "1996", "2026 bio vs 1996 ideal"),
-             ("ideal_2026_biomedical_condoms", "2026", "ideal_2026_biomedical", "2026", "2026 + condoms vs 2026 bio"),
-             (ideal(pool, "2016"), "2016", ideal(pool, "2006"), "2006", "2016 ideal vs 2006 ideal")]
+    i16r, bio_r = ideal(pool, "2016", "realistic"), "ideal_2026_biomedical_realistic"
+    pairs = [(BIO, "2026", ideal(pool, "2016"), "2016", "2026 bio vs 2016 ideal (perfect)"),
+             (bio_r, "2026", i16r, "2016", "2026 bio vs 2016 ideal (realistic)"),
+             (BIO, "2026", ideal(pool, "1996"), "1996", "2026 bio vs 1996 ideal (perfect)"),
+             (bio_r, "2026", ideal(pool, "1996", "realistic"), "1996", "2026 bio vs 1996 ideal (realistic)"),
+             (BIOC, "2026", BIO, "2026", "2026 + condoms vs 2026 bio (perfect)"),
+             ("ideal_2026_biomedical_condoms_realistic", "2026", bio_r, "2026", "2026 + condoms vs 2026 bio (realistic)"),
+             (ideal(pool, "2016"), "2016", ideal(pool, "2006"), "2006", "2016 ideal vs 2006 ideal (perfect)"),
+             (i16r, "2016", ideal(pool, "2016"), "2016", "2016 ideal: realistic vs perfect"),
+             (bio_r, "2026", BIO, "2026", "2026 bio: realistic vs perfect")]
     for a, ea, b, eb, name in pairs:
         for m in ("p_any_ex_hpv", "qaly", "untreated_days"):
             r = analysis.paired(run, run.cell(prof, ea, a, pool), run.cell(prof, eb, b, pool), m, PARTNERS)
             out.append(dict(profile=prof, comparison=name, **r))
 cmp = pd.DataFrame(out)
-display(cmp[["profile", "comparison", "metric", "ratio_median", "ratio_p05", "ratio_p95", "p_a_better"]]
+display(cmp[["profile", "comparison", "metric", "ratio_median", "ratio_p05", "ratio_p95", "p_a_better", "tie_share"]]
         .set_index(["profile", "comparison", "metric"]))
 ''')
 
@@ -502,7 +513,7 @@ code(r'''
 s5 = summary[summary.partners == PARTNERS]
 for prof, pool in SCENARIOS:
     strategies = ["none", *model.native_strategies(pool)]
-    fig, axes = plt.subplots(1, 2, figsize=(15, 4.2))
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6.2))
     for ax, (m, fmt) in zip(axes, [("qaly", "{:.2g}"), ("p_any_ex_hpv", "{:.3f}")]):
         t = s5[s5.profile == prof].pivot(index="strategy", columns="era", values=f"{m}_median").loc[strategies]
         t.index = t.index.map(strategy_label)
@@ -522,7 +533,7 @@ for prof, pool in SCENARIOS:
     for m in ("qaly", "p_any_ex_hpv"):
         a = run.metrics(run.cell(prof, "1996", i96, pool), PARTNERS)[m]
         b = run.metrics(run.cell(prof, "2026", i96, pool), PARTNERS)[m]
-        c = run.metrics(run.cell(prof, "2026", "ideal_2026_biomedical", pool), PARTNERS)[m]
+        c = run.metrics(run.cell(prof, "2026", BIO, pool), PARTNERS)[m]
         rows_.append(dict(profile=prof, metric=m,
                           pool_effect=np.median(b / a), strategy_effect=np.median(c / b), total=np.median(c / a)))
 display(pd.DataFrame(rows_).set_index(["profile", "metric"])
@@ -543,7 +554,7 @@ Two outputs per scenario:
 
 code(r'''
 for prof, pool in SCENARIOS:
-    bio = run.metrics(run.cell(prof, "2026", "ideal_2026_biomedical", pool), PARTNERS)
+    bio = run.metrics(run.cell(prof, "2026", BIO, pool), PARTNERS)
     i16 = run.metrics(run.cell(prof, "2016", ideal(pool, "2016"), pool), PARTNERS)
     fig, axes = plt.subplots(1, 2, figsize=(17, 6.2))
     plots.tornado(axes[0], analysis.sensitivity(run, bio["qaly"], top=14), title="QALYs lost: 2026 biomedical")
@@ -557,7 +568,7 @@ for prof, pool in SCENARIOS:
 code(r'''
 # Top drivers of the HPV-excluded infection-probability comparison, per scenario
 for prof, pool in SCENARIOS:
-    bio = run.metrics(run.cell(prof, "2026", "ideal_2026_biomedical", pool), PARTNERS)
+    bio = run.metrics(run.cell(prof, "2026", BIO, pool), PARTNERS)
     i16 = run.metrics(run.cell(prof, "2016", ideal(pool, "2016"), pool), PARTNERS)
     display(Markdown(f"**{PROFILE_LABELS[prof]}**: log ratio of P(any ex-HPV), 2026 biomedical ÷ 2016 ideal"))
     display(analysis.sensitivity(run, np.log(bio["p_any_ex_hpv"] / i16["p_any_ex_hpv"]), top=8)
@@ -594,7 +605,7 @@ rows_ = []
 for name, kw in vaccine_variants.items():
     r = run if not kw else Model(ds, Options(n_draws=10_000, **kw)).run(eras=["2016", "2026"], native_only=True)
     for prof, pool in SCENARIOS:
-        for e, s in [("2016", ideal(pool, "2016")), ("2026", "ideal_2026_biomedical")]:
+        for e, s in [("2016", ideal(pool, "2016")), ("2026", BIO)]:
             m = r.metrics(r.cell(prof, e, s, pool), PARTNERS)
             rows_.append(dict(variant=name, scenario=PROFILE_SHORT[prof],
                               strategy="2016 ideal" if e == "2016" else "2026 bio",
@@ -609,19 +620,15 @@ for col, title in [("hpv", "Median annual HPV (9v types) risk"), ("p_any", "Medi
 md(r'''
 ### 11b. Strategy variants
 
-These are what-if strategies added in memory; the dataset files are unchanged. Each inherits its base strategy's era and pool. "Realistic" condom use is the era-specific survey distribution (`condom_use_prob_realistic`).
+These are what-if strategies added in memory; the dataset files are unchanged. Each inherits its base strategy's era and pool. Adherence (realistic condom use, typical PrEP adherence) is no longer a variant: every ideal runs at both levels in §3 and §8.
 ''')
 
 code(r'''
-realistic = {"vaginal": "realistic", "anal": "realistic", "oral": "none"}
 variants = {
-    "2016_realistic_condoms": dict(base="ideal_2016", condoms=realistic),
-    "msm_2016_realistic_condoms": dict(base="ideal_msm_2016", condoms=realistic),
-    "msm_2016_no_prep": dict(base="ideal_msm_2016", prep="none"),
-    "2026_bio_realistic_condoms": dict(base="ideal_2026_biomedical_condoms", condoms=realistic),
-    "2026_bio_typical_prep": dict(base="ideal_2026_biomedical", prep="oral_typical"),
-    "2026_bio_lenacapavir": dict(base="ideal_2026_biomedical", prep="lenacapavir"),
-    "2026_bio_no_doxypep": dict(base="ideal_2026_biomedical", doxypep=False),
+    "msm_2016_no_prep": dict(base="ideal_msm_2016_perfect", prep="none"),
+    "2026_bio_lenacapavir": dict(base=BIO, prep="lenacapavir"),
+    "2026_bio_no_doxypep": dict(base=BIO, doxypep=False),
+    "2026_bio_realistic_lenacapavir": dict(base="ideal_2026_biomedical_realistic", prep="lenacapavir"),
 }
 mv = Model(ds.with_strategies(variants), Options(n_draws=20_000))
 rv = mv.run(eras=["2016", "2026"], native_only=True)
@@ -647,7 +654,7 @@ structural = {
 }
 rows_ = []
 def compare(name, r, prof, pool, m_in, m_out=None):
-    bio = r.metrics(r.cell(prof, "2026", "ideal_2026_biomedical", pool), PARTNERS)[m_in]
+    bio = r.metrics(r.cell(prof, "2026", BIO, pool), PARTNERS)[m_in]
     i16 = r.metrics(r.cell(prof, "2016", ideal(pool, "2016"), pool), PARTNERS)[m_in]
     rows_.append(dict(variant=name, profile=prof, metric=m_out or m_in,
                       bio_median=np.median(bio), bio_p05=np.quantile(bio, .05), bio_p95=np.quantile(bio, .95),
@@ -688,7 +695,7 @@ code(r'''
 alt = Model(ds, Options(seed=7)).run(eras=["2016", "2026"], native_only=True)
 rows_ = []
 for prof, pool in SCENARIOS:
-    for e, s in [("2016", ideal(pool, "2016")), ("2026", "ideal_2026_biomedical")]:
+    for e, s in [("2016", ideal(pool, "2016")), ("2026", BIO)]:
         for m in ("qaly", "p_any_ex_hpv"):
             x = run.metrics(run.cell(prof, e, s, pool), PARTNERS)[m]
             y = alt.metrics(alt.cell(prof, e, s, pool), PARTNERS)[m]
