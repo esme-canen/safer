@@ -31,6 +31,10 @@ STRATEGY_COLORS = {
     "ideal_2016": SLOTS[2],
     "ideal_2026_biomedical": SLOTS[3],
     "ideal_2026_biomedical_condoms": SLOTS[4],
+    # MSM decade ideals share their decade's colour: they play the same role for that pool
+    "ideal_msm_1996": SLOTS[0],
+    "ideal_msm_2006": SLOTS[1],
+    "ideal_msm_2016": SLOTS[2],
 }
 STRATEGY_LABELS = {
     "none": "No prevention",
@@ -39,6 +43,9 @@ STRATEGY_LABELS = {
     "ideal_2016": "2016 ideal: + HBV/HPV vaccines",
     "ideal_2026_biomedical": "2026 biomedical (no condoms)",
     "ideal_2026_biomedical_condoms": "2026 biomedical + condoms",
+    "ideal_msm_1996": "1996 MSM ideal: condoms + HBV vaccine",
+    "ideal_msm_2006": "2006 MSM ideal: + 6-monthly testing",
+    "ideal_msm_2016": "2016 MSM ideal: + PrEP, quarterly testing",
 }
 PATHOGEN_LABELS = {
     "hiv": "HIV", "chlamydia": "Chlamydia", "gonorrhea": "Gonorrhea", "trichomoniasis": "Trichomoniasis",
@@ -48,6 +55,16 @@ PATHOGEN_COLORS = {k: SLOTS[i] for i, k in enumerate(PATHOGEN_LABELS)}
 PROFILE_LABELS = {
     "receptive_vaginal": "Receptive vaginal (partners from the MSW pool)",
     "insertive_vaginal": "Insertive vaginal (partners from the WSM pool)",
+    "receptive_anal": "Receptive anal (partners from the MSM pool)",
+    "insertive_anal": "Insertive anal (partners from the MSM pool)",
+    "versatile_anal": "Versatile anal (partners from the MSM pool)",
+}
+PROFILE_SHORT = {
+    "receptive_vaginal": "Receptive vaginal (MSW pool)",
+    "insertive_vaginal": "Insertive vaginal (WSM pool)",
+    "receptive_anal": "Receptive anal (MSM pool)",
+    "insertive_anal": "Insertive anal (MSM pool)",
+    "versatile_anal": "Versatile anal (MSM pool)",
 }
 
 
@@ -177,7 +194,8 @@ def tornado(ax, sens: pd.DataFrame, title=None):
     y = np.arange(len(d))
     colors = [SLOTS[0] if r >= 0 else SLOTS[1] for r in d.rho]
     ax.barh(y, d.rho, color=colors, height=0.62, edgecolor=SURFACE, linewidth=1)
-    ax.set_yticks(y, [f"[{q}] {l}" for q, l in zip(d.quality, d.label)], fontsize=8.5)
+    short = lambda l: l if len(l) <= 72 else l[:69] + "…"
+    ax.set_yticks(y, [f"[{q}] {short(l)}" for q, l in zip(d.quality, d.label)], fontsize=8.5)
     ax.axvline(0, color=AXIS, lw=0.8)
     ax.grid(axis="y", visible=False)
     ax.tick_params(axis="y", length=0)

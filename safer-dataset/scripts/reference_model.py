@@ -251,11 +251,16 @@ def untreated_days(pathogen, era, host, interval):
 
 
 # ---------------------------------------------------------------- run
+# The reference model covers the heterosexual scenarios only (v0.4 scope). MSM
+# profiles need site-specific prevalence and multi-act main profiles: see lib/safer.
+SCENARIOS = [sc for sc in cfg["scenarios"]["profiles"] if sc["partner_pool"] in ("msw", "wsm")]
 out = []
-for sc in cfg["scenarios"]["profiles"]:
+for sc in SCENARIOS:
     host = cfg["act_profiles"][sc["profile"]]["host"]
     for era in ERAS:
         for strat, s in cfg["strategies"].items():
+            if "msm" in s.get("pools", []):
+                continue
             per = {k: partner_risk(k, era, sc, strat) for k in PATHOGENS}
             days = {k: untreated_days(k, era, host, s["testing_interval_days"]) for k in CURABLE}
             anach = anachronisms(strat, era)
@@ -290,7 +295,7 @@ def show(r):
             f"days {r['untreated_days_median']:5.1f}  HIV {r['p_hiv_median']:.1e}")
 
 
-for sc in cfg["scenarios"]["profiles"]:
+for sc in SCENARIOS:
     print(f"\n{sc['profile']} with partners from the {sc['partner_pool']} pool, 5 new partners/yr, each decade's ideal in its own era")
     print("  medians; P(any) shown with 90% interval; days = untreated curable-STI days/yr")
     for era in ERAS:

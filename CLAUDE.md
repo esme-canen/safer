@@ -6,7 +6,7 @@ Research project on "the New Safer Sex": how annual STI risk compares across saf
 
 | Path | What | Who owns it |
 |---|---|---|
-| `safer-dataset/` | Parameter dataset (v0.4): `data/parameters.csv`, `data/sources.csv`, `data/strategies.yaml`, plus `scripts/build_dataset.py` (source of truth for the CSVs) and `scripts/reference_model.py` (original reference simulation). Its README documents the model and every assumption. | Built in a claude.ai research chat. **Expected to be refined or replaced wholesale.** Do not put new code here. |
+| `safer-dataset/` | Parameter dataset (v0.5): `data/parameters.csv`, `data/sources.csv`, `data/strategies.yaml`, plus `scripts/build_dataset.py` (source of truth for the CSVs) and `scripts/reference_model.py` (original reference simulation; heterosexual scenarios only). Its README documents the model and every assumption. | Built in a claude.ai research chat. **Expected to be refined or replaced wholesale.** Do not put new code here. Data edits go in `build_dataset.py`; then rerun it and `reference_model.py`. |
 | `lib/safer/` | Simulation library: `data.py` (load, validate, sample), `model.py` (Bernoulli model, `Run`), `analysis.py` (paired comparisons, sensitivity), `plots.py` (matplotlib helpers, palette). | This repo |
 | `simulation.ipynb` | The analysis notebook: headline results, charts, sensitivity, model checks. Committed **with outputs**. | This repo |
 | `tests/` | pytest suite, including a regression check against `safer-dataset/scripts/reference_output.csv`. | This repo |
@@ -19,7 +19,7 @@ Research project on "the New Safer Sex": how annual STI risk compares across saf
 /opt/homebrew/bin/python3.13 -m venv .venv          # already created; Python 3.13
 .venv/bin/pip install -e '.[dev]'                   # numpy scipy pandas matplotlib pyyaml + pytest/jupyter
 .venv/bin/python -m pytest                          # ~10 s
-.venv/bin/jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=1200 simulation.ipynb   # ~100 s
+.venv/bin/jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=1200 simulation.ipynb   # ~150 s
 ```
 
 The shell's default `python3` belongs to an unrelated virtualenv and lacks numpy. Always use `.venv/bin/python`. The notebook imports the library by inserting `lib/` into `sys.path`, so it works without an editable install. pytest gets `lib` from `pyproject.toml`.
@@ -36,7 +36,10 @@ Differences from `reference_model.py`, all deliberate:
 - **Common random numbers.** Every cell (profile × era × strategy) uses the same parameter draws, so comparisons are paired: `analysis.paired`, `analysis.p_better_matrix`.
 - **Sampling.** Each dataset row has its own seeded stream (sha256 of its key), so adding rows doesn't perturb other draws. Draws use Latin hypercube sampling and inverse CDFs.
 - **Lookups.** `Dataset.match` uses the most-specific-row-wins rule and raises on ties. `Dataset.validate` also rejects duplicate key cells.
-- **PrEP/doxyPEP efficacy** is always looked up as the 2026 product (`INTERVENTION_ERA`). Earlier-era use is flagged `anachronistic`.
+- **PrEP/doxyPEP efficacy** is always looked up as the 2026 product (`INTERVENTION_ERA`). Earlier-era use is flagged `anachronistic`. PrEP efficacy is looked up **per act**, so anal exposure gets the MSM drug-level estimate.
+- **Site-specific prevalence** (v0.5). Each act has an *exposure site* (yours; doxyPEP applies there) and a *partner source site* (`partner_source_sites` in `strategies.yaml`). If a pool has act-keyed `prevalence` rows for a pathogen (currently CT/NG/HPV in `msm`), partner sites are independent infections, and `Model.per_partner_risk` enumerates their states. Otherwise there is one any-site infection per partner, which is the reference-model behaviour.
+- **Pools and native strategies.** Strategies may carry `pools:`. `Model.native(strategy, era, pool)` and `Model.native_strategies(pool)` give each pool's decade ideals.
+- Behaviour lookups (`p_partnership_includes_*`, fractions) pass the pool, so `msm` rows override `all`.
 
 ## Decisions the user has made (don't relitigate)
 
@@ -45,7 +48,9 @@ Differences from `reference_model.py`, all deliberate:
 - Transmission is keyed by **act and role** (`vaginal_receptive`, `fellatio_giving`, …), not by gender or orientation. Population enters only through the **partner pool** (`msw`, `wsm`, later `msm`). Host anatomy (`f`/`m`) is used only for biology: sequelae, clearance, symptoms, vaccine licensure.
 - Strategies are **each decade's "responsible" ideal**, with "very good" condom use (~95% of acts, never oral): 1996 condoms; 2006 + yearly testing; 2016 + HBV/HPV vaccines; 2026 biomedical (high-adherence oral PrEP + doxyPEP + vaccines + quarterly testing, no condoms); 2026 biomedical + condoms. Plus a no-prevention baseline. The primary comparison is each strategy in its own era; the cross grid separates strategy from partner-pool effects.
 - **HPV vaccine**: the licensed age band does not gate protection; it only flags off-label use. Effect = naive efficacy × type coverage × (1 − prior exposure at vaccination age). Default age 25.
-- First version is heterosexual pools. **MSM pool and anal-centred profiles are the planned next extension.** DoxyPEP efficacy is extrapolated from MSM/TGW trials.
+- Scenarios (v0.5): receptive/insertive vaginal × msw/wsm, and receptive/insertive/versatile anal × msm.
+- **MSM decade ideals are MSM-specific** (user's choice): 1996 condoms + HBV vaccine; 2006 + testing every 6 months; 2016 + HPV vaccine + high-adherence oral PrEP + quarterly testing. 2026 strategies are shared by all pools. Heterosexual ideals still run on the msm pool in the cross grid.
+- DoxyPEP efficacy at non-cervicovaginal sites comes straight from MSM/TGW trials; at the cervicovaginal site it is extrapolated.
 
 ## Working conventions
 
@@ -56,8 +61,9 @@ Differences from `reference_model.py`, all deliberate:
 
 ## Open items / likely next steps
 
-- MSM partner pool and anal-receptive / anal-insertive / versatile act profiles.
-- Firm up the inputs the sensitivity analysis flags: cervicovaginal doxyPEP efficacy, chlamydia condom effectiveness, trichomoniasis prevalence (2026) and condom effectiveness, HPV per-act, prior-exposure fractions.
+- MSM pool weak spots: urethral CT/NG prevalence (assumed), pre-2016 site prevalence (scaled), anal 9v-HPV, chronic HBV, HIV QALYs per infection in 2026. HIV dominates MSM burden, so PrEP efficacy for anal sex and HIV QALYs drive the MSM comparisons.
+- Correlation between a partner's site infections (now independent), and anal-specific HPV prior-exposure/QALY values for MSM.
+- Firm up the inputs the sensitivity analysis flags. Heterosexual: cervicovaginal doxyPEP efficacy, chlamydia condom effectiveness, trichomoniasis prevalence (2026) and condom effectiveness. MSM: urethral gonorrhea prevalence, HIV QALYs, the syphilis infectious-prevalence factor. Both: HPV per-act, prior-exposure fractions.
 - Validate against cohort incidence (Amsterdam Cohort, Health in Men, PrEPX), which requires modelling detection.
 - Link testing to burden (the `qaly_duration_scaled` output is a conjectural upper bound).
 - Correlated co-infection within a partner; a network model.

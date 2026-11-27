@@ -1,4 +1,4 @@
-# Prevention strategies for the individual-risk model (heterosexual).
+# Prevention strategies for the individual-risk model.
 #
 # Each strategy is the "responsible" ideal of its decade: what a well-informed,
 # careful person would have done at the time. `native_era` is the decade it
@@ -15,11 +15,14 @@
 # testing_interval_days: null = symptom-driven care only
 # prep: none | oral_typical | oral_high_adherence | lenacapavir
 # doxypep: true | false
+# pools: the partner pools whose decade norm this strategy represents (omit = every
+#   pool). A strategy is "native" in a cell when both its era and its pool match.
+#   Every strategy still runs in every cell of the cross grid.
 
 strategies:
   none:
     label: "Baseline: no condoms, no vaccines, no testing"
-    native_era: null            # reference in every era
+    native_era: null            # reference in every era and pool
     condoms: {vaginal: none, anal: none, oral: none}
     vaccines: none
     testing_interval_days: null
@@ -29,6 +32,7 @@ strategies:
   ideal_1996:
     label: "1996 ideal: condoms"
     native_era: "1996"
+    pools: [msw, wsm]
     condoms: {vaginal: ideal, anal: ideal, oral: none}
     vaccines: none
     testing_interval_days: null
@@ -38,6 +42,7 @@ strategies:
   ideal_2006:
     label: "2006 ideal: condoms + yearly testing"
     native_era: "2006"
+    pools: [msw, wsm]
     condoms: {vaginal: ideal, anal: ideal, oral: none}
     vaccines: none
     testing_interval_days: 365
@@ -47,6 +52,7 @@ strategies:
   ideal_2016:
     label: "2016 ideal: condoms + yearly testing + HBV/HPV vaccination"
     native_era: "2016"
+    pools: [msw, wsm]
     condoms: {vaginal: ideal, anal: ideal, oral: none}
     vaccines: era_available
     testing_interval_days: 365
@@ -55,7 +61,7 @@ strategies:
 
   ideal_2026_biomedical:
     label: "2026 ideal: PrEP + doxyPEP + vaccines + quarterly testing, no condoms"
-    native_era: "2026"
+    native_era: "2026"          # same package for every pool
     condoms: {vaginal: none, anal: none, oral: none}
     vaccines: era_available
     testing_interval_days: 90
@@ -71,6 +77,38 @@ strategies:
     prep: oral_high_adherence
     doxypep: true
 
+  # MSM decade ideals. They follow MSM-specific guidance of each era; 2026 uses
+  # the shared 2026 strategies above.
+  ideal_msm_1996:
+    label: "1996 MSM ideal: condoms + HBV vaccine"
+    native_era: "1996"
+    pools: [msm]
+    condoms: {vaginal: ideal, anal: ideal, oral: none}
+    vaccines: era_available     # HBV recommended for MSM since 1982 (ACIP); no HPV vaccine yet
+    testing_interval_days: null
+    prep: none
+    doxypep: false
+
+  ideal_msm_2006:
+    label: "2006 MSM ideal: condoms + HBV vaccine + testing every 6 months"
+    native_era: "2006"
+    pools: [msm]
+    condoms: {vaginal: ideal, anal: ideal, oral: none}
+    vaccines: era_available     # HPV vaccine not licensed for males until 2009
+    testing_interval_days: 182  # CDC 2006: 3-6 months for MSM with multiple/anonymous partners
+    prep: none
+    doxypep: false
+
+  ideal_msm_2016:
+    label: "2016 MSM ideal: condoms + PrEP + vaccines + quarterly testing"
+    native_era: "2016"
+    pools: [msm]
+    condoms: {vaginal: ideal, anal: ideal, oral: none}
+    vaccines: era_available
+    testing_interval_days: 91   # PrEP guideline 2014: HIV every 3 months, STIs every 3-6
+    prep: oral_high_adherence
+    doxypep: false
+
 # What existed in each era. A component used before it existed is flagged
 # 'anachronistic' in the cross grid (allowed, but it is a counterfactual).
 availability:
@@ -84,7 +122,8 @@ availability:
            note: "DoxyPEP evidence is MSM/TGW; heterosexual values are extrapolated"}
 
 # Act profiles: what happens in a partnership, described only by acts and roles.
-# Every encounter includes `main`. Each group is present in a partnership with
+# Every encounter includes `main`: either one act, or a mapping {act: share of
+# encounters} when the main act varies (e.g. versatile anal). Each group is present in a partnership with
 # probability `p_include` (a parameter id); when present, each of its acts occurs on
 # a fraction `frac` (a parameter id) of encounters. Acts are from the exposed
 # person's point of view (see parameters.csv `act`).
@@ -107,7 +146,24 @@ act_profiles:
              acts: [cunnilingus_giving, fellatio_receiving]}
       anal: {p_include: p_partnership_includes_anal, frac: anal_acts_fraction,
              acts: [anal_insertive]}
-  # Future: anal-receptive / anal-insertive / versatile profiles for an msm partner pool.
+  receptive_anal:
+    host: m
+    main: anal_receptive
+    groups:
+      oral: {p_include: p_partnership_includes_oral, frac: oral_acts_fraction,
+             acts: [fellatio_giving, fellatio_receiving]}
+  insertive_anal:
+    host: m
+    main: anal_insertive
+    groups:
+      oral: {p_include: p_partnership_includes_oral, frac: oral_acts_fraction,
+             acts: [fellatio_giving, fellatio_receiving]}
+  versatile_anal:
+    host: m
+    main: {anal_receptive: 0.5, anal_insertive: 0.5}
+    groups:
+      oral: {p_include: p_partnership_includes_oral, frac: oral_acts_fraction,
+             acts: [fellatio_giving, fellatio_receiving]}
 
 # Exposure sites, used to apply doxyPEP per site (trial evidence is site-specific).
 exposure_sites:
@@ -115,6 +171,16 @@ exposure_sites:
   urethral: [vaginal_insertive, anal_insertive, fellatio_receiving]
   rectal: [anal_receptive]
   pharyngeal: [fellatio_giving, cunnilingus_giving]
+
+# The partner's anatomic site each act exposes you to. Used only when a pool has
+# site-specific prevalence rows (act-keyed `prevalence` rows, currently CT/NG/HPV in
+# msm); the partner's site infections are then treated as independent. Pools
+# without them keep one any-site infection per partner.
+partner_source_sites:
+  urethral: [vaginal_receptive, anal_receptive, fellatio_giving]
+  cervicovaginal: [vaginal_insertive, cunnilingus_giving]
+  rectal: [anal_insertive]
+  pharyngeal: [fellatio_receiving, cunnilingus_receiving]
 
 # Condoms are specified per act group in each strategy.
 condom_act_groups:
@@ -129,3 +195,6 @@ scenarios:
   profiles:
     - {profile: receptive_vaginal, partner_pool: msw}
     - {profile: insertive_vaginal, partner_pool: wsm}
+    - {profile: receptive_anal, partner_pool: msm}
+    - {profile: insertive_anal, partner_pool: msm}
+    - {profile: versatile_anal, partner_pool: msm}

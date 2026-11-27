@@ -89,8 +89,18 @@ class Dataset:
         return seen
 
     def row_label(self, i: int) -> str:
+        """Short human label. Act lists that are exactly a partner source site (site-specific
+        prevalence rows) are shown as that site."""
         r = self.rows[i]
-        parts = [r["param_id"]] + [r[k] for k in KEY_FIELDS if r[k] != "all"]
+        sites = {frozenset(acts): site for site, acts in self.config.get("partner_source_sites", {}).items()}
+        parts = [r["param_id"]]
+        for k in KEY_FIELDS:
+            v = r[k]
+            if v == "all":
+                continue
+            if k == "act" and r["param_id"] == "prevalence" and frozenset(v.split(";")) in sites:
+                v = f"partner {sites[frozenset(v.split(';'))]}"
+            parts.append(v)
         return " | ".join(parts)
 
     # ------------------------------------------------------------ validation

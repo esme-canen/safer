@@ -1,20 +1,22 @@
-# Safer — STI risk parameter dataset (v0.4)
+# Safer — STI risk parameter dataset (v0.5)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
 Population parameters are held fixed. Network feedback, meaning what happens if a whole community adopts a strategy, is out of scope for this version.
 
-Transmission is modeled from **acts and roles only** (receptive/insertive vaginal, receptive/insertive anal, giving/receiving fellatio and cunnilingus), with no sex or orientation. A population label enters in one place: the **partner pool**, which sets partner prevalence. Current scope: US partner pools of men who have sex with women (`msw`) and women who have sex with men (`wsm`). An `msm` pool and anal-sex profiles are the next extension.
+Transmission is modeled from **acts and roles only** (receptive/insertive vaginal, receptive/insertive anal, giving/receiving fellatio and cunnilingus), with no sex or orientation. A population label enters in one place: the **partner pool**, which sets partner prevalence. Current scope: US partner pools of men who have sex with women (`msw`), women who have sex with men (`wsm`) and men who have sex with men (`msm`).
+
+**v0.5** adds the `msm` pool, receptive/insertive/versatile anal profiles, MSM-specific decade ideals, site-specific partner prevalence (chlamydia, gonorrhea and HPV in `msm`), and route-specific condom and PrEP efficacy for anal sex.
 
 ## Files
 
 | File | Contents |
 |---|---|
-| `data/parameters.csv` | 225 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 93 sources (`source_id`, citation, URL/DOI) |
+| `data/parameters.csv` | 285 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 116 sources (`source_id`, citation, URL/DOI) |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `scripts/build_dataset.py` | Source of truth: regenerates both CSVs. Edit values here, not in the CSVs. |
-| `scripts/reference_model.py` | Validates the dataset, then runs the reference Bernoulli model over the full grid (4 eras × 6 strategies × 2 act profiles × 3 partner counts). |
+| `scripts/reference_model.py` | Validates the dataset, then runs the reference Bernoulli model over the heterosexual grid (4 eras × 6 strategies × 2 act profiles × 3 partner counts). It does not handle site-specific prevalence or multi-act profiles, so it skips the `msm` scenarios. The full model is `lib/safer` in the parent repo. |
 | `scripts/reference_output.csv` | Output of the reference run: medians, 5th/95th percentiles and per-pathogen risks, with `native` and `anachronistic` flags. |
 
 ## Strategies: each decade's ideal
@@ -27,26 +29,37 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 | `ideal_2016` | 2016 | very good | yearly | HBV + HPV | – | – |
 | `ideal_2026_biomedical` | 2026 | – | quarterly | HBV + HPV | oral, high adherence | yes |
 | `ideal_2026_biomedical_condoms` | 2026 | very good | quarterly | HBV + HPV | oral, high adherence | yes |
+| `ideal_msm_1996` | 1996 (msm) | very good | – | HBV | – | – |
+| `ideal_msm_2006` | 2006 (msm) | very good | every 6 months | HBV | – | – |
+| `ideal_msm_2016` | 2016 (msm) | very good | quarterly | HBV + HPV | oral, high adherence | – |
+
+The `ideal_1996`/`2006`/`2016` strategies are the norms for the `msw` and `wsm` pools (`pools: [msw, wsm]`). The `ideal_msm_*` strategies are the norms for `msm` and follow MSM guidance of each era:
+- HBV vaccine for MSM recommended since 1982 (ACIP)
+- CDC 2006: STI screening every 3–6 months for MSM with multiple or anonymous partners
+- 2014 PrEP guideline: quarterly testing on PrEP
+
+The 2026 strategies are shared by all pools.
 
 Notes on the strategy table:
 
 - **"Very good" condom use** = `condom_use_prob_ideal`, PERT(0.90, 0.95, 0.99) per act. This is a project choice, not data. Condoms are never used for oral sex.
 - **Vaccines** = whatever was licensed for that host in that era. HBV is available in all eras. HPV becomes available in 2006 (women ≤26, 4-valent), 2016 (9-valent, both sexes) and 2026 (9-valent to age 45). See the HPV section below.
 - **2016 and PrEP.** Oral PrEP existed in 2016 (approved 2012) but was not yet the norm outside MSM, so it is left out of `ideal_2016`.
-- **Primary comparison:** each strategy in its native era (`native == True`).
-- **Cross grid:** every strategy in every era. This separates the strategy effect from the partner-pool effect. Components used before they existed are flagged in `anachronistic`.
+- **Primary comparison:** each strategy in its native era and pool (`native == True`).
+- **Cross grid:** every strategy in every era and pool. This separates the strategy effect from the partner-pool effect. Components used before they existed are flagged in `anachronistic`.
 
 ## Acts, profiles and partner pools
 
 | Concept | Where | What it is |
 |---|---|---|
 | `act` | `parameters.csv` | The act and the exposed person's role. Vocabulary: `vaginal_receptive`, `vaginal_insertive`, `anal_receptive`, `anal_insertive`, `fellatio_giving` (your mouth, partner's penis), `fellatio_receiving`, `cunnilingus_giving`, `cunnilingus_receiving`. One row can list several acts separated by `;`. |
-| act profile | `strategies.yaml` | What happens in a partnership: a main act on every encounter, plus optional groups (e.g. oral, anal), each present with some probability and occurring on a fraction of encounters. Current profiles: `receptive_vaginal`, `insertive_vaginal`. |
-| `population` | `parameters.csv` | Partner pool for prevalence rows: `msw`, `wsm` (later `msm`). This is the only population label in the model. |
+| act profile | `strategies.yaml` | What happens in a partnership: a main act on every encounter, plus optional groups (e.g. oral, anal), each present with some probability and occurring on a fraction of encounters. `main` may also map several acts to their share of encounters (`versatile_anal`: half receptive, half insertive). Current profiles: `receptive_vaginal`, `insertive_vaginal`, `receptive_anal`, `insertive_anal`, `versatile_anal`. |
+| `population` | `parameters.csv` | Partner pool for prevalence and behavior rows: `msw`, `wsm`, `msm`. This is the only population label in the model. |
 | `host` | `parameters.csv` | Anatomy of the exposed person (`f` = vagina/cervix, `m` = penis). Used only where biology depends on it: sequelae/QALYs (e.g. PID), clearance, symptoms, and vaccine licensure. Implied by the profile's acts. |
-| exposure site | `strategies.yaml` | Cervicovaginal, urethral, rectal or pharyngeal. DoxyPEP efficacy is applied per site, because the trial evidence is site-specific. |
+| exposure site | `strategies.yaml` | Your cervicovaginal, urethral, rectal or pharyngeal site. DoxyPEP efficacy is applied per site, because the trial evidence is site-specific. |
+| partner source site | `strategies.yaml` (`partner_source_sites`) | The *partner's* site an act exposes you to. For example, `anal_receptive` and `fellatio_giving` draw on the partner's urethra; `anal_insertive` on their rectum; `fellatio_receiving` on their pharynx. Site-specific `prevalence` rows are keyed by the list of acts that draw on that site. |
 
-The scenario grid pairs a profile with a partner pool (`receptive_vaginal` × `msw`, `insertive_vaginal` × `wsm`).
+The scenario grid pairs a profile with a partner pool (`receptive_vaginal` × `msw`, `insertive_vaginal` × `wsm`, and `receptive_anal`/`insertive_anal`/`versatile_anal` × `msm`).
 
 Per-act values were measured in particular populations (heterosexual couples, MSM cohorts). What transfers is the act and role; each row's note says where the number came from.
 
@@ -65,6 +78,16 @@ P_site    = 1 − Π_{acts at site} (1 − a_k,act)
 P_k       = pi_k × [1 − Π_sites (1 − (1 − doxyPEP_eff_k,site) × P_site)]
 annual_k  = 1 − (1 − P_k)^N ;  expected infections = N × P_k
 ```
+
+PrEP efficacy is looked up per act, so anal exposure can use the MSM drug-level estimate.
+
+**Site-specific prevalence (v0.5).** When a pool has act-keyed `prevalence` rows for a pathogen (currently chlamydia, gonorrhea and HPV in `msm`), each partner source site *j* is infected independently with probability `pi_k,j`. Only acts that draw on an infected site can transmit:
+
+```
+P_k = Σ over infected-site states S ≠ ∅ of  P(S) × [1 − Π_sites (1 − (1 − doxyPEP) × P_site | S)]
+```
+
+In this formula, `P_site | S` counts only acts whose source site is in S. Pools without act-keyed rows use the single-infection formula above, which this reduces to when there is one any-site "source".
 
 Acts per partnership follow the act profile; the model averages over which optional act groups a partnership includes.
 
@@ -123,23 +146,23 @@ VE_eff = efficacy_naive × type_coverage(era) × (1 − prior_exposure_fraction(
 | Grade | Meaning | Rows |
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 22 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 61 |
-| C | Weak, old, single-site, derived or extrapolated | 60 |
-| X | Our conjecture or a scenario choice | 82 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 72 |
+| C | Weak, old, single-site, derived or extrapolated | 69 |
+| X | Our conjecture or a scenario choice | 122 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 105 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 9 |
-| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 33 |
-| assumed | No usable source; our judgment (the note says why) | 56 |
+| measured | Taken directly from a source, possibly with a range we set | 117 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 13 |
+| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 69 |
+| assumed | No usable source; our judgment (the note says why) | 64 |
 | scenario | Project choices (partners/yr, condom "very good" use, age at vaccination) | 6 |
 | definitional | Regulatory or structural facts (licensure dates, no drug activity) | 16 |
 
 - Every derived, extrapolated and assumed row has an explanatory note. `reference_model.py` fails validation if one doesn't.
-- 32 rows carry a source ID ending in `+`. These figures came from the earlier research report and were not re-retrieved; verify them before publishing.
+- 37 rows carry a source ID ending in `+`. These figures came from the earlier research report and were not re-retrieved; verify them before publishing.
 - There are no remaining placeholders. HPV and HBV QALYs are now derived (see their notes).
 
 ## Biggest gaps
@@ -149,7 +172,12 @@ The `basis` column says how each value was obtained:
 3. **QALYs per infection are fixed.** They don't respond to time untreated. HPV and HBV values are derived (grade C), not directly estimated.
 4. **The 1996 partner pool** (no NHANES STI testing before 1999–2001) and **the 2026 partner pool** (no national STI surveys retrieved after 2018).
 5. **HIV and syphilis prevalence in the `msw` pool.** National male figures include MSM, so these values are derived.
-6. **Oral-route transmission.**
+6. **The `msm` pool.**
+   - Chlamydia and gonorrhea site prevalence rests on one community-venue survey (NHBS 2017, 5 cities). That survey did not test urethral sites, so urethral prevalence is assumed (grade X). Earlier eras are scaled from 2016.
+   - Anal 9v-HPV and chronic HBV prevalence are assumed.
+   - 1996 HIV and syphilis values are extrapolated: from the 1997–98 Urban Men's Health Study, and from CDC's estimate that MSM had near-zero syphilis cases in 1998.
+   - The pool is MSM in general, not specifically men seeking new partners.
+7. **Oral-route transmission.**
 
 ## Regenerating
 

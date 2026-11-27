@@ -10,7 +10,7 @@ Many people choosing these newer interventions in place of using condoms in some
 ## Repository layout
 
 - `safer-dataset/`: the parameter dataset (distributions, evidence grades, citations) and its reference model. See its README for the model and assumptions.
-- `simulation.ipynb`: the main analysis. It compares each decade's "ideal" safer-sex strategy, with charts, paired comparisons and sensitivity analysis.
+- `simulation.ipynb`: the main analysis. It compares each decade's "ideal" safer-sex strategy for heterosexual (receptive/insertive vaginal) and MSM (receptive/insertive/versatile anal) scenarios, with charts, paired comparisons and sensitivity analysis.
 - `lib/safer/`: the simulation library behind the notebook.
 - `tests/`: tests, including a regression check against the dataset's reference output.
 

@@ -80,3 +80,50 @@ def test_monotone_in_partners_and_condoms(ds):
         both = run.cell(prof, "2026", "ideal_2026_biomedical_condoms")
         assert np.all(run.metrics(bio, 5)["p_any"] <= run.metrics(bio, 15)["p_any"])
         assert np.all(run.metrics(both, 5)["p_any"] <= run.metrics(bio, 5)["p_any"] + 1e-12)
+
+
+@pytest.fixture(scope="module")
+def msm_run(ds):
+    return Model(ds, Options(n_draws=3000)).run(
+        eras=["2026"], strategies=["none", "ideal_2026_biomedical"],
+        scenarios=[("receptive_anal", "msm"), ("insertive_anal", "msm"), ("versatile_anal", "msm")])
+
+
+def test_native_strategies_by_pool(ds):
+    m = Model(ds, Options(n_draws=10))
+    assert m.native_strategies("msm") == {"ideal_msm_1996": "1996", "ideal_msm_2006": "2006", "ideal_msm_2016": "2016",
+                                          "ideal_2026_biomedical": "2026", "ideal_2026_biomedical_condoms": "2026"}
+    assert "ideal_msm_2016" not in m.native_strategies("wsm")
+    assert m.native("none", "1996", "msm") and not m.native("ideal_2016", "2016", "msm")
+
+
+def test_msm_roles(msm_run):
+    """Receptive anal carries most HIV risk; insertive anal is exposed to the partner's rectum,
+    where chlamydia is most prevalent. Versatile sits between."""
+    m = {p: msm_run.metrics(msm_run.cell(p, "2026", "none", "msm"), 5) for p in
+         ("receptive_anal", "insertive_anal", "versatile_anal")}
+    mean = lambda p, k: m[p][k].mean()
+    assert mean("receptive_anal", "annual_hiv") > 3 * mean("insertive_anal", "annual_hiv")
+    assert mean("insertive_anal", "annual_chlamydia") > mean("receptive_anal", "annual_chlamydia")
+    for k in ("annual_hiv", "annual_chlamydia"):
+        lo, hi = sorted([mean("receptive_anal", k), mean("insertive_anal", k)])
+        assert lo < mean("versatile_anal", k) < hi
+
+
+def test_site_prevalence_is_used(ds):
+    """In site mode, receptive anal gonorrhea risk scales with the partner's urethral
+    prevalence and ignores rectal prevalence."""
+    m = Model(ds, Options(n_draws=2000))
+    base = m.per_partner_risk("gonorrhea", "2026", "receptive_anal", "msm", "none")
+    sites = m.source_sites("gonorrhea", "2026", "msm", ["anal_receptive", "fellatio_giving", "fellatio_receiving"])
+    assert set(sites) == {"urethral", "pharyngeal"}
+    i = ds.match("prevalence", "gonorrhea", "2026", "msm", act="anal_insertive")
+    m.draws.used[i] = m.draws.row(i) * 10          # rectal prevalence must not matter here
+    assert np.allclose(m.per_partner_risk("gonorrhea", "2026", "receptive_anal", "msm", "none"), base)
+
+
+def test_prep_efficacy_is_route_specific(ds):
+    d = Draws(ds, n=100)
+    anal = d.get("prep_efficacy_oral_high_adherence", "hiv", "2026", act="anal_receptive")
+    vag = d.get("prep_efficacy_oral_high_adherence", "hiv", "2026", act="vaginal_receptive")
+    assert anal.mean() > vag.mean()

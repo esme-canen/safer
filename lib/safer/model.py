@@ -107,6 +107,7 @@ class Model:
         self.pathogens = ds.pathogens
         self.act_group = {a: g for g, acts in self.cfg["condom_act_groups"].items() for a in acts}
         self.act_site = {a: s for s, acts in self.cfg["exposure_sites"].items() for a in acts}
+        self.source_site = {a: s for s, acts in self.cfg.get("partner_source_sites", {}).items() for a in acts}
         self._acts_nodes()
 
     # -------------------------------------------------------- encounter-count distribution
@@ -147,23 +148,61 @@ class Model:
             return np.ones(self.opt.n_draws)
         return self.draws.get(f"condom_use_prob_{mode}", "all", era, act=group)
 
-    def partner_prevalence(self, pathogen, era, pool):
+    def partner_prevalence(self, pathogen, era, pool, act="all"):
+        """Share of new partners with an undiagnosed infection (at the site `act` draws on,
+        when the pool has site-specific rows)."""
         g = self.draws.get
         if pathogen == "syphilis":
             return g("ps_rate_per_100k", pathogen, era, pool) / 1e5 * g("infectious_prevalence_factor", pathogen)
-        return g("prevalence", pathogen, era, pool) * g("undiagnosed_fraction", pathogen, era, pool)
+        return g("prevalence", pathogen, era, pool, act=act) * g("undiagnosed_fraction", pathogen, era, pool)
+
+    def profile_acts(self, profile, pool) -> tuple[dict, list]:
+        """({act: encounter rate} for the main act(s), [(p_include, {act: rate})] for the groups)."""
+        g = self.draws.get
+        prof = self.cfg["act_profiles"][profile]
+        main_spec = prof["main"] if isinstance(prof["main"], dict) else {prof["main"]: 1.0}
+        rate = lambda r: g(r, population=pool) if isinstance(r, str) else np.full(self.opt.n_draws, float(r))
+        main = {a: rate(r) for a, r in main_spec.items()}
+        groups = []
+        for grp in prof["groups"].values():
+            frac = rate(grp["frac"])
+            groups.append((rate(grp["p_include"]), {a: frac for a in grp["acts"]}))
+        return main, groups
+
+    def source_sites(self, pathogen, era, pool, acts) -> dict[str, np.ndarray] | None:
+        """Site-specific partner prevalence {source site: pi} if the pool has act-keyed
+        prevalence rows for this pathogen, else None (one any-site infection per partner)."""
+        if pathogen == "syphilis":
+            return None
+        rows = {a: self.ds.match("prevalence", pathogen, era, pool, act=a) for a in acts}
+        specific = {a for a, i in rows.items() if i is not None and self.ds.rows[i]["act"] != "all"}
+        if not specific:
+            return None
+        if specific != set(acts):
+            raise LookupError(f"{pathogen}/{era}/{pool}: site-specific prevalence missing for "
+                              f"{sorted(set(acts) - specific)}")
+        out = {}
+        for a in acts:
+            out.setdefault(self.source_site[a], self.partner_prevalence(pathogen, era, pool, act=a))
+        return out
 
     def per_partner_risk(self, pathogen, era, profile, pool, strategy) -> np.ndarray:
+        """P(acquiring `pathogen` from one new partner).
+
+        Each act has an exposure site (yours, for doxyPEP) and a source site (the
+        partner's). In single-infection mode the partner is infected with probability
+        pi and every act can transmit. In site mode each partner site j is infected
+        independently with probability pi_j and only acts drawing on infected sites
+        transmit. Both are evaluated by enumerating optional act groups and partner
+        site states, then averaging over encounters per partnership."""
         g = self.draws.get
         s = self.cfg["strategies"][strategy]
-        prof = self.cfg["act_profiles"][profile]
-        host = prof["host"]
+        host = self.cfg["act_profiles"][profile]["host"]
+        D = self.opt.n_draws
 
-        mult = np.ones(self.opt.n_draws)
+        mult = np.ones(D)
         if pathogen == "hiv":
             mult = mult * g("undiagnosed_infectivity_multiplier", "hiv")
-            if s["prep"] != "none":
-                mult = mult * (1 - g(f"prep_efficacy_{s['prep']}", "hiv", INTERVENTION_ERA))
         if s["vaccines"] == "era_available":
             if pathogen == "hbv":
                 mult = mult * (1 - g("vaccine_efficacy", "hbv", era, host=host))
@@ -171,26 +210,36 @@ class Model:
                 mult = mult * (1 - self.hpv_vaccine_effect(era, host)[0])
 
         def log_escape(act):
-            a = np.clip(g("per_act", pathogen, act=act) * mult, 0, 1)
+            a = g("per_act", pathogen, act=act) * mult
+            if pathogen == "hiv" and s["prep"] != "none":      # efficacy may differ by route
+                a = a * (1 - g(f"prep_efficacy_{s['prep']}", "hiv", INTERVENTION_ERA, act=act))
+            a = np.clip(a, 0, 1)
             group = self.act_group[act]
             u = self.condom_use(s["condoms"][group], era, group)
             if u is not None:
                 a = a * (1 - u * g("condom_effectiveness", pathogen, act=act))
             return np.log1p(-np.clip(a, 0, 1 - 1e-12))
 
-        def add(sites, act, rate):
-            site = self.act_site[act]
-            sites[site] = sites.get(site, 0) + rate * log_escape(act)
+        main, groups = self.profile_acts(profile, pool)
+        all_acts = list(main) + [a for _, acts in groups for a in acts]
+        sites = self.source_sites(pathogen, era, pool, all_acts)
+        if sites is None:
+            sources = {"any": self.partner_prevalence(pathogen, era, pool)}
+            src_of = lambda act: "any"
+        else:
+            sources = sites
+            src_of = lambda act: self.source_site[act]
 
-        main = {}
-        add(main, prof["main"], 1.0)
-        groups = []
-        for grp in prof["groups"].values():
-            frac = g(grp["frac"])
-            sites = {}
-            for act in grp["acts"]:
-                add(sites, act, frac)
-            groups.append((g(grp["p_include"]), sites))
+        def accumulate(acts: dict) -> dict:
+            """{(exposure site, source site): per-encounter log-escape}"""
+            out = {}
+            for act, r in acts.items():
+                k = (self.act_site[act], src_of(act))
+                out[k] = out.get(k, 0) + r * log_escape(act)
+            return out
+
+        main_l = accumulate(main)
+        group_l = [(p_inc, accumulate(acts)) for p_inc, acts in groups]
 
         doxy = {}
         if s["doxypep"]:
@@ -198,23 +247,37 @@ class Model:
                 doxy[site] = g("doxypep_efficacy", pathogen, INTERVENTION_ERA, act=acts[0], default=0)[:, None]
 
         n = self.n_nodes
-        p_inf = np.zeros(self.opt.n_draws)
-        for mask in product((0, 1), repeat=len(groups)):
-            w = np.ones(self.opt.n_draws)
-            sites = dict(main)
-            for on, (p_inc, g_sites) in zip(mask, groups):
+        src_names = list(sources)
+        risk = np.zeros(D)
+        for mask in product((0, 1), repeat=len(group_l)):
+            w = np.ones(D)
+            L = dict(main_l)
+            for on, (p_inc, gl) in zip(mask, group_l):
                 w = w * (p_inc if on else 1 - p_inc)
                 if on:
-                    for site, l in g_sites.items():
-                        sites[site] = sites.get(site, 0) + l
-            escape = 1.0
-            for site, l in sites.items():
-                p_site = -np.expm1(l[:, None] * n)                        # (D, K)
-                if site in doxy:
-                    p_site = p_site * (1 - doxy[site])
-                escape = escape * (1 - p_site)
-            p_inf = p_inf + w * ((1 - escape) @ self.n_weights)
-        return self.partner_prevalence(pathogen, era, pool) * p_inf
+                    for k, l in gl.items():
+                        L[k] = L.get(k, 0) + l
+            for state in product((0, 1), repeat=len(src_names)):
+                if not any(state):
+                    continue
+                infected = {src for src, on in zip(src_names, state) if on}
+                p_state = np.ones(D)
+                for src, on in zip(src_names, state):
+                    p_state = p_state * (sources[src] if on else 1 - sources[src])
+                by_exposure = {}
+                for (exp_site, src), l in L.items():
+                    if src in infected:
+                        by_exposure[exp_site] = by_exposure.get(exp_site, 0) + l
+                if not by_exposure:     # infected sites none of these acts touch
+                    continue
+                escape = 1.0
+                for exp_site, l in by_exposure.items():
+                    p_site = -np.expm1(l[:, None] * n)                    # (D, K)
+                    if exp_site in doxy:
+                        p_site = p_site * (1 - doxy[exp_site])
+                    escape = escape * (1 - p_site)
+                risk = risk + w * p_state * ((1 - escape) @ self.n_weights)
+        return risk
 
     def untreated_days(self, pathogen, era, host, interval):
         g = self.draws.get
@@ -233,8 +296,19 @@ class Model:
             sens, interval)
 
     # -------------------------------------------------------- flags
-    def native(self, strategy, era) -> bool:
-        return self.cfg["strategies"][strategy]["native_era"] in (None, era)
+    def native(self, strategy, era, pool) -> bool:
+        """True when `strategy` is the decade norm for this era and partner pool (the
+        no-prevention baseline is native everywhere)."""
+        st = self.cfg["strategies"][strategy]
+        return st["native_era"] in (None, era) and pool in st.get("pools", [pool])
+
+    def native_strategies(self, pool) -> dict[str, str]:
+        """{strategy: native era} for the decade ideals of this pool, in config order."""
+        return {k: st["native_era"] for k, st in self.cfg["strategies"].items()
+                if st["native_era"] is not None and pool in st.get("pools", [pool])}
+
+    def scenarios(self) -> list[tuple[str, str]]:
+        return [(sc["profile"], sc["partner_pool"]) for sc in self.cfg["scenarios"]["profiles"]]
 
     def anachronisms(self, strategy, era) -> list[str]:
         s, av = self.cfg["strategies"][strategy], self.cfg["availability"][era]
@@ -248,11 +322,12 @@ class Model:
         return out
 
     # -------------------------------------------------------- run
-    def cells(self, eras=None, strategies=None, scenarios=None):
+    def cells(self, eras=None, strategies=None, scenarios=None, native_only=False):
         eras = eras or self.ds.eras
         strategies = strategies or list(self.cfg["strategies"])
-        scenarios = scenarios or [(sc["profile"], sc["partner_pool"]) for sc in self.cfg["scenarios"]["profiles"]]
-        return [Cell(p, pool, e, s) for (p, pool) in scenarios for e in eras for s in strategies]
+        scenarios = scenarios or self.scenarios()
+        return [Cell(p, pool, e, s) for (p, pool) in scenarios for e in eras for s in strategies
+                if not native_only or self.native(s, e, pool)]
 
     def run(self, **kw) -> "Run":
         results = {}
@@ -329,7 +404,7 @@ class Run:
                 native_only=False) -> pd.DataFrame:
         rows = []
         for c in self.results:
-            native = self.model.native(c.strategy, c.era)
+            native = self.model.native(c.strategy, c.era, c.pool)
             if native_only and not native:
                 continue
             for N in np.atleast_1d(partners):
@@ -350,7 +425,7 @@ class Run:
         for c in self.results:
             m = self.metrics(c, partners)
             for k in self.pathogens:
-                rows.append(dict(c._asdict(), native=self.model.native(c.strategy, c.era), pathogen=k,
+                rows.append(dict(c._asdict(), native=self.model.native(c.strategy, c.era, c.pool), pathogen=k,
                                  annual=float(f(m[f"annual_{k}"])),
                                  infections=float(f(m[f"infections_{k}"])),
                                  qaly=float(f(m[f"qaly_{k}"]))))
