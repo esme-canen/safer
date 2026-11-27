@@ -130,6 +130,64 @@ def stacked_by_pathogen(ax, table: pd.DataFrame, title: str | None = None, xlabe
         ax.set_xlabel(xlabel)
 
 
+def pct(v: float) -> str:
+    """Probability as a percentage with two significant figures (0.00034 -> '0.034%')."""
+    if v == 0:
+        return "0"
+    x = float(f"{v * 100:.2g}")
+    decimals = max(0, 1 - int(np.floor(np.log10(abs(x)))))
+    text = f"{x:.{decimals}f}"
+    if decimals:
+        text = text.rstrip("0").rstrip(".")
+    return text + "%"
+
+
+def pathogen_risk(ax, df: pd.DataFrame, strategies: list[str], pathogens: list[str], floor: float | None = None,
+                  title: str | None = None):
+    """Grouped dot plot on a log axis: one group per pathogen (top to bottom), one row per strategy
+    within each group, median dot and 90% interval line in the strategy's colour.
+
+    `df` has columns pathogen, strategy, label, median, p05, p95. Values below `floor` are clipped
+    to it (default: the decade below the smallest positive p05); a group whose medians are all
+    zero is marked as not transmitted."""
+    if floor is None:
+        floor = 10 ** np.floor(np.log10(df.p05[df.p05 > 0].min()))
+    n = len(strategies)
+    gap = 1.0
+    centers, seen = [], set()
+    for g, k in enumerate(pathogens):
+        top = -g * (n + gap)
+        centers.append(top - (n - 1) / 2)
+        sub = df[df.pathogen == k].set_index("strategy")
+        if g:
+            ax.axhline(top + (gap + 1) / 2, color=GRID, lw=0.8)
+        if (sub["median"] == 0).all():
+            ax.text(floor * 1.5, centers[-1], "not transmitted by these acts in the model", va="center",
+                    fontsize=8.5, color=MUTED, style="italic")
+            continue
+        for i, s in enumerate(strategies):
+            if s not in sub.index:
+                continue
+            r = sub.loc[s]
+            yi = top - i
+            c = strategy_color(s)
+            ax.plot([max(r.p05, floor), max(r.p95, floor)], [yi, yi], color=c, lw=2, alpha=0.55,
+                    solid_capstyle="round")
+            ax.plot(max(r["median"], floor), yi, "o", ms=6.5, color=c, mec=SURFACE, mew=1.2,
+                    label=None if s in seen else r.label)
+            seen.add(s)
+    ax.set_yticks(centers, [PATHOGEN_LABELS.get(k, k) for k in pathogens])
+    ax.tick_params(axis="y", length=0)
+    ax.grid(axis="y", visible=False)
+    ax.set_xscale("log")
+    ax.set_xlim(left=floor)
+    ax.xaxis.set_major_locator(mpl.ticker.LogLocator(base=10))
+    ax.xaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: pct(v)))
+    ax.xaxis.set_minor_formatter(mpl.ticker.NullFormatter())
+    if title:
+        ax.set_title(title)
+
+
 def curves(ax, run, cells: dict, metric: str, partners=np.arange(1, 31), band=(0.05, 0.95),
            percent=False, label_ends=True, band_for=None):
     """Median of `metric` against new partners/yr, one line per cell. Uncertainty bands are drawn
@@ -149,7 +207,9 @@ def curves(ax, run, cells: dict, metric: str, partners=np.arange(1, 31), band=(0
         ax.yaxis.set_major_formatter(mpl.ticker.PercentFormatter(1.0, decimals=0))
 
 
-def heatmap(ax, table: pd.DataFrame, fmt="{:.3f}", cmap=None, norm=None, title=None, cbar_label=None):
+def heatmap(ax, table: pd.DataFrame, fmt="{:.3f}", cmap=None, norm=None, title=None, cbar_label=None,
+            colorbar=True, cbar_fmt=None):
+    """Annotated heatmap. `fmt` is a format string or a callable value -> str. NaN cells stay blank."""
     cmap = cmap or LinearSegmentedColormap.from_list("blue", BLUE_RAMP)
     im = ax.imshow(table.to_numpy(float), cmap=cmap, norm=norm, aspect="auto")
     ax.set_xticks(range(table.shape[1]), table.columns, rotation=30, ha="right")
@@ -166,12 +226,17 @@ def heatmap(ax, table: pd.DataFrame, fmt="{:.3f}", cmap=None, norm=None, title=N
             if np.isnan(v):
                 continue
             frac = (norm(v) if norm else (v - lo) / (hi - lo + 1e-300))
-            dark = frac > 0.6 or (norm is not None and frac < 0.2)
-            ax.text(j, i, fmt.format(v), ha="center", va="center", fontsize=8.5,
+            dark = frac > 0.6 or (isinstance(norm, TwoSlopeNorm) and frac < 0.2)
+            ax.text(j, i, fmt(v) if callable(fmt) else fmt.format(v), ha="center", va="center", fontsize=8.5,
                     color="#ffffff" if dark else INK)
     if title:
         ax.set_title(title)
+    if not colorbar:
+        return im
     cb = plt.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
+    if cbar_fmt:
+        cb.ax.yaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: cbar_fmt(v)))
+        cb.ax.yaxis.set_minor_formatter(mpl.ticker.NullFormatter())
     cb.outline.set_visible(False)
     cb.ax.tick_params(length=0, labelcolor=INK_2)
     if cbar_label:

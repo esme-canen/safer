@@ -8,7 +8,8 @@ Research project on "the New Safer Sex": how annual STI risk compares across saf
 |---|---|---|
 | `safer-dataset/` | Parameter dataset (v0.5): `data/parameters.csv`, `data/sources.csv`, `data/strategies.yaml`, plus `scripts/build_dataset.py` (source of truth for the CSVs) and `scripts/reference_model.py` (original reference simulation; heterosexual scenarios only). Its README documents the model and every assumption. | Built in a claude.ai research chat. **Expected to be refined or replaced wholesale.** Do not put new code here. Data edits go in `build_dataset.py`; then rerun it and `reference_model.py`. |
 | `lib/safer/` | Simulation library: `data.py` (load, validate, sample), `model.py` (Bernoulli model, `Run`), `analysis.py` (paired comparisons, sensitivity), `plots.py` (matplotlib helpers, palette). | This repo |
-| `simulation.ipynb` | The analysis notebook: headline results, charts, sensitivity, model checks. Committed **with outputs**. | This repo |
+| `scripts/make_notebook.py` | Generates `simulation.ipynb`: every cell's source lives here. | This repo |
+| `simulation.ipynb` | The analysis notebook: headline results, charts, per-pathogen risk and oral-sex share, sensitivity, model checks. **Generated; don't hand-edit.** Committed **with outputs**. | This repo |
 | `tests/` | pytest suite, including a regression check against `safer-dataset/scripts/reference_output.csv`. | This repo |
 
 `.gitignore` has a generic `lib/` rule from the Python template. `!/lib/` re-includes ours; keep that line.
@@ -19,12 +20,12 @@ Research project on "the New Safer Sex": how annual STI risk compares across saf
 /opt/homebrew/bin/python3.13 -m venv .venv          # already created; Python 3.13
 .venv/bin/pip install -e '.[dev]'                   # numpy scipy pandas matplotlib pyyaml + pytest/jupyter
 .venv/bin/python -m pytest                          # ~10 s
-.venv/bin/jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=1200 simulation.ipynb   # ~150 s
+.venv/bin/python scripts/make_notebook.py --execute   # regenerate simulation.ipynb from the script and execute it (~3 min)
 ```
 
 The shell's default `python3` belongs to an unrelated virtualenv and lacks numpy. Always use `.venv/bin/python`. The notebook imports the library by inserting `lib/` into `sys.path`, so it works without an editable install. pytest gets `lib` from `pyproject.toml`.
 
-After changing library code or the dataset, re-execute the notebook so the committed outputs stay current. The notebook's **"Findings so far"** cell has hand-written numbers: update it when results move.
+To change the notebook, edit `scripts/make_notebook.py` and rerun it with `--execute`; edits made directly in the `.ipynb` are lost on the next regeneration. After changing library code or the dataset, rerun it so the committed outputs stay current. The **"Findings so far"** cell (in the script) has hand-written numbers: update it when results move.
 
 ## Model in one paragraph
 
@@ -66,4 +67,5 @@ Differences from `reference_model.py`, all deliberate:
 - Firm up the inputs the sensitivity analysis flags. Heterosexual: cervicovaginal doxyPEP efficacy, chlamydia condom effectiveness, trichomoniasis prevalence (2026) and condom effectiveness. MSM: urethral gonorrhea prevalence, HIV QALYs, the syphilis infectious-prevalence factor. Both: HPV per-act, prior-exposure fractions.
 - Validate against cohort incidence (Amsterdam Cohort, Health in Men, PrEPX), which requires modelling detection.
 - Link testing to burden (the `qaly_duration_scaled` output is a conjectural upper bound).
+- Oral sex (no barriers in any era, by design): the heterosexual pools have no separate throat (pharyngeal) prevalence, so oral exposure uses genital-based any-site prevalence. Add pharyngeal CT/NG (and syphilis/HPV where data exist) for `msw`/`wsm`. Kissing and oral–anal sex (rimming) are not modelled; kissing is a proposed route for pharyngeal gonorrhea in MSM. Oral per-act values (gonorrhea fellatio 30–80%) are weak.
 - Correlated co-infection within a partner; a network model.
