@@ -1,0 +1,94 @@
+source_id,citation,url
+definition,Structural/definitional value (no empirical estimate needed).,
+user_scenario,Scenario input chosen for this project.,
+fda_gardasil_2006,"FDA licensure of quadrivalent HPV vaccine (Gardasil), June 2006, for females aged 9-26.",
+fda_gardasil9_2018,"FDA approval of Gardasil 9 for ages 27-45, October 2018.",
+fda_gardasil9_2014,FDA approval of Gardasil 9 (Dec 2014; males 16-26 added Dec 2015).,
+li2019_hiv_continuum,"Li Z, et al. Vital Signs: HIV transmission along the continuum of care - United States, 2016. MMWR 2019;68:267-72 (14.5% undiagnosed).",https://www.hiv.uw.edu/page/qb/question/prevention/prevention-positives/9
+cdc_vitalsigns_2019,"CDC Vital Signs, Dec 2019: ~154,000 (14%) unaware of HIV in 2017.",https://www.aafp.org/news/health-of-the-public/20191211mmwrhiv.html
+trivedi2019_syph_women,"Trivedi S, et al. National trends and reported risk factors among pregnant women with syphilis in the United States, 2012-2016 (P&S rate in women 0.9 -> 1.9/100k).",https://pmc.ncbi.nlm.nih.gov/articles/PMC6743074
+deSouza2017_syph_msw,"de Voux A, et al. State-specific rates of primary and secondary syphilis among MSM - United States, 2015. MMWR 2017;66(13):349-54 (MSM rate 106x MSW, 167.5x women).",https://pmc.ncbi.nlm.nih.gov/articles/PMC5657910
+mmwr_2018_hsv_quickstats,"QuickStats: age-adjusted HSV-1 and HSV-2 prevalence, 14-49, 1999-2016. MMWR 2018;67(6):203 (HSV-2 2015-16: women 15.9%, men 8.2%).",https://www.cdc.gov/mmwr/volumes/67/wr/mm6706a7.htm
+report_syph_serology,"Tuddenham 2020 / Park 2020, Clin Infect Dis 71 Suppl 1 (syphilis serology sensitivity; via prior research report).",
+chesson2021_hpv_cost,"Chesson HW, et al. The estimated direct lifetime medical costs of HPV infections acquired in the United States in 2018 (Tables 2-3: lifetime attributable diagnosed cases). Sex Transm Dis 2021.",https://stacks.cdc.gov/view/cdc/125200
+lewis2021_hpv_incidence,"Lewis RM, et al. Estimated prevalence and incidence of disease-associated HPV types among 15-59-year-olds in the United States. Sex Transm Dis 2021;48:273-7 (6.9M men, 6.1M women incident, 2018).",https://pubmed.ncbi.nlm.nih.gov/33492097/
+chesson2020_hpv_adult_cea,"Chesson HW, et al. Cost-effectiveness of HPV vaccination for adults aged 27-45 in the US. Vaccine 2020;38:8032-9 (Table 2: QALYs lost per case).",https://pmc.ncbi.nlm.nih.gov/articles/PMC10395540
+hall2022_hbv_cea,"Hall EW, et al. Assessing the cost-utility of universal hepatitis B vaccination among adults. J Infect Dis 2022;226:1041-51.",https://doi.org/10.1093/infdis/jiac088
+hbv_diabetes_cea,"Cost-effectiveness of hepatitis B vaccination in adults with diagnosed diabetes (10% uptake: 4,271 acute infections prevented, 1,218 QALYs gained).",https://ouci.dntb.gov.ua/en/works/7Xp3g2X7/
+hbv_china_model2025,"ANN-LMB modeling of hepatitis B transmission (Sci Rep 2025, in press), Table 1: per-contact transmission male->female 3.06e-3, citing its ref [59].",https://www.nature.com/articles/s41598-025-31252-2_reference.pdf
+castellsague2011,"Castellsague X, et al. End-of-study safety, immunogenicity, and efficacy of quadrivalent HPV vaccine in adult women 24-45 years of age. Br J Cancer 2011;105:28-37.",https://pmc.ncbi.nlm.nih.gov/articles/PMC3137403
+acip2019_hpv_adults,"Meites E, et al. Human papillomavirus vaccination for adults: updated recommendations of the ACIP. MMWR 2019;68(32):698-702.",https://www.cdc.gov/mmwr/volumes/68/wr/mm6832a3.htm
+patel2014,"Patel P, et al. Estimating per-act HIV transmission risk: a systematic review. AIDS 2014;28:1509-19.",https://doi.org/10.1097/QAD.0000000000000298
+boily2009,"Boily MC, et al. Heterosexual risk of HIV-1 infection per sexual act: systematic review and meta-analysis. Lancet Infect Dis 2009;9:118-29.",https://doi.org/10.1016/S1473-3099(09)70021-0
+wald2001,"Wald A, et al. Effect of condoms on reducing the transmission of HSV-2 from men to women. JAMA 2001;285:3100-6.",https://doi.org/10.1001/jama.285.24.3100
+magaret2016,"Magaret AS, et al. Effect of condom use on per-act HSV-2 transmission risk in HIV-1, HSV-2-discordant couples. Clin Infect Dis 2016;62:456-61.",
+martin2009_hsv,"Martin ET, et al. A pooled analysis of the effect of condoms in preventing HSV-2 acquisition. Arch Intern Med 2009;169:1233-40.",https://doi.org/10.1001/archinternmed.2009.177
+weller_davis2002,"Weller S, Davis K. Condom effectiveness in reducing heterosexual HIV transmission. Cochrane Database Syst Rev 2002;(1):CD003255.",
+warner2004,"Warner L, et al. Condom effectiveness for reducing transmission of gonorrhea and chlamydia: the importance of assessing partner infection status. Am J Epidemiol 2004;159:242-51.",https://doi.org/10.1093/aje/kwh044
+warner2008,"Warner L, et al. Problems with condom use among patients attending STD clinics: prevalence, predictors, and relation to incident gonorrhea and chlamydia. Am J Epidemiol 2008;167:341-9.",
+koss2009,"Koss CA, Dunne EF, Warner L. A systematic review of epidemiologic studies assessing condom use and risk of syphilis. Sex Transm Dis 2009;36:401-5.",https://doi.org/10.1097/OLQ.0b013e3181a396eb
+holmes2004,"Holmes KK, Levine R, Weaver M. Effectiveness of condoms in preventing sexually transmitted infections. Bull World Health Organ 2004;82:454-61.",https://pubmed.ncbi.nlm.nih.gov/15356939/
+winer2006,"Winer RL, et al. Condom use and the risk of genital HPV infection in young women. N Engl J Med 2006;354:2645-54.",
+kirkcaldy2019,"Kirkcaldy RD, et al. Epidemiology of gonorrhoea: a global perspective. Sex Health 2019;16:401-11.",https://doi.org/10.1071/SH19061
+hooper1978,"Hooper RR, et al. Cohort study of venereal disease. I: the risk of gonorrhea transmission from infected women to men. Am J Epidemiol 1978;108:136-44.",https://doi.org/10.1093/oxfordjournals.aje.a112597
+lewis2021_ct,"Lewis J, White PJ, Price MJ. Per-partnership transmission probabilities for Chlamydia trachomatis infection: evidence synthesis of population-based survey data. Int J Epidemiol 2021;50:510-17.",https://doi.org/10.1093/ije/dyaa202
+davies2014,"Davies B, et al. How robust are the natural history parameters used in chlamydia transmission dynamic models? Theor Biol Med Model 2014;11:8.",https://link.springer.com/article/10.1186/1742-4682-11-8
+quinn1996,"Quinn TC, et al. Epidemiologic and microbiologic correlates of Chlamydia trachomatis infection in sexual partnerships. JAMA 1996 (NIAID press release 3 Dec 1996).",https://webarchive.library.unt.edu/eot2008/20090117194508/http://www.hhs.gov/news/press/1996pres/961203a.html
+report_ct_msm_fit,Conference abstract P1-S5.02: Towards more robust estimates of the per sex act transmission probability of Chlamydia trachomatis. Sex Transm Infect (via prior research report).,https://www.researchgate.net/publication/273585103
+lewis2017_ct_clear,"Lewis J, et al. Genital Chlamydia trachomatis infections clear more slowly in men than women, but are less likely to become established. J Infect Dis 2017;216:237-44.",https://doi.org/10.1093/infdis/jix283
+stoltey2015,"Stoltey JE, Cohen SE. Syphilis transmission: a review of the current evidence. Sex Health 2015;12:103-9.",https://pubmed.ncbi.nlm.nih.gov/25702043/
+schober1983,"Schober PC, et al. How infectious is syphilis? Br J Vener Dis 1983;59:217-9.",https://sti.bmj.com/content/59/4/217.abstract
+report_syph_r0,Syphilis R0 model prior Uniform(0.09-0.64) per act and Gray et al. 2010 MSM fit 1.4% (via prior research report).,
+sena2007,"Sena AC, et al. Trichomonas vaginalis infection in male sexual partners. Clin Infect Dis 2007;44:13-22.",https://doi.org/10.1086/511144
+burchell2006,"Burchell AN, et al. Chapter 6: Epidemiology and transmission dynamics of genital HPV infection. Vaccine 2006;24 Suppl 3:S52-61.",
+burchell2011,"Burchell AN, et al. Genital transmission of HPV in recently formed heterosexual couples. J Infect Dis 2011;204:1723-9.",https://pmc.ncbi.nlm.nih.gov/articles/PMC3203235
+chesson2014_hpv,"Chesson HW, et al. The estimated lifetime probability of acquiring HPV in the United States. Sex Transm Dis 2014;41:660-4.",https://pmc.ncbi.nlm.nih.gov/articles/PMC6745688
+datta2007,"Datta SD, et al. Gonorrhea and chlamydia in the United States among persons 14 to 39 years of age, 1999 to 2002. Ann Intern Med 2007;147:89-96.",
+torrone_ng_1999_2008,"Torrone EA, et al. Prevalence of Neisseria gonorrhoeae among persons 14 to 39 years of age, United States, 1999 to 2008. Sex Transm Dis 2013.",https://stacks.cdc.gov/view/cdc/83372
+mmwr_2014_ct,"Torrone E, et al. Prevalence of Chlamydia trachomatis genital infection among persons aged 14-39 years, United States, 2007-2012. MMWR 2014;63(38):834-8.",https://stacks.cdc.gov/view/cdc/54943
+kreisel2021_ctng,"Kreisel KM, et al. Estimates of the prevalence and incidence of chlamydia and gonorrhea among US men and women, 2018. Sex Transm Dis 2021;48:222-31.",https://pmc.ncbi.nlm.nih.gov/articles/PMC10153658
+flagg2019,"Flagg EW, et al. Prevalence of Trichomonas vaginalis among civilian, noninstitutionalized male and female population aged 14 to 59 years: United States, 2013 to 2016. Am J Public Health 2019.",https://pmc.ncbi.nlm.nih.gov/articles/PMC6924265
+cdc_trich_stats,"CDC. Trichomoniasis statistics (NHANES 2013-2016: women 2.1%, men 0.5%).",https://www.cdc.gov/std/trichomonas/stats.htm
+fleming1997,"Fleming DT, et al. Herpes simplex virus type 2 in the United States, 1976 to 1994. N Engl J Med 1997;337:1105-11.",
+xu_mmwr_2010,"CDC. Seroprevalence of HSV-2 among persons aged 14-49 years, United States, 2005-2008. MMWR 2010;59(15):456-9.",https://pubmed.ncbi.nlm.nih.gov/20414188/
+mcquillan2018,"McQuillan G, et al. Prevalence of HSV-1 and HSV-2 in persons aged 14-49: United States, 2015-2016. NCHS Data Brief 304, 2018.",https://www.cdc.gov/nchs/data/databriefs/db304.pdf
+nhanes_hiv_db4,"McQuillan GM, Kruszon-Moran D. HIV infection in the United States household population aged 18-49 years: results from 1999-2006. NCHS Data Brief 4, 2008.",https://www.cdc.gov/nchs/products/databriefs/db04.htm
+nhanes_hiv_1999_2018,Prevalence and trends in HIV infection and testing among adults in the United States: NHANES 1999-2018.,https://pmc.ncbi.nlm.nih.gov/articles/PMC7933054
+cdc_hiv_facts_2022,CDC. Fast facts: HIV in the United States (2022 incidence by transmission category).,https://www.cdc.gov/hiv/data-research/facts-stats/
+cdc_mmwr_2006_hiv,"CDC. Epidemiology of HIV/AIDS - United States, 1981-2005. MMWR 2006;55(21) (24-27% unaware, 2003).",https://www.cdc.gov/mmwr/preview/mmwrhtml/mm5521a2.htm
+cdc_hiv_2006_npr,"CDC estimates for 2006 (21% unaware), as reported by NPR, 24 Nov 2008. Primary: Campsmith et al. JAIDS 2010.",https://www.npr.org/2008/11/24/97315837/many-americans-with-hiv-dont-know-they-have-it
+kff_hiv_basics,"KFF. The HIV/AIDS epidemic in the United States: the basics (2024; 13% unaware, 57% suppressed in 2022).",https://www.kff.org/hiv-aids/the-hiv-aids-epidemic-in-the-united-states-the-basics/
+han2017_hpv_men,"Han JJ, et al. Prevalence of genital HPV infection and HPV vaccination rates among US adult men: NHANES 2013-2014. JAMA Oncol 2017.",https://pmc.ncbi.nlm.nih.gov/articles/PMC5540044
+lewis2021_hpv_ltsp,"HPV prevalence by lifetime sex partners among unvaccinated adults 18-59, NHANES 2013-2016. J Infect Dis 2021.",https://pmc.ncbi.nlm.nih.gov/articles/PMC8096262
+liu2016_hpv_sero,"Liu G, et al. Seroprevalence of 9 HPV types in the United States, 2005-2006. J Infect Dis 2016.",https://stacks.cdc.gov/view/cdc/160682
+markowitz2022_hpv_ve,"Rosenblum HG, et al. HPV vaccine impact and effectiveness through 12 years after vaccine introduction in the United States, 2003-2018. Ann Intern Med 2022.",https://pubmed.ncbi.nlm.nih.gov/35576590/
+joura2015,"Joura EA, et al. A 9-valent HPV vaccine against infection and intraepithelial neoplasia in women. N Engl J Med 2015;372:711-23.",
+hbv_db361,"Kruszon-Moran D, et al. Prevalence and trends in hepatitis B virus infection in the United States, 2015-2018. NCHS Data Brief 361, 2020.",https://www.cdc.gov/nchs/products/databriefs/db361.htm
+conners2023_hbv,"Conners EE, et al. Screening and testing for hepatitis B virus infection: CDC recommendations - United States, 2023. MMWR Recomm Rep 2023;72(1).",https://www.cdc.gov/mmwr/volumes/72/rr/rr7201a1.htm
+report_hbv_vaccine,HBV vaccine efficacy >90% seroprotection (via prior research report; verify against ACIP).,
+baeten2012,"Baeten JM, et al. Antiretroviral prophylaxis for HIV prevention in heterosexual men and women. N Engl J Med 2012;367:399-410.",https://doi.org/10.1056/NEJMoa1108524
+bekker2024,"Bekker LG, et al. Twice-yearly lenacapavir or daily F/TAF for HIV prevention in cisgender women. N Engl J Med 2024;391:1179-92.",https://doi.org/10.1056/NEJMoa2407001
+kelley2024,"Kelley CF, et al. Twice-yearly lenacapavir for HIV prevention in men and gender-diverse persons (PURPOSE 2). N Engl J Med 2024.",https://doi.org/10.1056/NEJMoa2411858
+luetkemeyer2023,"Luetkemeyer AF, et al. Postexposure doxycycline to prevent bacterial sexually transmitted infections. N Engl J Med 2023;388:1296-1306.",https://doi.org/10.1056/NEJMoa2211934
+stewart2023,"Stewart J, et al. Doxycycline prophylaxis to prevent sexually transmitted infections in women. N Engl J Med 2023;389:2331-40.",https://doi.org/10.1056/NEJMoa2304007
+haaland2023,"Haaland R, et al. Mucosal pharmacology of doxycycline for bacterial STI prevention in men and women. CROI 2023 (via aidsmap).",https://www.aidsmap.com/node/37311
+la_doxypep2026,"aidsmap, Apr 2026: DoxyPEP halves overall syphilis cases, with possible indirect benefits for women (county-level interrupted time series).",https://www.aidsmap.com/news/apr-2026/doxypep-halves-overall-syphilis-cases-possible-indirect-benefits-women
+bankole1999,"Bankole A, Darroch JE, Singh S. Determinants of trends in condom use in the United States, 1988-1995. Fam Plann Perspect 1999;31:264-71.",https://www.guttmacher.org/node/13720
+nasrullah2017,"Nasrullah M, et al. Factors associated with condom use among sexually active US adults, NSFG 2006-2010 and 2011-2013. J Sex Med 2017;14:541-50.",https://pubmed.ncbi.nlm.nih.gov/28364979/
+copen2017,"Copen CE. Condom use during sexual intercourse among women and men aged 15-44 in the United States: 2011-2015 NSFG. NHSR 105, 2017.",https://www.cdc.gov/nchs/data/nhsr/nhsr105.pdf
+nsfg_2011_2019_behaviors,"Sexual behaviors with opposite-sex partners, NSFG 2011-2013 to 2017-2019 (Tables 1-2).",https://pmc.ncbi.nlm.nih.gov/articles/PMC10581427
+ridgway1996_lcr,"Ridgway GL, et al. Comparison of the ligase chain reaction with cell culture for the diagnosis of C. trachomatis infection in women. J Clin Pathol 1996.",https://pmc.ncbi.nlm.nih.gov/articles/PMC500342
+lcr_military_1998,Use of LCR with urine versus cervical culture for detection of C. trachomatis in an asymptomatic military population. J Clin Microbiol.,https://pmc.ncbi.nlm.nih.gov/articles/PMC104818
+lunny2015,"Lunny C, et al. Self-collected versus clinician-collected sampling for chlamydia and gonorrhea screening: a systematic review and meta-analysis. PLoS ONE 2015;10:e0132776.",https://doi.org/10.1371/journal.pone.0132776
+taylor2015_window,"Taylor D, et al. Probability of a false-negative HIV antibody test result during the window period. Int J STD AIDS 2015;26:215-24.",https://pubmed.ncbi.nlm.nih.gov/25033879/
+alexander2016_hivtests,Alexander TS. Human immunodeficiency virus diagnostic testing: 30 years of evolution. Clin Vaccine Immunol 2016.,https://pmc.ncbi.nlm.nih.gov/articles/PMC4820517
+report_cdc_windows,"CDC/HIV.gov window periods: NAT 10-33 d, lab Ag/Ab 18-45 d (via prior research report).",
+chesson2021_cost,"Chesson HW, et al. The estimated lifetime medical cost of chlamydia, gonorrhea, and trichomoniasis in the United States, 2018. Sex Transm Dis 2021;48:238-46 (Table 1).",https://pmc.ncbi.nlm.nih.gov/articles/PMC10440745
+li2023_qaly,"Li Y, et al. The estimated lifetime QALYs lost due to chlamydia, gonorrhea, and trichomoniasis in the United States in 2018. J Infect Dis 2023;227:1007-18.",https://doi.org/10.1093/infdis/jiad047
+lee2022_syph_qaly,"Lee K, et al. Estimation of the lifetime QALYs lost due to syphilis acquired in the United States in 2018. Clin Infect Dis 2022;76:e810-9.",https://doi.org/10.1093/cid/ciac427
+you2023_gh_qaly,"You S, et al. Lifetime QALYs lost due to genital herpes acquired in the United States in 2018. Lancet Reg Health Am 2023;19:100427.",https://doi.org/10.1016/j.lana.2023.100427
+tuite2014_syph_cea,"Cost-effectiveness of syphilis screening among MSM in the United States (Table: lifetime QALYs lost per HIV case 5.8, 4.4-8.0).",https://pmc.ncbi.nlm.nih.gov/articles/PMC6745685
+cdc_std_1996,"CDC Division of STD Prevention. Sexually Transmitted Disease Surveillance, 1996. Atlanta: CDC, 1997.",https://wonder.cdc.gov/wonder/std/STDD006.PCW.html
+cdc_std_2006,"CDC. Sexually Transmitted Disease Surveillance, 2006.",
+cdc_sti_2024,"CDC. Sexually Transmitted Infections Surveillance, 2024 (Provisional).",https://cdc.gov/sti-statistics/annual/index.html
+odphp_syph_women,"Healthy People 2030 STI-03: P&S syphilis 17.7 per 100,000 females aged 15-44 (2023).",https://odphp.health.gov/healthypeople/objectives-and-data/browse-objectives/sexually-transmitted-infections/reduce-syphilis-rate-females-sti-03

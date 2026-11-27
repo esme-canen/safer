@@ -1,0 +1,191 @@
+"""Matplotlib helpers for the notebook. Static, light-mode charts.
+
+Colour follows the entity, never its rank: each strategy and pathogen has a fixed
+colour (reference categorical palette, fixed slot order). The no-prevention
+baseline is muted grey so the decade ideals carry the colour.
+"""
+
+from __future__ import annotations
+
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
+
+SURFACE = "#fcfcfb"
+INK = "#0b0b0b"
+INK_2 = "#52514e"
+MUTED = "#898781"
+GRID = "#e1e0d9"
+AXIS = "#c3c2b7"
+
+SLOTS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
+BLUE_RAMP = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"]
+DIVERGING = LinearSegmentedColormap.from_list("blue_gray_red", ["#d03b3b", "#f0efec", "#256abf"])
+
+STRATEGY_COLORS = {
+    "none": MUTED,
+    "ideal_1996": SLOTS[0],
+    "ideal_2006": SLOTS[1],
+    "ideal_2016": SLOTS[2],
+    "ideal_2026_biomedical": SLOTS[3],
+    "ideal_2026_biomedical_condoms": SLOTS[4],
+}
+STRATEGY_LABELS = {
+    "none": "No prevention",
+    "ideal_1996": "1996 ideal: condoms",
+    "ideal_2006": "2006 ideal: + yearly testing",
+    "ideal_2016": "2016 ideal: + HBV/HPV vaccines",
+    "ideal_2026_biomedical": "2026 biomedical (no condoms)",
+    "ideal_2026_biomedical_condoms": "2026 biomedical + condoms",
+}
+PATHOGEN_LABELS = {
+    "hiv": "HIV", "chlamydia": "Chlamydia", "gonorrhea": "Gonorrhea", "trichomoniasis": "Trichomoniasis",
+    "syphilis": "Syphilis", "hsv2": "HSV-2", "hpv9v": "HPV (9v types)", "hbv": "Hepatitis B",
+}
+PATHOGEN_COLORS = {k: SLOTS[i] for i, k in enumerate(PATHOGEN_LABELS)}
+PROFILE_LABELS = {
+    "receptive_vaginal": "Receptive vaginal (partners from the MSW pool)",
+    "insertive_vaginal": "Insertive vaginal (partners from the WSM pool)",
+}
+
+
+def strategy_color(s):
+    return STRATEGY_COLORS.get(s, INK_2)
+
+
+def strategy_label(s):
+    return STRATEGY_LABELS.get(s, s)
+
+
+def style():
+    mpl.rcParams.update({
+        "figure.facecolor": SURFACE, "axes.facecolor": SURFACE, "savefig.facecolor": SURFACE,
+        "figure.dpi": 110, "font.family": "sans-serif",
+        "font.sans-serif": ["Helvetica Neue", "Helvetica", "Arial", "DejaVu Sans"],
+        "font.size": 10, "text.color": INK, "axes.labelcolor": INK_2, "axes.titlecolor": INK,
+        "axes.titlesize": 11, "axes.titleweight": "bold", "axes.titlelocation": "left",
+        "axes.edgecolor": AXIS, "axes.linewidth": 0.8, "axes.spines.top": False, "axes.spines.right": False,
+        "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.6, "axes.axisbelow": True,
+        "xtick.color": MUTED, "ytick.color": MUTED, "xtick.labelcolor": INK_2, "ytick.labelcolor": INK_2,
+        "legend.frameon": False, "lines.linewidth": 2, "lines.solid_capstyle": "round",
+    })
+
+
+def forest(ax, df: pd.DataFrame, metric: str, label_col: str = "label", color_col: str = "strategy",
+           log: bool = False, percent: bool = False, title: str | None = None):
+    """Median with 90% uncertainty interval, one row per entry of `df` (top to bottom)."""
+    y = np.arange(len(df))[::-1]
+    for yi, (_, r) in zip(y, df.iterrows()):
+        c = strategy_color(r[color_col])
+        ax.plot([r[f"{metric}_p05"], r[f"{metric}_p95"]], [yi, yi], color=c, lw=2, alpha=0.55)
+        ax.plot(r[f"{metric}_median"], yi, "o", ms=7, color=c, mec=SURFACE, mew=1.5)
+    ax.set_yticks(y, df[label_col])
+    ax.grid(axis="y", visible=False)
+    ax.tick_params(axis="y", length=0)
+    if log:
+        ax.set_xscale("log")
+        ax.xaxis.set_major_locator(mpl.ticker.LogLocator(base=10, subs=(1, 2, 5)))
+        ax.xaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+        ax.xaxis.set_minor_formatter(mpl.ticker.NullFormatter())
+    if percent:
+        ax.xaxis.set_major_formatter(mpl.ticker.PercentFormatter(1.0, decimals=None))
+    if title:
+        ax.set_title(title)
+
+
+def stacked_by_pathogen(ax, table: pd.DataFrame, title: str | None = None, xlabel: str | None = None):
+    """Horizontal stacked bars. `table`: index = row labels (top to bottom), columns = pathogens."""
+    y = np.arange(len(table))[::-1]
+    left = np.zeros(len(table))
+    for k in table.columns:
+        v = table[k].to_numpy()
+        ax.barh(y, v, left=left, height=0.62, color=PATHOGEN_COLORS.get(k, MUTED),
+                edgecolor=SURFACE, linewidth=1.5, label=PATHOGEN_LABELS.get(k, k))
+        left += v
+    ax.set_yticks(y, table.index)
+    ax.grid(axis="y", visible=False)
+    ax.tick_params(axis="y", length=0)
+    if title:
+        ax.set_title(title)
+    if xlabel:
+        ax.set_xlabel(xlabel)
+
+
+def curves(ax, run, cells: dict, metric: str, partners=np.arange(1, 31), band=(0.05, 0.95),
+           percent=False, label_ends=True, band_for=None):
+    """Median of `metric` against new partners/yr, one line per cell. Uncertainty bands are drawn
+    for the cells named in `band_for` (default: all), since overlapping bands get unreadable."""
+    for name, cell in cells.items():
+        qs = np.array([np.quantile(run.metrics(cell, N)[metric], [band[0], 0.5, band[1]]) for N in partners])
+        c = strategy_color(cell.strategy)
+        if band_for is None or name in band_for:
+            ax.fill_between(partners, qs[:, 0], qs[:, 2], color=c, alpha=0.15, lw=0)
+        ax.plot(partners, qs[:, 1], color=c, label=name)
+        if label_ends:
+            ax.annotate(name, (partners[-1], qs[-1, 1]), xytext=(6, 0), textcoords="offset points",
+                        va="center", fontsize=8.5, color=INK_2)
+    ax.set_xlabel("New partners per year")
+    ax.set_xlim(partners[0], partners[-1])
+    if percent:
+        ax.yaxis.set_major_formatter(mpl.ticker.PercentFormatter(1.0, decimals=0))
+
+
+def heatmap(ax, table: pd.DataFrame, fmt="{:.3f}", cmap=None, norm=None, title=None, cbar_label=None):
+    cmap = cmap or LinearSegmentedColormap.from_list("blue", BLUE_RAMP)
+    im = ax.imshow(table.to_numpy(float), cmap=cmap, norm=norm, aspect="auto")
+    ax.set_xticks(range(table.shape[1]), table.columns, rotation=30, ha="right")
+    ax.set_yticks(range(table.shape[0]), table.index)
+    ax.grid(False)
+    ax.tick_params(length=0)
+    for s in ax.spines.values():
+        s.set_visible(False)
+    vals = table.to_numpy(float)
+    lo, hi = np.nanmin(vals), np.nanmax(vals)
+    for i in range(table.shape[0]):
+        for j in range(table.shape[1]):
+            v = vals[i, j]
+            if np.isnan(v):
+                continue
+            frac = (norm(v) if norm else (v - lo) / (hi - lo + 1e-300))
+            dark = frac > 0.6 or (norm is not None and frac < 0.2)
+            ax.text(j, i, fmt.format(v), ha="center", va="center", fontsize=8.5,
+                    color="#ffffff" if dark else INK)
+    if title:
+        ax.set_title(title)
+    cb = plt.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
+    cb.outline.set_visible(False)
+    cb.ax.tick_params(length=0, labelcolor=INK_2)
+    if cbar_label:
+        cb.set_label(cbar_label, color=INK_2)
+    return im
+
+
+def p_better(ax, matrix: pd.DataFrame, title=None):
+    """P(row beats column). Blue = row usually better, red = row usually worse, grey = toss-up."""
+    m = matrix.copy()
+    m.index = [strategy_label(s) for s in m.index]
+    m.columns = [strategy_label(s) for s in m.columns]
+    return heatmap(ax, m, fmt="{:.0%}", cmap=DIVERGING, norm=TwoSlopeNorm(0.5, 0, 1), title=title,
+                   cbar_label="P(row has lower value than column)")
+
+
+def tornado(ax, sens: pd.DataFrame, title=None):
+    """Spearman rho per input row; label prefixed with the row's evidence grade."""
+    d = sens.iloc[::-1]
+    y = np.arange(len(d))
+    colors = [SLOTS[0] if r >= 0 else SLOTS[1] for r in d.rho]
+    ax.barh(y, d.rho, color=colors, height=0.62, edgecolor=SURFACE, linewidth=1)
+    ax.set_yticks(y, [f"[{q}] {l}" for q, l in zip(d.quality, d.label)], fontsize=8.5)
+    ax.axvline(0, color=AXIS, lw=0.8)
+    ax.grid(axis="y", visible=False)
+    ax.tick_params(axis="y", length=0)
+    ax.set_xlabel("Spearman ρ with output (blue: raises it, orange: lowers it)")
+    if title:
+        ax.set_title(title)
+
+
+def legend_below(fig, ax, ncol=4):
+    h, l = ax.get_legend_handles_labels()
+    fig.legend(h, l, loc="lower center", ncol=ncol, bbox_to_anchor=(0.5, -0.02), fontsize=9)

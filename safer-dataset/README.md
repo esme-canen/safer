@@ -1,0 +1,161 @@
+# Safer — STI risk parameter dataset (v0.4)
+
+This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
+
+Population parameters are held fixed. Network feedback, meaning what happens if a whole community adopts a strategy, is out of scope for this version.
+
+Transmission is modeled from **acts and roles only** (receptive/insertive vaginal, receptive/insertive anal, giving/receiving fellatio and cunnilingus), with no sex or orientation. A population label enters in one place: the **partner pool**, which sets partner prevalence. Current scope: US partner pools of men who have sex with women (`msw`) and women who have sex with men (`wsm`). An `msm` pool and anal-sex profiles are the next extension.
+
+## Files
+
+| File | Contents |
+|---|---|
+| `data/parameters.csv` | 225 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 93 sources (`source_id`, citation, URL/DOI) |
+| `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
+| `scripts/build_dataset.py` | Source of truth: regenerates both CSVs. Edit values here, not in the CSVs. |
+| `scripts/reference_model.py` | Validates the dataset, then runs the reference Bernoulli model over the full grid (4 eras × 6 strategies × 2 act profiles × 3 partner counts). |
+| `scripts/reference_output.csv` | Output of the reference run: medians, 5th/95th percentiles and per-pathogen risks, with `native` and `anachronistic` flags. |
+
+## Strategies: each decade's ideal
+
+| Strategy | Native era | Condoms (vaginal/anal) | Testing | Vaccines | PrEP | DoxyPEP |
+|---|---|---|---|---|---|---|
+| `none` | reference in every era | – | – | – | – | – |
+| `ideal_1996` | 1996 | very good | – | – | – | – |
+| `ideal_2006` | 2006 | very good | yearly | – | – | – |
+| `ideal_2016` | 2016 | very good | yearly | HBV + HPV | – | – |
+| `ideal_2026_biomedical` | 2026 | – | quarterly | HBV + HPV | oral, high adherence | yes |
+| `ideal_2026_biomedical_condoms` | 2026 | very good | quarterly | HBV + HPV | oral, high adherence | yes |
+
+Notes on the strategy table:
+
+- **"Very good" condom use** = `condom_use_prob_ideal`, PERT(0.90, 0.95, 0.99) per act. This is a project choice, not data. Condoms are never used for oral sex.
+- **Vaccines** = whatever was licensed for that host in that era. HBV is available in all eras. HPV becomes available in 2006 (women ≤26, 4-valent), 2016 (9-valent, both sexes) and 2026 (9-valent to age 45). See the HPV section below.
+- **2016 and PrEP.** Oral PrEP existed in 2016 (approved 2012) but was not yet the norm outside MSM, so it is left out of `ideal_2016`.
+- **Primary comparison:** each strategy in its native era (`native == True`).
+- **Cross grid:** every strategy in every era. This separates the strategy effect from the partner-pool effect. Components used before they existed are flagged in `anachronistic`.
+
+## Acts, profiles and partner pools
+
+| Concept | Where | What it is |
+|---|---|---|
+| `act` | `parameters.csv` | The act and the exposed person's role. Vocabulary: `vaginal_receptive`, `vaginal_insertive`, `anal_receptive`, `anal_insertive`, `fellatio_giving` (your mouth, partner's penis), `fellatio_receiving`, `cunnilingus_giving`, `cunnilingus_receiving`. One row can list several acts separated by `;`. |
+| act profile | `strategies.yaml` | What happens in a partnership: a main act on every encounter, plus optional groups (e.g. oral, anal), each present with some probability and occurring on a fraction of encounters. Current profiles: `receptive_vaginal`, `insertive_vaginal`. |
+| `population` | `parameters.csv` | Partner pool for prevalence rows: `msw`, `wsm` (later `msm`). This is the only population label in the model. |
+| `host` | `parameters.csv` | Anatomy of the exposed person (`f` = vagina/cervix, `m` = penis). Used only where biology depends on it: sequelae/QALYs (e.g. PID), clearance, symptoms, and vaccine licensure. Implied by the profile's acts. |
+| exposure site | `strategies.yaml` | Cervicovaginal, urethral, rectal or pharyngeal. DoxyPEP efficacy is applied per site, because the trial evidence is site-specific. |
+
+The scenario grid pairs a profile with a partner pool (`receptive_vaginal` × `msw`, `insertive_vaginal` × `wsm`).
+
+Per-act values were measured in particular populations (heterosexual couples, MSM cohorts). What transfers is the act and role; each row's note says where the number came from.
+
+## Model
+
+### Acquisition (Bernoulli process)
+
+```
+pi_k      = prevalence_k(era, partner pool) × undiagnosed_fraction_k(era, partner pool)
+            (syphilis: ps_rate_per_100k / 1e5 × infectious_prevalence_factor)
+a_k,act   = per_act_k(act) × (1 − u_group · condom_effectiveness_k(act))
+            × (1 − PrEP_eff)                       [HIV only]
+            × (1 − vaccine_eff_k)                  [HBV, HPV]
+            × undiagnosed_infectivity_multiplier   [HIV only]
+P_site    = 1 − Π_{acts at site} (1 − a_k,act)
+P_k       = pi_k × [1 − Π_sites (1 − (1 − doxyPEP_eff_k,site) × P_site)]
+annual_k  = 1 − (1 − P_k)^N ;  expected infections = N × P_k
+```
+
+Acts per partnership follow the act profile; the model averages over which optional act groups a partnership includes.
+
+### Testing → time untreated
+
+In an individual-risk model, testing does not change acquisition. It changes how long a curable infection (chlamydia, gonorrhea, syphilis, trichomoniasis) goes untreated:
+
+```
+days = min( natural clearance ~ Exp(untreated_duration),
+            care if symptomatic (p_symptomatic → days_to_treatment),
+            detection at the next screen: U(0, interval) + interval × (missed screens, via test sensitivity) )
+```
+
+Test sensitivity varies by era: culture/EIA in 1996, NAAT from 2006. Trichomoniasis moves from wet mount to NAAT by 2016.
+
+The test window period (about 1–2 weeks for NAAT) and partner notification are ignored.
+
+### Outputs (per scenario)
+
+- `p_any`: probability of at least one infection in the year.
+- `p_any_ex_hpv`: the same, excluding HPV. Report this alongside `p_any`, because HPV dominates the any-infection measure.
+- `qaly`: expected discounted lifetime QALYs lost from the year's infections.
+- `untreated_days`: expected days per year spent with an untreated curable STI. This is where testing shows up.
+- Per-pathogen annual risk for each STI.
+
+QALYs per infection (Li et al. 2023 and others) reflect typical US care. They do **not** yet scale with `untreated_days`. Doing so would credit testing in burden terms; that is a reasonable next step, but it is conjecture.
+
+## HPV vaccine handling
+
+The licensed age band does **not** gate the vaccine:
+
+```
+VE_eff = efficacy_naive × type_coverage(era) × (1 − prior_exposure_fraction(age at vaccination))
+```
+
+- `hpv_vaccine_efficacy_naive`: per-protocol efficacy in type-naive recipients, about 89% for women 24–45 (FUTURE III) and about 97–98% at younger ages.
+- `hpv_vaccine_type_coverage`: 0 in 1996, about 0.5 in 2006 (4-valent), 1.0 from 2016 (9-valent).
+- `hpv_prior_exposure_fraction_{le18,19_26,27_45}`: the share of 9v-type risk already acquired before vaccination. This is conjecture (grade X).
+- `hpv_vaccine_licensed_max_age` only sets the `hpv_off_label` flag.
+- `hpv_vaccine_available_to_host`: 0 for men in 2006, and for everyone in 1996. Unavailable means no protection, even in cross-grid runs.
+- `focal_age_at_hpv_vaccination` is a scenario input (default 25).
+
+## Assumptions (set by the project, not by the evidence)
+
+1. **No sex with a partner known to be positive, and disclosure is accurate.** The partner pool is therefore only *undiagnosed* infections.
+   - For HIV, this means viral suppression mostly drops out. What matters is the undiagnosed fraction (≈33% → 21% → 14.5% → 13%) and the acute-infection enrichment among undiagnosed partners (`undiagnosed_infectivity_multiplier`).
+2. **Population parameters are constant.**
+3. **Interventions combine multiplicatively and independently.** This is unverified.
+4. **DoxyPEP at the cervicovaginal site is extrapolated.**
+   - Urethral, rectal and pharyngeal sites use MSM/TGW trial efficacy directly.
+   - Cervicovaginal exposure: the only trial in cis women (dPEP Kenya) was null overall, with drug detected in just 29% of hair samples. The prior assumes an adherent user and is wide, with a lower bound of 0.
+5. **2026 partner-pool values are partly carried forward or extrapolated** from the most recent surveys (2015–2018 for chlamydia, gonorrhea, trichomoniasis, HSV-2 and HIV prevalence). The 2016 values are therefore better grounded than the 2026 ones.
+
+## Evidence quality
+
+| Grade | Meaning | Rows |
+|---|---|---|
+| A | RCT, national probability survey, regulatory fact | 22 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 61 |
+| C | Weak, old, single-site, derived or extrapolated | 60 |
+| X | Our conjecture or a scenario choice | 82 |
+
+The `basis` column says how each value was obtained:
+
+| Basis | Meaning | Rows |
+|---|---|---|
+| measured | Taken directly from a source, possibly with a range we set | 105 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 9 |
+| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 33 |
+| assumed | No usable source; our judgment (the note says why) | 56 |
+| scenario | Project choices (partners/yr, condom "very good" use, age at vaccination) | 6 |
+| definitional | Regulatory or structural facts (licensure dates, no drug activity) | 16 |
+
+- Every derived, extrapolated and assumed row has an explanatory note. `reference_model.py` fails validation if one doesn't.
+- 32 rows carry a source ID ending in `+`. These figures came from the earlier research report and were not re-retrieved; verify them before publishing.
+- There are no remaining placeholders. HPV and HBV QALYs are now derived (see their notes).
+
+## Biggest gaps
+
+1. **Per-act transmission for HPV, HBV, trichomoniasis and syphilis.** These are essentially guesses; the syphilis prior spans 1%–60%. HBV per-act values are extrapolated from one fitted model plus reasoning about chronic carriers. Gonorrhea and chlamydia per-act values rest on 1970s partner studies and model fits.
+2. **Acts per new partnership.** Assumed lognormal, median 3.
+3. **QALYs per infection are fixed.** They don't respond to time untreated. HPV and HBV values are derived (grade C), not directly estimated.
+4. **The 1996 partner pool** (no NHANES STI testing before 1999–2001) and **the 2026 partner pool** (no national STI surveys retrieved after 2018).
+5. **HIV and syphilis prevalence in the `msw` pool.** National male figures include MSM, so these values are derived.
+6. **Oral-route transmission.**
+
+## Regenerating
+
+```bash
+python3 scripts/build_dataset.py     # writes data/parameters.csv, data/sources.csv
+python3 scripts/reference_model.py   # validates and runs the reference grid
+```
+
+Requires `numpy` and `pyyaml`.

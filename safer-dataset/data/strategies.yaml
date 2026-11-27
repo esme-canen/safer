@@ -1,0 +1,131 @@
+# Prevention strategies for the individual-risk model (heterosexual).
+#
+# Each strategy is the "responsible" ideal of its decade: what a well-informed,
+# careful person would have done at the time. `native_era` is the decade it
+# belongs to. The primary comparison runs each strategy in its native era's
+# partner pool; the cross grid (every strategy in every era) separates the
+# effect of the strategy from the effect of the partner pool.
+#
+# condoms: per act type -> none | realistic | ideal | always
+#   realistic = condom_use_prob_realistic (era-specific survey data)
+#   ideal     = condom_use_prob_ideal ("very good" use, ~95% of acts)
+#   always    = every act (condom_effectiveness still applies)
+# vaccines: none | era_available
+#   era_available = HBV in all eras; HPV only if licensed for that sex in that era
+# testing_interval_days: null = symptom-driven care only
+# prep: none | oral_typical | oral_high_adherence | lenacapavir
+# doxypep: true | false
+
+strategies:
+  none:
+    label: "Baseline: no condoms, no vaccines, no testing"
+    native_era: null            # reference in every era
+    condoms: {vaginal: none, anal: none, oral: none}
+    vaccines: none
+    testing_interval_days: null
+    prep: none
+    doxypep: false
+
+  ideal_1996:
+    label: "1996 ideal: condoms"
+    native_era: "1996"
+    condoms: {vaginal: ideal, anal: ideal, oral: none}
+    vaccines: none
+    testing_interval_days: null
+    prep: none
+    doxypep: false
+
+  ideal_2006:
+    label: "2006 ideal: condoms + yearly testing"
+    native_era: "2006"
+    condoms: {vaginal: ideal, anal: ideal, oral: none}
+    vaccines: none
+    testing_interval_days: 365
+    prep: none
+    doxypep: false
+
+  ideal_2016:
+    label: "2016 ideal: condoms + yearly testing + HBV/HPV vaccination"
+    native_era: "2016"
+    condoms: {vaginal: ideal, anal: ideal, oral: none}
+    vaccines: era_available
+    testing_interval_days: 365
+    prep: none                  # oral PrEP existed (2012) but was not the heterosexual norm
+    doxypep: false
+
+  ideal_2026_biomedical:
+    label: "2026 ideal: PrEP + doxyPEP + vaccines + quarterly testing, no condoms"
+    native_era: "2026"
+    condoms: {vaginal: none, anal: none, oral: none}
+    vaccines: era_available
+    testing_interval_days: 90
+    prep: oral_high_adherence   # 'ideal' user; lenacapavir is a sensitivity option
+    doxypep: true
+
+  ideal_2026_biomedical_condoms:
+    label: "2026 ideal + condoms"
+    native_era: "2026"
+    condoms: {vaginal: ideal, anal: ideal, oral: none}
+    vaccines: era_available
+    testing_interval_days: 90
+    prep: oral_high_adherence
+    doxypep: true
+
+# What existed in each era. A component used before it existed is flagged
+# 'anachronistic' in the cross grid (allowed, but it is a counterfactual).
+availability:
+  "1996": {prep: false, doxypep: false, hbv_vaccine: true, hpv_vaccine: false, bacterial_test: "culture/EIA, early LCR",
+           note: "HAART and viral-load testing just arriving; occupational PEP only; home HIV collection kits approved"}
+  "2006": {prep: false, doxypep: false, hbv_vaccine: true, hpv_vaccine: "4v, women <=26 (Jun 2006)", bacterial_test: "NAAT (genital)",
+           note: "nPEP guidance 2005"}
+  "2016": {prep: true, doxypep: false, hbv_vaccine: true, hpv_vaccine: "9v, <=26 both sexes", bacterial_test: "NAAT",
+           note: "oral PrEP approved 2012; 4th-gen HIV tests"}
+  "2026": {prep: true, doxypep: true, hbv_vaccine: true, hpv_vaccine: "9v, <=45", bacterial_test: "NAAT incl. self-collected",
+           note: "DoxyPEP evidence is MSM/TGW; heterosexual values are extrapolated"}
+
+# Act profiles: what happens in a partnership, described only by acts and roles.
+# Every encounter includes `main`. Each group is present in a partnership with
+# probability `p_include` (a parameter id); when present, each of its acts occurs on
+# a fraction `frac` (a parameter id) of encounters. Acts are from the exposed
+# person's point of view (see parameters.csv `act`).
+# `host` (anatomy of the exposed person: f = vagina/cervix, m = penis) follows from
+# the acts; it is used only for sequelae, clearance, symptoms and vaccine licensure.
+act_profiles:
+  receptive_vaginal:
+    host: f
+    main: vaginal_receptive
+    groups:
+      oral: {p_include: p_partnership_includes_oral, frac: oral_acts_fraction,
+             acts: [fellatio_giving, cunnilingus_receiving]}
+      anal: {p_include: p_partnership_includes_anal, frac: anal_acts_fraction,
+             acts: [anal_receptive]}
+  insertive_vaginal:
+    host: m
+    main: vaginal_insertive
+    groups:
+      oral: {p_include: p_partnership_includes_oral, frac: oral_acts_fraction,
+             acts: [cunnilingus_giving, fellatio_receiving]}
+      anal: {p_include: p_partnership_includes_anal, frac: anal_acts_fraction,
+             acts: [anal_insertive]}
+  # Future: anal-receptive / anal-insertive / versatile profiles for an msm partner pool.
+
+# Exposure sites, used to apply doxyPEP per site (trial evidence is site-specific).
+exposure_sites:
+  cervicovaginal: [vaginal_receptive, cunnilingus_receiving]
+  urethral: [vaginal_insertive, anal_insertive, fellatio_receiving]
+  rectal: [anal_receptive]
+  pharyngeal: [fellatio_giving, cunnilingus_giving]
+
+# Condoms are specified per act group in each strategy.
+condom_act_groups:
+  vaginal: [vaginal_receptive, vaginal_insertive]
+  anal: [anal_receptive, anal_insertive]
+  oral: [fellatio_giving, fellatio_receiving, cunnilingus_giving, cunnilingus_receiving]
+
+# Scenario grid. The partner pool (population) is the only place a population
+# label enters: it sets who your partners are, and therefore partner prevalence.
+scenarios:
+  new_partners_per_year: [2, 5, 15]
+  profiles:
+    - {profile: receptive_vaginal, partner_pool: msw}
+    - {profile: insertive_vaginal, partner_pool: wsm}

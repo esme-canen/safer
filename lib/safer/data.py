@@ -1,0 +1,265 @@
+"""Load, validate and sample the parameter dataset.
+
+The dataset lives outside this package (default: ``<repo>/safer-dataset``) and is
+expected to be replaced as the project evolves, so everything here reads only the
+documented file layout:
+
+    data/parameters.csv   one row per parameter x pathogen x era x pool x host x act
+    data/sources.csv      bibliography (source_id, citation, url)
+    data/strategies.yaml  strategies, era availability, act profiles, scenario grid
+"""
+
+from __future__ import annotations
+
+import copy
+import csv
+import hashlib
+import math
+import pathlib
+from dataclasses import dataclass, field
+
+import numpy as np
+import yaml
+from scipy import stats
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+DEFAULT_DATASET = REPO_ROOT / "safer-dataset"
+
+QUALITY = ("A", "B", "C", "X")
+BASIS = ("measured", "derived", "extrapolated", "assumed", "scenario", "definitional")
+POPULATIONS = ("all", "msw", "wsm", "msm")
+HOSTS = ("all", "f", "m")
+DISTS = ("point", "uniform", "pert", "lognormal")
+KEY_FIELDS = ("pathogen", "era", "population", "host", "act")
+
+
+@dataclass
+class Dataset:
+    root: pathlib.Path
+    rows: list[dict]
+    sources: dict[str, dict]
+    config: dict
+    _by_param: dict[str, list[int]] = field(default_factory=dict, repr=False)
+
+    @classmethod
+    def load(cls, root: str | pathlib.Path | None = None, validate: bool = True) -> "Dataset":
+        root = pathlib.Path(root) if root else DEFAULT_DATASET
+        with open(root / "data" / "parameters.csv", newline="") as f:
+            rows = list(csv.DictReader(f))
+        with open(root / "data" / "sources.csv", newline="") as f:
+            sources = {r["source_id"]: r for r in csv.DictReader(f)}
+        with open(root / "data" / "strategies.yaml") as f:
+            config = yaml.safe_load(f)
+        ds = cls(root, rows, sources, config)
+        for i, r in enumerate(rows):
+            ds._by_param.setdefault(r["param_id"], []).append(i)
+        if validate:
+            errors = ds.validate()
+            if errors:
+                raise ValueError("dataset validation failed:\n  " + "\n  ".join(errors))
+        return ds
+
+    def with_strategies(self, extra: dict[str, dict]) -> "Dataset":
+        """A copy with additional (or replaced) strategies, for what-if runs that should not
+        touch the dataset files. Each entry may set `base` to inherit from an existing strategy."""
+        cfg = copy.deepcopy(self.config)
+        for name, spec in extra.items():
+            spec = dict(spec)
+            base = copy.deepcopy(cfg["strategies"][spec.pop("base")]) if "base" in spec else {}
+            base.update(spec)
+            cfg["strategies"][name] = base
+        return Dataset(self.root, self.rows, self.sources, cfg, self._by_param)
+
+    # ------------------------------------------------------------ vocabulary
+    @property
+    def eras(self) -> list[str]:
+        return list(self.config["availability"])
+
+    @property
+    def acts(self) -> list[str]:
+        return [a for acts in self.config["condom_act_groups"].values() for a in acts]
+
+    @property
+    def pathogens(self) -> list[str]:
+        seen = []
+        for r in self.rows:
+            for p in r["pathogen"].split(";"):
+                if p != "all" and p not in seen:
+                    seen.append(p)
+        return seen
+
+    def row_label(self, i: int) -> str:
+        r = self.rows[i]
+        parts = [r["param_id"]] + [r[k] for k in KEY_FIELDS if r[k] != "all"]
+        return " | ".join(parts)
+
+    # ------------------------------------------------------------ validation
+    def validate(self) -> list[str]:
+        """Return a list of problems (empty if the dataset is usable)."""
+        errors = []
+        act_vocab = {"all", *self.config["condom_act_groups"], *self.acts}
+        eras = set(self.eras) | {"all"}
+        for i, r in enumerate(self.rows):
+            tag = f"row {i} {self.row_label(i)}"
+            for s in filter(None, r["sources"].split(";")):
+                if s.rstrip("+") not in self.sources:
+                    errors.append(f"{tag}: unknown source {s}")
+            if r["quality"] not in QUALITY:
+                errors.append(f"{tag}: bad quality {r['quality']}")
+            if r["basis"] not in BASIS:
+                errors.append(f"{tag}: bad basis {r['basis']}")
+            if r["basis"] in {"derived", "extrapolated", "assumed"} and len(r["notes"]) < 40:
+                errors.append(f"{tag}: {r['basis']} row without an explanatory note")
+            if r["quality"] in {"A", "B"} and not r["sources"]:
+                errors.append(f"{tag}: graded {r['quality']} with no source")
+            for a in r["act"].split(";"):
+                if a not in act_vocab:
+                    errors.append(f"{tag}: unknown act {a}")
+            if r["population"] not in POPULATIONS or r["host"] not in HOSTS:
+                errors.append(f"{tag}: bad population/host")
+            if r["era"] not in eras:
+                errors.append(f"{tag}: bad era {r['era']}")
+            if r["dist"] not in DISTS:
+                errors.append(f"{tag}: unknown dist {r['dist']}")
+            elif r["dist"] == "pert":
+                lo, mo, hi = float(r["low"]), float(r["mode"]), float(r["high"])
+                if not (lo <= mo <= hi) or lo == hi:
+                    errors.append(f"{tag}: bad pert {lo},{mo},{hi}")
+            elif r["dist"] == "lognormal":
+                if not (0 < float(r["low"]) < float(r["mode"]) < float(r["high"])):
+                    errors.append(f"{tag}: bad lognormal")
+            elif r["dist"] == "uniform" and not float(r["low"]) < float(r["high"]):
+                errors.append(f"{tag}: bad uniform")
+        errors += self._overlaps()
+        return errors
+
+    def _overlaps(self) -> list[str]:
+        """Two rows with the same param_id that cover an identical key cell are ambiguous:
+        the lookup would silently pick whichever comes first."""
+        errors = []
+        for pid, idxs in self._by_param.items():
+            seen = {}
+            for i in idxs:
+                r = self.rows[i]
+                for p in r["pathogen"].split(";"):
+                    for a in r["act"].split(";"):
+                        k = (p, r["era"], r["population"], r["host"], a)
+                        if k in seen:
+                            errors.append(f"rows {seen[k]} and {i} both define {pid} for {k}")
+                        seen[k] = i
+        return errors
+
+    # ------------------------------------------------------------ lookup
+    def match(self, pid, pathogen="all", era="all", population="all", host="all", act="all") -> int | None:
+        """Index of the most specific row matching the query, or None.
+
+        A row matches if each key equals the query or is 'all' (pathogen and act may list
+        several values separated by ';'). Each exact match on a key scores 1; the highest
+        score wins. Ties between different rows raise, because the answer would depend on
+        row order."""
+        best, best_score, tied = None, -1, False
+        for i in self._by_param.get(pid, ()):
+            r = self.rows[i]
+            paths, acts = r["pathogen"].split(";"), r["act"].split(";")
+            if pathogen not in paths and "all" not in paths:
+                continue
+            if act not in acts and "all" not in acts:
+                continue
+            if r["era"] not in (era, "all") or r["population"] not in (population, "all") \
+                    or r["host"] not in (host, "all"):
+                continue
+            score = ((pathogen in paths) + (r["era"] == era) + (r["population"] == population)
+                     + (r["host"] == host) + (act in acts))
+            if score > best_score:
+                best, best_score, tied = i, score, False
+            elif score == best_score:
+                tied = True
+        if tied:
+            raise LookupError(f"ambiguous lookup {(pid, pathogen, era, population, host, act)}")
+        return best
+
+
+# ---------------------------------------------------------------- sampling
+def _inverse_cdf(r: dict, u: np.ndarray) -> np.ndarray:
+    d = r["dist"]
+    if d == "point":
+        return np.full(u.shape, float(r["mode"]))
+    lo = float(r["low"]) if r["low"] else None
+    hi = float(r["high"]) if r["high"] else None
+    if d == "uniform":
+        return lo + u * (hi - lo)
+    if d == "pert":
+        mo = float(r["mode"])
+        a = 1 + 4 * (mo - lo) / (hi - lo)
+        b = 1 + 4 * (hi - mo) / (hi - lo)
+        return lo + stats.beta.ppf(u, a, b) * (hi - lo)
+    if d == "lognormal":
+        mu, sigma = lognormal_params(r)
+        return np.exp(mu + sigma * stats.norm.ppf(u))
+    raise ValueError(d)
+
+
+def lognormal_params(r: dict) -> tuple[float, float]:
+    """Dataset convention: `mode` column holds the median, `high` the 97.5th percentile."""
+    med, hi = float(r["mode"]), float(r["high"])
+    return math.log(med), math.log(hi / med) / 1.96
+
+
+def _stable_seed(*parts: str) -> int:
+    return int.from_bytes(hashlib.sha256("\x1f".join(parts).encode()).digest()[:8], "little")
+
+
+class Draws:
+    """Parameter-uncertainty draws, one array of length ``n`` per dataset row.
+
+    * Each row gets its own RNG stream seeded from (seed, row key), so adding or
+      reordering rows does not change other rows' draws.
+    * ``lhs=True`` uses Latin hypercube sampling per row (stratified uniforms,
+      independently permuted), which converges faster than plain Monte Carlo.
+    * ``era_coupling="comonotonic"`` shares the uniform across rows that differ only
+      in era, i.e. assumes era estimates share their systematic error. Default
+      ``"independent"`` treats each era's estimate as a separate measurement.
+    * ``overrides`` maps a param_id to a constant that replaces every row of that
+      parameter (for scenario inputs such as age at vaccination).
+
+    Every row actually consulted is recorded in ``used`` for sensitivity analysis.
+    """
+
+    def __init__(self, ds: Dataset, n: int = 20000, seed: int = 20261124, lhs: bool = True,
+                 era_coupling: str = "independent", overrides: dict | None = None):
+        if era_coupling not in ("independent", "comonotonic"):
+            raise ValueError(era_coupling)
+        self.ds, self.n, self.seed, self.lhs = ds, n, seed, lhs
+        self.era_coupling = era_coupling
+        self.overrides = dict(overrides or {})
+        self.used: dict[int, np.ndarray] = {}
+
+    def _uniform(self, i: int) -> np.ndarray:
+        r = self.ds.rows[i]
+        key = [r["param_id"]] + [r[k] for k in KEY_FIELDS if not (k == "era" and self.era_coupling == "comonotonic")]
+        rng = np.random.default_rng([self.seed, _stable_seed(*key)])
+        if self.lhs:
+            u = (rng.permutation(self.n) + rng.random(self.n)) / self.n
+        else:
+            u = rng.random(self.n)
+        return np.clip(u, 1e-12, 1 - 1e-12)
+
+    def row(self, i: int) -> np.ndarray:
+        if i not in self.used:
+            self.used[i] = _inverse_cdf(self.ds.rows[i], self._uniform(i))
+        return self.used[i]
+
+    def get(self, pid, pathogen="all", era="all", population="all", host="all", act="all",
+            default: float | None = None) -> np.ndarray:
+        if pid in self.overrides:
+            return np.full(self.n, float(self.overrides[pid]))
+        i = self.ds.match(pid, pathogen, era, population, host, act)
+        if i is None:
+            if default is None:
+                raise KeyError((pid, pathogen, era, population, host, act))
+            return np.full(self.n, float(default))
+        return self.row(i)
+
+    def scalar(self, pid, **kw) -> float:
+        """For point-valued scenario inputs."""
+        return float(self.get(pid, **kw)[0])

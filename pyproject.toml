@@ -1,0 +1,16 @@
+[project]
+name = "safer"
+version = "0.1.0"
+description = "Individual annual STI-risk simulation comparing safer-sex strategies across eras"
+requires-python = ">=3.11"
+dependencies = ["numpy", "scipy", "pandas", "matplotlib", "pyyaml"]
+
+[project.optional-dependencies]
+dev = ["pytest", "nbformat", "nbclient", "ipykernel", "jupyterlab"]
+
+[tool.setuptools.packages.find]
+where = ["lib"]
+
+[tool.pytest.ini_options]
+pythonpath = ["lib"]
+testpaths = ["tests"]
