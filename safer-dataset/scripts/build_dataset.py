@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.6).
+"""Build the Safer STI risk parameter dataset (v0.7).
 
 Writes data/parameters.csv and data/sources.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes.
@@ -91,6 +91,26 @@ P("undiagnosed_fraction", G, "hiv", "2026", "all", "all", "pert", 0.11, 0.13, 0.
 P("undiagnosed_infectivity_multiplier", G, "hiv", "all", "all", "all", "pert", 1.0, 1.5, 3.0, "multiplier", "X",
   "patel2014+",
   "Undiagnosed partners are enriched for acute/early infection (acute ~7x chronic per Patel 2014). Applied to per-act HIV risk. Pure assumption on the mixture.")
+
+# Known-positive partners (v0.7). Every strategy except the no-prevention baseline includes a
+# sexual-health conversation, so partners who know they are infected are excluded and only the
+# undiagnosed fraction counts. In the baseline there is no conversation: diagnosed partners with
+# chronic HSV-2 or HBV are in the pool too, transmitting at `diagnosed_relative_transmission` times
+# the per-act risk. People with diagnosed HIV are assumed always to disclose (project decision), and
+# nobody has sex while symptomatic, in any strategy.
+P("diagnosed_relative_transmission", G, "hiv", "all", "all", "all", "point", "", 0.0, "", "multiplier", "X", "user_scenario",
+  "Project decision: people with diagnosed HIV are assumed always to disclose, even without a sexual-health conversation, so diagnosed "
+  "partners carry no risk in any strategy.")
+P("diagnosed_relative_transmission", G, "hsv2", "all", "all", "all", "pert", 0.6, 1.0, 1.0, "multiplier", "X", "", basis="assumed",
+  notes="Assumed: a partner who knows they have HSV-2 transmits like an unaware one between outbreaks (sex during outbreaks is excluded in every "
+        "strategy; the per-act values come from couples counselled to avoid sex during lesions). Lower bound allows for suppressive therapy, "
+        "which roughly halves transmission and which some diagnosed people take.")
+P("diagnosed_relative_transmission", G, "hbv", "all", "all", "all", "pert", 0.5, 0.9, 1.0, "multiplier", "X", "", basis="assumed",
+  notes="Assumed: a diagnosed chronic HBV carrier transmits like an undiagnosed one, slightly reduced because some are on antiviral therapy "
+        "that lowers viral load.")
+for pth in ["chlamydia", "gonorrhea", "trichomoniasis", "syphilis"]:
+    P("diagnosed_relative_transmission", G, pth, "all", "all", "all", "point", "", 0.0, "", "multiplier", "A", "definition",
+      "Curable: a diagnosed infection is treated within days, and nobody has sex while symptomatic, so diagnosed partners carry no risk.")
 
 # Chlamydia ------------------------------------------------------------------
 P("prevalence", G, "chlamydia", "1996", "all", "all", "pert", 0.015, 0.025, 0.04, "proportion", "C",

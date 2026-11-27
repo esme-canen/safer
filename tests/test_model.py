@@ -67,7 +67,7 @@ def test_matches_reference_model(ds):
         pytest.skip("no reference output in this dataset version")
     ref = pd.read_csv(ref_path, dtype={"era": str})
     run = Model(ds, Options(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True,
-                            pathogens=REFERENCE_PATHOGENS, n_draws=20000)).run()
+                            pathogens=REFERENCE_PATHOGENS, status_disclosure="always", n_draws=20000)).run()
     m = run.summary(metrics=("p_any", "p_any_ex_hpv", "qaly")).merge(
         ref, on=["profile", "era", "strategy", "partners"], suffixes=("", "_ref"))
     assert len(m) == len(ref)
@@ -163,3 +163,20 @@ def test_other_hpv_types(ds):
     assert np.median(bio["annual_hpv9v"]) < 0.5 * np.median(none["annual_hpv9v"])
     ex = [k for k in run.pathogens if not k.startswith("hpv")]
     np.testing.assert_allclose(bio["p_any_ex_hpv"], -np.expm1(sum(np.log1p(-bio[f"annual_{k}"]) for k in ex)))
+
+
+def test_baseline_includes_known_positive_partners(ds):
+    """The no-prevention baseline has no status conversation, so diagnosed partners with HSV-2 or
+    HBV count: HSV-2 risk is higher than under 2026 bio (which only drops condoms, absent in both).
+    Curable infections and HIV (always disclosed) are unaffected."""
+    sc = [("receptive_vaginal", "msw")]
+    kw = dict(eras=["2026"], scenarios=sc, strategies=["none", "ideal_2026_biomedical"])
+    run = Model(ds, Options(n_draws=2000)).run(**kw)
+    ref = Model(ds, Options(n_draws=2000, status_disclosure="always")).run(**kw)
+    c = Cell("receptive_vaginal", "msw", "2026", "none")
+    none, none_ref = run.metrics(c, 5), ref.metrics(c, 5)
+    bio = run.metrics(Cell("receptive_vaginal", "msw", "2026", "ideal_2026_biomedical"), 5)
+    assert np.median(none["annual_hsv2"] / bio["annual_hsv2"]) > 1.05
+    assert np.median(none["annual_hbv"] / none_ref["annual_hbv"]) > 1.05
+    for k in ("chlamydia", "hiv"):
+        np.testing.assert_allclose(none[f"annual_{k}"], none_ref[f"annual_{k}"])

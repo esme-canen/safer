@@ -15,14 +15,18 @@
 # testing_interval_days: null = symptom-driven care only
 # prep: none | oral_typical | oral_high_adherence | lenacapavir
 # doxypep: true | false
+# status_disclosure: true (default) | false. true = a sexual-health conversation surfaces known
+#   positive status, so only partners unaware of an infection count. false = known-positive partners
+#   with chronic infections are in the pool too (see diagnosed_relative_transmission).
 # pools: the partner pools whose decade norm this strategy represents (omit = every
 #   pool). A strategy is "native" in a cell when both its era and its pool match.
 #   Every strategy still runs in every cell of the cross grid.
 
 strategies:
   none:
-    label: "Baseline: no condoms, no vaccines, no testing"
+    label: "Baseline: no condoms, no vaccines, no testing, no status conversations"
     native_era: null            # reference in every era and pool
+    status_disclosure: false    # partners who know they have a chronic infection (HIV, HSV-2, HBV) are in the pool
     condoms: {vaginal: none, anal: none, oral: none}
     vaccines: none
     testing_interval_days: null

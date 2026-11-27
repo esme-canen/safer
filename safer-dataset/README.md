@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.6)
+# Safer — STI risk parameter dataset (v0.7)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -6,7 +6,9 @@ Population parameters are held fixed. Network feedback, meaning what happens if 
 
 Transmission is modeled from **acts and roles only** (receptive/insertive vaginal, receptive/insertive anal, giving/receiving fellatio and cunnilingus), with no sex or orientation. A population label enters in one place: the **partner pool**, which sets partner prevalence. Current scope: US partner pools of men who have sex with women (`msw`), women who have sex with men (`wsm`) and men who have sex with men (`msm`).
 
-**v0.6** adds `hpv_other`: the high-risk HPV types not covered by any vaccine (35, 39, 51, 56, 59, 66, 68), as a separate pathogen with derived prevalence and QALYs. Low-risk non-vaccine types are omitted because their health burden is minimal (few warts, mostly CIN1). The dataset is now maintained in this repository; the version number increments with every data change.
+**v0.7** adds known-positive partners to the no-prevention baseline. Every other strategy includes a sexual-health conversation, so partners who know their status are excluded. The baseline (`status_disclosure: false` in `strategies.yaml`) has none, so diagnosed HSV-2 and HBV partners are in its pool at `diagnosed_relative_transmission`. Diagnosed HIV is assumed always disclosed, and diagnosed curable infections are treated, so both stay at 0. Nobody has sex while symptomatic in any strategy.
+
+**v0.6** added `hpv_other`: the high-risk HPV types not covered by any vaccine (35, 39, 51, 56, 59, 66, 68), as a separate pathogen with derived prevalence and QALYs. Low-risk non-vaccine types are omitted because their health burden is minimal (few warts, mostly CIN1). The dataset is now maintained in this repository; the version number increments with every data change.
 
 **v0.5** added the `msm` pool, receptive/insertive/versatile anal profiles, MSM-specific decade ideals, site-specific partner prevalence (chlamydia, gonorrhea and HPV in `msm`), and route-specific condom and PrEP efficacy for anal sex.
 
@@ -14,7 +16,7 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 
 | File | Contents |
 |---|---|
-| `data/parameters.csv` | 298 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/parameters.csv` | 305 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
 | `data/sources.csv` | 120 sources (`source_id`, citation, URL/DOI) |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `scripts/build_dataset.py` | Source of truth: regenerates both CSVs. Edit values here, not in the CSVs. |
@@ -142,7 +144,7 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 
 ## Assumptions (set by the project, not by the evidence)
 
-1. **No sex with a partner known to be positive, and disclosure is accurate.** The partner pool is therefore only *undiagnosed* infections.
+1. **No sex with a partner known to be positive, and disclosure is accurate,** in every strategy except the no-prevention baseline. The partner pool is therefore only *undiagnosed* infections. The baseline also includes diagnosed HSV-2 and HBV partners. HIV is always disclosed, and nobody has sex while symptomatic.
    - For HIV, this means viral suppression mostly drops out. What matters is the undiagnosed fraction (≈33% → 21% → 14.5% → 13%) and the acute-infection enrichment among undiagnosed partners (`undiagnosed_infectivity_multiplier`).
 2. **Population parameters are constant.**
 3. **Interventions combine multiplicatively and independently.** This is unverified.
@@ -155,10 +157,10 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 
 | Grade | Meaning | Rows |
 |---|---|---|
-| A | RCT, national probability survey, regulatory fact | 23 |
+| A | RCT, national probability survey, regulatory fact | 27 |
 | B | Surveillance, large cohort, meta-analysis, good model fit | 73 |
 | C | Weak, old, single-site, derived or extrapolated | 74 |
-| X | Our conjecture or a scenario choice | 128 |
+| X | Our conjecture or a scenario choice | 131 |
 
 The `basis` column says how each value was obtained:
 
@@ -167,9 +169,9 @@ The `basis` column says how each value was obtained:
 | measured | Taken directly from a source, possibly with a range we set | 118 |
 | derived | Computed from sourced numbers (the arithmetic is in the note) | 17 |
 | extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 73 |
-| assumed | No usable source; our judgment (the note says why) | 67 |
-| scenario | Project choices (partners/yr, condom "very good" use, age at vaccination) | 6 |
-| definitional | Regulatory or structural facts (licensure dates, no drug activity) | 17 |
+| assumed | No usable source; our judgment (the note says why) | 69 |
+| scenario | Project choices (partners/yr, condom "very good" use, age at vaccination, HIV disclosure) | 7 |
+| definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections) | 21 |
 
 - Every derived, extrapolated and assumed row has an explanatory note. `reference_model.py` fails validation if one doesn't.
 - 41 rows carry a source ID ending in `+`. These figures came from the earlier research report and were not re-retrieved; verify them before publishing.

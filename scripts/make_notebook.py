@@ -58,7 +58,9 @@ md(r'''
 | 2026 | PrEP + doxyPEP + vaccines + quarterly testing, **no condoms** | same |
 | 2026 | the same **+ condoms** | same |
 
-**Model.** For pathogen *k* and one new partner, each act carries a per-act transmission probability reduced by condoms and PrEP. DoxyPEP acts on *your* exposed site. Vaccines (HBV, HPV) protect per person: a share VE of vaccinees cannot be infected. The HPV outcome is a *new* vaccine-type infection, so the vaccine works at its type-naive efficacy (§11a). Which of the *partner's* sites an act draws on matters when prevalence is site-specific. In the MSM pool, chlamydia, gonorrhea and HPV prevalence differ sharply by site: receptive anal sex exposes you to the partner's urethra, insertive anal sex to their rectum. There the partner's sites are treated as independent infections. In the heterosexual pools, a partner has one any-site infection. Annual risk is $(1-VE_k)\,[1-(1-P_k)^N]$, and only *undiagnosed* infections count, since no one has sex with a known-positive partner.
+Every strategy includes a **sexual-health conversation**, so a partner who knows they have an infection says so, and you don't have sex with them. The **no-prevention baseline** has no condoms, vaccines, testing *or* conversation, so partners who know they have HSV-2 or hepatitis B are in its pool too. People with HIV are assumed always to disclose, conversation or not. In every strategy, including the baseline, nobody has sex while symptomatic, and symptomatic curable infections get treated.
+
+**Model.** For pathogen *k* and one new partner, each act carries a per-act transmission probability reduced by condoms and PrEP. DoxyPEP acts on *your* exposed site. Vaccines (HBV, HPV) protect per person: a share VE of vaccinees cannot be infected. The HPV outcome is a *new* vaccine-type infection, so the vaccine works at its type-naive efficacy (§11a). Which of the *partner's* sites an act draws on matters when prevalence is site-specific. In the MSM pool, chlamydia, gonorrhea and HPV prevalence differ sharply by site: receptive anal sex exposes you to the partner's urethra, insertive anal sex to their rectum. There the partner's sites are treated as independent infections. In the heterosexual pools, a partner has one any-site infection. Annual risk is $(1-VE_k)\,[1-(1-P_k)^N]$, Only partners *unaware* of an infection count, except in the baseline. There, diagnosed partners with HSV-2 or hepatitis B are added, at about their usual infectiousness. Diagnosed HIV is always disclosed, and diagnosed curable infections are treated, so they add nothing.
 
 **Method.**
 - Encounters per partner vary **between partners**, integrated by quadrature.
@@ -112,7 +114,7 @@ print(f"dataset: {ds.root}  ({len(ds.rows)} rows, {len(ds.sources)} sources) —
 ''')
 
 md(r'''
-## Findings so far (dataset v0.6, default seed)
+## Findings so far (dataset v0.7, default seed)
 
 *Written from this notebook's own outputs. Re-check these against the cells below whenever the dataset changes.*
 
@@ -161,6 +163,8 @@ All figures are at 5 new partners a year. "Beats" means a lower value in that sh
     - No vaccine covers these types, so their risk is the same with or without vaccination: about 33% a year in the heterosexual scenarios and 33–54% for MSM under 2026 bio, and 22–36% with condoms. It dominates P(any) once the vaccine has removed most 9v-type risk.
     - Per infection they carry about 15% of a 9v-type infection's harm for women (mostly cervical precancer and ~11% of HPV-attributable cervical cancers) and less for men. They are 13–14% of 2026 QALYs for receptive vaginal, 39% for insertive vaginal (where total burden is small), and 2–16% for MSM.
     - The annual risk inherits the assumed (grade X) HPV per-act values, so it is high and uncertain. Partner prevalence (~12%) is derived from NHANES; the MSM anal value is assumed.
+
+16. **What the sexual-health conversation is worth: little, for these pathogens.** Only the no-prevention baseline lacks it, and HIV is assumed always disclosed. Letting known-positive partners back in raises the baseline's HSV-2 risk only about 1.14× in 2026 (~87% of people with HSV-2 have never been diagnosed) and hepatitis B about 1.4×. Total QALYs rise by less than 4%.
 
 **Both**: treating encounters per partner as variability between partners, not as shared uncertainty, narrows intervals about fourfold without changing rankings.
 ''')
@@ -660,7 +664,7 @@ display(pd.DataFrame(rows_).set_index(["profile", "metric", "variant"]).sort_ind
 md(r'''
 ## 12. Model checks
 
-1. **Reference reproduction.** In reference mode (acts as uncertainty with no floor, vaccines per act, HPV prior-exposure discount, and only the reference model's eight pathogens, so without the non-vaccine HPV types), this code should match `safer-dataset/scripts/reference_output.csv` for the heterosexual scenarios, up to Monte Carlo noise. The draws differ, so the match is not exact.
+1. **Reference reproduction.** In reference mode (acts as uncertainty with no floor, vaccines per act, HPV prior-exposure discount, only the reference model's eight pathogens, so without the non-vaccine HPV types, and known-positive partners excluded in every strategy, including the baseline), this code should match `safer-dataset/scripts/reference_output.csv` for the heterosexual scenarios, up to Monte Carlo noise. The draws differ, so the match is not exact.
 2. **Monte Carlo error.** Bootstrap standard error of the headline medians at 20,000 draws, plus the medians under a different seed.
 ''')
 
@@ -671,7 +675,7 @@ if ref_path.exists():
     hetero = [sc for sc in SCENARIOS if sc[1] in ("msw", "wsm")]
     ref_pathogens = ("hiv", "hsv2", "gonorrhea", "chlamydia", "syphilis", "trichomoniasis", "hpv9v", "hbv")  # the reference model's list
     s_ref = Model(ds, Options(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True,
-                              pathogens=ref_pathogens)).run(scenarios=hetero).summary(
+                              pathogens=ref_pathogens, status_disclosure="always")).run(scenarios=hetero).summary(
         metrics=("p_any", "p_any_ex_hpv", "qaly"))
     mm = s_ref.merge(ref, on=["profile", "era", "strategy", "partners"], suffixes=("", "_ref"))
     print(f"matched {len(mm)} of {len(ref)} reference rows")
@@ -698,6 +702,7 @@ md(r'''
 ## 13. Limitations carried into these results
 
 - **Oral sex.** No strategy uses barriers for oral sex, in any era. The heterosexual pools have a single any-site prevalence, with no separate throat prevalence, and kissing and oral–anal sex are not modelled. Oral-route bacterial STIs are probably understated, most of all in the heterosexual pools.
+- **Known-positive partners.** The baseline's extra risk from diagnosed partners is small for HSV-2 (~14% in 2026), because about 87% of people with HSV-2 have never been diagnosed. Suppressive HSV therapy and HBV antivirals in diagnosed partners are only roughly allowed for (grade X). HIV disclosure is assumed universal, which understates the baseline's HIV risk if some people with HIV don't disclose.
 - **Independence.** Interventions combine multiplicatively and independently, and pathogens are independent within a partner. In the MSM pool, a partner's site infections (urethral, rectal, pharyngeal) are also treated as independent. Real infections are positively correlated, so P(any) is somewhat overstated relative to expected infections.
 - **Per-act inputs** for HPV, HBV, trichomoniasis and syphilis are close to guesses; the syphilis prior spans 1–60%. §10 shows how much each matters.
 - **MSM partner pool.**

@@ -69,6 +69,7 @@ class Options:
     vaccines: str = "per_person"         # or "per_act" (reference-model behaviour)
     hpv_prior_exposure: bool = False     # True: discount HPV VE by 9v-type risk acquired before vaccination
     pathogens: tuple | None = None       # restrict to these pathogens (e.g. the reference model's eight)
+    status_disclosure: str = "by_strategy"  # or "always": every strategy excludes known-positive partners (reference)
     overrides: dict = field(default_factory=dict)
 
 
@@ -175,6 +176,21 @@ class Model:
             return np.ones(self.opt.n_draws)
         return self.draws.get(f"condom_use_prob_{mode}", "all", era, act=group)
 
+    def discloses(self, strategy) -> bool:
+        """Whether known-positive partners are excluded (a sexual-health conversation happens)."""
+        return self.opt.status_disclosure == "always" or self.cfg["strategies"][strategy].get("status_disclosure", True)
+
+    def diagnosed_partner_prevalence(self, pathogen, era, pool) -> np.ndarray:
+        """Share of new partners who *know* they are infected, weighted by how much they still
+        transmit (`diagnosed_relative_transmission`: chronic HSV-2/HBV near 1; HIV 0, since people
+        with HIV are assumed always to disclose; curable infections 0, since they are treated).
+        Counts only when there is no status conversation."""
+        g = self.draws.get
+        rel = g("diagnosed_relative_transmission", pathogen, era, pool, default=0)
+        if not np.any(rel):
+            return np.zeros(self.opt.n_draws)
+        return g("prevalence", pathogen, era, pool) * (1 - g("undiagnosed_fraction", pathogen, era, pool)) * rel
+
     def partner_prevalence(self, pathogen, era, pool, act="all"):
         """Share of new partners with an undiagnosed infection (at the site `act` draws on,
         when the pool has site-specific rows)."""
@@ -227,13 +243,13 @@ class Model:
         host = self.cfg["act_profiles"][profile]["host"]
         D = self.opt.n_draws
 
-        mult = np.ones(D)
-        if pathogen == "hiv":
-            mult = mult * g("undiagnosed_infectivity_multiplier", "hiv")
+        base = np.ones(D)
         if self.opt.vaccines == "per_act":
-            mult = mult * (1 - self.vaccine_effect(pathogen, era, host, strategy))
+            base = base * (1 - self.vaccine_effect(pathogen, era, host, strategy))
+        # Undiagnosed HIV partners are enriched for acute infection.
+        mult_undx = base * g("undiagnosed_infectivity_multiplier", "hiv") if pathogen == "hiv" else base
 
-        def log_escape(act):
+        def log_escape(act, mult):
             a = g("per_act", pathogen, act=act) * mult
             if pathogen == "hiv" and s["prep"] != "none":      # efficacy may differ by route
                 a = a * (1 - g(f"prep_efficacy_{s['prep']}", "hiv", INTERVENTION_ERA, act=act))
@@ -254,53 +270,65 @@ class Model:
             sources = sites
             src_of = lambda act: self.source_site[act]
 
-        def accumulate(acts: dict) -> dict:
-            """{(exposure site, source site): per-encounter log-escape}"""
-            out = {}
-            for act, r in acts.items():
-                k = (self.act_site[act], src_of(act))
-                out[k] = out.get(k, 0) + r * log_escape(act)
-            return out
-
-        main_l = accumulate(main)
-        group_l = [(p_inc, accumulate(acts)) for p_inc, acts in groups]
-
         doxy = {}
         if s["doxypep"]:
             for site, acts in self.cfg["exposure_sites"].items():
                 doxy[site] = g("doxypep_efficacy", pathogen, INTERVENTION_ERA, act=acts[0], default=0)[:, None]
 
-        n = self.n_nodes
-        src_names = list(sources)
-        risk = np.zeros(D)
-        for mask in product((0, 1), repeat=len(group_l)):
-            w = np.ones(D)
-            L = dict(main_l)
-            for on, (p_inc, gl) in zip(mask, group_l):
-                w = w * (p_inc if on else 1 - p_inc)
-                if on:
-                    for k, l in gl.items():
-                        L[k] = L.get(k, 0) + l
-            for state in product((0, 1), repeat=len(src_names)):
-                if not any(state):
-                    continue
-                infected = {src for src, on in zip(src_names, state) if on}
-                p_state = np.ones(D)
-                for src, on in zip(src_names, state):
-                    p_state = p_state * (sources[src] if on else 1 - sources[src])
-                by_exposure = {}
-                for (exp_site, src), l in L.items():
-                    if src in infected:
-                        by_exposure[exp_site] = by_exposure.get(exp_site, 0) + l
-                if not by_exposure:     # infected sites none of these acts touch
-                    continue
-                escape = 1.0
-                for exp_site, l in by_exposure.items():
-                    p_site = -np.expm1(l[:, None] * n)                    # (D, K)
-                    if exp_site in doxy:
-                        p_site = p_site * (1 - doxy[exp_site])
-                    escape = escape * (1 - p_site)
-                risk = risk + w * p_state * ((1 - escape) @ self.n_weights)
+        def evaluate(sources: dict, mult: np.ndarray) -> np.ndarray:
+            """Per-partner risk for partners infected at `sources` sites with per-act multiplier `mult`."""
+            def accumulate(acts: dict) -> dict:
+                """{(exposure site, source site): per-encounter log-escape}"""
+                out = {}
+                for act, r in acts.items():
+                    k = (self.act_site[act], src_of(act))
+                    out[k] = out.get(k, 0) + r * log_escape(act, mult)
+                return out
+
+            main_l = accumulate(main)
+            group_l = [(p_inc, accumulate(acts)) for p_inc, acts in groups]
+            n = self.n_nodes
+            src_names = list(sources)
+            risk = np.zeros(D)
+            for mask in product((0, 1), repeat=len(group_l)):
+                w = np.ones(D)
+                L = dict(main_l)
+                for on, (p_inc, gl) in zip(mask, group_l):
+                    w = w * (p_inc if on else 1 - p_inc)
+                    if on:
+                        for k, l in gl.items():
+                            L[k] = L.get(k, 0) + l
+                for state in product((0, 1), repeat=len(src_names)):
+                    if not any(state):
+                        continue
+                    infected = {src for src, on in zip(src_names, state) if on}
+                    p_state = np.ones(D)
+                    for src, on in zip(src_names, state):
+                        p_state = p_state * (sources[src] if on else 1 - sources[src])
+                    by_exposure = {}
+                    for (exp_site, src), l in L.items():
+                        if src in infected:
+                            by_exposure[exp_site] = by_exposure.get(exp_site, 0) + l
+                    if not by_exposure:     # infected sites none of these acts touch
+                        continue
+                    escape = 1.0
+                    for exp_site, l in by_exposure.items():
+                        p_site = -np.expm1(l[:, None] * n)                    # (D, K)
+                        if exp_site in doxy:
+                            p_site = p_site * (1 - doxy[exp_site])
+                        escape = escape * (1 - p_site)
+                    risk = risk + w * p_state * ((1 - escape) @ self.n_weights)
+            return risk
+
+        risk = evaluate(sources, mult_undx)
+        if not self.discloses(strategy):
+            # No status conversation: partners who know they are infected are in the pool too.
+            # Single-infection mode only (site-specific pathogens are curable or HPV: no such partners).
+            pi_dx = self.diagnosed_partner_prevalence(pathogen, era, pool)
+            if np.any(pi_dx):
+                if sites is not None:
+                    raise NotImplementedError(f"{pathogen}: diagnosed partners with site-specific prevalence")
+                risk = risk + evaluate({"any": pi_dx}, base)
         return risk
 
     def untreated_days(self, pathogen, era, host, interval):
