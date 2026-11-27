@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.5)
+# Safer — STI risk parameter dataset (v0.6)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -6,17 +6,19 @@ Population parameters are held fixed. Network feedback, meaning what happens if 
 
 Transmission is modeled from **acts and roles only** (receptive/insertive vaginal, receptive/insertive anal, giving/receiving fellatio and cunnilingus), with no sex or orientation. A population label enters in one place: the **partner pool**, which sets partner prevalence. Current scope: US partner pools of men who have sex with women (`msw`), women who have sex with men (`wsm`) and men who have sex with men (`msm`).
 
-**v0.5** adds the `msm` pool, receptive/insertive/versatile anal profiles, MSM-specific decade ideals, site-specific partner prevalence (chlamydia, gonorrhea and HPV in `msm`), and route-specific condom and PrEP efficacy for anal sex.
+**v0.6** adds `hpv_other`: the high-risk HPV types not covered by any vaccine (35, 39, 51, 56, 59, 66, 68), as a separate pathogen with derived prevalence and QALYs. Low-risk non-vaccine types are omitted because their health burden is minimal (few warts, mostly CIN1). The dataset is now maintained in this repository; the version number increments with every data change.
+
+**v0.5** added the `msm` pool, receptive/insertive/versatile anal profiles, MSM-specific decade ideals, site-specific partner prevalence (chlamydia, gonorrhea and HPV in `msm`), and route-specific condom and PrEP efficacy for anal sex.
 
 ## Files
 
 | File | Contents |
 |---|---|
-| `data/parameters.csv` | 285 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 116 sources (`source_id`, citation, URL/DOI) |
+| `data/parameters.csv` | 298 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 120 sources (`source_id`, citation, URL/DOI) |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `scripts/build_dataset.py` | Source of truth: regenerates both CSVs. Edit values here, not in the CSVs. |
-| `scripts/reference_model.py` | Validates the dataset, then runs the reference Bernoulli model over the heterosexual grid (4 eras × 6 strategies × 2 act profiles × 3 partner counts). It does not handle site-specific prevalence or multi-act profiles, so it skips the `msm` scenarios. The full model is `lib/safer` in the parent repo. |
+| `scripts/reference_model.py` | Validates the dataset, then runs the reference Bernoulli model over the heterosexual grid (4 eras × 6 strategies × 2 act profiles × 3 partner counts). It does not handle site-specific prevalence or multi-act profiles, so it skips the `msm` scenarios. Its pathogen list is fixed at the original eight, so it leaves out `hpv_other`. The full model is `lib/safer` in the parent repo. |
 | `scripts/reference_output.csv` | Output of the reference run: medians, 5th/95th percentiles and per-pathogen risks, with `native` and `anachronistic` flags. |
 
 ## Strategies: each decade's ideal
@@ -108,16 +110,22 @@ The test window period (about 1–2 weeks for NAAT) and partner notification are
 ### Outputs (per scenario)
 
 - `p_any`: probability of at least one infection in the year.
-- `p_any_ex_hpv`: the same, excluding HPV. Report this alongside `p_any`, because HPV dominates the any-infection measure.
+- `p_any_ex_hpv`: the same, excluding HPV (both `hpv9v` and `hpv_other`). Report this alongside `p_any`, because HPV dominates the any-infection measure.
 - `qaly`: expected discounted lifetime QALYs lost from the year's infections.
 - `untreated_days`: expected days per year spent with an untreated curable STI. This is where testing shows up.
 - Per-pathogen annual risk for each STI.
 
 QALYs per infection (Li et al. 2023 and others) reflect typical US care. They do **not** yet scale with `untreated_days`. Doing so would credit testing in burden terms; that is a reasonable next step, but it is conjecture.
 
+## HPV types
+
+- `hpv9v`: the nine types in the 9-valent vaccine (6, 11, 16, 18, 31, 33, 45, 52, 58). They cause about 92% of HPV-attributable cancers in the US and nearly all genital warts.
+- `hpv_other`: the other high-risk types detected by clinical HPV tests (35, 39, 51, 56, 59, 66, 68). No vaccine covers them. They cause about 11% of HPV-attributable cervical cancers, roughly a quarter of high-grade cervical precancers, and a few percent of other HPV cancers. Prevalence is held constant across eras with one row per pool (one shared draw). Per-act transmission and condom effectiveness copy the `hpv9v` values; QALYs per infection are derived (about 15% of a 9v-type infection for women).
+- Low-risk non-vaccine types are not modelled.
+
 ## HPV vaccine handling
 
-The licensed age band does **not** gate the vaccine:
+The vaccine acts on `hpv9v` only. The reference model applies it per act, with a prior-exposure discount. The licensed age band does **not** gate the vaccine:
 
 ```
 VE_eff = efficacy_naive × type_coverage(era) × (1 − prior_exposure_fraction(age at vaccination))
@@ -129,6 +137,8 @@ VE_eff = efficacy_naive × type_coverage(era) × (1 − prior_exposure_fraction(
 - `hpv_vaccine_licensed_max_age` only sets the `hpv_off_label` flag.
 - `hpv_vaccine_available_to_host`: 0 for men in 2006, and for everyone in 1996. Unavailable means no protection, even in cross-grid runs.
 - `focal_age_at_hpv_vaccination` is a scenario input (default 25).
+
+The full model (`lib/safer`) instead applies vaccine efficacy **per person** and counts only **new** vaccine-type infections, so by default it drops the prior-exposure factor. Both reference treatments are available there as options.
 
 ## Assumptions (set by the project, not by the evidence)
 
@@ -145,24 +155,24 @@ VE_eff = efficacy_naive × type_coverage(era) × (1 − prior_exposure_fraction(
 
 | Grade | Meaning | Rows |
 |---|---|---|
-| A | RCT, national probability survey, regulatory fact | 22 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 72 |
-| C | Weak, old, single-site, derived or extrapolated | 69 |
-| X | Our conjecture or a scenario choice | 122 |
+| A | RCT, national probability survey, regulatory fact | 23 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 73 |
+| C | Weak, old, single-site, derived or extrapolated | 74 |
+| X | Our conjecture or a scenario choice | 128 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 117 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 13 |
-| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 69 |
-| assumed | No usable source; our judgment (the note says why) | 64 |
+| measured | Taken directly from a source, possibly with a range we set | 118 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 17 |
+| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 73 |
+| assumed | No usable source; our judgment (the note says why) | 67 |
 | scenario | Project choices (partners/yr, condom "very good" use, age at vaccination) | 6 |
-| definitional | Regulatory or structural facts (licensure dates, no drug activity) | 16 |
+| definitional | Regulatory or structural facts (licensure dates, no drug activity) | 17 |
 
 - Every derived, extrapolated and assumed row has an explanatory note. `reference_model.py` fails validation if one doesn't.
-- 37 rows carry a source ID ending in `+`. These figures came from the earlier research report and were not re-retrieved; verify them before publishing.
+- 41 rows carry a source ID ending in `+`. These figures came from the earlier research report and were not re-retrieved; verify them before publishing.
 - There are no remaining placeholders. HPV and HBV QALYs are now derived (see their notes).
 
 ## Biggest gaps
@@ -174,10 +184,11 @@ The `basis` column says how each value was obtained:
 5. **HIV and syphilis prevalence in the `msw` pool.** National male figures include MSM, so these values are derived.
 6. **The `msm` pool.**
    - Chlamydia and gonorrhea site prevalence rests on one community-venue survey (NHBS 2017, 5 cities). That survey did not test urethral sites, so urethral prevalence is assumed (grade X). Earlier eras are scaled from 2016.
-   - Anal 9v-HPV and chronic HBV prevalence are assumed.
+   - Anal 9v-HPV, anal non-vaccine high-risk HPV and chronic HBV prevalence are assumed.
    - 1996 HIV and syphilis values are extrapolated: from the 1997–98 Urban Men's Health Study, and from CDC's estimate that MSM had near-zero syphilis cases in 1998.
    - The pool is MSM in general, not specifically men seeking new partners.
 7. **Oral-route transmission.**
+8. **Non-vaccine high-risk HPV.** Type-specific US prevalence was not retrieved; partner prevalence is derived from the union of disease-associated types minus 9v types. The split of CIN1 and CIN2/3 by type, and of incident infections between 9v and other types, are approximate.
 
 ## Regenerating
 

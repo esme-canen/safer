@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.5).
+"""Build the Safer STI risk parameter dataset (v0.6).
 
 Writes data/parameters.csv and data/sources.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes.
@@ -214,6 +214,24 @@ for e in ERAS:
     P("undiagnosed_fraction", G, "hpv9v", e, "all", "all", "point", "", 1.0, "", "proportion", "X", "",
       "No routine HPV testing for men or for partner selection.")
 
+# HPV, other high-risk types (v0.6): HPV 35/39/51/56/59/66/68, the high-risk types detected by
+# clinical HPV tests but not covered by any licensed vaccine. Low-risk non-vaccine types are
+# omitted: they cause few warts (HPV 6/11 cause ~90%) and mainly CIN1, so their burden is minimal.
+_HPVO = ("NHANES 2013-16 (Lewis 2021): {sex} 15-59 with any disease-associated type (6/11 + 14 high-risk) {union}; "
+         "9v-type prevalence ~{v9}. Persons with a non-9v high-risk type are therefore at least {floor}, "
+         "and more given co-infection with 9v types.")
+# One row per pool for all eras: the prevalence is assumed constant, so one draw is shared by every
+# era (separate era rows would be sampled independently and add spurious cross-era noise).
+for pool, sex, union, v9, floor, hi in (("msw", "men", "24.2%", "15.4% (Han 2017)", "8.8%", 0.18),
+                                        ("wsm", "women", "19.9%", "10% (this dataset, 2016)", "10%", 0.17)):
+    note = _HPVO.format(sex=sex, union=union, v9=v9, floor=floor)
+    P("prevalence", G, "hpv_other", "all", pool, "all", "pert", 0.08, 0.12, hi, "proportion", "C",
+      "lewis2021_hpv_incidence;han2017_hpv_men;nhanes_nonvaccine_hpv+", basis="derived",
+      notes="DERIVED for 2013-16 and applied to all eras: non-vaccine-type prevalence has been stable in NHANES 2003-2018 "
+            "(vaccination does not target these types). " + note)
+P("undiagnosed_fraction", G, "hpv_other", "all", "all", "all", "point", "", 1.0, "", "proportion", "X", "",
+  "No routine HPV testing for men or for partner selection.")
+
 # Hepatitis B (chronic, HBsAg+) ---------------------------------------------
 P("prevalence", G, "hbv", "1996", "all", "all", "pert", 0.003, 0.0045, 0.009, "proportion", "X",
   "hbv_db361", "Past-or-present infection fell 5.7% (1999-2002) -> 4.3% (2015-18); chronic prevalence assumed slightly higher in 1996.")
@@ -341,6 +359,21 @@ for acts, ((lo, mo, hi), q, note) in _HPV_SITE.items():
               basis="extrapolated" if e != "2016" or q != "B" else None,
               notes=(note if e == "2016" else f"Extrapolated: same as 2016 (pre-vaccine in MSM; male vaccine coverage still low in 2016). Basis: {note}"))
 
+# HPV, other high-risk types (35/39/51/56/59/66/68), by partner site: no vaccine effect, so era-constant
+_HPVO_SITE = {
+    _RECT: ((0.12, 0.22, 0.40), "X", "goldstone2011_msm_hpv+",
+            "Assumed. Young HIV-negative MSM (<=5 lifetime partners, 2000s trial baseline): anal-canal DNA roughly 4-10% for each of HPV 35/39/51/56/59 "
+            "(read from a type-specific table; not re-verified). Any of the seven types assumed ~22%; higher in MSM with more partners."),
+    _URETH: ((0.08, 0.12, 0.20), "C", "lewis2021_hpv_incidence;han2017_hpv_men",
+             "Extrapolated from US men generally (see msw row: NHANES 2013-16 implies >=8.8%); MSM penile prevalence assumed similar."),
+    _PHAR: ((0.005, 0.015, 0.04), "X", "ymhp_oral",
+            "Assumed: oral HPV is uncommon; oral 9v-type HPV was 4.0% in young MSM, and the other high-risk types are assumed to be about a third of that."),
+}
+for acts, ((lo, mo, hi), q, src, note) in _HPVO_SITE.items():
+    P("prevalence", G, "hpv_other", "all", "msm", acts, "pert", lo, mo, hi, "proportion", q, src,
+      basis="extrapolated" if acts == _URETH else "assumed",
+      notes=f"{note} Applied to all eras (no vaccine effect on these types).")
+
 # Hepatitis B ----------------------------------------------------------------
 P("prevalence", G, "hbv", "1996", "msm", "all", "pert", 0.005, 0.012, 0.03, "proportion", "X",
   "uspstf_hbv_aafp2021", basis="assumed", notes=
@@ -428,6 +461,10 @@ P("per_act", G, "hpv9v", "all", "all", "anal_receptive;anal_insertive", "pert", 
   notes="Extrapolated: set equal to the (itself assumed) vaginal per-act value; anal HPV acquisition data are not per-act.")
 P("per_act", G, "hpv9v", "all", "all", "fellatio_giving;cunnilingus_giving;fellatio_receiving;cunnilingus_receiving", "pert", 0.01, 0.05, 0.15, U, "X", "", basis="assumed",
   notes="Assumed: oral HPV acquisition (genital->oral more than reverse); no per-act estimate.")
+for acts, (lo, mo, hi) in (("vaginal_receptive;vaginal_insertive", (0.05, 0.2, 0.6)), ("anal_receptive;anal_insertive", (0.05, 0.2, 0.6)),
+                           ("fellatio_giving;cunnilingus_giving;fellatio_receiving;cunnilingus_receiving", (0.01, 0.05, 0.15))):
+    P("per_act", G, "hpv_other", "all", "all", acts, "pert", lo, mo, hi, U, "X", "", basis="extrapolated",
+      notes="Extrapolated: set equal to the (itself assumed) 9v-type per-act value for these acts; no type-specific transmission data.")
 
 # Hepatitis B -----------------------------------------------------------------
 _HBV = ("No direct per-act estimate exists. Undiagnosed partners are mostly CHRONIC carriers (often HBeAg-negative, low viral load), "
@@ -464,6 +501,8 @@ P("condom_effectiveness", G, "syphilis", "all", "all", "all", "pert", 0.2, 0.5, 
   "Systematic review found reduced risk in most studies, but no pooled estimate was retrieved. Lesions outside the condom are not covered.")
 P("condom_effectiveness", G, "trichomoniasis", "all", "all", "all", "pert", 0.2, 0.5, 0.8, "relative reduction", "X", "holmes2004", "Assumed: reviews report weak evidence of condom protection against trichomoniasis in women (Holmes 2004); no pooled estimate.")
 P("condom_effectiveness", G, "hpv9v", "all", "all", "all", "pert", 0.4, 0.7, 0.85, "relative reduction", "B", "winer2006+", "~70% lower incident HPV with consistent use (young women).")
+P("condom_effectiveness", G, "hpv_other", "all", "all", "all", "pert", 0.4, 0.7, 0.85, "relative reduction", "B", "winer2006+",
+  "~70% lower incident HPV with consistent use (young women); measured for any HPV type, so it applies to these types too.")
 P("condom_effectiveness", G, "hbv", "all", "all", "all", "pert", 0.5, 0.8, 0.95, "relative reduction", "X", "", "Extrapolated from heterosexual HIV condom effectiveness (Weller & Davis ~80%), both being fluid-borne; no direct HBV condom estimate.")
 P("condom_use_problem_rate", G, "all", "all", "all", "all", "pert", 0.07, 0.089, 0.095, "fraction of uses", "B", "warner2008",
   "Informational: already embedded in effectiveness estimates. Do not apply twice.")
@@ -515,7 +554,7 @@ P("doxypep_efficacy", G, "syphilis", "2026", "all", _CV, "pert", 0.0, 0.6, 0.9, 
   notes="Extrapolated to the cervicovaginal site from the MSM/TGW trial, discounted: no direct trial data. Ecological study: county syphilis in women fell 47% after doxyPEP rollout (mostly indirect).")
 P("doxypep_efficacy", G, "gonorrhea", "2026", "all", _CV, "pert", 0.0, 0.15, 0.5, "relative reduction", "X", "stewart2023;haaland2023", basis="extrapolated",
   notes="Extrapolated to the cervicovaginal site, heavily discounted: mucosal levels above gonococcal MIC for only ~2 days; all Kenyan isolates resistant.")
-for pth in ["trichomoniasis", "hsv2", "hpv9v", "hbv", "hiv"]:
+for pth in ["trichomoniasis", "hsv2", "hpv9v", "hpv_other", "hbv", "hiv"]:
     P("doxypep_efficacy", G, pth, "2026", "all", "all", "point", "", 0.0, "", "relative reduction", "A", "definition", "No activity against this pathogen (pharmacology).")
 
 # Vaccines
@@ -634,6 +673,18 @@ P("qaly_loss_per_infection", G, "hpv9v", "all", "m", "all", "pert", 0.0009, 0.00
   "per-case values are from a women's CEA, applied to men = extrapolation), discounted over lags (oropharyngeal 38 y) = ~10,900 QALYs, / 6.9M "
   "incident infections in men = 0.0016; x 0.88/0.68 for 9v types = 0.0021. Oropharyngeal cancer dominates and arises from oral infection, which "
   "this model's genital-act structure only partly represents."))
+P("qaly_loss_per_infection", G, "hpv_other", "all", "f", "all", "pert", 0.0002, 0.0004, 0.0009, "QALYs", "C",
+  "mmwr2019_hpv_cancers;cebp2015_cin_attribution;chesson2021_hpv_cost;lewis2021_hpv_incidence;chesson2020_hpv_adult_cea", basis="derived", notes=(
+  "DERIVED. Same discounted QALYs per outcome as the 9v row (~13,800 QALYs from infections acquired by women in 2018), weighted by the share "
+  "due to non-9v high-risk types: cervical cancer 11% (MMWR 2019: 1,200 of 10,900 HPV-attributable), vulvar/vaginal ~10%, anal ~2%, "
+  "oropharyngeal ~5%, CIN2/3 ~25% (three-quarters of US CIN2+ attributable to 9v oncogenic types, CEBP 2015), CIN1 ~40% (assumed), warts 0 "
+  "(HPV 6/11) = ~1,550 QALYs (11%). Divided by ~3.7M women with an incident non-9v high-risk infection (6.1M with any disease-associated type, "
+  "Lewis 2021, x ~0.6 from relative prevalence) = 0.0004 per infection, ~15% of a 9v-type infection. Range covers the CIN shares and incidence split."))
+P("qaly_loss_per_infection", G, "hpv_other", "all", "m", "all", "pert", 0.0001, 0.0002, 0.0005, "QALYs", "C",
+  "mmwr2019_hpv_cancers;chesson2021_hpv_cost;lewis2021_hpv_incidence;chesson2020_hpv_adult_cea", basis="derived", notes=(
+  "DERIVED as for women: men's discounted QALYs (~10,900) weighted by the non-9v share of attributable cancers (MMWR 2019: oropharyngeal "
+  "800 of 11,300 = 7%, anal 100 of 2,000 = 5%, penile 100 of 800 = 12%; warts 0) = ~750 QALYs (7%), / ~3.4M men with an incident non-9v "
+  "high-risk infection (6.9M with any disease-associated type x ~0.5) = 0.0002 per infection."))
 P("qaly_loss_per_infection", G, "hbv", "all", "all", "all", "pert", 0.15, 0.29, 0.6, "QALYs", "C",
   "hall2022_hbv_cea;hbv_diabetes_cea", basis="derived", notes=(
   "DERIVED: QALYs gained per acute adult HBV infection averted by vaccination (includes downstream chronic infection, ~6% of acute in these models). "
@@ -768,6 +819,10 @@ SOURCES = [
     ("review2016_extragenital", "Extragenital infections caused by Chlamydia trachomatis and Neisseria gonorrhoeae: a review of the literature (2016). MSM medians: rectal GC 5.9%, pharyngeal GC 4.6%, rectal CT 8.9%, pharyngeal CT 1.7%.", "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4913006/"),
     ("prep_demo_sites", "US PrEP Demonstration Project and SPARK (NYC): site distribution of incident CT/NG in MSM on PrEP (rectal > pharyngeal > urethral), via aidsmap.", "https://aidsmap.com/news/high-sexually-transmitted-infection-rates-among-men-prep-supports-more-frequent/"),
     ("involvement_hsv2", "InvolveMENt cohort, Atlanta: HSV-2 seroprevalence 19.5% (77/394) in HIV-negative MSM; 23% Black, 16% white (Emory thesis and BMC Infect Dis).", "https://etd.library.emory.edu/downloads/r494vk55x?locale=en"),
+    ("mmwr2019_hpv_cancers", "Human papillomavirus-attributable cancers - United States, 2012-2016. MMWR 2019;68:724-8 (Table 1: 9v-targeted vs other HPV types by cancer site).", "https://www.cdc.gov/mmwr/volumes/68/wr/mm6833a3.htm"),
+    ("cebp2015_cin_attribution", "HPV type attribution in high-grade cervical lesions: assessing the potential benefits of vaccines in a population-based evaluation in the United States. Cancer Epidemiol Biomarkers Prev 2015;24:393-9 (HPV-IMPACT: ~50% of CIN2+ attributable to HPV 16/18, ~25% to 31/33/45/52/58).", "https://pubmed.ncbi.nlm.nih.gov/25416715/"),
+    ("goldstone2011_msm_hpv", "Goldstone S, et al. Prevalence of and risk factors for HPV infection among HIV-seronegative men who have sex with men. J Infect Dis 2011;203:66-74 (type-specific anal-canal DNA, Table 3). Type-specific values not re-verified.", "https://pubmed.ncbi.nlm.nih.gov/21148498"),
+    ("nhanes_nonvaccine_hpv", "NHANES analyses of HPV prevalence 2003-2018: no significant decline in non-vaccine-type prevalence. Not fully re-read; verify.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC11614147"),
     ("hpv_msm_sites", "MSM vaccine-era cohort 2012-2015: 9vHPV types by anatomic site (anal, penile/scrotal). Not fully re-read; verify.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6356116"),
     ("ymhp_anal", "Young Men's HPV study, MSM aged 18-26 (2012-14): anal HPV in HIV-negative young MSM (any type ~69%).", "https://escholarship.org/content/qt84v4z83s/qt84v4z83s.pdf"),
     ("ymhp_oral", "Young Men's HPV study: oral HPV among young MSM, Chicago and Los Angeles 2012-14 (9v types 4.0%).", "https://stacks.cdc.gov/view/cdc/59153/cdc_59153_DS1.pdf"),

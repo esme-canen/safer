@@ -6,11 +6,17 @@ Research project on "the New Safer Sex": how annual STI risk compares across saf
 
 | Path | What | Who owns it |
 |---|---|---|
-| `safer-dataset/` | Parameter dataset (v0.5): `data/parameters.csv`, `data/sources.csv`, `data/strategies.yaml`, plus `scripts/build_dataset.py` (source of truth for the CSVs) and `scripts/reference_model.py` (original reference simulation; heterosexual scenarios only). Its README documents the model and every assumption. | Built in a claude.ai research chat. **Expected to be refined or replaced wholesale.** Do not put new code here. Data edits go in `build_dataset.py`; then rerun it and `reference_model.py`. |
+| `safer-dataset/` | Parameter dataset (**v0.6**): `data/parameters.csv`, `data/sources.csv`, `data/strategies.yaml`, plus `scripts/build_dataset.py` (source of truth for the CSVs) and `scripts/reference_model.py` (original reference simulation; heterosexual scenarios only). Its README documents the model and every assumption. | Started in a claude.ai research chat; **now maintained in this repo, which holds the authoritative dataset.** Do not put new simulation code here. Data edits go in `build_dataset.py`; then rerun it and `reference_model.py`. |
 | `lib/safer/` | Simulation library: `data.py` (load, validate, sample), `model.py` (Bernoulli model, `Run`), `analysis.py` (paired comparisons, sensitivity), `plots.py` (matplotlib helpers, palette). | This repo |
 | `scripts/make_notebook.py` | Generates `simulation.ipynb`: every cell's source lives here. | This repo |
 | `simulation.ipynb` | The analysis notebook: headline results, charts, per-pathogen risk and oral-sex share, sensitivity, model checks. **Generated; don't hand-edit.** Committed **with outputs**. | This repo |
 | `tests/` | pytest suite, including a regression check against `safer-dataset/scripts/reference_output.csv`. | This repo |
+
+**Dataset versioning.** Every change to the data (`build_dataset.py`, `strategies.yaml`) increments the dataset version, e.g. v0.6 → v0.7. Update it in all of these:
+- the `build_dataset.py` docstring
+- the `safer-dataset/README.md` title, plus a short "vX adds …" note, row/source counts and the grade/basis tables
+- the `CLAUDE.md` layout row above
+- the notebook's "Findings so far" heading (in `scripts/make_notebook.py`)
 
 `.gitignore` has a generic `lib/` rule from the Python template. `!/lib/` re-includes ours; keep that line.
 
@@ -29,7 +35,7 @@ To change the notebook, edit `scripts/make_notebook.py` and rerun it with `--exe
 
 ## Model in one paragraph
 
-For each pathogen and each new partner: partner prevalence × undiagnosed fraction (people never knowingly have sex with a positive partner) × probability of transmission over the partnership's encounters. Per-act risk is reduced by condoms, PrEP and vaccines; doxyPEP is applied per exposure site. Annual risk is `1 − (1 − P)^N` over N new partners. Testing does not change acquisition. It changes expected days with an untreated curable STI, which is computed in closed form. Outputs: P(any), P(any excluding HPV), expected infections, QALYs lost, and untreated days, plus per-pathogen values.
+For each pathogen and each new partner: partner prevalence × undiagnosed fraction (people never knowingly have sex with a positive partner) × probability of transmission over the partnership's encounters. Per-act risk is reduced by condoms, PrEP and vaccines; doxyPEP is applied per exposure site. Annual risk is `1 − (1 − P)^N` over N new partners. Testing does not change acquisition. It changes expected days with an untreated curable STI, which is computed in closed form. HPV is two pathogens: `hpv9v` (vaccine types; the vaccine acts on this one only) and `hpv_other` (high-risk types 35/39/51/56/59/66/68, v0.6). Outputs: P(any), P(any excluding HPV, i.e. both HPV pathogens: `HPV_TYPES` in `model.py`), expected infections, QALYs lost, and untreated days, plus per-pathogen values.
 
 Differences from `reference_model.py`, all deliberate:
 
@@ -37,7 +43,7 @@ Differences from `reference_model.py`, all deliberate:
 - **Common random numbers.** Every cell (profile × era × strategy) uses the same parameter draws, so comparisons are paired: `analysis.paired`, `analysis.p_better_matrix`.
 - **Sampling.** Each dataset row has its own seeded stream (sha256 of its key), so adding rows doesn't perturb other draws. Draws use Latin hypercube sampling and inverse CDFs.
 - **Lookups.** `Dataset.match` uses the most-specific-row-wins rule and raises on ties. `Dataset.validate` also rejects duplicate key cells.
-- **Vaccines** act per person and HPV has no prior-exposure discount (see decisions below). `Options(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True)` reproduces the reference model.
+- **Vaccines** act per person and HPV has no prior-exposure discount (see decisions below). `Options(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True)` reproduces the reference model; add `pathogens=` the reference model's eight (it has no `hpv_other`), as the regression test and §12 do.
 - **PrEP/doxyPEP efficacy** is always looked up as the 2026 product (`INTERVENTION_ERA`). Earlier-era use is flagged `anachronistic`. PrEP efficacy is looked up **per act**, so anal exposure gets the MSM drug-level estimate.
 - **Site-specific prevalence** (v0.5). Each act has an *exposure site* (yours; doxyPEP applies there) and a *partner source site* (`partner_source_sites` in `strategies.yaml`). If a pool has act-keyed `prevalence` rows for a pathogen (currently CT/NG/HPV in `msm`), partner sites are independent infections, and `Model.per_partner_risk` enumerates their states. Otherwise there is one any-site infection per partner, which is the reference-model behaviour.
 - **Pools and native strategies.** Strategies may carry `pools:`. `Model.native(strategy, era, pool)` and `Model.native_strategies(pool)` give each pool's decade ideals.
@@ -51,6 +57,7 @@ Differences from `reference_model.py`, all deliberate:
 - Strategies are **each decade's "responsible" ideal**, with "very good" condom use (~95% of acts, never oral): 1996 condoms; 2006 + yearly testing; 2016 + HBV/HPV vaccines; 2026 biomedical (high-adherence oral PrEP + doxyPEP + vaccines + quarterly testing, no condoms); 2026 biomedical + condoms. Plus a no-prevention baseline. The primary comparison is each strategy in its own era; the cross grid separates strategy from partner-pool effects.
 - **HPV vaccine**: the licensed age band does not gate protection; it only flags off-label use. The outcome is a **new** vaccine-type infection, so effect = naive efficacy × type coverage, with no prior-exposure discount (user's choice, replacing the reference model's `× (1 − prior exposure at vaccination age)`, which is kept as `Options(hpv_prior_exposure=True)` for §11a).
 - **Vaccines act per person** (all-or-nothing): annual risk and expected infections are multiplied by (1 − VE), because trial efficacy is a per-person incidence reduction. `Options(vaccines="per_act")` gives the reference model's per-act treatment. Applies to HBV and HPV.
+- **Non-vaccine HPV** (v0.6, user's request): include high-risk types no vaccine covers, since they cause some cervical cancer and precancer; omit low-risk non-vaccine types (minimal harm).
 - Scenarios (v0.5): receptive/insertive vaginal × msw/wsm, and receptive/insertive/versatile anal × msm.
 - **MSM decade ideals are MSM-specific** (user's choice): 1996 condoms + HBV vaccine; 2006 + testing every 6 months; 2016 + HPV vaccine + high-adherence oral PrEP + quarterly testing. 2026 strategies are shared by all pools. Heterosexual ideals still run on the msm pool in the cross grid.
 - DoxyPEP efficacy at non-cervicovaginal sites comes straight from MSM/TGW trials; at the cervicovaginal site it is extrapolated.
@@ -65,6 +72,7 @@ Differences from `reference_model.py`, all deliberate:
 ## Open items / likely next steps
 
 - MSM pool weak spots: urethral CT/NG prevalence (assumed), pre-2016 site prevalence (scaled), anal 9v-HPV, chronic HBV, HIV QALYs per infection in 2026. HIV dominates MSM burden, so PrEP efficacy for anal sex and HIV QALYs drive the MSM comparisons.
+- `hpv_other`: type-specific US prevalence not retrieved (derived from NHANES disease-associated minus 9v); MSM anal prevalence assumed; CIN1/CIN2-3 split by type and the 9v/other incidence split are approximate. Its annual risk (~22–54% under 2026 strategies) inherits the grade-X HPV per-act values.
 - Correlation between a partner's site infections (now independent), and anal-specific HPV prior-exposure/QALY values for MSM.
 - Firm up the inputs the sensitivity analysis flags. Heterosexual: cervicovaginal doxyPEP efficacy, chlamydia condom effectiveness, trichomoniasis prevalence (2026) and condom effectiveness. MSM: urethral gonorrhea prevalence, HIV QALYs, the syphilis infectious-prevalence factor. Both: HPV per-act, prior-exposure fractions.
 - Validate against cohort incidence (Amsterdam Cohort, Health in Men, PrEPX), which requires modelling detection.

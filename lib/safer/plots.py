@@ -50,8 +50,11 @@ STRATEGY_LABELS = {
 PATHOGEN_LABELS = {
     "hiv": "HIV", "chlamydia": "Chlamydia", "gonorrhea": "Gonorrhea", "trichomoniasis": "Trichomoniasis",
     "syphilis": "Syphilis", "hsv2": "HSV-2", "hpv9v": "HPV (9v types)", "hbv": "Hepatitis B",
+    "hpv_other": "HPV (other high-risk types)",
 }
-PATHOGEN_COLORS = {k: SLOTS[i] for i, k in enumerate(PATHOGEN_LABELS)}
+# Eight fixed slots; the non-vaccine HPV types share the HPV hue as a lighter tint rather than taking a 9th hue.
+PATHOGEN_COLORS = {k: SLOTS[i] for i, k in enumerate(list(PATHOGEN_LABELS)[:8])}
+PATHOGEN_COLORS["hpv_other"] = "#f3b4cd"
 PROFILE_LABELS = {
     "receptive_vaginal": "Receptive vaginal (partners from the MSW pool)",
     "insertive_vaginal": "Insertive vaginal (partners from the WSM pool)",

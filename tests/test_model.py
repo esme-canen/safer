@@ -4,6 +4,9 @@ import pytest
 
 from safer import DEFAULT_DATASET, Cell, Dataset, Draws, Model, Options, expected_untreated_days
 
+# The reference model (safer-dataset/scripts/reference_model.py) has a fixed list of eight pathogens
+REFERENCE_PATHOGENS = ("hiv", "hsv2", "gonorrhea", "chlamydia", "syphilis", "trichomoniasis", "hpv9v", "hbv")
+
 
 @pytest.fixture(scope="module")
 def ds():
@@ -64,7 +67,7 @@ def test_matches_reference_model(ds):
         pytest.skip("no reference output in this dataset version")
     ref = pd.read_csv(ref_path, dtype={"era": str})
     run = Model(ds, Options(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True,
-                            n_draws=20000)).run()
+                            pathogens=REFERENCE_PATHOGENS, n_draws=20000)).run()
     m = run.summary(metrics=("p_any", "p_any_ex_hpv", "qaly")).merge(
         ref, on=["profile", "era", "strategy", "partners"], suffixes=("", "_ref"))
     assert len(m) == len(ref)
@@ -146,3 +149,17 @@ def test_vaccines_act_per_person(ds):
     # without the prior-exposure discount, VE is efficacy x type coverage
     g = pp.model.draws.get
     np.testing.assert_allclose(ve, g("hpv_vaccine_efficacy_naive", "hpv9v") * g("hpv_vaccine_type_coverage", "hpv9v", "2026"))
+
+
+def test_other_hpv_types(ds):
+    """Non-9v high-risk HPV: unaffected by the vaccine, and excluded from P(any) excl. HPV."""
+    run = Model(ds, Options(n_draws=2000)).run(eras=["2026"], scenarios=[("receptive_vaginal", "msw")],
+                                               strategies=["none", "ideal_2026_biomedical"])
+    none = run.metrics(Cell("receptive_vaginal", "msw", "2026", "none"), 5)
+    bio = run.metrics(Cell("receptive_vaginal", "msw", "2026", "ideal_2026_biomedical"), 5)
+    assert np.median(none["annual_hpv_other"]) > 0.01
+    # bio uses no condoms and doxyPEP/PrEP don't touch HPV, so only the vaccine could change it
+    np.testing.assert_allclose(bio["annual_hpv_other"], none["annual_hpv_other"])
+    assert np.median(bio["annual_hpv9v"]) < 0.5 * np.median(none["annual_hpv9v"])
+    ex = [k for k in run.pathogens if not k.startswith("hpv")]
+    np.testing.assert_allclose(bio["p_any_ex_hpv"], -np.expm1(sum(np.log1p(-bio[f"annual_{k}"]) for k in ex)))

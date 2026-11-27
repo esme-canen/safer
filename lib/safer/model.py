@@ -52,7 +52,8 @@ import pandas as pd
 from .data import Dataset, Draws, lognormal_params
 
 CURABLE = ("gonorrhea", "chlamydia", "syphilis", "trichomoniasis")
-HPV = "hpv9v"
+HPV = "hpv9v"                       # the vaccine-covered types; the vaccine acts on this pathogen only
+HPV_TYPES = ("hpv9v", "hpv_other")  # all HPV pathogens, excluded together from p_any_ex_hpv
 INTERVENTION_ERA = "2026"   # efficacy of PrEP/doxyPEP products is that of the product as it exists today
 
 
@@ -67,6 +68,7 @@ class Options:
     era_coupling: str = "independent"    # or "comonotonic"
     vaccines: str = "per_person"         # or "per_act" (reference-model behaviour)
     hpv_prior_exposure: bool = False     # True: discount HPV VE by 9v-type risk acquired before vaccination
+    pathogens: tuple | None = None       # restrict to these pathogens (e.g. the reference model's eight)
     overrides: dict = field(default_factory=dict)
 
 
@@ -115,7 +117,7 @@ class Model:
         self.ds, self.opt = ds, options
         self.cfg = ds.config
         self.draws = Draws(ds, options.n_draws, options.seed, options.lhs, options.era_coupling, options.overrides)
-        self.pathogens = ds.pathogens
+        self.pathogens = [k for k in ds.pathogens if self.opt.pathogens is None or k in self.opt.pathogens]
         self.act_group = {a: g for g, acts in self.cfg["condom_act_groups"].items() for a in acts}
         self.act_site = {a: s for s, acts in self.cfg["exposure_sites"].items() for a in acts}
         self.source_site = {a: s for s, acts in self.cfg.get("partner_source_sites", {}).items() for a in acts}
@@ -409,7 +411,7 @@ class Run:
         susceptible = 1 - r.immune
         annual = -np.expm1(N * np.log1p(-r.p_partner)) * susceptible  # (pathogen, draw)
         expected = N * r.p_partner * susceptible
-        hpv = np.array([k == HPV for k in self.pathogens])
+        hpv = np.array([k in HPV_TYPES for k in self.pathogens])
         curable = np.array([k in CURABLE for k in self.pathogens])
         with np.errstate(invalid="ignore", divide="ignore"):
             scale = np.where(curable[:, None], r.days / r.days_unscreened, 1.0)
