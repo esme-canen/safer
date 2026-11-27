@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.7)
+# Safer — STI risk parameter dataset (v0.8)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -6,7 +6,11 @@ Population parameters are held fixed. Network feedback, meaning what happens if 
 
 Transmission is modeled from **acts and roles only** (receptive/insertive vaginal, receptive/insertive anal, giving/receiving fellatio and cunnilingus), with no sex or orientation. A population label enters in one place: the **partner pool**, which sets partner prevalence. Current scope: US partner pools of men who have sex with women (`msw`), women who have sex with men (`wsm`) and men who have sex with men (`msm`).
 
-**v0.7** adds known-positive partners to the no-prevention baseline. Every other strategy includes a sexual-health conversation, so partners who know their status are excluded. The baseline (`status_disclosure: false` in `strategies.yaml`) has none, so diagnosed HSV-2 and HBV partners are in its pool at `diagnosed_relative_transmission`. Diagnosed HIV is assumed always disclosed, and diagnosed curable infections are treated, so both stay at 0. Nobody has sex while symptomatic in any strategy.
+**v0.8** refines HSV-2.
+- `serology_specificity` and `serology_sensitivity` correct survey seroprevalence for assay error. NHANES uses a highly specific glycoprotein G-2 immunodot, so the correction mostly *raises* prevalence slightly for missed infections. The error is assigned to the never-diagnosed group.
+- `undiagnosed_infectivity_multiplier` (~0.8) makes partners unaware of their HSV-2 less infectious per act than the recognized-herpes partners the per-act values come from (Tronstein 2011 shedding rates).
+
+**v0.7** added known-positive partners to the no-prevention baseline. Every other strategy includes a sexual-health conversation, so partners who know their status are excluded. The baseline (`status_disclosure: false` in `strategies.yaml`) has none, so diagnosed HSV-2 and HBV partners are in its pool at `diagnosed_relative_transmission`. Diagnosed HIV is assumed always disclosed, and diagnosed curable infections are treated, so both stay at 0. Nobody has sex while symptomatic in any strategy.
 
 **v0.6** added `hpv_other`: the high-risk HPV types not covered by any vaccine (35, 39, 51, 56, 59, 66, 68), as a separate pathogen with derived prevalence and QALYs. Low-risk non-vaccine types are omitted because their health burden is minimal (few warts, mostly CIN1). The dataset is now maintained in this repository; the version number increments with every data change.
 
@@ -16,8 +20,8 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 
 | File | Contents |
 |---|---|
-| `data/parameters.csv` | 305 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 120 sources (`source_id`, citation, URL/DOI) |
+| `data/parameters.csv` | 309 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 125 sources (`source_id`, citation, URL/DOI) |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `scripts/build_dataset.py` | Source of truth: regenerates both CSVs. Edit values here, not in the CSVs. |
 | `scripts/reference_model.py` | Validates the dataset, then runs the reference Bernoulli model over the heterosexual grid (4 eras × 6 strategies × 2 act profiles × 3 partner counts). It does not handle site-specific prevalence or multi-act profiles, so it skips the `msm` scenarios. Its pathogen list is fixed at the original eight, so it leaves out `hpv_other`. The full model is `lib/safer` in the parent repo. |
@@ -158,18 +162,18 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 | Grade | Meaning | Rows |
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 27 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 73 |
-| C | Weak, old, single-site, derived or extrapolated | 74 |
-| X | Our conjecture or a scenario choice | 131 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 74 |
+| C | Weak, old, single-site, derived or extrapolated | 76 |
+| X | Our conjecture or a scenario choice | 132 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 118 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 17 |
+| measured | Taken directly from a source, possibly with a range we set | 119 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 18 |
 | extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 73 |
-| assumed | No usable source; our judgment (the note says why) | 69 |
+| assumed | No usable source; our judgment (the note says why) | 71 |
 | scenario | Project choices (partners/yr, condom "very good" use, age at vaccination, HIV disclosure) | 7 |
 | definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections) | 21 |
 

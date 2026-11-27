@@ -84,7 +84,7 @@ The model covers eight sexually transmitted infections. HPV is split in two: the
 | **Gonorrhea** | bacterium | Yes | Lifetime sequelae, mainly pelvic inflammatory disease in women; small for men | Condoms; doxyPEP (weaker than for the others); testing | MSM prevalence is by site: rectal, throat, urethral. |
 | **Chlamydia** | bacterium | Yes | As gonorrhea: mostly pelvic inflammatory disease in women; small for men | Condoms; doxyPEP; testing | Usually asymptomatic. MSM prevalence is by site. |
 | **Trichomoniasis** | parasite (protozoan) | Yes | Small; mostly sequelae in women | Condoms; testing (doxyPEP has no effect) | Only vaginal sex transmits it in the model, so it is zero in the anal scenarios. |
-| **HSV-2** | virus | No; lifelong | Genital herpes outbreaks | Condoms (they protect the receptive partner more) | No vaccine. Genital HSV-1 is not modelled. |
+| **HSV-2** | virus | No; lifelong | Genital herpes outbreaks | Condoms (they protect the receptive partner more) | No vaccine. Genital HSV-1 is not modelled. Most infected people (~87%) have never been diagnosed. Partners unaware of their infection are ~0.8× as infectious per act as the recognized-herpes partners the per-act values come from. Survey seroprevalence is corrected for assay error. |
 | **Hepatitis B** | virus | Adult infections usually clear; a few percent become chronic | The acute infection plus downstream chronic disease (cirrhosis, liver cancer) | Condoms; HBV vaccine | Vaccine is in the MSM ideals from 1996 and the heterosexual ideals from 2016. |
 | **HPV** (9v types) | virus | Infection usually clears on its own; no treatment for the infection | Genital warts, precancers and cancers caused by the nine vaccine types | Condoms; HPV vaccine (4-valent from 2006, 9-valent from 2016) | Only the nine vaccine types are counted, and only *new* infections: the vaccine protects at type-naive efficacy (~89%), with no discount for types acquired before vaccination. HPV dominates P(any), so results are given with and without it ("excl. HPV" leaves out both HPV rows). |
 | **HPV** (other high-risk types) | virus | As for 9v types | Their share of HPV disease: about 11% of HPV-attributable cervical cancers and roughly a quarter of high-grade cervical precancers (CIN2/3), but few other cancers and no warts. Per infection, about 15% of a 9v-type infection's harm (women) | Condoms only | Types 35, 39, 51, 56, 59, 66 and 68. No vaccine covers them, so they are unchanged by vaccination. Partner prevalence (~12%) is derived from NHANES (grade C), and the MSM anal value is assumed. |
@@ -114,7 +114,7 @@ print(f"dataset: {ds.root}  ({len(ds.rows)} rows, {len(ds.sources)} sources) —
 ''')
 
 md(r'''
-## Findings so far (dataset v0.7, default seed)
+## Findings so far (dataset v0.8, default seed)
 
 *Written from this notebook's own outputs. Re-check these against the cells below whenever the dataset changes.*
 
@@ -122,7 +122,7 @@ All figures are at 5 new partners a year. "Beats" means a lower value in that sh
 
 **Heterosexual pools (receptive vaginal / MSW, insertive vaginal / WSM)**
 
-1. **2026 bio vs the 2016 ideal on QALYs: bio usually wins for receptive, a toss-up leaning the other way for insertive.** The QALY ratio is 0.78 (90% interval 0.47–1.23) for receptive, with bio winning 81% of draws. For insertive it is 1.06 (0.83–1.31), with bio winning 34%: dropping condoms raises non-vaccine HPV, which is a large share of the small burden men carry in this scenario. Excluding HPV, infection probabilities are similar: ratios 0.88 and 0.94, with bio winning 70% and 63% of draws.
+1. **2026 bio vs the 2016 ideal on QALYs: bio usually wins for receptive, a toss-up leaning the other way for insertive.** The QALY ratio is 0.77 (90% interval 0.46–1.22) for receptive, with bio winning 82% of draws. For insertive it is 1.05 (0.83–1.31), with bio winning 35%: dropping condoms raises non-vaccine HPV, which is a large share of the small burden men carry in this scenario. Excluding HPV, infection probabilities are similar: ratios 0.88 and 0.94, with bio winning 70% and 63% of draws.
 2. **Uncertain inputs decide it.** For receptive: doxyPEP efficacy at the cervicovaginal site (grade X, extrapolated), and chlamydia condom effectiveness. For insertive QALYs: WSM-pool 9v-type HPV prevalence in 2016 and 2026, chlamydia QALYs in men, and QALYs per non-vaccine HPV infection in men. For insertive infection counts: 2026 trichomoniasis prevalence and the assumed condom effectiveness against trichomoniasis.
 3. **PrEP barely moves total burden**, because annual HIV risk is below 10⁻⁶. DoxyPEP matters more: removing it raises 2026 QALYs for receptive by about 80% (×1.8).
 4. **About half the gain from 1996 to 2026 is the partner pool, not the strategy.** Running the 1996 ideal against the 2026 pool cuts QALYs by 30% (receptive) and 50% (insertive).
@@ -132,7 +132,7 @@ All figures are at 5 new partners a year. "Beats" means a lower value in that sh
 5. **HIV dominates lifetime burden until PrEP arrives.** The MSM decade ideals cut QALYs sharply over time: 2026 bio comes to 3.5% of the 1996 MSM ideal for receptive and 7.7% for insertive. Most of that drop is PrEP. Without PrEP, the 2016 MSM ideal loses about 10× more QALYs for receptive.
 6. **2026 bio vs the 2016 MSM ideal (condoms + PrEP + quarterly testing): the two measures disagree.**
    - Bio has *fewer infections*, because doxyPEP cuts bacterial STIs. The ratio of P(any, excl. HPV) is 0.57 for receptive, 0.44 for insertive and 0.55 for versatile, with bio winning in 94–99.8% of draws.
-   - Bio has *more lifetime burden* for receptive and versatile partners: QALY ratio 1.45 (0.92–2.37), bio winning only 9% of draws; versatile 1.23 (0.80–1.94), winning 21%. Dropping condoms gives back HIV protection that high-adherence oral PrEP does not fully replace for receptive anal sex.
+   - Bio has *more lifetime burden* for receptive and versatile partners: QALY ratio 1.44 (0.90–2.36), bio winning only 10% of draws; versatile 1.22 (0.79–1.93), winning 23%. Dropping condoms gives back HIV protection that high-adherence oral PrEP does not fully replace for receptive anal sex.
    - For insertive partners, bio usually wins on QALYs too: 0.74 (0.49–1.09), winning 90% of draws, mainly through less syphilis.
 7. **What decides the QALY comparison:**
    - PrEP efficacy for anal exposure (grade B, modelled from drug levels)
@@ -164,7 +164,7 @@ All figures are at 5 new partners a year. "Beats" means a lower value in that sh
     - Per infection they carry about 15% of a 9v-type infection's harm for women (mostly cervical precancer and ~11% of HPV-attributable cervical cancers) and less for men. They are 13–14% of 2026 QALYs for receptive vaginal, 39% for insertive vaginal (where total burden is small), and 2–16% for MSM.
     - The annual risk inherits the assumed (grade X) HPV per-act values, so it is high and uncertain. Partner prevalence (~12%) is derived from NHANES; the MSM anal value is assumed.
 
-16. **What the sexual-health conversation is worth: little, for these pathogens.** Only the no-prevention baseline lacks it, and HIV is assumed always disclosed. Letting known-positive partners back in raises the baseline's HSV-2 risk only about 1.14× in 2026 (~87% of people with HSV-2 have never been diagnosed) and hepatitis B about 1.4×. Total QALYs rise by less than 4%.
+16. **What the sexual-health conversation is worth: little, for these pathogens.** Only the no-prevention baseline lacks it, and HIV is assumed always disclosed. Letting known-positive partners back in raises the baseline's HSV-2 risk only about 1.17× in 2026 (~87% of people with HSV-2 have never been diagnosed) and hepatitis B about 1.4×. Total QALYs rise by less than 4%.
 
 **Both**: treating encounters per partner as variability between partners, not as shared uncertainty, narrows intervals about fourfold without changing rankings.
 ''')
@@ -664,7 +664,7 @@ display(pd.DataFrame(rows_).set_index(["profile", "metric", "variant"]).sort_ind
 md(r'''
 ## 12. Model checks
 
-1. **Reference reproduction.** In reference mode (acts as uncertainty with no floor, vaccines per act, HPV prior-exposure discount, only the reference model's eight pathogens, so without the non-vaccine HPV types, and known-positive partners excluded in every strategy, including the baseline), this code should match `safer-dataset/scripts/reference_output.csv` for the heterosexual scenarios, up to Monte Carlo noise. The draws differ, so the match is not exact.
+1. **Reference reproduction.** In reference mode (acts as uncertainty with no floor, vaccines per act, HPV prior-exposure discount, only the reference model's eight pathogens, so without the non-vaccine HPV types, and known-positive partners excluded in every strategy, including the baseline), this code should match `safer-dataset/scripts/reference_output.csv` for the heterosexual scenarios, up to Monte Carlo noise. The draws differ, so the match is not exact. The v0.8 HSV-2 adjustments (assay correction, lower infectiousness of unaware partners) stay on in reference mode, which adds a small HSV-2 difference.
 2. **Monte Carlo error.** Bootstrap standard error of the headline medians at 20,000 draws, plus the medians under a different seed.
 ''')
 
@@ -702,7 +702,7 @@ md(r'''
 ## 13. Limitations carried into these results
 
 - **Oral sex.** No strategy uses barriers for oral sex, in any era. The heterosexual pools have a single any-site prevalence, with no separate throat prevalence, and kissing and oral–anal sex are not modelled. Oral-route bacterial STIs are probably understated, most of all in the heterosexual pools.
-- **Known-positive partners.** The baseline's extra risk from diagnosed partners is small for HSV-2 (~14% in 2026), because about 87% of people with HSV-2 have never been diagnosed. Suppressive HSV therapy and HBV antivirals in diagnosed partners are only roughly allowed for (grade X). HIV disclosure is assumed universal, which understates the baseline's HIV risk if some people with HIV don't disclose.
+- **Known-positive partners.** The baseline's extra risk from diagnosed partners is small for HSV-2 (~17% in 2026), because about 87% of people with HSV-2 have never been diagnosed. Suppressive HSV therapy and HBV antivirals in diagnosed partners are only roughly allowed for (grade X). HIV disclosure is assumed universal, which understates the baseline's HIV risk if some people with HIV don't disclose.
 - **Independence.** Interventions combine multiplicatively and independently, and pathogens are independent within a partner. In the MSM pool, a partner's site infections (urethral, rectal, pharyngeal) are also treated as independent. Real infections are positively correlated, so P(any) is somewhat overstated relative to expected infections.
 - **Per-act inputs** for HPV, HBV, trichomoniasis and syphilis are close to guesses; the syphilis prior spans 1–60%. §10 shows how much each matters.
 - **MSM partner pool.**

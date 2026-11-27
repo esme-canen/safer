@@ -180,3 +180,22 @@ def test_baseline_includes_known_positive_partners(ds):
     assert np.median(none["annual_hbv"] / none_ref["annual_hbv"]) > 1.05
     for k in ("chlamydia", "hiv"):
         np.testing.assert_allclose(none[f"annual_{k}"], none_ref[f"annual_{k}"])
+
+
+def test_hsv2_serology_correction(ds):
+    """HSV-2 seroprevalence is corrected for assay error within the never-diagnosed group, and
+    unaware partners get the HSV-2 infectivity multiplier (< 1)."""
+    m = Model(ds, Options(n_draws=4000))
+    g = m.draws.get
+    obs = g("prevalence", "hsv2", "2016", "wsm")
+    undx = g("undiagnosed_fraction", "hsv2", "2016", "wsm")
+    fp = 1 - g("serology_specificity", "hsv2", "2016", "wsm")
+    sens = g("serology_sensitivity", "hsv2", "2016", "wsm")
+    expected = (obs - fp) / (sens - fp) - obs * (1 - undx)
+    np.testing.assert_allclose(m.partner_prevalence("hsv2", "2016", "wsm"), expected)
+    np.testing.assert_allclose(m.diagnosed_partner_prevalence("hsv2", "2016", "wsm"),
+                               obs * (1 - undx) * g("diagnosed_relative_transmission", "hsv2"))
+    assert np.median(g("undiagnosed_infectivity_multiplier", "hsv2")) < 1
+    # other pathogens are uncorrected
+    np.testing.assert_allclose(m.partner_prevalence("chlamydia", "2016", "wsm"),
+                               g("prevalence", "chlamydia", "2016", "wsm") * g("undiagnosed_fraction", "chlamydia", "2016", "wsm"))

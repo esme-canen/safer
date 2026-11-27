@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.7).
+"""Build the Safer STI risk parameter dataset (v0.8).
 
 Writes data/parameters.csv and data/sources.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes.
@@ -212,6 +212,26 @@ P("undiagnosed_fraction", G, "hsv2", "2016", "all", "all", "pert", 0.82, 0.87, 0
   "mcquillan2018+", "~87% never diagnosed in 2015-16 (verify).")
 P("undiagnosed_fraction", G, "hsv2", "2026", "all", "all", "pert", 0.8, 0.87, 0.92, "proportion", "X",
   "mcquillan2018+", "Extrapolated: carried forward unchanged from the 2015-16 NHANES estimate (~87% never diagnosed); widened.")
+
+# HSV-2 measurement and infectiousness (v0.8) -------------------------------------------------
+# Prevalence rows are seroprevalence. True prevalence = (observed - (1 - spec)) / (sens - (1 - spec));
+# all misclassification falls in the never-diagnosed group, so the diagnosed share is kept as observed.
+P("serology_specificity", G, "hsv2", "all", "all", "all", "pert", 0.995, 0.999, 1.0, "proportion", "B", "lee1985_gg2;nhanes_hsv_lab", basis="measured",
+  notes="NHANES uses the Emory glycoprotein G-2 immunodot (same method since NHANES III). Lee 1985: none of 631 HSV-2-negative sera "
+        "(seronegative adults, children, nuns, primary HSV-1 genital infection) reacted with gG-2, so specificity >= ~99.5%. Not the commercial "
+        "EIA whose low-index results have a known false-positive problem.")
+P("serology_specificity", G, "hsv2", "all", "msm", "all", "pert", 0.97, 0.995, 1.0, "proportion", "X", "involvement_hsv2", basis="assumed",
+  notes="Assumed: the MSM value comes from a single cohort whose assay was not verified here; a commercial EIA at a low index cutoff has "
+        "lower specificity, so the range is wider than for NHANES.")
+P("serology_sensitivity", G, "hsv2", "all", "all", "all", "pert", 0.85, 0.95, 1.0, "proportion", "C", "ashley1988_gg;safrin1992_gg2", basis="assumed",
+  notes="Assumed from validation studies: the gG-2 immunodot did not mistype any of 137 culture-proven genital herpes sera (Ashley 1988) "
+        "but is less sensitive early after infection, and detected only 8 of 16 culture-proven HSV-2 infections in people with AIDS "
+        "(Safrin). Range for a mostly immunocompetent population.")
+P("undiagnosed_infectivity_multiplier", G, "hsv2", "all", "all", "all", "pert", 0.6, 0.8, 1.0, "multiplier", "C", "tronstein2011", basis="derived",
+  notes="DERIVED. Per-act HSV-2 values come from couples whose source partner had recognized genital herpes and who avoided sex during "
+        "lesions, so they reflect subclinical shedding in symptomatic infection: 13.1% of days (Tronstein 2011). Partners unaware of "
+        "their infection shed on 10.2% of days in total (lesions included, since they don't recognize them), with similar viral "
+        "quantity: 10.2/13.1 = 0.78. Lower bound uses their subclinical-only rate (8.8/13.1 = 0.67), widened.")
 
 # HPV (9-valent vaccine types, pooled) ---------------------------------------
 P("prevalence", G, "hpv9v", "1996", "msw", "all", "pert", 0.10, 0.15, 0.22, "proportion", "C",
@@ -838,6 +858,11 @@ SOURCES = [
     ("mmwr2019_extragenital_nhbs", "CDC. Extragenital chlamydia and gonorrhea among community venue-attending men who have sex with men - five cities, United States, 2017. MMWR 2019;68(14).", "https://www.cdc.gov/mmwr/volumes/68/wr/mm6814a1.htm"),
     ("review2016_extragenital", "Extragenital infections caused by Chlamydia trachomatis and Neisseria gonorrhoeae: a review of the literature (2016). MSM medians: rectal GC 5.9%, pharyngeal GC 4.6%, rectal CT 8.9%, pharyngeal CT 1.7%.", "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4913006/"),
     ("prep_demo_sites", "US PrEP Demonstration Project and SPARK (NYC): site distribution of incident CT/NG in MSM on PrEP (rectal > pharyngeal > urethral), via aidsmap.", "https://aidsmap.com/news/high-sexually-transmitted-infection-rates-among-men-prep-supports-more-frequent/"),
+    ("lee1985_gg2", "Lee FK, Coleman RM, Pereira L, et al. Detection of herpes simplex virus type 2-specific antibody with glycoprotein G. J Clin Microbiol 1985 (0 of 631 HSV-2-negative sera reactive).", "https://pmc.ncbi.nlm.nih.gov/articles/PMC268483"),
+    ("nhanes_hsv_lab", "NHANES 2015-2016 laboratory procedure manual: Herpes Simplex Virus Type 1 and 2 (solid-phase enzymatic immunodot, gG-1/gG-2, Emory University).", "https://wwwn.cdc.gov/nchs/data/nhanes/public/2015/labmethods/HSV_I_MET.pdf"),
+    ("ashley1988_gg", "Ashley R, et al. Comparison of Western blot and glycoprotein G-specific immunodot enzyme assay for detecting antibodies to HSV-1 and HSV-2. J Clin Microbiol 1988 (no mistyping in 137 culture-proven sera). Details from abstract.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC266403"),
+    ("safrin1992_gg2", "Safrin S, et al. HSV-2 seroprevalence in AIDS patients: Western blot 77% vs gG-2 immunoassay 44%; 8 of 16 culture-proven HSV-2 detected by gG-2. J Clin Microbiol. Details from abstract.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC265273"),
+    ("tronstein2011", "Tronstein E, et al. Genital shedding of herpes simplex virus among symptomatic and asymptomatic persons with HSV-2 infection. JAMA 2011;305:1441-9 (shedding 20.1% vs 10.2% of days; subclinical 13.1% vs 8.8%).", "https://pubmed.ncbi.nlm.nih.gov/21486977/"),
     ("involvement_hsv2", "InvolveMENt cohort, Atlanta: HSV-2 seroprevalence 19.5% (77/394) in HIV-negative MSM; 23% Black, 16% white (Emory thesis and BMC Infect Dis).", "https://etd.library.emory.edu/downloads/r494vk55x?locale=en"),
     ("mmwr2019_hpv_cancers", "Human papillomavirus-attributable cancers - United States, 2012-2016. MMWR 2019;68:724-8 (Table 1: 9v-targeted vs other HPV types by cancer site).", "https://www.cdc.gov/mmwr/volumes/68/wr/mm6833a3.htm"),
     ("cebp2015_cin_attribution", "HPV type attribution in high-grade cervical lesions: assessing the potential benefits of vaccines in a population-based evaluation in the United States. Cancer Epidemiol Biomarkers Prev 2015;24:393-9 (HPV-IMPACT: ~50% of CIN2+ attributable to HPV 16/18, ~25% to 31/33/45/52/58).", "https://pubmed.ncbi.nlm.nih.gov/25416715/"),

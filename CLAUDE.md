@@ -6,7 +6,7 @@ Research project on "the New Safer Sex": how annual STI risk compares across saf
 
 | Path | What | Who owns it |
 |---|---|---|
-| `safer-dataset/` | Parameter dataset (**v0.7**): `data/parameters.csv`, `data/sources.csv`, `data/strategies.yaml`, plus `scripts/build_dataset.py` (source of truth for the CSVs) and `scripts/reference_model.py` (original reference simulation; heterosexual scenarios only). Its README documents the model and every assumption. | Started in a claude.ai research chat; **now maintained in this repo, which holds the authoritative dataset.** Do not put new simulation code here. Data edits go in `build_dataset.py`; then rerun it and `reference_model.py`. |
+| `safer-dataset/` | Parameter dataset (**v0.8**): `data/parameters.csv`, `data/sources.csv`, `data/strategies.yaml`, plus `scripts/build_dataset.py` (source of truth for the CSVs) and `scripts/reference_model.py` (original reference simulation; heterosexual scenarios only). Its README documents the model and every assumption. | Started in a claude.ai research chat; **now maintained in this repo, which holds the authoritative dataset.** Do not put new simulation code here. Data edits go in `build_dataset.py`; then rerun it and `reference_model.py`. |
 | `lib/safer/` | Simulation library: `data.py` (load, validate, sample), `model.py` (Bernoulli model, `Run`), `analysis.py` (paired comparisons, sensitivity), `plots.py` (matplotlib helpers, palette). | This repo |
 | `scripts/make_notebook.py` | Generates `simulation.ipynb`: every cell's source lives here. | This repo |
 | `simulation.ipynb` | The analysis notebook: headline results, charts, per-pathogen risk and oral-sex share, sensitivity, model checks. **Generated; don't hand-edit.** Committed **with outputs**. | This repo |
@@ -62,6 +62,10 @@ Differences from `reference_model.py`, all deliberate:
   - `none` has no conversation, so diagnosed partners with chronic latent infections (HSV-2, HBV) are in the pool (`status_disclosure: false`, `diagnosed_relative_transmission`).
   - People with HIV always disclose, in every strategy.
   - Nobody has sex while actively symptomatic, and symptomatic disease gets treated, `none` included. Symptoms act like a positive test. Diagnosed curable infections therefore add no risk.
+- **HSV-2 refinements** (v0.8, user's request):
+  - Unaware partners are less infectious per act (~0.8×, from Tronstein 2011 shedding).
+  - Seroprevalence is corrected for assay sensitivity and specificity (`serology_*`), with the error assigned to the never-diagnosed group.
+  - Reference mode does not switch these off.
 - **Non-vaccine HPV** (v0.6, user's request): include high-risk types no vaccine covers, since they cause some cervical cancer and precancer; omit low-risk non-vaccine types (minimal harm).
 - Scenarios (v0.5): receptive/insertive vaginal × msw/wsm, and receptive/insertive/versatile anal × msm.
 - **MSM decade ideals are MSM-specific** (user's choice): 1996 condoms + HBV vaccine; 2006 + testing every 6 months; 2016 + HPV vaccine + high-adherence oral PrEP + quarterly testing. 2026 strategies are shared by all pools. Heterosexual ideals still run on the msm pool in the cross grid.

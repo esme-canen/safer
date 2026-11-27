@@ -197,7 +197,15 @@ class Model:
         g = self.draws.get
         if pathogen == "syphilis":
             return g("ps_rate_per_100k", pathogen, era, pool) / 1e5 * g("infectious_prevalence_factor", pathogen)
-        return g("prevalence", pathogen, era, pool, act=act) * g("undiagnosed_fraction", pathogen, era, pool)
+        prev = g("prevalence", pathogen, era, pool, act=act)
+        undx = g("undiagnosed_fraction", pathogen, era, pool)
+        if self.ds.match("serology_specificity", pathogen, era, pool) is None:
+            return prev * undx
+        # Prevalence is seroprevalence: correct for assay error. Misclassification is all among the
+        # never-diagnosed, so the diagnosed share (prev x (1 - undx)) stays as observed.
+        fp = 1 - g("serology_specificity", pathogen, era, pool)
+        true_prev = np.clip((prev - fp) / (g("serology_sensitivity", pathogen, era, pool) - fp), 0, 1)
+        return np.clip(true_prev - prev * (1 - undx), 0, 1)
 
     def profile_acts(self, profile, pool) -> tuple[dict, list]:
         """({act: encounter rate} for the main act(s), [(p_include, {act: rate})] for the groups)."""
@@ -246,8 +254,9 @@ class Model:
         base = np.ones(D)
         if self.opt.vaccines == "per_act":
             base = base * (1 - self.vaccine_effect(pathogen, era, host, strategy))
-        # Undiagnosed HIV partners are enriched for acute infection.
-        mult_undx = base * g("undiagnosed_infectivity_multiplier", "hiv") if pathogen == "hiv" else base
+        # Partners unaware of their infection transmit differently per act: HIV (enriched for acute
+        # infection) more, HSV-2 (no recognized outbreaks) less.
+        mult_undx = base * g("undiagnosed_infectivity_multiplier", pathogen, default=1)
 
         def log_escape(act, mult):
             a = g("per_act", pathogen, act=act) * mult
