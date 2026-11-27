@@ -48,14 +48,24 @@ def p_better_matrix(run: Run, cells: dict[str, Cell], metric: str, partners: flo
                          for r in names], index=names, columns=names)
 
 
+SENS_COLUMNS = ["row", "label", "param_id", "pathogen", "era", "population", "host", "act", "quality", "basis", "rho"]
+
+
 def sensitivity(run: Run, output: np.ndarray, top: int | None = 20, min_abs: float = 0.0) -> pd.DataFrame:
     """Spearman rank correlation between `output` (one value per draw) and every sampled
-    dataset row that was used in the run. Rows with no spread (point values) are skipped.
+    dataset row that was used in the run. Rows with no spread (point values) are skipped,
+    and a constant output gives an empty frame.
 
-    With independent inputs, rho^2 approximates the share of the output's rank variance
-    explained by that row alone -- a screening measure for which uncertain inputs matter.
+    Spearman is rank-based, so any monotone transform of the output (a log, a ratio's
+    reciprocal with the sign flipped) gives the same rho. With independent inputs, rho^2
+    approximates the share of the output's rank variance explained by that row alone: a
+    screening measure, not a variance decomposition, because the model is multiplicative with
+    interactions. Under comonotonic era coupling, rows that differ only by era share a draw
+    and get identical rho; they are collapsed into one line labelled with every era.
     """
     ds = run.model.ds
+    if np.ptp(output) == 0:
+        return pd.DataFrame(columns=SENS_COLUMNS)
     out_rank = stats.rankdata(output)
     out_rank = (out_rank - out_rank.mean()) / out_rank.std()
     rows = []
@@ -69,10 +79,64 @@ def sensitivity(run: Run, output: np.ndarray, top: int | None = 20, min_abs: flo
         rows.append(dict(row=i, label=ds.row_label(i), param_id=r["param_id"], pathogen=r["pathogen"],
                          era=r["era"], population=r["population"], host=r["host"], act=r["act"],
                          quality=r["quality"], basis=r["basis"], rho=rho))
-    df = pd.DataFrame(rows)
+    df = pd.DataFrame(rows, columns=SENS_COLUMNS)
+    if run.model.draws.era_coupling == "comonotonic" and len(df):
+        key = ["param_id", "pathogen", "population", "host", "act"]
+        grouped = []
+        for _, grp in df.groupby(key, sort=False):
+            if len(grp) == 1 or grp.rho.round(6).nunique() > 1:
+                grouped.append(grp)
+                continue
+            first = grp.iloc[0].copy()
+            eras = sorted(grp.era)
+            first["era"] = ";".join(eras)
+            first["label"] = first["label"].replace(f" | {grp.iloc[0].era}", f" | {eras[0]}-{eras[-1]}") if grp.iloc[0].era != "all" else first["label"]
+            first["quality"] = "".join(sorted(set(grp.quality)))
+            grouped.append(first.to_frame().T)
+        df = pd.concat(grouped, ignore_index=True)
+        df["rho"] = df.rho.astype(float)
     df = df[df.rho.abs() >= min_abs].assign(abs_rho=lambda d: d.rho.abs())
     df = df.sort_values("abs_rho", ascending=False).drop(columns="abs_rho").reset_index(drop=True)
     return df.head(top) if top else df
+
+
+def decompose(run: Run, profile: str, pool: str, start: tuple[str, str], end: tuple[str, str], metric: str,
+              partners: float) -> pd.DataFrame:
+    """Split the change in `metric` from (strategy, era) `start` to `end` into three factors:
+    the partner pool's era, the era-keyed harm rows (QALYs per infection, test sensitivity),
+    and the strategy. Each factor's contribution is the average over the 3! orderings of the
+    paired log-ratio when that factor is switched (a Shapley decomposition; it is exact for a
+    multiplicative chain). Returns one row per factor plus the total, with the median and 90%
+    interval of the multiplicative effect and the share of the total log-change."""
+    import itertools
+    s0, e0 = start
+    s1, e1 = end
+
+    def value(strategy, pool_era, harm_era):
+        return run.metrics(run.cell(profile, pool_era, strategy, pool), partners, qaly_era=harm_era)[metric]
+
+    factors = ["partner pool era", "harm rows era", "strategy"]
+    contrib = {f: np.zeros(run.model.opt.n_draws) for f in factors}
+    base = dict(zip(factors, [e0, e0, s0]))
+    final = dict(zip(factors, [e1, e1, s1]))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        for order in itertools.permutations(factors):
+            state = dict(base)
+            prev = np.log(value(state["strategy"], state["partner pool era"], state["harm rows era"]))
+            for f in order:
+                state[f] = final[f]
+                cur = np.log(value(state["strategy"], state["partner pool era"], state["harm rows era"]))
+                contrib[f] += (cur - prev) / 6
+                prev = cur
+        total = np.log(value(s1, e1, e1)) - np.log(value(s0, e0, e0))
+    rows = []
+    for f in factors + ["total"]:
+        x = total if f == "total" else contrib[f]
+        ok = np.isfinite(x)
+        rows.append(dict(factor=f, effect_median=float(np.exp(np.median(x[ok]))),
+                         effect_p05=float(np.exp(np.quantile(x[ok], 0.05))), effect_p95=float(np.exp(np.quantile(x[ok], 0.95))),
+                         share_of_log_change=float(np.median((x / total)[ok & np.isfinite(total) & (total != 0)])) if f != "total" else 1.0))
+    return pd.DataFrame(rows)
 
 
 def mc_error(x: np.ndarray, q: float = 0.5, n_boot: int = 400, seed: int = 0) -> float:

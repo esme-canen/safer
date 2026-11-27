@@ -40,7 +40,9 @@ For each pathogen and each new partner: partner prevalence × undiagnosed fracti
 Differences from `reference_model.py`, all deliberate:
 
 - **Variability vs. uncertainty.** `acts_per_partnership` is between-partner variability, integrated by Gauss–Hermite quadrature with a one-encounter floor. `Options(acts="uncertainty", min_acts=0)` reproduces the reference behaviour for acts.
-- **Common random numbers.** Every cell (profile × era × strategy) uses the same parameter draws, so comparisons are paired: `analysis.paired`, `analysis.p_better_matrix`.
+- **Common random numbers.** Every cell (profile × era × strategy) uses the same parameter draws, so comparisons are paired: `analysis.paired` (accepts a second `Run` built with the same seed and draw count, e.g. a variant model), `analysis.p_better_matrix`. **Era coupling is comonotonic by default** (rows that differ only by era share a quantile), so cross-era pairs such as 2016 ideal vs 2026 bio are fully paired; `Options(era_coupling="independent")` is the §11c variant. Marginals are identical either way.
+- **Decomposition.** `analysis.decompose` splits a (strategy, era) → (strategy, era) change into partner-pool era, harm-row era (era-keyed QALYs per infection and test sensitivity) and strategy, as a Shapley average over orderings of paired log-ratios; `Run.metrics(cell, N, qaly_era=...)` re-weights with another era's QALYs.
+- **Caching.** `per_partner_risk_by_site` is cached on a resolved key (so strategies that differ only in components irrelevant to a pathogen share one computation) and `Run.metrics` caches per (cell, N, qaly_era); never mutate returned arrays. `Options(acts_median=...)` moves the encounter distribution's median for sensitivity runs.
 - **Sampling.** Each dataset row has its own seeded stream (sha256 of its key), so adding rows doesn't perturb other draws. Draws use Latin hypercube sampling and inverse CDFs.
 - **Lookups.** `Dataset.match` uses the most-specific-row-wins rule and raises on ties. `Dataset.validate` also rejects duplicate key cells and lognormal rows whose `low` contradicts their median/97.5th. `Draws.get` has **no defaults**: a missing row raises, and `test_every_dataset_row_is_consulted` fails if a row is unreachable, so don't add rows the model can't reach (and keep the reachability fixtures in that test up to date when adding variants).
 - **Site-keyed natural history** (v0.9). `per_partner_risk_by_site` returns expected infections per exposure site; `untreated_days` averages site-specific values with those shares. The reference model uses the host's genital site only.
@@ -78,8 +80,9 @@ Differences from `reference_model.py`, all deliberate:
 
 ## Working conventions
 
-- Charts follow the dataviz palette in `lib/safer/plots.py`. Colour follows the entity (fixed per strategy/pathogen); the baseline is muted grey. No dual axes.
-- When reporting results, always give P(any) **with and without HPV**, since HPV dominates the any-infection measure. Quote 90% intervals or paired P(A beats B), not bare medians.
+- Charts follow the dataviz palette in `lib/safer/plots.py`. Colour follows the entity (fixed per strategy base; realistic adherence is hollow/dashed); the baseline is muted grey. No dual axes. Zeros on log axes are drawn as open-ended `<` markers at a floor, not dropped. §4 stacked bars are shares of the mean with the median total annotated (means add, medians don't).
+- When reporting results, always give P(any) **with and without HPV**, since HPV dominates the any-infection measure. Quote 90% intervals or paired P(A beats B), not bare medians, and give both adherence levels where they disagree.
+- **Every number in the notebook's "Findings so far" must come from a notebook cell** and cite its table (8.1, 9.1, 11.1, 11.3 …). Don't quote ratios of medians from separate tables; use `analysis.paired` (it works across variant runs).
 - Treat grade-X / `assumed` inputs that rank high in the sensitivity analysis as research priorities, not findings.
 - Dataset rows whose source ID ends in `+` were not re-verified against the original paper.
 

@@ -67,7 +67,8 @@ class Options:
     acts: str = "between_partner"        # or "uncertainty" (reference-model behaviour)
     min_acts: float = 1.0                # floor on encounters per partnership (between_partner only)
     quad_nodes: int = 24
-    era_coupling: str = "independent"    # or "comonotonic"
+    era_coupling: str = "comonotonic"    # rows that differ only by era share a quantile; or "independent"
+    acts_median: float | None = None     # override the acts_per_partnership median (between_partner mode)
     vaccines: str = "per_person"         # or "per_act" (reference-model behaviour)
     hpv_prior_exposure: bool = False     # True: discount HPV VE by 9v-type risk acquired before vaccination
     pathogens: tuple | None = None       # restrict to these pathogens (e.g. the reference model's eight)
@@ -99,6 +100,7 @@ class CellResult:
     days_unscreened: np.ndarray  # (pathogen, draw) same, with no screening (symptom-driven care only)
     immune: np.ndarray           # (pathogen, draw) share protected by vaccination (per-person mode; else 0)
     site_share: dict             # {pathogen: {exposure site: (draw,) share of expected infections at that site}}
+    host: str = "m"
 
 
 # ---------------------------------------------------------------- components
@@ -145,6 +147,8 @@ class Model:
         elif self.opt.acts == "between_partner":
             i = self.ds.match("acts_per_partnership")
             mu, sigma = lognormal_params(self.ds.rows[i])
+            if self.opt.acts_median is not None:
+                mu = float(np.log(self.opt.acts_median))
             x, w = np.polynomial.hermite.hermgauss(self.opt.quad_nodes)
             n = np.maximum(np.exp(mu + np.sqrt(2) * sigma * x), self.opt.min_acts)
             self.n_nodes = n[None, :]                                  # (1, K)
@@ -269,7 +273,22 @@ class Model:
         """P(acquiring `pathogen` from one new partner)."""
         return self.per_partner_risk_by_site(pathogen, era, profile, pool, strategy)[0]
 
+    def _risk_key(self, pathogen, era, profile, pool, strategy):
+        """Everything per_partner_risk depends on, so strategies that differ only in components
+        irrelevant to this pathogen (e.g. testing, or PrEP for a bacterial STI) share one computation."""
+        s = self.cfg["strategies"][strategy]
+        return (pathogen, era, profile, pool, tuple(sorted(s["condoms"].items())),
+                s["prep"] if pathogen == "hiv" else None, s["doxypep"] if pathogen in CURABLE else None,
+                self.discloses(strategy), tuple(s["vaccines"]) if (self.opt.vaccines == "per_act" and pathogen in self.VACCINE_OF) else None)
+
     def per_partner_risk_by_site(self, pathogen, era, profile, pool, strategy) -> tuple[np.ndarray, dict]:
+        key = self._risk_key(pathogen, era, profile, pool, strategy)
+        cache = self.__dict__.setdefault("_risk_cache", {})
+        if key not in cache:
+            cache[key] = self._per_partner_risk_by_site(pathogen, era, profile, pool, strategy)
+        return cache[key]
+
+    def _per_partner_risk_by_site(self, pathogen, era, profile, pool, strategy) -> tuple[np.ndarray, dict]:
         """(P(acquiring `pathogen` from one new partner), {exposure site: expected site infections}).
         The per-site values are the expected number of your sites infected by one partner; they
         can sum to more than the total when several sites are exposed, and are used as weights
@@ -468,6 +487,15 @@ class Model:
         return [Cell(p, pool, e, s) for (p, pool) in scenarios for e in eras for s in strategies
                 if not native_only or self.native(s, e, pool)]
 
+    def qaly_per_infection(self, era, host) -> np.ndarray:
+        """(pathogen, draw) QALYs lost per infection for an era and host; cached, since it depends
+        on neither strategy nor pool."""
+        g = self.draws.get
+        cache = self.__dict__.setdefault("_qaly_cache", {})
+        if (era, host) not in cache:
+            cache[(era, host)] = np.stack([g("qaly_loss_per_infection", k, era, host=host) for k in self.pathogens])
+        return cache[(era, host)]
+
     def run(self, **kw) -> "Run":
         results = {}
         g = self.draws.get
@@ -478,10 +506,10 @@ class Model:
             shares = {k: self.site_shares(by_site) for k, (_, by_site) in risks.items()}
             results[c] = CellResult(
                 p_partner=np.stack([risks[k][0] for k in self.pathogens]),
-                qaly=np.stack([g("qaly_loss_per_infection", k, c.era, host=host) for k in self.pathogens]),
+                qaly=self.qaly_per_infection(c.era, host),
                 days=np.stack([self.untreated_days(k, c.era, host, interval, shares[k]) for k in self.pathogens]),
                 days_unscreened=np.stack([self.untreated_days(k, c.era, host, None, shares[k]) for k in self.pathogens]),
-                site_share=shares,
+                site_share=shares, host=host,
                 immune=np.stack([self.vaccine_effect(k, c.era, host, c.strategy) if self.opt.vaccines == "per_person"
                                  else np.zeros(self.opt.n_draws) for k in self.pathogens]),
             )
@@ -512,17 +540,33 @@ class Run:
     def __init__(self, model: Model, results: dict[Cell, CellResult]):
         self.model, self.results = model, results
         self.pathogens = model.pathogens
+        self._index = {}
+        for c in results:
+            self._index.setdefault((c.profile, c.era, c.strategy, c.pool), c)
+            self._index.setdefault((c.profile, c.era, c.strategy, None), c)
+        self._metrics_cache: dict = {}
 
     def cell(self, profile, era, strategy, pool=None) -> Cell:
-        for c in self.results:
-            if c.profile == profile and c.era == era and c.strategy == strategy and pool in (None, c.pool):
-                return c
-        raise KeyError((profile, era, strategy, pool))
+        try:
+            return self._index[(profile, era, strategy, pool)]
+        except KeyError:
+            raise KeyError((profile, era, strategy, pool)) from None
 
-    def metrics(self, cell: Cell, partners: float) -> dict[str, np.ndarray]:
-        """Per-draw outcome arrays for one cell at `partners` new partners per year."""
+    def metrics(self, cell: Cell, partners: float, qaly_era: str | None = None) -> dict[str, np.ndarray]:
+        """Per-draw outcome arrays for one cell at `partners` new partners per year. `qaly_era`
+        re-weights infections with another era's QALYs per infection (for decompositions).
+        Results are cached; callers must not modify the returned arrays."""
+        key = (cell, float(partners), qaly_era)
+        if key not in self._metrics_cache:
+            if len(self._metrics_cache) > 256:
+                self._metrics_cache.clear()
+            self._metrics_cache[key] = self._metrics(cell, partners, qaly_era)
+        return self._metrics_cache[key]
+
+    def _metrics(self, cell: Cell, partners: float, qaly_era: str | None) -> dict[str, np.ndarray]:
         r = self.results[cell]
         N = partners
+        qaly_pi = r.qaly if qaly_era is None else self.model.qaly_per_infection(qaly_era, r.host)
         # Per-person vaccine protection is all-or-nothing: a share `immune` of vaccinees
         # cannot be infected, the rest face the unvaccinated per-partner risk.
         susceptible = 1 - r.immune
@@ -536,14 +580,14 @@ class Run:
             "p_any": -np.expm1(np.log1p(-annual).sum(0)),
             "p_any_ex_hpv": -np.expm1(np.log1p(-annual[~hpv]).sum(0)),
             "infections": expected.sum(0),
-            "qaly": (expected * r.qaly).sum(0),
-            "qaly_duration_scaled": (expected * r.qaly * scale).sum(0),
+            "qaly": (expected * qaly_pi).sum(0),
+            "qaly_duration_scaled": (expected * qaly_pi * scale).sum(0),
             "untreated_days": (expected * r.days).sum(0),
         }
         for i, k in enumerate(self.pathogens):
             out[f"annual_{k}"] = annual[i]
             out[f"infections_{k}"] = expected[i]
-            out[f"qaly_{k}"] = expected[i] * r.qaly[i]
+            out[f"qaly_{k}"] = expected[i] * qaly_pi[i]
         return out
 
     def summary(self, partners=(2, 5, 15), metrics=METRICS, quantiles=(0.05, 0.5, 0.95),

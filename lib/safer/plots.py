@@ -120,11 +120,23 @@ def forest(ax, df: pd.DataFrame, metric: str, label_col: str = "label", color_co
            log: bool = False, percent: bool = False, title: str | None = None):
     """Median with 90% uncertainty interval, one row per entry of `df` (top to bottom)."""
     y = np.arange(len(df))[::-1]
+    floor = None
+    if log:
+        pos = pd.concat([df[f"{metric}_p05"], df[f"{metric}_median"]])
+        pos = pos[pos > 0]
+        floor = float(pos.min()) / 3 if len(pos) else 1e-9
     for yi, (_, r) in zip(y, df.iterrows()):
         c = strategy_color(r[color_col])
         hollow = is_realistic(r[color_col])
-        ax.plot([r[f"{metric}_p05"], r[f"{metric}_p95"]], [yi, yi], color=c, lw=2, alpha=0.55)
-        ax.plot(r[f"{metric}_median"], yi, "o", ms=7, color=SURFACE if hollow else c, mec=c if hollow else SURFACE, mew=1.8)
+        lo, med, hi = r[f"{metric}_p05"], r[f"{metric}_median"], r[f"{metric}_p95"]
+        if log and lo <= 0:      # a zero lower bound cannot be drawn on a log axis: open-ended whisker
+            ax.plot(floor, yi, "<", ms=5, color=c, alpha=0.7, clip_on=False)
+            lo = floor
+        ax.plot([lo, max(hi, floor or 0)], [yi, yi], color=c, lw=2, alpha=0.55)
+        if log and med <= 0:
+            ax.plot(floor, yi, "<", ms=7, color=c, mec=SURFACE, mew=1.2)
+        else:
+            ax.plot(med, yi, "o", ms=7, color=SURFACE if hollow else c, mec=c if hollow else SURFACE, mew=1.8)
     ax.set_yticks(y, df[label_col])
     ax.grid(axis="y", visible=False)
     ax.tick_params(axis="y", length=0)
@@ -198,8 +210,14 @@ def pathogen_risk(ax, df: pd.DataFrame, strategies: list[str], pathogens: list[s
             r = sub.loc[s]
             yi = top - i
             c = strategy_color(s)
+            if r["median"] <= 0:     # true zero: this strategy blocks the pathogen entirely
+                ax.plot(floor, yi, "<", ms=6, color=c, label=None if s in seen else r.label)
+                seen.add(s)
+                continue
             ax.plot([max(r.p05, floor), max(r.p95, floor)], [yi, yi], color=c, lw=2, alpha=0.55,
                     solid_capstyle="round")
+            if r.p05 <= floor:
+                ax.plot(floor, yi, "<", ms=4, color=c, alpha=0.7)
             ax.plot(max(r["median"], floor), yi, "o", ms=6.5, color=c, mec=SURFACE, mew=1.2,
                     label=None if s in seen else r.label)
             seen.add(s)
@@ -223,7 +241,7 @@ def curves(ax, run, cells: dict, metric: str, partners=np.arange(1, 31), band=(0
         qs = np.array([np.quantile(run.metrics(cell, N)[metric], [band[0], 0.5, band[1]]) for N in partners])
         c = strategy_color(cell.strategy)
         if band_for is None or name in band_for:
-            ax.fill_between(partners, qs[:, 0], qs[:, 2], color=c, alpha=0.15, lw=0)
+            ax.fill_between(partners, qs[:, 0], qs[:, 2], color=c, alpha=0.15 if band_for else 0.08, lw=0)
         ax.plot(partners, qs[:, 1], color=c, label=name, ls="--" if is_realistic(cell.strategy) else "-")
         if label_ends:
             ax.annotate(name, (partners[-1], qs[-1, 1]), xytext=(6, 0), textcoords="offset points",

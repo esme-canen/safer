@@ -332,3 +332,40 @@ def test_syphilis_duration_is_shared(ds):
     d = g("untreated_duration_years", "syphilis")
     expected = g("ps_rate_per_100k", "syphilis", "2026", "msm") / 1e5 * g("syphilis_underascertainment", "syphilis") * d
     np.testing.assert_allclose(m.partner_prevalence("syphilis", "2026", "msm"), expected)
+
+
+def test_decompose_factors_multiply_to_total(ds):
+    run = Model(ds, Options(n_draws=400)).run(eras=["1996", "2026"], strategies=["ideal_msm_1996_perfect", "ideal_2026_biomedical_perfect"],
+                                              scenarios=[("receptive_anal", "msm")])
+    d = analysis.decompose(run, "receptive_anal", "msm", ("ideal_msm_1996_perfect", "1996"), ("ideal_2026_biomedical_perfect", "2026"), "qaly", 5)
+    f = d.set_index("factor")
+    # the three factors' per-draw contributions sum exactly to the total; medians of exp() are only approximately multiplicative
+    assert set(f.index) == {"partner pool era", "harm rows era", "strategy", "total"}
+    assert abs(sum(f.loc[k, "share_of_log_change"] for k in ("partner pool era", "harm rows era", "strategy")) - 1) < 0.15
+    # the harm-row factor is the era change in HIV QALYs per infection (and test sensitivity), ~0.4 for MSM
+    assert 0.3 < f.loc["harm rows era", "effect_median"] < 0.55
+
+
+def test_metrics_cache_and_qaly_era(ds):
+    run = Model(ds, Options(n_draws=200)).run(eras=["1996", "2026"], strategies=["none"], scenarios=[("receptive_anal", "msm")])
+    c = run.cell("receptive_anal", "1996", "none", "msm")
+    a = run.metrics(c, 5)
+    assert run.metrics(c, 5) is a
+    b = run.metrics(c, 5, qaly_era="2026")
+    assert np.median(b["qaly"]) < np.median(a["qaly"])          # 2026 HIV QALYs per infection are lower
+    np.testing.assert_allclose(b["infections"], a["infections"])
+
+
+def test_sensitivity_constant_output(ds):
+    run = Model(ds, Options(n_draws=100)).run(eras=["2026"], strategies=["none"], scenarios=[("receptive_vaginal", "msw")])
+    assert analysis.sensitivity(run, np.ones(100)).empty
+
+
+def test_comonotonic_eras_share_rank_order(ds):
+    m = Model(ds, Options(n_draws=300))
+    a = m.draws.get("prevalence", "hiv", "2016", "msm")
+    b = m.draws.get("prevalence", "hiv", "2026", "msm")
+    assert np.array_equal(np.argsort(a), np.argsort(b))
+    mi = Model(ds, Options(n_draws=300, era_coupling="independent"))
+    assert not np.array_equal(np.argsort(mi.draws.get("prevalence", "hiv", "2016", "msm")),
+                              np.argsort(mi.draws.get("prevalence", "hiv", "2026", "msm")))
