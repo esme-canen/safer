@@ -3,12 +3,20 @@
 For pathogen k, a new partner from pool `pool` in era `e`:
 
     pi_k        = prevalence x undiagnosed_fraction          (syphilis: P&S rate/1e5 x factor)
-    a_k,act     = per_act x (1 - u_group x condom_eff) x (1 - PrEP) x (1 - VE) x HIV multiplier
+    a_k,act     = per_act x (1 - u_group x condom_eff) x (1 - PrEP) x HIV multiplier
     l_site      = sum over acts at the site of  rate_act x log(1 - a_k,act)     (log-escape per encounter)
     P_site(n)   = 1 - exp(n x l_site)                         n = encounters with this partner
     P(n)        = 1 - prod_sites (1 - (1 - doxyPEP_site) x P_site(n))
     P_k         = pi_k x E_n,groups[ P(n) ]                   per-partner risk
-    annual_k(N) = 1 - (1 - P_k)^N ;  expected infections = N x P_k
+    annual_k(N) = (1 - VE_k) x [1 - (1 - P_k)^N] ;  expected infections = (1 - VE_k) x N x P_k
+
+Vaccines (HBV, HPV) act per person: a share VE_k of vaccinees is protected
+(all-or-nothing), the rest face the unvaccinated risk. Trial efficacy is a per-person
+incidence reduction, so it is not applied per act. ``vaccines="per_act"`` instead
+multiplies a_k,act by (1 - VE), the reference model's treatment. HPV VE is efficacy in
+type-naive recipients x type coverage: the outcome is a *new* vaccine-type infection,
+so risk already acquired before vaccination is not counted (``hpv_prior_exposure=True``
+restores the reference model's discount).
 
 Uncertainty vs variability
 --------------------------
@@ -57,6 +65,8 @@ class Options:
     min_acts: float = 1.0                # floor on encounters per partnership (between_partner only)
     quad_nodes: int = 24
     era_coupling: str = "independent"    # or "comonotonic"
+    vaccines: str = "per_person"         # or "per_act" (reference-model behaviour)
+    hpv_prior_exposure: bool = False     # True: discount HPV VE by 9v-type risk acquired before vaccination
     overrides: dict = field(default_factory=dict)
 
 
@@ -73,6 +83,7 @@ class CellResult:
     qaly: np.ndarray             # (pathogen, draw) discounted lifetime QALYs lost per infection
     days: np.ndarray             # (pathogen, draw) expected untreated days per infection (0 if not curable)
     days_unscreened: np.ndarray  # (pathogen, draw) same, with no screening (symptom-driven care only)
+    immune: np.ndarray           # (pathogen, draw) share protected by vaccination (per-person mode; else 0)
 
 
 # ---------------------------------------------------------------- components
@@ -128,7 +139,9 @@ class Model:
 
     # -------------------------------------------------------- strategy components
     def hpv_vaccine_effect(self, era, host) -> tuple[np.ndarray, bool]:
-        """VE = efficacy_naive x type_coverage(era) x (1 - prior exposure at vaccination age).
+        """VE = efficacy_naive x type_coverage(era), the protection against *new* infections with
+        vaccine types. With Options(hpv_prior_exposure=True) it is further multiplied by
+        (1 - prior exposure at vaccination age), the reference model's treatment.
         The licensed age band only sets the off-label flag; no product for this host/era -> 0."""
         g = self.draws.get
         age = self.draws.scalar("focal_age_at_hpv_vaccination")
@@ -137,9 +150,21 @@ class Model:
         max_age = g("hpv_vaccine_licensed_max_age", HPV, era, host=host, default=0)[0]
         if not available:
             return np.zeros(self.opt.n_draws), False
-        ve = (g("hpv_vaccine_efficacy_naive", HPV) * g("hpv_vaccine_type_coverage", HPV, era)
-              * (1 - g(f"hpv_prior_exposure_fraction_{band}", HPV)))
+        ve = g("hpv_vaccine_efficacy_naive", HPV) * g("hpv_vaccine_type_coverage", HPV, era)
+        if self.opt.hpv_prior_exposure:
+            ve = ve * (1 - g(f"hpv_prior_exposure_fraction_{band}", HPV))
         return ve, bool(age > max_age)
+
+    def vaccine_effect(self, pathogen, era, host, strategy) -> np.ndarray:
+        """Vaccine efficacy against `pathogen` for this strategy (0 if unvaccinated or no vaccine)."""
+        D = self.opt.n_draws
+        if self.cfg["strategies"][strategy]["vaccines"] != "era_available":
+            return np.zeros(D)
+        if pathogen == "hbv":
+            return self.draws.get("vaccine_efficacy", "hbv", era, host=host)
+        if pathogen == HPV:
+            return self.hpv_vaccine_effect(era, host)[0]
+        return np.zeros(D)
 
     def condom_use(self, mode, era, group):
         if mode == "none":
@@ -203,11 +228,8 @@ class Model:
         mult = np.ones(D)
         if pathogen == "hiv":
             mult = mult * g("undiagnosed_infectivity_multiplier", "hiv")
-        if s["vaccines"] == "era_available":
-            if pathogen == "hbv":
-                mult = mult * (1 - g("vaccine_efficacy", "hbv", era, host=host))
-            elif pathogen == HPV:
-                mult = mult * (1 - self.hpv_vaccine_effect(era, host)[0])
+        if self.opt.vaccines == "per_act":
+            mult = mult * (1 - self.vaccine_effect(pathogen, era, host, strategy))
 
         def log_escape(act):
             a = g("per_act", pathogen, act=act) * mult
@@ -341,6 +363,8 @@ class Model:
                 qaly=np.stack([g("qaly_loss_per_infection", k, c.era, host=host) for k in self.pathogens]),
                 days=np.stack([self.untreated_days(k, c.era, host, interval) for k in self.pathogens]),
                 days_unscreened=np.stack([self.untreated_days(k, c.era, host, None) for k in self.pathogens]),
+                immune=np.stack([self.vaccine_effect(k, c.era, host, c.strategy) if self.opt.vaccines == "per_person"
+                                 else np.zeros(self.opt.n_draws) for k in self.pathogens]),
             )
         return Run(self, results)
 
@@ -380,8 +404,11 @@ class Run:
         """Per-draw outcome arrays for one cell at `partners` new partners per year."""
         r = self.results[cell]
         N = partners
-        annual = -np.expm1(N * np.log1p(-r.p_partner))              # (pathogen, draw)
-        expected = N * r.p_partner
+        # Per-person vaccine protection is all-or-nothing: a share `immune` of vaccinees
+        # cannot be infected, the rest face the unvaccinated per-partner risk.
+        susceptible = 1 - r.immune
+        annual = -np.expm1(N * np.log1p(-r.p_partner)) * susceptible  # (pathogen, draw)
+        expected = N * r.p_partner * susceptible
         hpv = np.array([k == HPV for k in self.pathogens])
         curable = np.array([k in CURABLE for k in self.pathogens])
         with np.errstate(invalid="ignore", divide="ignore"):

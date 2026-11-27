@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from safer import DEFAULT_DATASET, Dataset, Draws, Model, Options, expected_untreated_days
+from safer import DEFAULT_DATASET, Cell, Dataset, Draws, Model, Options, expected_untreated_days
 
 
 @pytest.fixture(scope="module")
@@ -63,7 +63,8 @@ def test_matches_reference_model(ds):
     if not ref_path.exists():
         pytest.skip("no reference output in this dataset version")
     ref = pd.read_csv(ref_path, dtype={"era": str})
-    run = Model(ds, Options(acts="uncertainty", min_acts=0, n_draws=20000)).run()
+    run = Model(ds, Options(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True,
+                            n_draws=20000)).run()
     m = run.summary(metrics=("p_any", "p_any_ex_hpv", "qaly")).merge(
         ref, on=["profile", "era", "strategy", "partners"], suffixes=("", "_ref"))
     assert len(m) == len(ref)
@@ -127,3 +128,21 @@ def test_prep_efficacy_is_route_specific(ds):
     anal = d.get("prep_efficacy_oral_high_adherence", "hiv", "2026", act="anal_receptive")
     vag = d.get("prep_efficacy_oral_high_adherence", "hiv", "2026", act="vaginal_receptive")
     assert anal.mean() > vag.mean()
+
+
+def test_vaccines_act_per_person(ds):
+    """Per-person vaccine protection scales annual risk and expected infections by (1 - VE),
+    whatever the number of partners; per-act protection is weaker for high per-act risks."""
+    kw = dict(eras=["2026"], strategies=["ideal_2026_biomedical"], scenarios=[("receptive_vaginal", "msw")])
+    pp = Model(ds, Options(n_draws=2000)).run(**kw)
+    pa = Model(ds, Options(n_draws=2000, vaccines="per_act")).run(**kw)
+    c = Cell("receptive_vaginal", "msw", "2026", "ideal_2026_biomedical")
+    ve = pp.model.hpv_vaccine_effect("2026", "f")[0]
+    unvacc = pa.model.per_partner_risk("hpv9v", "2026", "receptive_vaginal", "msw", "none")
+    for N in (2, 15):
+        m = pp.metrics(c, N)
+        np.testing.assert_allclose(m["annual_hpv9v"], (1 - ve) * -np.expm1(N * np.log1p(-unvacc)), rtol=1e-6)
+        assert np.median(m["annual_hpv9v"]) < np.median(pa.metrics(c, N)["annual_hpv9v"])
+    # without the prior-exposure discount, VE is efficacy x type coverage
+    g = pp.model.draws.get
+    np.testing.assert_allclose(ve, g("hpv_vaccine_efficacy_naive", "hpv9v") * g("hpv_vaccine_type_coverage", "hpv9v", "2026"))

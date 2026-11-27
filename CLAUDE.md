@@ -33,10 +33,11 @@ For each pathogen and each new partner: partner prevalence × undiagnosed fracti
 
 Differences from `reference_model.py`, all deliberate:
 
-- **Variability vs. uncertainty.** `acts_per_partnership` is between-partner variability, integrated by Gauss–Hermite quadrature with a one-encounter floor. `Options(acts="uncertainty", min_acts=0)` reproduces the reference behaviour.
+- **Variability vs. uncertainty.** `acts_per_partnership` is between-partner variability, integrated by Gauss–Hermite quadrature with a one-encounter floor. `Options(acts="uncertainty", min_acts=0)` reproduces the reference behaviour for acts.
 - **Common random numbers.** Every cell (profile × era × strategy) uses the same parameter draws, so comparisons are paired: `analysis.paired`, `analysis.p_better_matrix`.
 - **Sampling.** Each dataset row has its own seeded stream (sha256 of its key), so adding rows doesn't perturb other draws. Draws use Latin hypercube sampling and inverse CDFs.
 - **Lookups.** `Dataset.match` uses the most-specific-row-wins rule and raises on ties. `Dataset.validate` also rejects duplicate key cells.
+- **Vaccines** act per person and HPV has no prior-exposure discount (see decisions below). `Options(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True)` reproduces the reference model.
 - **PrEP/doxyPEP efficacy** is always looked up as the 2026 product (`INTERVENTION_ERA`). Earlier-era use is flagged `anachronistic`. PrEP efficacy is looked up **per act**, so anal exposure gets the MSM drug-level estimate.
 - **Site-specific prevalence** (v0.5). Each act has an *exposure site* (yours; doxyPEP applies there) and a *partner source site* (`partner_source_sites` in `strategies.yaml`). If a pool has act-keyed `prevalence` rows for a pathogen (currently CT/NG/HPV in `msm`), partner sites are independent infections, and `Model.per_partner_risk` enumerates their states. Otherwise there is one any-site infection per partner, which is the reference-model behaviour.
 - **Pools and native strategies.** Strategies may carry `pools:`. `Model.native(strategy, era, pool)` and `Model.native_strategies(pool)` give each pool's decade ideals.
@@ -48,7 +49,8 @@ Differences from `reference_model.py`, all deliberate:
 - Per-year risk with **2, 5 and 15 new partners/yr**. **Keep the per-act numbers.** A per-partnership simplification was considered and rejected.
 - Transmission is keyed by **act and role** (`vaginal_receptive`, `fellatio_giving`, …), not by gender or orientation. Population enters only through the **partner pool** (`msw`, `wsm`, later `msm`). Host anatomy (`f`/`m`) is used only for biology: sequelae, clearance, symptoms, vaccine licensure.
 - Strategies are **each decade's "responsible" ideal**, with "very good" condom use (~95% of acts, never oral): 1996 condoms; 2006 + yearly testing; 2016 + HBV/HPV vaccines; 2026 biomedical (high-adherence oral PrEP + doxyPEP + vaccines + quarterly testing, no condoms); 2026 biomedical + condoms. Plus a no-prevention baseline. The primary comparison is each strategy in its own era; the cross grid separates strategy from partner-pool effects.
-- **HPV vaccine**: the licensed age band does not gate protection; it only flags off-label use. Effect = naive efficacy × type coverage × (1 − prior exposure at vaccination age). Default age 25.
+- **HPV vaccine**: the licensed age band does not gate protection; it only flags off-label use. The outcome is a **new** vaccine-type infection, so effect = naive efficacy × type coverage, with no prior-exposure discount (user's choice, replacing the reference model's `× (1 − prior exposure at vaccination age)`, which is kept as `Options(hpv_prior_exposure=True)` for §11a).
+- **Vaccines act per person** (all-or-nothing): annual risk and expected infections are multiplied by (1 − VE), because trial efficacy is a per-person incidence reduction. `Options(vaccines="per_act")` gives the reference model's per-act treatment. Applies to HBV and HPV.
 - Scenarios (v0.5): receptive/insertive vaginal × msw/wsm, and receptive/insertive/versatile anal × msm.
 - **MSM decade ideals are MSM-specific** (user's choice): 1996 condoms + HBV vaccine; 2006 + testing every 6 months; 2016 + HPV vaccine + high-adherence oral PrEP + quarterly testing. 2026 strategies are shared by all pools. Heterosexual ideals still run on the msm pool in the cross grid.
 - DoxyPEP efficacy at non-cervicovaginal sites comes straight from MSM/TGW trials; at the cervicovaginal site it is extrapolated.

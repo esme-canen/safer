@@ -58,7 +58,7 @@ md(r'''
 | 2026 | PrEP + doxyPEP + vaccines + quarterly testing, **no condoms** | same |
 | 2026 | the same **+ condoms** | same |
 
-**Model.** For pathogen *k* and one new partner, each act carries a per-act transmission probability reduced by condoms, PrEP and vaccines. DoxyPEP acts on *your* exposed site. Which of the *partner's* sites an act draws on matters when prevalence is site-specific. In the MSM pool, chlamydia, gonorrhea and HPV prevalence differ sharply by site: receptive anal sex exposes you to the partner's urethra, insertive anal sex to their rectum. There the partner's sites are treated as independent infections. In the heterosexual pools, a partner has one any-site infection. Annual risk is $1-(1-P_k)^N$, and only *undiagnosed* infections count, since no one has sex with a known-positive partner.
+**Model.** For pathogen *k* and one new partner, each act carries a per-act transmission probability reduced by condoms and PrEP. DoxyPEP acts on *your* exposed site. Vaccines (HBV, HPV) protect per person: a share VE of vaccinees cannot be infected. The HPV outcome is a *new* vaccine-type infection, so the vaccine works at its type-naive efficacy (§11a). Which of the *partner's* sites an act draws on matters when prevalence is site-specific. In the MSM pool, chlamydia, gonorrhea and HPV prevalence differ sharply by site: receptive anal sex exposes you to the partner's urethra, insertive anal sex to their rectum. There the partner's sites are treated as independent infections. In the heterosexual pools, a partner has one any-site infection. Annual risk is $(1-VE_k)\,[1-(1-P_k)^N]$, and only *undiagnosed* infections count, since no one has sex with a known-positive partner.
 
 **Method.**
 - Encounters per partner vary **between partners**, integrated by quadrature.
@@ -84,7 +84,7 @@ The model covers eight sexually transmitted infections. "Prevention in the model
 | **Trichomoniasis** | parasite (protozoan) | Yes | Small; mostly sequelae in women | Condoms; testing (doxyPEP has no effect) | Only vaginal sex transmits it in the model, so it is zero in the anal scenarios. |
 | **HSV-2** | virus | No; lifelong | Genital herpes outbreaks | Condoms (they protect the receptive partner more) | No vaccine. Genital HSV-1 is not modelled. |
 | **Hepatitis B** | virus | Adult infections usually clear; a few percent become chronic | The acute infection plus downstream chronic disease (cirrhosis, liver cancer) | Condoms; HBV vaccine | Vaccine is in the MSM ideals from 1996 and the heterosexual ideals from 2016. |
-| **HPV** (9v types) | virus | Infection usually clears on its own; no treatment for the infection | Genital warts, precancers and cancers caused by the nine vaccine types | Condoms; HPV vaccine (4-valent from 2006, 9-valent from 2016) | Only the nine vaccine types are counted. HPV dominates P(any), so results are given with and without it. |
+| **HPV** (9v types) | virus | Infection usually clears on its own; no treatment for the infection | Genital warts, precancers and cancers caused by the nine vaccine types | Condoms; HPV vaccine (4-valent from 2006, 9-valent from 2016) | Only the nine vaccine types are counted, and only *new* infections: the vaccine protects at type-naive efficacy (~89%), with no discount for types acquired before vaccination. HPV dominates P(any), so results are given with and without it. |
 
 QALY losses are discounted lifetime values per infection, fixed per pathogen and host. They do not depend on how long an infection goes untreated (see §11c for a conjectural variant).
 ''')
@@ -119,38 +119,38 @@ All figures are at 5 new partners a year. "Beats" means a lower value in that sh
 
 **Heterosexual pools (receptive vaginal / MSW, insertive vaginal / WSM)**
 
-1. **2026 bio vs the 2016 ideal is close to a toss-up.** On QALYs, the ratio is 0.84 (90% interval 0.52–1.29) for receptive, with bio winning 74% of draws. For insertive it is 1.06 (0.68–1.64), with bio winning 41%. Excluding HPV, infection probabilities are similar.
-2. **Grade-X inputs decide it.** For receptive: doxyPEP efficacy at the cervicovaginal site (extrapolated), and chlamydia condom effectiveness. For insertive: 2026 trichomoniasis prevalence and the assumed condom effectiveness against trichomoniasis.
-3. **PrEP barely moves total burden**, because annual HIV risk is around 10⁻⁶. DoxyPEP matters more: removing it raises 2026 QALYs by about 70% (receptive).
+1. **2026 bio modestly beats the 2016 ideal on QALYs, with wide intervals.** The QALY ratio is 0.72 (90% interval 0.41–1.20) for receptive, with bio winning 85% of draws. For insertive it is 0.90 (0.65–1.22), with bio winning 72%. Excluding HPV, infection probabilities are similar: ratios 0.88 and 0.94, with bio winning 70% and 63% of draws.
+2. **Uncertain inputs decide it.** For receptive: doxyPEP efficacy at the cervicovaginal site (grade X, extrapolated), and chlamydia condom effectiveness. For insertive QALYs: WSM-pool HPV prevalence in 2016 and 2026, and chlamydia QALYs in men. For insertive infection counts: 2026 trichomoniasis prevalence and the assumed condom effectiveness against trichomoniasis.
+3. **PrEP barely moves total burden**, because annual HIV risk is below 10⁻⁶. DoxyPEP matters more: removing it nearly doubles 2026 QALYs for receptive (×1.9).
 4. **About half the gain from 1996 to 2026 is the partner pool, not the strategy.** Running the 1996 ideal against the 2026 pool cuts QALYs by 31% (receptive) and 53% (insertive).
 
 **MSM pool (receptive, insertive, versatile anal)**
 
-5. **HIV dominates lifetime burden until PrEP arrives.** The MSM decade ideals cut QALYs sharply over time: 2026 bio comes to 4% of the 1996 MSM ideal for receptive and 11% for insertive. Most of that drop is PrEP. Without PrEP, the 2016 MSM ideal loses about 10× more QALYs for receptive.
+5. **HIV dominates lifetime burden until PrEP arrives.** The MSM decade ideals cut QALYs sharply over time: 2026 bio comes to 3.4% of the 1996 MSM ideal for receptive and 6.5% for insertive. Most of that drop is PrEP. Without PrEP, the 2016 MSM ideal loses about 10× more QALYs for receptive.
 6. **2026 bio vs the 2016 MSM ideal (condoms + PrEP + quarterly testing): the two measures disagree.**
    - Bio has *fewer infections*, because doxyPEP cuts bacterial STIs. The ratio of P(any, excl. HPV) is 0.57 for receptive, 0.44 for insertive and 0.55 for versatile, with bio winning in 94–99.8% of draws.
-   - Bio has *more lifetime burden* for receptive and versatile partners: QALY ratio 1.46 (0.95–2.32), bio winning only 7% of draws; versatile 1.29, winning 15%. Dropping condoms gives back HIV protection that high-adherence oral PrEP does not fully replace for receptive anal sex.
-   - For insertive partners, QALYs are a toss-up: 0.90, bio winning 65%.
+   - Bio has *more lifetime burden* for receptive and versatile partners: QALY ratio 1.45 (0.90–2.39), bio winning only 10% of draws; versatile 1.20 (0.75–1.94), winning 26%. Dropping condoms gives back HIV protection that high-adherence oral PrEP does not fully replace for receptive anal sex.
+   - For insertive partners, bio usually wins on QALYs too: 0.67 (0.42–1.03), winning 94% of draws, mainly through less syphilis.
 7. **What decides the QALY comparison:**
    - PrEP efficacy for anal exposure (grade B, modelled from drug levels)
    - lifetime QALYs per HIV infection in 2026 (grade X)
    - condom effectiveness against HIV for anal sex (grade B)
-   - the syphilis infectious-prevalence factor (grade X)
+   - the syphilis infectious-prevalence factor (grade X), which leads for insertive partners along with syphilis QALYs (grade B)
 
    For the infection-count comparison, the main driver is assumed partner *urethral* gonorrhea prevalence (grade X; NHBS did not test urethral sites).
-8. **Adding condoms to 2026 bio** cuts QALYs by 43–59% in every draw, but infections excluding HPV only by 12–15%. Condoms don't cover oral sex, and doxyPEP already handles most bacterial STIs.
-9. **Lenacapavir instead of oral PrEP** lowers the receptive-anal QALYs of the bio package by about 40%. **Typical adherence** quadruples them. For MSM, PrEP adherence is the biggest strategy lever.
+8. **Adding condoms to 2026 bio** cuts QALYs by 36–61% (lower in every draw), but infections excluding HPV only by 12–18%. Condoms don't cover oral sex, and doxyPEP already handles most bacterial STIs.
+9. **Lenacapavir instead of oral PrEP** lowers the receptive-anal QALYs of the bio package by about 44%. **Typical adherence** roughly quadruples them (×4.2). For MSM, PrEP adherence is the biggest strategy lever.
 10. **Roles differ as expected.** Receptive anal carries about 10× the HIV risk of insertive anal. Insertive anal carries more chlamydia and HPV, because the partner's rectum is the most commonly infected site.
-11. **Pool effect.** Bacterial STIs in the MSM pool rose from 1996 to 2026, so the 1996 MSM ideal does *worse* on infections against the 2026 pool (×1.4–1.5). It does far better on QALYs (×0.18–0.26), because the share of MSM partners with undiagnosed HIV fell.
+11. **Pool effect.** Bacterial STIs in the MSM pool rose from 1996 to 2026, so the 1996 MSM ideal does *worse* on infections against the 2026 pool (×1.4–1.5). It does far better on QALYs (×0.18–0.23), because the share of MSM partners with undiagnosed HIV fell.
 
 **Per pathogen (§5)**
 
 12. **2026 bio trades some infections for others.** Against the 2016 ideal it lowers chlamydia (bio lower in 89–100% of draws), gonorrhea (57–97%) and, for MSM, syphilis (100%). But without condoms it raises the infections that neither PrEP nor doxyPEP covers:
     - HSV-2 is about 3.5× higher for receptive vaginal and 4.4× for receptive anal; bio is never lower in any draw.
-    - HPV is higher in every scenario, with bio lower in only 3–33% of draws.
+    - HPV is about 1.0–1.4× higher, with bio lower in 5–47% of draws. Both strategies include the HPV vaccine, so the difference is mostly the condoms.
     - For the heterosexual pools, trichomoniasis is higher (bio lower in 2–8%) and so is hepatitis B.
-    - For receptive and versatile anal sex, HIV is about 2.5× higher (0.052% vs 0.021% a year for receptive), with bio lower in no draw.
-13. **The largest single risks under the 2026 strategies** are HPV (7–32% a year), gonorrhea for MSM (5–7%, since doxyPEP works least well against it) and trichomoniasis for insertive vaginal sex (3–5%). Heterosexual HIV risk is below one in a million a year under bio.
+    - For receptive and versatile anal sex, HIV is about 2.5× higher (0.052% vs 0.021% a year for receptive), with bio lower in no draw. For insertive it is 1.8× higher, with bio lower in 1% of draws.
+13. **The largest single risks under the 2026 strategies** are gonorrhea for MSM (5–7% a year, since doxyPEP works least well against it), HPV (1.6–6.3%, counting only new vaccine-type infections in a vaccinated person) and trichomoniasis for insertive vaginal sex (3–5%). Heterosexual HIV risk is below one in a million a year under bio.
 14. **Oral sex carries a large and growing share of bacterial STI risk, because no strategy uses barriers for it (§5a).**
     - For MSM, oral sex accounts for 50–71% of expected infections excluding HPV under the 2016 ideal, 45–72% under 2026 bio, and 59–83% under 2026 bio + condoms. For gonorrhea the share is 50–91% under the 2026 strategies, and highest for insertive partners.
     - In the heterosexual scenarios the share of all infections excluding HPV is smaller (4–21%), because chlamydia and trichomoniasis dominate the count. It is large for syphilis (31–61% under the 2026 strategies) and for HSV-2 once condoms are used (57–65%).
@@ -230,7 +230,7 @@ display(native[native.partners == PARTNERS][cols].set_index(["profile", "era", "
 md(r'''
 ## 4. Where the burden comes from
 
-Expected QALYs lost and expected infections per year, split by pathogen. These are means over draws, so the per-pathogen parts add up. In the MSM pool, HIV dominates the QALY burden until PrEP arrives; in the heterosexual pools, chlamydia (through PID) and HPV do.
+Expected QALYs lost and expected infections per year, split by pathogen. These are means over draws, so the per-pathogen parts add up. In the MSM pool, HIV dominates the QALY burden until PrEP arrives; in the heterosexual pools, chlamydia (through PID) does, along with HPV where there is no vaccine.
 ''')
 
 code(r'''
@@ -561,24 +561,39 @@ Each subsection changes one assumption and re-runs only the cells it affects.
 ''')
 
 md(r'''
-### 11a. Age at HPV vaccination
+### 11a. How the vaccines are modelled
 
-The dataset default is 25. Vaccine effect falls with age because more of a person's vaccine-type risk has already been acquired; the prior-exposure fractions are grade X.
+By default, vaccines protect **per person**: a share VE of vaccinees cannot be infected and the rest face the unvaccinated risk. This matches how trial efficacy is measured, as a per-person reduction in incidence. HPV VE is the efficacy in type-naive recipients (~89%) times the share of 9v-type risk the product covers. The outcome is a **new** vaccine-type infection, so risk acquired before vaccination is not counted.
+
+Two alternatives, which together are the reference model's treatment:
+
+- **Per act**: VE multiplies each act's transmission probability, like a condom. HPV's per-act risk is high, so several encounters with an infected partner wear this protection down and it protects much less.
+- **Prior-exposure discount**: VE is multiplied by (1 − the share of 9v-type risk already acquired at vaccination age). This answers a different question: the protection of someone vaccinated at that age, counting types they may already have had. The prior-exposure fractions are grade X; the dataset's default age is 25.
 ''')
 
 code(r'''
+# HPV annual risk and P(any) under each vaccine treatment: 2016 ideal and 2026 biomedical
+vaccine_variants = {
+    "per person, new infections (default)": {},
+    "per act": dict(vaccines="per_act"),
+    **{f"per person, prior-exposure discount, age {a}": dict(
+        hpv_prior_exposure=True, overrides={"focal_age_at_hpv_vaccination": a}) for a in (15, 25, 35)},
+    "per act + prior-exposure discount, age 25 (reference model)": dict(vaccines="per_act", hpv_prior_exposure=True),
+}
 rows_ = []
-for age in (15, 22, 25, 35):
-    r = Model(ds, Options(n_draws=10_000, overrides={"focal_age_at_hpv_vaccination": age})).run(
-        eras=["2016", "2026"], native_only=True)
-    for c in r.results:
-        if c.strategy == "none":
-            continue
-        m = r.metrics(c, PARTNERS)
-        rows_.append(dict(age=age, profile=c.profile, strategy=c.strategy,
-                          p_any=np.median(m["p_any"]), p_hpv=np.median(m["annual_hpv9v"])))
+for name, kw in vaccine_variants.items():
+    r = run if not kw else Model(ds, Options(n_draws=10_000, **kw)).run(eras=["2016", "2026"], native_only=True)
+    for prof, pool in SCENARIOS:
+        for e, s in [("2016", ideal(pool, "2016")), ("2026", "ideal_2026_biomedical")]:
+            m = r.metrics(r.cell(prof, e, s, pool), PARTNERS)
+            rows_.append(dict(variant=name, scenario=PROFILE_SHORT[prof],
+                              strategy="2016 ideal" if e == "2016" else "2026 bio",
+                              hpv=np.median(m["annual_hpv9v"]), p_any=np.median(m["p_any"])))
 hpv = pd.DataFrame(rows_)
-display(hpv.pivot_table(index=["profile", "strategy"], columns="age", values=["p_hpv", "p_any"]).style.format("{:.3f}"))
+for col, title in [("hpv", "Median annual HPV (9v types) risk"), ("p_any", "Median P(any infection)")]:
+    display(Markdown(f"**{title}**, {PARTNERS} new partners/yr"))
+    display(hpv.pivot_table(index="variant", columns=["scenario", "strategy"], values=col, sort=False)
+            .style.format(plots.pct))
 ''')
 
 md(r'''
@@ -639,7 +654,7 @@ display(pd.DataFrame(rows_).set_index(["profile", "metric", "variant"]).sort_ind
 md(r'''
 ## 12. Model checks
 
-1. **Reference reproduction.** In reference mode (acts as uncertainty, no floor), this code should match `safer-dataset/scripts/reference_output.csv` for the heterosexual scenarios, up to Monte Carlo noise. The draws differ, so the match is not exact.
+1. **Reference reproduction.** In reference mode (acts as uncertainty with no floor, vaccines per act, HPV prior-exposure discount), this code should match `safer-dataset/scripts/reference_output.csv` for the heterosexual scenarios, up to Monte Carlo noise. The draws differ, so the match is not exact.
 2. **Monte Carlo error.** Bootstrap standard error of the headline medians at 20,000 draws, plus the medians under a different seed.
 ''')
 
@@ -648,7 +663,7 @@ ref_path = ds.root / "scripts" / "reference_output.csv"
 if ref_path.exists():
     ref = pd.read_csv(ref_path, dtype={"era": str})
     hetero = [sc for sc in SCENARIOS if sc[1] in ("msw", "wsm")]
-    s_ref = Model(ds, Options(acts="uncertainty", min_acts=0)).run(scenarios=hetero).summary(
+    s_ref = Model(ds, Options(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True)).run(scenarios=hetero).summary(
         metrics=("p_any", "p_any_ex_hpv", "qaly"))
     mm = s_ref.merge(ref, on=["profile", "era", "strategy", "partners"], suffixes=("", "_ref"))
     print(f"matched {len(mm)} of {len(ref)} reference rows")
@@ -682,6 +697,7 @@ md(r'''
   - Anal 9v-HPV prevalence and chronic HBV prevalence in MSM are grade X.
   - The pool is MSM in general, not specifically men seeking new partners.
 - **PrEP efficacy** uses one high-adherence oral estimate for every route. Protection for receptive anal sex at high adherence may be higher.
+- **HPV vaccine.** The model counts new vaccine-type infections in a type-naive person. It ignores natural immunity after a cleared infection and reinfection with the same type. The prior-exposure variant in §11a shows the effect of vaccinating someone who may already have had some types.
 - **Consistent-use condom effectiveness** for chlamydia and gonorrhea (aOR 0.42) is a per-person estimate applied here per act.
 - **DoxyPEP at the cervicovaginal site** is extrapolated, with a lower bound of zero.
 - **Testing** affects only untreated days, not acquisition or burden, except in the conjectural testing-linked QALY variant.
