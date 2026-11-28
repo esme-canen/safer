@@ -125,7 +125,7 @@ All figures are at 5 new partners a year. "Beats" means a lower value in that sh
 
 **Adherence decides the ranking (Table 8.1).** Realistic condom use multiplies the QALYs of the condom-based 2016 ideal by 1.5× (heterosexual), 2.9× (insertive anal) and 9–12× (versatile and receptive anal, where PrEP adherence also slips). Realistic PrEP adherence multiplies the 2026 package's QALYs by 3.4× (insertive anal) to 8.6× (receptive anal) and leaves it unchanged for heterosexuals, whose HIV risk is negligible either way. So at perfect adherence the condom-based 2016 ideal matches or beats 2026 biomedical in every scenario except insertive anal; at realistic adherence bio wins for heterosexuals and the anal comparisons are close.
 
-**Each intervention's own effect, within one era (§5 reduction chart).** Against no prevention in the same era, perfect condom use alone (the 1996 ideal) cuts HIV, HSV-2 and hepatitis B risk by roughly 70–85%, trichomoniasis by about 50%, chlamydia and HPV by about 35–45%, and gonorrhea and syphilis by only 10–20%, because most of their risk comes through oral sex, which no strategy protects. DoxyPEP does the most against chlamydia and syphilis; PrEP against HIV; vaccines against hepatitis B and 9v HPV.
+**Each intervention's own effect, within one era (§5 remaining-risk chart).** Against no prevention in the same era, perfect condom use alone (the 1996 ideal) cuts HIV, HSV-2 and hepatitis B risk by roughly 70–85%, trichomoniasis by about 50%, chlamydia and HPV by about 35–45%, and gonorrhea and syphilis by only 10–20%, because most of their risk comes through oral sex, which no strategy protects. DoxyPEP does the most against chlamydia and syphilis; PrEP against HIV; vaccines against hepatitis B and 9v HPV.
 
 **Heterosexual pools (receptive vaginal / MSW, insertive vaginal / WSM)**
 
@@ -324,12 +324,12 @@ for prof, pool in SCENARIOS:
 ''')
 
 md(r'''
-The log axis above spans eight orders of magnitude, which hides how much each strategy does: a 5× cut is a short hop. The chart below shows the same strategies as a **risk reduction against no prevention in the same era and pool** (1 − paired risk ratio, median and 90% interval), on a linear axis. 100% means the pathogen is eliminated, 0% means no effect, and negative values mean the strategy carries *more* risk than the baseline (the baseline includes known-positive HSV-2 and hepatitis B partners but has age-cohort vaccination). Because both sides of each ratio are in the same era, partner-pool changes don't enter.
+The log axis above spans eight orders of magnitude, which hides how much each strategy does: a 5× cut is a short hop. The chart below shows the same strategies as **remaining risk: each strategy's risk as a share of no prevention in the same era and pool** (paired risk ratio, median and 90% interval), on a linear axis. Higher is worse, as in the other charts: 0% means the pathogen is eliminated, 100% (the vertical line) means no effect, and values above 100% mean the strategy carries *more* risk than the baseline (the baseline includes known-positive HSV-2 and hepatitis B partners but has age-cohort vaccination). Because both sides of each ratio are in the same era, partner-pool changes don't enter.
 ''')
 
 code(r'''
-# Risk reduction vs no prevention in the same era and pool, per pathogen (paired over draws)
-def reduction_table(prof, pool, strategies):
+# Remaining risk vs no prevention in the same era and pool, per pathogen (paired risk ratio over draws)
+def risk_ratio_table(prof, pool, strategies):
     rows_ = []
     for s, e in strategies:
         m = run.metrics(run.cell(prof, e, s, pool), PARTNERS)
@@ -339,18 +339,18 @@ def reduction_table(prof, pool, strategies):
             ok = y > 0
             if not ok.any():
                 continue
-            red = 1 - x[ok] / y[ok]
+            rr = x[ok] / y[ok]
             rows_.append(dict(strategy=s, era=e, pathogen=k, label=strategy_label(s, adherence=False),
-                              median=np.median(red), p05=np.quantile(red, 0.05), p95=np.quantile(red, 0.95)))
+                              median=np.median(rr), p05=np.quantile(rr, 0.05), p95=np.quantile(rr, 0.95)))
     return pd.DataFrame(rows_)
 
 for prof, pool in SCENARIOS:
     strategies = [(s, e) for s, e in sorted(((s, e) for s, e in model.native_strategies(pool).items()),
                                             key=lambda x: (x[1], plots.strategy_base(x[0]), plots.is_realistic(x[0])))]
-    red = reduction_table(prof, pool, strategies)
+    rr = risk_ratio_table(prof, pool, strategies)
     fig, ax = plt.subplots(figsize=(11, 16))
-    plots.pathogen_reduction(ax, red, [s for s, _ in strategies], pathogen_order)
-    ax.set_xlabel(f"Risk reduction vs no prevention in the same era ({PARTNERS} new partners/yr; 1 − paired risk ratio)")
+    plots.pathogen_risk_ratio(ax, rr, [s for s, _ in strategies], pathogen_order)
+    ax.set_xlabel(f"Risk as % of no prevention in the same era ({PARTNERS} new partners/yr; paired risk ratio; higher is worse)")
     plots.legend_below(fig, ax, ncol=3)
     fig.suptitle(PROFILE_LABELS[prof], x=0.01, ha="left", fontsize=12, fontweight="bold")
     fig.tight_layout(rect=(0, 0.05, 1, 1))
