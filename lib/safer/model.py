@@ -3,7 +3,9 @@
 For pathogen k, a new partner from pool `pool` in era `e`:
 
     pi_k        = prevalence x undiagnosed_fraction          (syphilis: P&S rate/1e5 x under-ascertainment x untreated duration)
-    a_k,act     = per_act x (1 - u_group x condom_eff) x (1 - PrEP) x HIV multiplier
+    a_k,act     = per_act x (1 - u_group x condom_eff_act) x (1 - PrEP) x HIV multiplier
+                  (condom_eff_act: per-person effectiveness rows converted to the per-act value that
+                   reproduces them over a partnership; see Model.condom_act_effectiveness)
     l_site      = sum over acts at the site of  log(1 - rate_act x a_k,act)     (log-escape per encounter)
     P_site(n)   = 1 - exp(n x l_site)                         n = encounters with this partner
     P(n)        = 1 - prod_sites (1 - (1 - doxyPEP_site) x P_site(n))
@@ -69,6 +71,7 @@ class Options:
     quad_nodes: int = 24
     era_coupling: str = "comonotonic"    # rows that differ only by era share a quantile; or "independent"
     acts_median: float | None = None     # override the acts_per_partnership median (between_partner mode)
+    condom_scale: str = "convert"        # convert per-person condom effectiveness to per act; or "per_act" (reference: use rows as per act)
     vaccines: str = "per_person"         # or "per_act" (reference-model behaviour)
     hpv_prior_exposure: bool = False     # True: discount HPV VE by 9v-type risk acquired before vaccination
     pathogens: tuple | None = None       # restrict to these pathogens (e.g. the reference model's eight)
@@ -77,7 +80,8 @@ class Options:
 
     def __post_init__(self):
         allowed = {"acts": ("between_partner", "uncertainty"), "era_coupling": ("independent", "comonotonic"),
-                   "vaccines": ("per_person", "per_act"), "status_disclosure": ("by_strategy", "always")}
+                   "vaccines": ("per_person", "per_act"), "status_disclosure": ("by_strategy", "always"),
+                   "condom_scale": ("convert", "per_act")}
         for name, values in allowed.items():
             if getattr(self, name) not in values:
                 raise ValueError(f"Options.{name} must be one of {values}, got {getattr(self, name)!r}")
@@ -301,6 +305,45 @@ class Model:
             cache[key] = self._per_partner_risk_by_site(pathogen, era, profile, pool, strategy)
         return cache[key]
 
+    def condom_act_effectiveness(self, pathogen, act) -> np.ndarray:
+        """Per-act condom effectiveness against `pathogen` for `act`.
+
+        Rows whose units say "per person" were measured as the incidence reduction among
+        consistent users over whole partnerships (Weller & Davis, Warner, Winer). Applying such a
+        value to every act and then compounding over a partnership's encounters would throw most
+        of it away for pathogens whose per-act risk saturates (gonorrhea at ~50% per act is
+        transmitted by an infected partner ~90% of the time within a few encounters whatever each
+        act's reduction). So, by default, the per-person reduction e is converted to the per-act
+        effectiveness that reproduces it over this model's encounter distribution for that act:
+        solve  E_n[1 - (1 - x a)^n] = (1 - e) E_n[1 - (1 - a)^n]  for x = 1 - eff_act, per draw,
+        where a is the act's unprotected per-act risk. For small a this gives eff_act = e; for
+        saturating a it gives a much higher per-act effectiveness. Rows measured per act
+        (HSV-2) are used as they are. Options(condom_scale="per_act") disables the conversion."""
+        cache = self.__dict__.setdefault("_condom_cache", {})
+        key = (pathogen, act)
+        if key in cache:
+            return cache[key]
+        g = self.draws.get
+        i = self.ds.match("condom_effectiveness", pathogen, act=act)
+        e = g("condom_effectiveness", pathogen, act=act)
+        if self.opt.condom_scale == "per_act" or "per person" not in self.ds.rows[i]["units"]:
+            cache[key] = e
+            return e
+        a = np.clip(g("per_act", pathogen, act=act), 0, 1 - 1e-12)[:, None]          # (D, 1)
+        n, w = self.n_nodes, self.n_weights                                            # (1,K)|(D,1), (K,)|(1,)
+
+        def f(x):   # per-partner risk given an infected partner, with per-act multiplier x on this act alone
+            return (-np.expm1(np.log1p(-np.clip(x * a, 0, 1 - 1e-12)) * n)) @ w
+        target = (1 - e) * f(np.ones_like(a))
+        lo, hi = np.zeros(a.shape[0]), np.ones(a.shape[0])
+        for _ in range(60):                                                             # bisection, vectorised over draws
+            mid = (lo + hi) / 2
+            too_high = f(mid[:, None]) > target
+            hi = np.where(too_high, mid, hi)
+            lo = np.where(too_high, lo, mid)
+        cache[key] = np.clip(1 - (lo + hi) / 2, 0, 1)
+        return cache[key]
+
     def per_act_prob(self, pathogen, era, pool, strategy, act, mult) -> np.ndarray:
         """Transmission probability of one act, after PrEP (HIV, per route) and condoms, times
         the per-act multiplier `mult` (per-act vaccine effect, undiagnosed-partner infectivity)."""
@@ -313,7 +356,7 @@ class Model:
         group = self.act_group[act]
         u = self.condom_use(s["condoms"][group], era, group, pool)
         if u is not None:
-            a = a * (1 - u * g("condom_effectiveness", pathogen, act=act))
+            a = a * (1 - u * self.condom_act_effectiveness(pathogen, act))
         return np.clip(a, 0, 1 - 1e-12)
 
     def encounter_log_escapes(self, pathogen, era, pool, strategy, acts: dict, mult, src_of) -> dict:

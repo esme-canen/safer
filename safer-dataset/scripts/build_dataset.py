@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.11).
+"""Build the Safer STI risk parameter dataset (v0.12).
 
 Writes data/parameters.csv and data/sources.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes.
@@ -465,7 +465,9 @@ P("per_act", G, "hsv2", "all", "all", "fellatio_receiving;cunnilingus_receiving"
   notes="Assumed: oral HSV-2 shedding is uncommon. (Genital HSV-1 via oral sex is common but HSV-1 is not modeled.)")
 
 # Gonorrhea -------------------------------------------------------------------
-P("per_act", G, "gonorrhea", "all", "all", "vaginal_receptive", "pert", 0.4, 0.5, 0.73, U, "C", "kirkcaldy2019", "Penile->vaginal ~50%; older studies 50-73%.")
+P("per_act", G, "gonorrhea", "all", "all", "vaginal_receptive", "pert", 0.4, 0.5, 0.73, U, "C", "kirkcaldy2019",
+  "Penile->vaginal ~50%; older studies 50-73%. Over the model's ~5 encounters per partnership this gives ~90% transmission from an infected partner, "
+  "above the 50-70% partner studies report, so the per-act value may be high or encounters with new partners fewer; flagged for review.")
 P("per_act", G, "gonorrhea", "all", "all", "vaginal_insertive", "pert", 0.15, 0.2, 0.53, U, "C", "hooper1978;kirkcaldy2019",
   "Vaginal->penile ~20%; Hooper 1978: 0.19 (white) to 0.53 (Black) per exposure.")
 P("per_act", G, "gonorrhea", "all", "all", "anal_receptive", "pert", 0.5, 0.84, 0.95, U, "C", "kirkcaldy2019", basis="measured", notes="Urethral->rectal 84% (MSM model calibration).")
@@ -534,25 +536,25 @@ P("per_act", G, "hbv", "all", "all", "fellatio_giving;cunnilingus_giving;fellati
 G = "intervention"
 
 # Condom effectiveness when a condom is used (vaginal/anal acts)
-P("condom_effectiveness", G, "hiv", "all", "all", "all", "pert", 0.56, 0.80, 0.95, "relative reduction", "B", "weller_davis2002+",
+P("condom_effectiveness", G, "hiv", "all", "all", "all", "pert", 0.56, 0.80, 0.95, "relative reduction (per person: consistent use vs none)", "B", "weller_davis2002+",
   "Consistent use in heterosexual couples: 80.2% (56.3-91.0%). Includes real-world failures; per-correct-use efficacy is higher.")
-P("condom_effectiveness", G, "hiv", "all", "all", "anal_receptive;anal_insertive", "pert", 0.50, 0.72, 0.92, "relative reduction", "B",
+P("condom_effectiveness", G, "hiv", "all", "all", "anal_receptive;anal_insertive", "pert", 0.50, 0.72, 0.92, "relative reduction (per person: consistent use vs none)", "B",
   "smith2015_condom_msm;johnson2018_condom_msm",
   "Anal sex, MSM: 70% with consistent vs never use (72.3% receptive; Smith 2015, cohort self-report). CDC 2018 meta-analysis: 91.6% receptive. Range spans both.")
-P("condom_effectiveness", G, "hsv2", "all", "all", "vaginal_receptive;anal_receptive", "pert", 0.8, 0.96, 0.99, "relative reduction", "B", "magaret2016+",
+P("condom_effectiveness", G, "hsv2", "all", "all", "vaginal_receptive;anal_receptive", "pert", 0.8, 0.96, 0.99, "relative reduction (per act)", "B", "magaret2016+",
   "Per-act, partner with penis -> receptive partner (measured male->female, vaginal). Applied to receptive anal by extension.")
-P("condom_effectiveness", G, "hsv2", "all", "all", "vaginal_insertive;anal_insertive", "pert", 0.2, 0.65, 0.85, "relative reduction", "C", "magaret2016+;martin2009_hsv",
+P("condom_effectiveness", G, "hsv2", "all", "all", "vaginal_insertive;anal_insertive", "pert", 0.2, 0.65, 0.85, "relative reduction (per act)", "C", "magaret2016+;martin2009_hsv",
   "Per-act, F->M (marginal significance). Martin 2009 pooled analysis gives lower overall estimates.")
 for pth in ["gonorrhea", "chlamydia"]:
-    P("condom_effectiveness", G, pth, "all", "all", "all", "pert", 0.05, 0.58, 0.9, "relative reduction", "C", "warner2004;warner2008",
+    P("condom_effectiveness", G, pth, "all", "all", "all", "pert", 0.05, 0.58, 0.9, "relative reduction (per person: consistent use vs none)", "C", "warner2004;warner2008",
       "Among people with known exposure: aPOR 0.42 (0.18-0.99) for consistent use. 8.9% of uses involve exposure from use problems.")
-P("condom_effectiveness", G, "syphilis", "all", "all", "all", "pert", 0.2, 0.5, 0.8, "relative reduction", "X", "koss2009;holmes2004",
+P("condom_effectiveness", G, "syphilis", "all", "all", "all", "pert", 0.2, 0.5, 0.8, "relative reduction (per person: consistent use vs none)", "X", "koss2009;holmes2004",
   "Systematic review found reduced risk in most studies, but no pooled estimate was retrieved. Lesions outside the condom are not covered.")
-P("condom_effectiveness", G, "trichomoniasis", "all", "all", "all", "pert", 0.2, 0.5, 0.8, "relative reduction", "X", "holmes2004", "Assumed: reviews report weak evidence of condom protection against trichomoniasis in women (Holmes 2004); no pooled estimate.")
-P("condom_effectiveness", G, "hpv9v", "all", "all", "all", "pert", 0.4, 0.7, 0.85, "relative reduction", "B", "winer2006+", "~70% lower incident HPV with consistent use (young women).")
-P("condom_effectiveness", G, "hpv_other", "all", "all", "all", "pert", 0.4, 0.7, 0.85, "relative reduction", "B", "winer2006+",
+P("condom_effectiveness", G, "trichomoniasis", "all", "all", "all", "pert", 0.2, 0.5, 0.8, "relative reduction (per person: consistent use vs none)", "X", "holmes2004", "Assumed: reviews report weak evidence of condom protection against trichomoniasis in women (Holmes 2004); no pooled estimate.")
+P("condom_effectiveness", G, "hpv9v", "all", "all", "all", "pert", 0.4, 0.7, 0.85, "relative reduction (per person: consistent use vs none)", "B", "winer2006+", "~70% lower incident HPV with consistent use (young women).")
+P("condom_effectiveness", G, "hpv_other", "all", "all", "all", "pert", 0.4, 0.7, 0.85, "relative reduction (per person: consistent use vs none)", "B", "winer2006+",
   "~70% lower incident HPV with consistent use (young women); measured for any HPV type, so it applies to these types too.")
-P("condom_effectiveness", G, "hbv", "all", "all", "all", "pert", 0.5, 0.8, 0.95, "relative reduction", "X", "", "Extrapolated from heterosexual HIV condom effectiveness (Weller & Davis ~80%), both being fluid-borne; no direct HBV condom estimate.")
+P("condom_effectiveness", G, "hbv", "all", "all", "all", "pert", 0.5, 0.8, 0.95, "relative reduction (per person: consistent use vs none)", "X", "", "Extrapolated from heterosexual HIV condom effectiveness (Weller & Davis ~80%), both being fluid-borne; no direct HBV condom estimate.")
 
 # Realistic condom use probability per act with a new partner (strategy 'condoms_realistic')
 P("condom_use_prob_realistic", G, "all", "1996", "all", "vaginal", "pert", 0.3, 0.45, 0.65, "probability per act", "C", "bankole1999",

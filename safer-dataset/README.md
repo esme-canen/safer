@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.11)
+# Safer — STI risk parameter dataset (v0.12)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -6,7 +6,9 @@ Population parameters are held fixed. Network feedback, meaning what happens if 
 
 Transmission is modeled from **acts and roles only** (receptive/insertive vaginal, receptive/insertive anal, giving/receiving fellatio and cunnilingus), with no sex or orientation. A population label enters in one place: the **partner pool**, which sets partner prevalence. Current scope: US partner pools of men who have sex with women (`msw`), women who have sex with men (`wsm`) and men who have sex with men (`msm`).
 
-**v0.11** adds a `validation` group: observed incidence from cohorts (PrEPX, the DoxyPEP trial's standard-of-care arm, iPrEx and iPrEx OLE, the Herpevac control arm, the POPI chlamydia cohort, Kreisel 2021), read by the notebook's plausibility check (§12b) rather than by the model. `strategies.yaml` is now validated (strategy fields and modes, act profiles, site maps, scenarios), and `measured` rows must cite a source.
+**v0.12** marks how each condom-effectiveness row was measured, in its `units`: "per person" (consistent users vs non-users over whole partnerships: HIV, chlamydia, gonorrhea, syphilis, trichomoniasis, HPV, HBV) or "per act" (HSV-2). The full model converts per-person values to the per-act effectiveness that reproduces the measured reduction over its encounter distribution; applying them directly per act had understated condom protection against pathogens that saturate within a few acts (gonorrhea per-act effectiveness 0.55 becomes ~0.8). The reference model applies the rows per act.
+
+**v0.11** added a `validation` group: observed incidence from cohorts (PrEPX, the DoxyPEP trial's standard-of-care arm, iPrEx and iPrEx OLE, the Herpevac control arm, the POPI chlamydia cohort, Kreisel 2021), read by the notebook's plausibility check (§12b) rather than by the model. `strategies.yaml` is now validated (strategy fields and modes, act profiles, site maps, scenarios), and `measured` rows must cite a source.
 
 **v0.10** replaced the arbitrary "very good" (95%) condom use with an explicit **adherence** dimension, and corrects a set of inconsistent rows (review pass 2).
 - Every decade ideal is written once in `strategies.yaml` and expanded at load time into `<name>_perfect` and `<name>_realistic`. Perfect = a condom on every vaginal and anal act (the consistent-use effectiveness rows then apply directly) and PrEP at high adherence; realistic = era- and pool-specific survey condom use (`condom_use_prob_realistic`, with new `msm` anal rows from NHBS) and PrEP at trial intention-to-treat efficacy (new `prep_efficacy_oral_typical` row for anal exposure, iPrEx). DoxyPEP and testing are the same at both levels until adherence data exist. `condom_use_prob_ideal` is gone.

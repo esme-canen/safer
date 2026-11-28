@@ -69,7 +69,7 @@ def test_matches_reference_model(ds):
         pytest.skip("no reference output in this dataset version")
     ref = pd.read_csv(ref_path, dtype={"era": str})
     run = Model(ds, Options(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True,
-                            pathogens=REFERENCE_PATHOGENS, status_disclosure="always", n_draws=20000)).run()
+                            pathogens=REFERENCE_PATHOGENS, status_disclosure="always", condom_scale="per_act", n_draws=20000)).run()
     m = run.summary(metrics=("p_any", "p_any_ex_hpv", "qaly")).merge(
         ref, on=["profile", "era", "strategy", "partners"], suffixes=("", "_ref"))
     assert len(m) == len(ref)
@@ -373,11 +373,11 @@ def test_comonotonic_eras_share_rank_order(ds):
 
 
 def test_regression_against_pre_refactor_fixture(ds):
-    """per_partner_risk and untreated days are unchanged by the Phase 4 refactor (fixture captured
-    at dataset v0.10 with seed 11, 64 draws). Regenerate the fixture only when a deliberate model
-    change moves these numbers, and say so in the commit."""
+    """per_partner_risk and untreated days match a stored fixture (seed 11, 64 draws), so a refactor
+    cannot silently move them. The fixture was regenerated at v0.12 (per-person condom effectiveness
+    converted to per act). Regenerate it only for a deliberate model change, and say so in the commit."""
     import json, pathlib
-    fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.10.json"))
+    fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.12.json"))
     run = Model(ds, Options(n_draws=fx["n_draws"], seed=fx["seed"])).run(eras=["2016", "2026"], native_only=True)
     assert run.pathogens == fx["pathogens"]
     for key, vals in fx["cells"].items():
@@ -504,3 +504,23 @@ def test_mc_error_and_plots_smoke(ds):
     fig, ax = plt.subplots()
     plots.tornado(ax, analysis.sensitivity(run, run.metrics(cells["none"], 5)["qaly"], top=5))
     plt.close("all")
+
+
+def test_condom_effectiveness_conversion(ds):
+    """Per-person condom effectiveness is converted to the per-act value that reproduces the measured
+    per-partner reduction over the encounter distribution; per-act rows (HSV-2) are unchanged; for a
+    low per-act pathogen (HIV) the conversion is nearly the identity; for a saturating one
+    (gonorrhea) the per-act effectiveness is much higher than the per-person figure."""
+    m = Model(ds, Options(n_draws=400))
+    g = m.draws.get
+    for k, act in (("gonorrhea", "vaginal_receptive"), ("hiv", "vaginal_receptive"), ("chlamydia", "anal_receptive")):
+        e = g("condom_effectiveness", k, act=act)
+        eff = m.condom_act_effectiveness(k, act)
+        a = g("per_act", k, act=act)
+        f = lambda x: (-np.expm1(np.log1p(-np.clip(x[:, None] * a[:, None], 0, 1 - 1e-12)) * m.n_nodes)) @ m.n_weights
+        np.testing.assert_allclose(f(1 - eff), (1 - e) * f(np.ones_like(e)), rtol=1e-6, atol=1e-9)
+    np.testing.assert_allclose(m.condom_act_effectiveness("hiv", "vaginal_receptive"), g("condom_effectiveness", "hiv", act="vaginal_receptive"), rtol=0.02)
+    assert np.median(m.condom_act_effectiveness("gonorrhea", "vaginal_receptive")) > np.median(g("condom_effectiveness", "gonorrhea")) + 0.15
+    np.testing.assert_array_equal(m.condom_act_effectiveness("hsv2", "vaginal_receptive"), g("condom_effectiveness", "hsv2", act="vaginal_receptive"))
+    raw = Model(ds, Options(n_draws=400, condom_scale="per_act"))
+    np.testing.assert_array_equal(raw.condom_act_effectiveness("gonorrhea", "vaginal_receptive"), g("condom_effectiveness", "gonorrhea"))

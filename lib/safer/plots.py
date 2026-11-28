@@ -181,6 +181,61 @@ def pct(v: float) -> str:
     return text + "%"
 
 
+def pathogen_reduction(ax, df: pd.DataFrame, strategies: list[str], pathogens: list[str], title: str | None = None,
+                       xmin: float | None = None):
+    """Grouped dot plot on a linear axis: each strategy's risk reduction against no prevention in the same
+    era (1 - paired risk ratio), one group per pathogen. Same styling as `pathogen_risk` (open circles for
+    realistic adherence). `df` has columns pathogen, strategy, label, median, p05, p95 of the reduction;
+    a group with no rows is marked as not transmitted. Values below `xmin` (risk more than doubled)
+    are clipped and marked. By default the axis starts just below the smallest lower bound (at most
+    -10%, at least -100%)."""
+    if xmin is None:
+        lo = float(df.p05.min()) if len(df) else 0.0
+        xmin = max(-1.0, min(-0.1, np.floor(lo * 4) / 4))
+    n = len(strategies)
+    gap = 1.0
+    centers, seen = [], set()
+    for g, k in enumerate(pathogens):
+        top = -g * (n + gap)
+        centers.append(top - (n - 1) / 2)
+        sub = df[df.pathogen == k].set_index("strategy")
+        if g:
+            ax.axhline(top + (gap + 1) / 2, color=GRID, lw=0.8)
+        if sub.empty:
+            ax.text(xmin + 0.03, centers[-1], "not transmitted by these acts in the model", va="center",
+                    fontsize=8.5, color=MUTED, style="italic")
+            continue
+        for i, s in enumerate(strategies):
+            if s not in sub.index:
+                continue
+            r = sub.loc[s]
+            yi = top - i
+            c = strategy_color(s)
+            hollow = is_realistic(s)
+            key = strategy_base(s)
+            label = None if (key in seen or hollow) else r.label
+            lo, hi, med = max(r.p05, xmin), max(r.p95, xmin), max(r["median"], xmin)
+            ax.plot([lo, hi], [yi, yi], color=c, lw=2, alpha=0.55, solid_capstyle="round")
+            if r.p05 < xmin:
+                ax.plot(xmin, yi, "<", ms=4, color=c, alpha=0.7, clip_on=False)
+            ax.plot(med, yi, "o", ms=6.5, color=SURFACE if hollow else c, mec=c if hollow else SURFACE,
+                    mew=1.6 if hollow else 1.2, label=label)
+            if not hollow:
+                seen.add(key)
+    if any(is_realistic(s) for s in strategies):
+        ax.plot([], [], "o", ms=6.5, color=INK_2, mec=SURFACE, mew=1.2, label="perfect adherence (filled)")
+        ax.plot([], [], "o", ms=6.5, color=SURFACE, mec=INK_2, mew=1.6, label="realistic adherence (open)")
+    ax.axvline(0, color=AXIS, lw=1)
+    ax.set_yticks(centers, [PATHOGEN_LABELS.get(k, k) for k in pathogens])
+    ax.tick_params(axis="y", length=0)
+    ax.grid(axis="y", visible=False)
+    ax.set_xlim(xmin, 1)
+    ax.xaxis.set_major_locator(mpl.ticker.MultipleLocator(0.25))
+    ax.xaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: f"{v:+.0%}" if v < 0 else f"{v:.0%}"))
+    if title:
+        ax.set_title(title)
+
+
 def pathogen_risk(ax, df: pd.DataFrame, strategies: list[str], pathogens: list[str], floor: float | None = None,
                   title: str | None = None):
     """Grouped dot plot on a log axis: one group per pathogen (top to bottom), one row per strategy
