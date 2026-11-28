@@ -36,6 +36,8 @@ md(r'''
 
 **Question.** When someone chooses a safer-sex strategy today, what is the risk tradeoff across the options, and how does it compare with what a careful person did in 1996, 2006 and 2016?
 
+> **Read this first: compare, don't quote absolute risks.** The main output is *comparative*: one strategy or era against another, as paired ratios on the same inputs. The absolute risks are too low for people with many partners: to reproduce the STI and HIV incidence seen in PrEP cohorts and trial control arms, the model needs 30–60 new partners a year (§12b). Partner prevalence comes from general-population surveys, while people with many partners meet partners from higher-prevalence networks, and the model has no repeat partners or co-infection. Treat absolute percentages as lower bounds for that group. A separate analysis with population and network dynamics will address this.
+
 **Approach.** This is a Monte Carlo Bernoulli model of *one person's* risk over a year with *N* new partners. It covers eight STIs, with HPV split into the vaccine-covered (9-valent) types and the other high-risk types, and is driven by the parameter dataset in `safer-dataset/`. Each dataset row is a distribution with an evidence grade and citations. Population parameters are held fixed: there is no network feedback.
 
 **Scenarios.** Each scenario pairs an *act profile*, defined only by acts and roles, with a *partner pool*:
