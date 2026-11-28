@@ -113,7 +113,7 @@ pd.set_option("display.width", 200, "display.max_columns", 40, "display.float_fo
 
 PARTNERS = 5   # headline partner count; the grid also has 2 and 15
 ds = Dataset.load()
-print(f"dataset: {ds.root}  ({len(ds.rows)} rows, {len(ds.sources)} sources) — validation passed")
+print(f"dataset: {ds.root.relative_to(pathlib.Path.cwd())}  ({len(ds.rows)} rows, {len(ds.sources)} sources) — validation passed")
 ''')
 
 md(r'''
