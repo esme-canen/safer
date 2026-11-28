@@ -104,27 +104,40 @@ class CellResult:
 
 
 # ---------------------------------------------------------------- components
-def expected_untreated_days(duration_days, p_symptomatic, days_to_treatment, sensitivity, interval):
-    """E[min(C, T_detect)] with C ~ Exp(mean=duration_days) (natural clearance).
+def _detection_terms(duration_days, days_to_treatment, sensitivity, interval):
+    """P(detected before natural clearance) for a symptomatic and for an asymptomatic infection.
 
-    Symptomatic (prob p_symptomatic): T = days_to_treatment.
-        E = D (1 - exp(-t/D))
-    Asymptomatic with screening every I days: T = U(0, I) + I*M, M ~ Geometric failures
-    before the first positive test (success prob = sensitivity).
-        E = D (1 - E[e^{-U/D}] E[e^{-IM/D}]),  E[e^{-U/D}] = D/I (1 - r),
-        E[e^{-IM/D}] = s / (1 - (1-s) r),       r = e^{-I/D}
-    Asymptomatic without screening: E = D.
-    """
+    C ~ Exp(mean = D) is the time to natural clearance and T the time to detection, so
+    P(T < C) = E[e^{-T/D}]. Symptomatic: T = days_to_treatment. Asymptomatic with screening
+    every I days: T = U(0, I) + I*M, M ~ Geometric failures before the first positive test
+    (success prob = sensitivity), giving E[e^{-U/D}] = D/I (1 - r) and
+    E[e^{-IM/D}] = s / (1 - (1-s) r) with r = e^{-I/D}. Asymptomatic without screening: 0."""
     D = np.asarray(duration_days, float)
-    e_sym = D * -np.expm1(-days_to_treatment / D)
-    if interval:
+    det_sym = np.exp(-days_to_treatment / D)
+    if interval is not None:
         r = np.exp(-interval / D)
         a = D / interval * -np.expm1(-interval / D)
         b = sensitivity / (1 - (1 - sensitivity) * r)
-        e_asym = D * (1 - a * b)
+        det_asym = a * b
     else:
-        e_asym = D
-    return p_symptomatic * e_sym + (1 - p_symptomatic) * e_asym
+        det_asym = np.zeros_like(D)
+    return det_sym, det_asym
+
+
+def expected_untreated_days(duration_days, p_symptomatic, days_to_treatment, sensitivity, interval):
+    """E[min(C, T_detect)] = D (1 - P(detected before clearance)), with C ~ Exp(mean = D);
+    see `_detection_terms` for the detection probabilities."""
+    D = np.asarray(duration_days, float)
+    det_sym, det_asym = _detection_terms(D, days_to_treatment, sensitivity, interval)
+    return p_symptomatic * D * (1 - det_sym) + (1 - p_symptomatic) * D * (1 - det_asym)
+
+
+def detection_probability(duration_days, p_symptomatic, days_to_treatment, sensitivity, interval):
+    """P(an infection is diagnosed before it clears) under symptom-driven care plus screening
+    every `interval` days (None = no screening). Used to compare the model with cohorts that
+    count diagnoses."""
+    det_sym, det_asym = _detection_terms(duration_days, days_to_treatment, sensitivity, interval)
+    return p_symptomatic * det_sym + (1 - p_symptomatic) * det_asym
 
 
 class Model:
@@ -288,20 +301,96 @@ class Model:
             cache[key] = self._per_partner_risk_by_site(pathogen, era, profile, pool, strategy)
         return cache[key]
 
+    def per_act_prob(self, pathogen, era, pool, strategy, act, mult) -> np.ndarray:
+        """Transmission probability of one act, after PrEP (HIV, per route) and condoms, times
+        the per-act multiplier `mult` (per-act vaccine effect, undiagnosed-partner infectivity)."""
+        g = self.draws.get
+        s = self.cfg["strategies"][strategy]
+        a = g("per_act", pathogen, act=act) * mult
+        if pathogen == "hiv" and s["prep"] != "none":      # efficacy may differ by route
+            a = a * (1 - g(f"prep_efficacy_{s['prep']}", "hiv", INTERVENTION_ERA, act=act))
+        a = np.clip(a, 0, 1)
+        group = self.act_group[act]
+        u = self.condom_use(s["condoms"][group], era, group, pool)
+        if u is not None:
+            a = a * (1 - u * g("condom_effectiveness", pathogen, act=act))
+        return np.clip(a, 0, 1 - 1e-12)
+
+    def encounter_log_escapes(self, pathogen, era, pool, strategy, acts: dict, mult, src_of) -> dict:
+        """{(exposure site, partner source site): per-encounter log-escape} for a set of acts with
+        their encounter rates. An act that occurs on a fraction `rate` of encounters contributes
+        log(1 - rate * a), not rate * log(1 - a), which would treat a half-time act as half an
+        exposure on every encounter and overstate risk."""
+        out = {}
+        for act, rate in acts.items():
+            k = (self.act_site[act], src_of(act))
+            a = self.per_act_prob(pathogen, era, pool, strategy, act, mult)
+            out[k] = out.get(k, 0) + np.log1p(-np.clip(rate * a, 0, 1 - 1e-12))
+        return out
+
+    def doxypep_by_site(self, pathogen, strategy) -> dict:
+        """{exposure site: doxyPEP efficacy (draw, 1)} for a strategy that uses doxyPEP, else {}."""
+        if not self.cfg["strategies"][strategy]["doxypep"]:
+            return {}
+        return {site: self.draws.get("doxypep_efficacy", pathogen, INTERVENTION_ERA, act=acts[0])[:, None]
+                for site, acts in self.cfg["exposure_sites"].items()}
+
+    def risk_from_log_escapes(self, main_l: dict, group_l: list, sources: dict, doxy: dict) -> tuple[np.ndarray, dict]:
+        """Per-partner risk and expected infections per exposure site, given per-encounter
+        log-escapes for the main acts and for each optional act group (with its inclusion
+        probability), the partner's infected-site probabilities, and doxyPEP efficacy per
+        exposure site. Enumerates which groups the partnership includes and which partner sites
+        are infected, applies doxyPEP to each exposed site's infection probability, and averages
+        over the encounter-count distribution (quadrature nodes `n_nodes`, weights `n_weights`)."""
+        D = self.opt.n_draws
+        n = self.n_nodes
+        src_names = list(sources)
+        risk = np.zeros(D)
+        site_inf = {}
+        for mask in product((0, 1), repeat=len(group_l)):
+            w = np.ones(D)
+            L = dict(main_l)
+            for on, (p_inc, gl) in zip(mask, group_l):
+                w = w * (p_inc if on else 1 - p_inc)
+                if on:
+                    for k, l in gl.items():
+                        L[k] = L.get(k, 0) + l
+            for state in product((0, 1), repeat=len(src_names)):
+                if not any(state):
+                    continue
+                infected = {src for src, on in zip(src_names, state) if on}
+                p_state = np.ones(D)
+                for src, on in zip(src_names, state):
+                    p_state = p_state * (sources[src] if on else 1 - sources[src])
+                by_exposure = {}
+                for (exp_site, src), l in L.items():
+                    if src in infected:
+                        by_exposure[exp_site] = by_exposure.get(exp_site, 0) + l
+                if not by_exposure:     # infected sites none of these acts touch
+                    continue
+                escape = 1.0
+                for exp_site, l in by_exposure.items():
+                    p_site = -np.expm1(l[:, None] * n)                    # (D, K)
+                    if exp_site in doxy:
+                        p_site = p_site * (1 - doxy[exp_site])
+                    escape = escape * (1 - p_site)
+                    site_inf[exp_site] = site_inf.get(exp_site, 0) + w * p_state * (p_site @ self.n_weights)
+                risk = risk + w * p_state * ((1 - escape) @ self.n_weights)
+        return risk, site_inf
+
     def _per_partner_risk_by_site(self, pathogen, era, profile, pool, strategy) -> tuple[np.ndarray, dict]:
         """(P(acquiring `pathogen` from one new partner), {exposure site: expected site infections}).
         The per-site values are the expected number of your sites infected by one partner; they
         can sum to more than the total when several sites are exposed, and are used as weights
         for site-specific natural history.
 
-        Each act has an exposure site (yours, for doxyPEP) and a source site (the
-        partner's). In single-infection mode the partner is infected with probability
-        pi and every act can transmit. In site mode each partner site j is infected
-        independently with probability pi_j and only acts drawing on infected sites
-        transmit. Both are evaluated by enumerating optional act groups and partner
-        site states, then averaging over encounters per partnership."""
+        Each act has an exposure site (yours, for doxyPEP) and a source site (the partner's).
+        In single-infection mode the partner is infected with probability pi and every act can
+        transmit. In site mode each partner site j is infected independently with probability
+        pi_j and only acts drawing on infected sites transmit. Partners unaware of their
+        infection and (in strategies without a status conversation) partners who know are two
+        separate groups with their own prevalence and per-act multiplier."""
         g = self.draws.get
-        s = self.cfg["strategies"][strategy]
         host = self.cfg["act_profiles"][profile]["host"]
         D = self.opt.n_draws
 
@@ -312,24 +401,6 @@ class Model:
         # infection) more, HSV-2 (no recognized outbreaks) less.
         mult_undx = base * g("undiagnosed_infectivity_multiplier", pathogen)
 
-        def per_act_prob(act, mult):
-            """Transmission probability of one act, after PrEP and condoms."""
-            a = g("per_act", pathogen, act=act) * mult
-            if pathogen == "hiv" and s["prep"] != "none":      # efficacy may differ by route
-                a = a * (1 - g(f"prep_efficacy_{s['prep']}", "hiv", INTERVENTION_ERA, act=act))
-            a = np.clip(a, 0, 1)
-            group = self.act_group[act]
-            u = self.condom_use(s["condoms"][group], era, group, pool)
-            if u is not None:
-                a = a * (1 - u * g("condom_effectiveness", pathogen, act=act))
-            return np.clip(a, 0, 1 - 1e-12)
-
-        def log_escape(act, rate, mult):
-            """Per-encounter log-escape for an act that occurs on a fraction `rate` of
-            encounters: log(1 - rate * a). (Not rate * log(1 - a), which would treat a
-            half-time act as half an exposure every encounter and overstate risk.)"""
-            return np.log1p(-np.clip(rate * per_act_prob(act, mult), 0, 1 - 1e-12))
-
         main, groups = self.profile_acts(profile, pool)
         all_acts = list(main) + [a for _, acts in groups for a in acts]
         sites = self.source_sites(pathogen, era, pool, all_acts)
@@ -339,58 +410,13 @@ class Model:
         else:
             sources = sites
             src_of = lambda act: self.source_site[act]
+        doxy = self.doxypep_by_site(pathogen, strategy)
 
-        doxy = {}
-        if s["doxypep"]:
-            for site, acts in self.cfg["exposure_sites"].items():
-                doxy[site] = g("doxypep_efficacy", pathogen, INTERVENTION_ERA, act=acts[0])[:, None]
-
-        def evaluate(sources: dict, mult: np.ndarray) -> np.ndarray:
-            """Per-partner risk for partners infected at `sources` sites with per-act multiplier `mult`."""
-            def accumulate(acts: dict) -> dict:
-                """{(exposure site, source site): per-encounter log-escape}"""
-                out = {}
-                for act, r in acts.items():
-                    k = (self.act_site[act], src_of(act))
-                    out[k] = out.get(k, 0) + log_escape(act, r, mult)
-                return out
-
-            main_l = accumulate(main)
-            group_l = [(p_inc, accumulate(acts)) for p_inc, acts in groups]
-            n = self.n_nodes
-            src_names = list(sources)
-            risk = np.zeros(D)
-            site_inf = {}
-            for mask in product((0, 1), repeat=len(group_l)):
-                w = np.ones(D)
-                L = dict(main_l)
-                for on, (p_inc, gl) in zip(mask, group_l):
-                    w = w * (p_inc if on else 1 - p_inc)
-                    if on:
-                        for k, l in gl.items():
-                            L[k] = L.get(k, 0) + l
-                for state in product((0, 1), repeat=len(src_names)):
-                    if not any(state):
-                        continue
-                    infected = {src for src, on in zip(src_names, state) if on}
-                    p_state = np.ones(D)
-                    for src, on in zip(src_names, state):
-                        p_state = p_state * (sources[src] if on else 1 - sources[src])
-                    by_exposure = {}
-                    for (exp_site, src), l in L.items():
-                        if src in infected:
-                            by_exposure[exp_site] = by_exposure.get(exp_site, 0) + l
-                    if not by_exposure:     # infected sites none of these acts touch
-                        continue
-                    escape = 1.0
-                    for exp_site, l in by_exposure.items():
-                        p_site = -np.expm1(l[:, None] * n)                    # (D, K)
-                        if exp_site in doxy:
-                            p_site = p_site * (1 - doxy[exp_site])
-                        escape = escape * (1 - p_site)
-                        site_inf[exp_site] = site_inf.get(exp_site, 0) + w * p_state * (p_site @ self.n_weights)
-                    risk = risk + w * p_state * ((1 - escape) @ self.n_weights)
-            return risk, site_inf
+        def evaluate(sources, mult):
+            main_l = self.encounter_log_escapes(pathogen, era, pool, strategy, main, mult, src_of)
+            group_l = [(p_inc, self.encounter_log_escapes(pathogen, era, pool, strategy, acts, mult, src_of))
+                       for p_inc, acts in groups]
+            return self.risk_from_log_escapes(main_l, group_l, sources, doxy)
 
         risk, by_site = evaluate(sources, mult_undx)
         if not self.discloses(strategy):
@@ -421,7 +447,8 @@ class Model:
             out = out + share * self._untreated_days_at(pathogen, era, host, interval, site)
         return out
 
-    def _untreated_days_at(self, pathogen, era, host, interval, site):
+    def _natural_history_at(self, pathogen, era, host, site):
+        """(duration days, p_symptomatic, days to treatment, test sensitivity) at an exposure site."""
         g = self.draws.get
         act = self.cfg["exposure_sites"][site][0]
         if pathogen in ("chlamydia", "gonorrhea"):
@@ -430,11 +457,26 @@ class Model:
             sens = g("syphilis_test_sensitivity", pathogen)
         else:
             sens = g("trich_test_sensitivity", pathogen, era)
-        return expected_untreated_days(
-            g("untreated_duration_years", pathogen, host=host, act=act) * 365.0,
-            g("p_symptomatic", pathogen, host=host, act=act),
-            g("days_to_treatment_if_symptomatic"),
-            sens, interval)
+        return (g("untreated_duration_years", pathogen, host=host, act=act) * 365.0,
+                g("p_symptomatic", pathogen, host=host, act=act), g("days_to_treatment_if_symptomatic"), sens)
+
+    def _untreated_days_at(self, pathogen, era, host, interval, site):
+        return expected_untreated_days(*self._natural_history_at(pathogen, era, host, site), interval)
+
+    def detection_probability(self, pathogen, era, host, interval, site_share=None) -> np.ndarray:
+        """P(an acquired infection is diagnosed before it clears) under this testing interval,
+        site-weighted like `untreated_days`. Chronic infections (HIV, HSV-2, HBV, HPV) are taken
+        as always detectable by the serology or typing a cohort uses, so they return 1."""
+        if pathogen not in CURABLE:
+            return np.ones(self.opt.n_draws)
+        if not site_share:
+            site_share = {self.GENITAL_SITE[host]: np.ones(self.opt.n_draws)}
+        out = np.zeros(self.opt.n_draws)
+        for site, share in site_share.items():
+            if not np.any(share):
+                continue
+            out = out + share * detection_probability(*self._natural_history_at(pathogen, era, host, site), interval)
+        return out
 
     @staticmethod
     def site_shares(by_site: dict) -> dict:
@@ -590,8 +632,10 @@ class Run:
             out[f"qaly_{k}"] = expected[i] * qaly_pi[i]
         return out
 
-    def summary(self, partners=(2, 5, 15), metrics=METRICS, quantiles=(0.05, 0.5, 0.95),
+    def summary(self, partners=None, metrics=METRICS, quantiles=(0.05, 0.5, 0.95),
                 native_only=False) -> pd.DataFrame:
+        """One row per cell x partner count (default: the scenario grid in strategies.yaml)."""
+        partners = self.model.cfg["scenarios"]["new_partners_per_year"] if partners is None else partners
         rows = []
         for c in self.results:
             native = self.model.native(c.strategy, c.era, c.pool)

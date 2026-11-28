@@ -287,7 +287,8 @@ def test_every_dataset_row_is_consulted(ds):
         m.run()
         used |= set(m.draws.used)
         used |= {m.ds.match("acts_per_partnership")}
-    unused = sorted(ds.row_label(i) for i in range(len(ds.rows)) if i not in used)
+    # validation targets (group "validation") are read by the notebook, not the model
+    unused = sorted(ds.row_label(i) for i in range(len(ds.rows)) if i not in used and ds.rows[i]["group"] != "validation")
     assert unused == [], unused
 
 
@@ -369,3 +370,137 @@ def test_comonotonic_eras_share_rank_order(ds):
     mi = Model(ds, Options(n_draws=300, era_coupling="independent"))
     assert not np.array_equal(np.argsort(mi.draws.get("prevalence", "hiv", "2016", "msm")),
                               np.argsort(mi.draws.get("prevalence", "hiv", "2026", "msm")))
+
+
+def test_regression_against_pre_refactor_fixture(ds):
+    """per_partner_risk and untreated days are unchanged by the Phase 4 refactor (fixture captured
+    at dataset v0.10 with seed 11, 64 draws). Regenerate the fixture only when a deliberate model
+    change moves these numbers, and say so in the commit."""
+    import json, pathlib
+    fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.10.json"))
+    run = Model(ds, Options(n_draws=fx["n_draws"], seed=fx["seed"])).run(eras=["2016", "2026"], native_only=True)
+    assert run.pathogens == fx["pathogens"]
+    for key, vals in fx["cells"].items():
+        c = Cell(*key.split("|"))
+        r = run.results[c]
+        np.testing.assert_allclose(r.p_partner, np.array(vals["p_partner"]), rtol=1e-6, atol=1e-12, err_msg=key)
+        np.testing.assert_allclose(r.days, np.array(vals["days"]), rtol=1e-6, atol=1e-6, err_msg=key)
+
+
+def test_detection_probability_matches_untreated_days():
+    """E[untreated days] = D (1 - P(detected)) for the same inputs, and detection rises with screening."""
+    from safer.model import detection_probability
+    D, psym, t, sens = np.array([200.0, 60.0]), np.array([0.2, 0.6]), 10.0, np.array([0.9, 0.9])
+    for I in (None, 90.0, 365.0):
+        days = expected_untreated_days(D, psym, t, sens, I)
+        det = detection_probability(D, psym, t, sens, I)
+        np.testing.assert_allclose(days, D * (1 - det))
+    assert np.all(detection_probability(D, psym, t, sens, 90.0) > detection_probability(D, psym, t, sens, 365.0))
+    assert np.all(detection_probability(D, psym, t, sens, 365.0) > detection_probability(D, psym, t, sens, None))
+
+
+def test_match_specificity_and_ties(ds):
+    """The most specific row wins; a query that two equally specific rows cover raises."""
+    i = ds.match("prevalence", "gonorrhea", "2026", "msm", act="anal_insertive")
+    assert ds.rows[i]["population"] == "msm" and "anal_insertive" in ds.rows[i]["act"]
+    j = ds.match("prevalence", "gonorrhea", "2026", "msw")
+    assert ds.rows[j]["population"] == "all"
+    import copy
+    bad = copy.deepcopy(ds)
+    k = bad.match("condom_effectiveness", "hiv", act="anal_receptive")
+    bad.rows.append(dict(bad.rows[k], act="all", era="2026"))       # era-specific vs act-specific: equally specific
+    bad._by_param["condom_effectiveness"].append(len(bad.rows) - 1)
+    with pytest.raises(LookupError):
+        bad.match("condom_effectiveness", "hiv", "2026", act="anal_receptive")
+
+
+def test_validate_rejects_bad_config(ds):
+    import copy
+    bad = copy.deepcopy(ds)
+    bad.config["strategies"]["ideal_2016_perfect"]["prep"] = "oral_magic"
+    bad.config["strategies"]["ideal_2016_perfect"]["condoms"]["oral"] = "sometimes"
+    bad.config["strategies"]["none"]["vaccines"] = "all"
+    bad.config["exposure_sites"]["rectal"] = []
+    errs = bad.validate()
+    assert any("oral_magic" in e for e in errs) and any("sometimes" in e for e in errs)
+    assert any("vaccines" in e for e in errs) and any("exposure_sites" in e for e in errs)
+    bad2 = copy.deepcopy(ds)
+    i = bad2.match("per_act", "hiv", act="anal_receptive")
+    bad2.rows[i] = dict(bad2.rows[i], sources="", basis="measured")
+    assert any("needs a source" in e for e in bad2.validate())
+
+
+def test_overrides_replace_every_row(ds):
+    m = Model(ds, Options(n_draws=50, overrides={"p_partnership_includes_oral": 0.0}))
+    for pool in ("msw", "msm"):
+        np.testing.assert_array_equal(m.draws.get("p_partnership_includes_oral", population=pool), 0.0)
+    assert "p_partnership_includes_oral" not in {ds.rows[i]["param_id"] for i in m.draws.used}
+
+
+def test_min_acts_floor_and_quadrature_vs_brute_force(ds):
+    """The quadrature over encounters per partnership matches a brute-force lognormal sample with
+    the same floor, and raising the floor raises risk."""
+    from scipy import stats
+    m = Model(ds, Options(n_draws=300))
+    i = ds.match("acts_per_partnership")
+    from safer.data import lognormal_params
+    mu, sigma = lognormal_params(ds.rows[i])
+    rng = np.random.default_rng(0)
+    n = np.maximum(np.exp(mu + sigma * rng.standard_normal(200_000)), 1.0)
+    for a in (0.001, 0.05, 0.5):
+        quad = float((-np.expm1(np.log1p(-a) * m.n_nodes) @ m.n_weights)[0])
+        brute = float(np.mean(-np.expm1(np.log1p(-a) * n)))
+        assert abs(quad - brute) / brute < 0.01, (a, quad, brute)
+    m2 = Model(ds, Options(n_draws=300, min_acts=2.0))
+    r1 = m.per_partner_risk("chlamydia", "2026", "receptive_vaginal", "msw", "none")
+    r2 = m2.per_partner_risk("chlamydia", "2026", "receptive_vaginal", "msw", "none")
+    assert np.all(r2 >= r1) and np.median(r2) > np.median(r1)
+
+
+def test_doxypep_acts_only_at_exposed_site(ds):
+    """DoxyPEP lowers bacterial-STI risk, including at the cervicovaginal site (extrapolated row),
+    and leaves viral STIs untouched. Removing doxyPEP from bio restores the no-doxy risk."""
+    var = ds.with_strategies({"nodoxy": dict(base="ideal_2026_biomedical_perfect", doxypep=False)})
+    m = Model(var, Options(n_draws=400))
+    for prof, pool in (("receptive_vaginal", "msw"), ("receptive_anal", "msm")):
+        for k in ("chlamydia", "gonorrhea", "syphilis"):
+            with_ = m.per_partner_risk(k, "2026", prof, pool, "ideal_2026_biomedical_perfect")
+            without = m.per_partner_risk(k, "2026", prof, pool, "nodoxy")
+            assert np.all(with_ <= without + 1e-15) and np.median(with_) < np.median(without), (prof, k)
+        for k in ("hsv2", "hpv9v", "hbv", "hiv"):
+            np.testing.assert_allclose(m.per_partner_risk(k, "2026", prof, pool, "ideal_2026_biomedical_perfect"),
+                                       m.per_partner_risk(k, "2026", prof, pool, "nodoxy"))
+
+
+def test_lenacapavir_and_with_strategies(ds):
+    var = ds.with_strategies({"lena": dict(base="ideal_2026_biomedical_perfect", prep="lenacapavir")})
+    assert var.config["strategies"]["lena"]["base"] == "ideal_2026_biomedical"
+    m = Model(var, Options(n_draws=400))
+    lena = m.per_partner_risk("hiv", "2026", "receptive_anal", "msm", "lena")
+    oral = m.per_partner_risk("hiv", "2026", "receptive_anal", "msm", "ideal_2026_biomedical_perfect")
+    assert np.median(lena) < np.median(oral)
+    assert "lenacapavir" in m.anachronisms("lena", "2016")
+
+
+def test_mc_error_and_plots_smoke(ds):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from safer import plots
+    x = np.random.default_rng(1).lognormal(size=5000)
+    se = analysis.mc_error(x)
+    assert 0 < se < 0.1
+    run = Model(ds, Options(n_draws=200)).run(eras=["2026"], scenarios=[("receptive_vaginal", "msw")])
+    summ = run.summary(partners=[5])
+    summ["label"] = summ.strategy
+    fig, ax = plt.subplots()
+    plots.forest(ax, summ, "qaly", log=True)
+    plots.forest(ax, summ, "untreated_days", log=True)        # has zeros for untested strategies
+    cells = {s: run.cell("receptive_vaginal", "2026", s, "msw") for s in ("none", "ideal_2026_biomedical_perfect")}
+    fig, ax = plt.subplots()
+    plots.curves(ax, run, cells, "qaly", partners=np.array([1, 5]))
+    fig, ax = plt.subplots()
+    plots.p_better(ax, analysis.p_better_matrix(run, cells, "qaly", 5))
+    fig, ax = plt.subplots()
+    plots.tornado(ax, analysis.sensitivity(run, run.metrics(cells["none"], 5)["qaly"], top=5))
+    plt.close("all")

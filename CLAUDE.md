@@ -6,11 +6,11 @@ Research project on "the New Safer Sex": how annual STI risk compares across saf
 
 | Path | What | Who owns it |
 |---|---|---|
-| `safer-dataset/` | Parameter dataset (**v0.10**): `data/parameters.csv`, `data/sources.csv`, `data/strategies.yaml`, plus `scripts/build_dataset.py` (source of truth for the CSVs) and `scripts/reference_model.py` (original reference simulation; heterosexual scenarios only). Its README documents the model and every assumption. | Started in a claude.ai research chat; **now maintained in this repo, which holds the authoritative dataset.** Do not put new simulation code here. Data edits go in `build_dataset.py`; then rerun it and `reference_model.py`. |
+| `safer-dataset/` | Parameter dataset (**v0.11**): `data/parameters.csv`, `data/sources.csv`, `data/strategies.yaml`, plus `scripts/build_dataset.py` (source of truth for the CSVs) and `scripts/reference_model.py` (original reference simulation; heterosexual scenarios only). Its README documents the model and every assumption. | Started in a claude.ai research chat; **now maintained in this repo, which holds the authoritative dataset.** Do not put new simulation code here. Data edits go in `build_dataset.py`; then rerun it and `reference_model.py`. |
 | `lib/safer/` | Simulation library: `data.py` (load, validate, sample), `model.py` (Bernoulli model, `Run`), `analysis.py` (paired comparisons, sensitivity), `plots.py` (matplotlib helpers, palette). | This repo |
 | `scripts/make_notebook.py` | Generates `simulation.ipynb`: every cell's source lives here. | This repo |
 | `simulation.ipynb` | The analysis notebook: headline results, charts, per-pathogen risk and oral-sex share, sensitivity, model checks. **Generated; don't hand-edit.** Committed **with outputs**. | This repo |
-| `tests/` | pytest suite, including a regression check against `safer-dataset/scripts/reference_output.csv`. | This repo |
+| `tests/` | pytest suite: regression against `safer-dataset/scripts/reference_output.csv` (reference mode), a pre-refactor fixture (`tests/fixtures/risk_regression_v0.10.json`; regenerate only on a deliberate model change and say so), reachability of every dataset row, config validation, closed forms vs brute force, plot smoke tests. | This repo |
 
 **Dataset versioning.** Every change to the data (`build_dataset.py`, `strategies.yaml`) increments the dataset version, e.g. v0.6 → v0.7. Update it in all of these:
 - the `build_dataset.py` docstring
@@ -47,6 +47,7 @@ Differences from `reference_model.py`, all deliberate:
 - **Lookups.** `Dataset.match` uses the most-specific-row-wins rule and raises on ties. `Dataset.validate` also rejects duplicate key cells and lognormal rows whose `low` contradicts their median/97.5th. `Draws.get` has **no defaults**: a missing row raises, and `test_every_dataset_row_is_consulted` fails if a row is unreachable, so don't add rows the model can't reach (and keep the reachability fixtures in that test up to date when adding variants).
 - **Site-keyed natural history** (v0.9). `per_partner_risk_by_site` returns expected infections per exposure site; `untreated_days` averages site-specific values with those shares. The reference model uses the host's genital site only.
 - **Ties** in paired comparisons count as one half (`analysis.p_lower`), so identical strategies show 50%, not 0%.
+- **Config validation.** `Dataset.validate` checks `strategies.yaml` (fields, condom/prep/vaccine modes resolve to rows, act profiles, site maps cover every act once, scenarios); `basis: measured` requires a source. `per_partner_risk` is split into `per_act_prob`, `encounter_log_escapes`, `doxypep_by_site` and `risk_from_log_escapes`, each testable on its own.
 - **Vaccines** act per person and HPV has no prior-exposure discount (see decisions below). `Options(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True, status_disclosure="always")` reproduces the reference model; add `pathogens=` the reference model's eight (it has no `hpv_other`), as the regression test and §12 do.
 - **PrEP/doxyPEP efficacy** is always looked up as the 2026 product (`INTERVENTION_ERA`). Earlier-era use is flagged `anachronistic`. PrEP efficacy is looked up **per act**, so anal exposure gets the MSM drug-level estimate.
 - **Site-specific prevalence** (v0.5). Each act has an *exposure site* (yours; doxyPEP applies there) and a *partner source site* (`partner_source_sites` in `strategies.yaml`). If a pool has act-keyed `prevalence` rows for a pathogen (currently CT/NG/HPV in `msm`), partner sites are independent infections, and `Model.per_partner_risk` enumerates their states. Otherwise there is one any-site infection per partner, which is the reference-model behaviour.
@@ -88,11 +89,18 @@ Differences from `reference_model.py`, all deliberate:
 
 ## Open items / likely next steps
 
+**Top priority: the plausibility check (§12b) shows absolute incidence 3–10× too low for high-partner-number cohorts** (implied 30–60 partners/yr to match PrEPX, the DoxyPEP control arm, iPrEx, Herpevac; the general-population POPI cohort matches at ~8). Likely fixes: a higher-prevalence partner pool for people with many partners (assortative mixing), per-act values for new rather than steady partners, repeat/ongoing partners, co-infection. Ratios between strategies may survive; absolute levels won't.
+
+Research priorities (grade-X or C inputs that the sensitivity analysis ranks high; see §10): HPV per-act transmission (the cited couple rates imply far less than the mode); syphilis under-ascertainment and untreated duration; QALYs lost per HIV infection by era; MSM partner urethral gonorrhea prevalence; oral exposure frequency; acts per partnership; doxyPEP and testing adherence (no rows yet); extragenital natural history and pre-NAAT test sensitivity; MSM realistic condom use.
+
+Done in the review passes (v0.9–v0.11): fractional-act math, curable undiagnosed fraction, site-keyed natural history, no silent defaults, adherence split, cohort-vaccinated baseline, HBV in the 2006 ideal, comonotonic eras, three-factor decomposition, cited findings, config validation, plausibility check.
+
+
 - MSM pool weak spots: urethral CT/NG prevalence (assumed), pre-2016 site prevalence (scaled), anal 9v-HPV, chronic HBV, HIV QALYs per infection in 2026. HIV dominates MSM burden, so PrEP efficacy for anal sex and HIV QALYs drive the MSM comparisons.
 - `hpv_other`: type-specific US prevalence not retrieved (derived from NHANES disease-associated minus 9v); MSM anal prevalence assumed; CIN1/CIN2-3 split by type and the 9v/other incidence split are approximate. Its annual risk (~22–54% under 2026 strategies) inherits the grade-X HPV per-act values.
 - Correlation between a partner's site infections (now independent), and anal-specific HPV prior-exposure/QALY values for MSM.
 - Firm up the inputs the sensitivity analysis flags. Heterosexual: cervicovaginal doxyPEP efficacy, chlamydia condom effectiveness, trichomoniasis prevalence (2026) and condom effectiveness. MSM: urethral gonorrhea prevalence, HIV QALYs, the syphilis infectious-prevalence factor. Both: HPV per-act, prior-exposure fractions.
-- Validate against cohort incidence (Amsterdam Cohort, Health in Men, PrEPX), which requires modelling detection.
+- Validation (§12b) is a plausibility table against seven cohorts via `Model.detection_probability` and an implied partner rate; it is not a calibration. Next: more cohorts (Amsterdam Cohort, Health in Men, DISCOVER), partner-rate data for each cohort, and repeat-infection handling.
 - Link testing to burden (the `qaly_duration_scaled` output is a conjectural upper bound).
 - Oral sex (no barriers in any era, by design): the heterosexual pools have no separate throat (pharyngeal) prevalence, so oral exposure uses genital-based any-site prevalence. Add pharyngeal CT/NG (and syphilis/HPV where data exist) for `msw`/`wsm`. Kissing and oral–anal sex (rimming) are not modelled; kissing is a proposed route for pharyngeal gonorrhea in MSM. Oral per-act values (gonorrhea fellatio 30–80%) are weak.
 - Correlated co-infection within a partner; a network model.

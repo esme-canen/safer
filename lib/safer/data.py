@@ -124,6 +124,8 @@ class Dataset:
                 errors.append(f"{tag}: {r['basis']} row without an explanatory note")
             if r["quality"] in {"A", "B"} and not r["sources"]:
                 errors.append(f"{tag}: graded {r['quality']} with no source")
+            if r["basis"] == "measured" and not r["sources"]:
+                errors.append(f"{tag}: basis 'measured' needs a source (use assumed/extrapolated otherwise)")
             for a in r["act"].split(";"):
                 if a not in act_vocab:
                     errors.append(f"{tag}: unknown act {a}")
@@ -148,6 +150,80 @@ class Dataset:
             elif r["dist"] == "uniform" and not float(r["low"]) < float(r["high"]):
                 errors.append(f"{tag}: bad uniform")
         errors += self._overlaps()
+        errors += self._validate_config()
+        return errors
+
+    def _validate_config(self) -> list[str]:
+        """Check strategies.yaml: strategy fields and values, act profiles, site maps, scenarios."""
+        cfg, errors = self.config, []
+        acts = set(self.acts)
+        groups = set(cfg["condom_act_groups"])
+        params = set(self._by_param)
+        condom_modes = {"none", "always", "realistic"}
+        prep_modes = {"none"} | {k[len("prep_efficacy_"):] for k in params if k.startswith("prep_efficacy_")}
+        for name, st in cfg["strategies"].items():
+            tag = f"strategy {name}"
+            required = {"label", "native_era", "condoms", "vaccines", "testing_interval_days", "prep", "doxypep"}
+            missing = required - set(st)
+            if missing:
+                errors.append(f"{tag}: missing {sorted(missing)}")
+                continue
+            if set(st["condoms"]) != groups:
+                errors.append(f"{tag}: condoms must cover exactly the act groups {sorted(groups)}")
+            for g_, mode in st["condoms"].items():
+                if mode not in condom_modes:
+                    errors.append(f"{tag}: condoms.{g_} = {mode!r}; expected one of {sorted(condom_modes)}")
+            if st["prep"] not in prep_modes:
+                errors.append(f"{tag}: prep {st['prep']!r} has no prep_efficacy_* row; expected one of {sorted(prep_modes)}")
+            vac = st["vaccines"]
+            if not (vac == "cohort" or (isinstance(vac, list) and set(vac) <= {"hbv", "hpv"})):
+                errors.append(f"{tag}: vaccines must be 'cohort' or a list drawn from [hbv, hpv], got {vac!r}")
+            if not isinstance(st["doxypep"], bool):
+                errors.append(f"{tag}: doxypep must be true/false")
+            if st["testing_interval_days"] is not None and not (isinstance(st["testing_interval_days"], (int, float)) and st["testing_interval_days"] > 0):
+                errors.append(f"{tag}: testing_interval_days must be null or a positive number")
+            if st["native_era"] is not None and str(st["native_era"]) not in self.eras:
+                errors.append(f"{tag}: native_era {st['native_era']!r} is not an era")
+            for pool in st.get("pools", []):
+                if pool not in set(POPULATIONS) - {"all"}:
+                    errors.append(f"{tag}: unknown pool {pool!r}")
+            if "status_disclosure" in st and not isinstance(st["status_disclosure"], bool):
+                errors.append(f"{tag}: status_disclosure must be true/false")
+        for name, prof in cfg["act_profiles"].items():
+            tag = f"act profile {name}"
+            if prof.get("host") not in set(HOSTS) - {"all"}:
+                errors.append(f"{tag}: host must be f or m")
+            main = prof["main"] if isinstance(prof["main"], dict) else {prof["main"]: 1.0}
+            for a in main:
+                if a not in acts:
+                    errors.append(f"{tag}: unknown main act {a!r}")
+            for gname, grp in prof.get("groups", {}).items():
+                for a in grp.get("acts", []):
+                    if a not in acts:
+                        errors.append(f"{tag}: group {gname} has unknown act {a!r}")
+                for key in ("p_include", "frac"):
+                    v = grp.get(key)
+                    if isinstance(v, str) and v not in params:
+                        errors.append(f"{tag}: group {gname} {key} = {v!r} is not a parameter")
+        for mapname in ("exposure_sites", "partner_source_sites"):
+            seen = {}
+            for site, site_acts in cfg.get(mapname, {}).items():
+                for a in site_acts:
+                    if a not in acts:
+                        errors.append(f"{mapname}.{site}: unknown act {a!r}")
+                    if a in seen:
+                        errors.append(f"{mapname}: act {a!r} listed under both {seen[a]} and {site}")
+                    seen[a] = site
+            if mapname in cfg and set(seen) != acts:
+                errors.append(f"{mapname} must cover every act exactly once; missing {sorted(acts - set(seen))}")
+        for sc in cfg["scenarios"]["profiles"]:
+            if sc["profile"] not in cfg["act_profiles"]:
+                errors.append(f"scenario profile {sc['profile']!r} is not an act profile")
+            if sc["partner_pool"] not in set(POPULATIONS) - {"all"}:
+                errors.append(f"scenario pool {sc['partner_pool']!r} is unknown")
+        for level, spec in cfg.get("adherence_levels", {}).items():
+            if spec.get("condoms") not in condom_modes or spec.get("prep_oral") not in prep_modes:
+                errors.append(f"adherence level {level}: condoms must be a condom mode and prep_oral a prep_efficacy row")
         return errors
 
     def _overlaps(self) -> list[str]:

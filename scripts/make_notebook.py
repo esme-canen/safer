@@ -115,7 +115,7 @@ print(f"dataset: {ds.root}  ({len(ds.rows)} rows, {len(ds.sources)} sources) —
 ''')
 
 md(r'''
-## Findings so far (dataset v0.10, default seed)
+## Findings so far (dataset v0.11, default seed)
 
 *Every number below comes from a cell of this notebook; the table it comes from is cited. Re-check them whenever the dataset changes.*
 
@@ -160,6 +160,8 @@ All figures are at 5 new partners a year. "Beats" means a lower value in that sh
     - Per infection they carry about 15% of a 9v-type infection's harm for women (mostly cervical precancer and ~11% of HPV-attributable cervical cancers) and less for men. They are 12–13% of 2026 QALYs for receptive vaginal, 38% for insertive vaginal (where total burden is small), and 2–16% for MSM (§4).
     - The annual risk inherits the assumed (grade X) HPV per-act values, whose cited couple rates imply far lower per-act risk, so it is high and uncertain. Partner prevalence (~11–12%) is derived from NHANES; the MSM anal value is assumed.
 16. **What the sexual-health conversation is worth: little, for these pathogens (Table 11.3).** Only the no-prevention baseline lacks it, and HIV is assumed always disclosed. Letting known-positive partners back in raises the baseline's HSV-2 risk by 1.17–1.18× (1.11–1.26) in 2026 (~87% of people with HSV-2 have never been diagnosed) and hepatitis B by 1.43× (1.27–1.66). Total QALYs rise by 2% or less.
+
+**Absolute levels are too low for people with many partners (§12b, Table 12.1).** Against cohorts of MSM on PrEP (PrEPX, the DoxyPEP control arm), the iPrEx placebo arm and the Herpevac control arm, the model reproduces the observed incidence only at 30–60 new partners a year (chlamydia 52, syphilis 62, HIV 33–57, HSV-2 39), which is far above what those cohorts report; only PrEPX gonorrhea (19) and the general-population POPI chlamydia cohort (7.9 partners a year, plausible for women 16–27 seeking testing) come out near plausible rates. So the model's relative comparisons rest on absolute risks that are probably 3–10× too low for people who actually have many new partners. The likely reasons are the ones listed in §13: partner prevalence from general-population surveys rather than the higher-prevalence networks people with many partners meet (assortative mixing), per-act transmission from long-term couples, no repeat or ongoing partners, no co-infection, and cohorts enriched for repeat infection. Closing this gap is the top modelling priority, ahead of any single parameter.
 
 **Structural choices (§11c, Tables 8.2 and 11.2).** Treating encounters per partner as variability between partners, not as shared uncertainty, narrows 90% intervals by 2.6× (1.7–3.8×) across 20 cell × metric pairs without changing any ranking. Moving the assumed median of 3 encounters per partner to 2 or 5 moves absolute risks by about ±30% and the bio-vs-2016 ratios by less than 0.15. Drawing eras independently changes medians by nothing and P(beats) by a few points. Crediting testing with QALYs (the conjectural testing-linked variant) is the one choice that reverses a ranking: it makes bio beat the 2016 ideal for receptive vaginal in 98% of draws and lose to it for every MSM scenario.
 ''')
@@ -758,6 +760,69 @@ display(pd.DataFrame(rows_).set_index(["profile", "strategy", "metric"]))
 ''')
 
 md(r'''
+## 12b. Plausibility against observed incidence
+
+An order-of-magnitude check, not a calibration. Each cohort below reports *diagnoses* per 100 person-years (or per quarter), so the model's expected infections are multiplied by the probability that an infection is diagnosed before it clears under the cohort's screening schedule (`Model.detection_probability`: symptom-driven care plus screening every *I* days; chronic infections count as always detected). The cohorts don't report their members' rate of new partners, so instead of picking one the table shows the model at 5 and 15 new partners a year and the **implied partner rate**: the new partners per year at which the model would reproduce the observed incidence, with its 90% interval. An implied rate far outside the plausible range for that cohort is a sign the model is off.
+
+The strategy chosen for each cohort is the closest available one at *realistic* adherence (cohort participants were not perfect condom users).
+
+**Reading the result.** The model matches the general-population young-women cohort (POPI: implied ~8 partners a year) but needs 30–60 new partners a year to reproduce the MSM PrEP cohorts, the iPrEx placebo arm and the Herpevac control arm. Those cohorts do have many partners, but not that many: the model's absolute risk for people with many partners is probably several-fold too low. The most likely causes are that partner prevalence comes from general-population surveys while people with many partners meet partners from higher-prevalence networks, that per-act transmission values come from long-term couples, and that the model has no repeat or ongoing partners and no co-infection. Caveats: cohorts are enriched for people with many partners and for repeat infections; the DoxyPEP control arm is a quarterly proportion, converted with a Poisson assumption; the Kreisel estimate counts infections, not diagnoses, in all women of that age, partnered or not.
+''')
+
+code(r'''
+val_ds = ds.with_strategies({"prep_quarterly_realistic": dict(base="ideal_2026_biomedical_realistic", doxypep=False)})
+vm = Model(val_ds, Options())
+targets = [
+    dict(cohort="PrEPX 2016-18: MSM on PrEP, quarterly testing", profile="versatile_anal", pool="msm", era="2016",
+         strategy="ideal_msm_2016_realistic", interval=91, rows=[("observed_incidence", k) for k in ("chlamydia", "gonorrhea", "syphilis")]),
+    dict(cohort="DoxyPEP trial 2020-22, standard-of-care arm: MSM/TGW on PrEP, quarterly testing", profile="versatile_anal", pool="msm",
+         era="2026", strategy="prep_quarterly_realistic", interval=91,
+         rows=[("observed_quarterly_incidence_any", "chlamydia;gonorrhea;syphilis"), ("observed_quarterly_incidence", "chlamydia")]),
+    dict(cohort="iPrEx placebo arm 2007-09: MSM/TGW, condoms and counselling", profile="versatile_anal", pool="msm", era="2006",
+         strategy="ideal_msm_2006_realistic", interval=182, rows=[("observed_incidence", "hiv")]),
+    dict(cohort="iPrEx OLE 2011-13: no PrEP drug detected", profile="versatile_anal", pool="msm", era="2016",
+         strategy="ideal_msm_2006_realistic", interval=91, rows=[("observed_incidence", "hiv")]),
+    dict(cohort="Herpevac control arm 2002-08: HSV-seronegative women 18-30", profile="receptive_vaginal", pool="msw", era="2006",
+         strategy="ideal_1996_realistic", interval=None, rows=[("observed_incidence", "hsv2")]),
+    dict(cohort="POPI cohort 2004-06: sexually active women 16-27, UK, retested after a year", profile="receptive_vaginal", pool="msw",
+         era="2006", strategy="ideal_2006_realistic", interval=365, rows=[("observed_incidence", "chlamydia")]),
+    dict(cohort="US women 15-24, 2018 (modelled infections, all women)", profile="receptive_vaginal", pool="msw", era="2016",
+         strategy="ideal_2016_realistic", interval=None, rows=[("observed_incidence", "chlamydia")]),
+]
+rows_ = []
+for t in targets:
+    vr = vm.run(eras=[t["era"]], strategies=[t["strategy"]], scenarios=[(t["profile"], t["pool"])])
+    c = vr.cell(t["profile"], t["era"], t["strategy"], t["pool"])
+    res = vr.results[c]
+    host = vm.cfg["act_profiles"][t["profile"]]["host"]
+    for pid, paths in t["rows"]:
+        ks = paths.split(";")
+        i = val_ds.match(pid, ks[0], t["era"], t["pool"])
+        obs = vm.draws.row(i)
+        # expected *diagnosed* infections per partner, summed over the pathogens the target counts
+        per_partner = sum(res.p_partner[vr.pathogens.index(k)] * (1 - res.immune[vr.pathogens.index(k)])
+                          * vm.detection_probability(k, t["era"], host, t["interval"], res.site_share[k]) for k in ks)
+        if pid.startswith("observed_quarterly"):
+            # share of quarters with >=1 diagnosis = 1 - exp(-N * per_partner / 4)
+            model = {N: 1 - np.exp(-N * per_partner / 4) for N in (5, 15)}
+            implied = -4 * np.log(1 - obs) / per_partner
+            fmt = lambda x: f"{np.median(x):.0%} ({np.quantile(x, .05):.0%}–{np.quantile(x, .95):.0%})"
+            unit = "share of quarters"
+        else:
+            model = {N: 100 * N * per_partner for N in (5, 15)}
+            implied = obs / 100 / per_partner
+            fmt = lambda x: f"{np.median(x):.2g} ({np.quantile(x, .05):.2g}–{np.quantile(x, .95):.2g})"
+            unit = "per 100 PY"
+        rows_.append({"cohort": t["cohort"], "pathogen(s)": paths.replace(";", "+"), "unit": unit, "observed": fmt(obs),
+                      "model @5 partners/yr": fmt(model[5]), "model @15 partners/yr": fmt(model[15]),
+                      "implied partners/yr": f"{np.median(implied):.1f} ({np.quantile(implied, .05):.1f}–{np.quantile(implied, .95):.1f})",
+                      "strategy": strategy_label(t["strategy"]) if t["strategy"] in STRATEGY_POS else "PrEP + quarterly testing, no doxyPEP · realistic"})
+display(pd.DataFrame(rows_).set_index(["cohort", "pathogen(s)"])
+        .style.set_caption("Table 12.1. Observed cohort incidence vs the model (expected diagnosed infections at the cohort's screening interval), "
+                           "and the new-partner rate at which the model matches the observation."))
+''')
+
+md(r'''
 ## 13. Limitations carried into these results
 
 - **Oral sex.** No strategy uses barriers for oral sex, in any era. The heterosexual pools have a single any-site prevalence, with no separate throat prevalence, and kissing and oral–anal sex are not modelled. Oral-route bacterial STIs are probably understated, most of all in the heterosexual pools.
@@ -776,6 +841,7 @@ md(r'''
 - **What QALYs leave out.** The harm measure counts infections' own health consequences. It omits the burdens of the strategies themselves (PrEP and doxyPEP side effects and monitoring, antimicrobial resistance from doxyPEP, the cost and hassle of quarterly testing), stigma and disclosure burden from lifelong infections, and harm to partners.
 - **P(any) is overstated where pathogens saturate.** Pathogens are combined as independent after averaging over the encounter count, but all pathogens share each partnership's encounter count, which correlates them. With two HPV rows near saturation, P(any) is somewhat too high; expected infections and QALYs are unaffected.
 - **One kind of partner.** Every partner is new, each year; there are no ongoing or repeat partners, no concurrency, and the partner count is held fixed across strategies (no risk compensation).
+- **Absolute incidence is low against high-partner-number cohorts (§12b).** The model needs 30–60 new partners a year to reproduce the STI and HIV incidence seen in PrEP cohorts and trial control arms, so for people with many partners it probably understates risk several-fold. The comparisons between strategies may survive this (they are ratios on the same inputs), but the partner pool for such people should be a higher-prevalence network than the general-population surveys used here.
 - **No network effects.** 2026 partner-pool prevalence partly reflects everyone else's choices; that is the next model.
 ''')
 

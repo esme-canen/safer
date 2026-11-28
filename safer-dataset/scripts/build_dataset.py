@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.10).
+"""Build the Safer STI risk parameter dataset (v0.11).
 
 Writes data/parameters.csv and data/sources.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes.
@@ -821,6 +821,32 @@ P("anal_acts_fraction", G, "all", "all", "all", "all", "pert", 0.1, 0.3, 0.6, "f
 P("focal_age_at_hpv_vaccination", G, "all", "all", "all", "all", "point", "", 25, "", "years", "X", "user_scenario",
   "Age when the focal person was (or would be) vaccinated. Selects the prior-exposure band; above the licensed band it sets off_label.")
 
+# ---------------------------------------------------------------------------
+# 7. Validation targets (v0.11): observed incidence in cohorts, for the notebook's plausibility
+#    check. These rows are read by the notebook, not by the model; the notebook states which
+#    scenario, strategy and screening interval each cohort is compared with.
+# ---------------------------------------------------------------------------
+G = "validation"
+V = "per 100 person-years"
+P("observed_incidence", G, "chlamydia", "2016", "msm", "all", "pert", 42, 45, 48, V, "B", "traeger2019_prepx",
+  "PrEPX, Melbourne 2016-18: 2,981 mostly gay and bisexual men on daily PrEP, quarterly testing, mean follow-up 1.1 y; 1,434 chlamydia diagnoses.")
+P("observed_incidence", G, "gonorrhea", "2016", "msm", "all", "pert", 36, 39, 42, V, "B", "traeger2019_prepx", "PrEPX: 1,242 gonorrhoea diagnoses.")
+P("observed_incidence", G, "syphilis", "2016", "msm", "all", "pert", 7, 8, 9, V, "B", "traeger2019_prepx", "PrEPX: 252 syphilis diagnoses.")
+P("observed_incidence", G, "hiv", "2006", "msm", "all", "pert", 3.0, 3.9, 4.9, V, "A", "grant2010_iprex",
+  "iPrEx placebo arm, 2007-09 (MSM and transgender women, mostly Peru, Ecuador, Brazil; condoms and counselling provided): 3.9 per 100 PY. Interval is our approximation.")
+P("observed_incidence", G, "hiv", "2016", "msm", "all", "pert", 2.99, 4.7, 7.76, V, "B", "iprex_ole_2014",
+  "iPrEx OLE 2011-13: HIV incidence 4.7 per 100 PY among participants with no drug detected in dried blood spots (18 infections / 384 PY).")
+P("observed_quarterly_incidence_any", G, "chlamydia;gonorrhea;syphilis", "2026", "msm", "all", "pert", 0.26, 0.319, 0.38, "share of quarters with >=1 diagnosis", "A", "luetkemeyer2023",
+  "DoxyPEP trial 2020-22 (San Francisco, Seattle), standard-of-care arm of the PrEP cohort: >=1 bacterial STI in 82 of 257 quarterly visits (31.9%). Quarterly testing. Interval is our approximation.")
+P("observed_quarterly_incidence", G, "chlamydia", "2026", "msm", "all", "pert", 0.08, 0.121, 0.16, "share of quarters with a diagnosis", "A", "luetkemeyer2023",
+  "DoxyPEP trial, standard-of-care arm: chlamydia in 31 of 257 quarters (12.1%).")
+P("observed_incidence", G, "hsv2", "2006", "msw", "all", "pert", 0.85, 1.1, 1.45, V, "B", "herpevac_control_2013",
+  "Herpevac Trial for Women control arm, 2002-08 (US and Canada): 3,438 HSV-seronegative women 18-30 followed 20 months; HSV-2 incidence 1.1 per 100 PY (56 infections). Interval is our approximation.")
+P("observed_incidence", G, "chlamydia", "2006", "msw", "all", "pert", 2.5, 3.4, 4.6, V, "B", "popi_chlamydia_cohort",
+  "UK community cohort (POPI trial), 2004-06: 907 sexually active women 16-27 who tested negative at baseline, retested after ~1 year; 3.4 per 100 PY (6.6 among teenagers).")
+P("observed_incidence", G, "chlamydia", "2016", "msw", "all", "pert", 7.8, 8.2, 8.7, "per 100 women per year (modelled incidence, all women 15-24)", "B", "kreisel2021_ctng",
+  "Modelled US chlamydia incidence 2018: ~1.73 million infections among women 15-24, 8,219 per 100,000. Infections, not diagnoses, and the denominator includes women with no partners that year.")
+
 
 SOURCES = [
     ("definition", "Structural/definitional value (no empirical estimate needed).", ""),
@@ -930,6 +956,9 @@ SOURCES = [
     ("mmwr_adult_vax_2018", "Surveillance of vaccination coverage among adult populations - United States, 2018. MMWR Surveill Summ 2021;70(3) (HPV >=1 dose: women 19-26 52.8%, men 19-26 26.3%; HBV adults >=19 30.0%).", "https://www.cdc.gov/mmwr/volumes/70/ss/ss7003a1.htm"),
     ("nis_teen_2018", "National Immunization Survey-Teen 2018: HPV >=1 dose coverage among adolescents 13-17 (~68% overall). Figures from memory of the MMWR series; verify.", ""),
     ("nis_hbv_coverage", "National Immunization Survey: 3-dose hepatitis B coverage ~90% among children 19-35 months since the early 2000s. Figures from memory of the NIS series; verify.", ""),
+    ("traeger2019_prepx", "Traeger MW, et al. Association of HIV preexposure prophylaxis with incidence of sexually transmitted infections among individuals at high risk of HIV infection. JAMA 2019;321:1380-90 (PrEPX: 91.9 STIs per 100 PY).", "https://doi.org/10.1001/jama.2019.2947"),
+    ("herpevac_control_2013", "Epidemiology, clinical presentation, and antibody response to primary infection with HSV-1 and HSV-2 in young women (Herpevac Trial for Women control arm). Clin Infect Dis 2013;56:344-51 (HSV-2 1.1 per 100 PY).", "https://pmc.ncbi.nlm.nih.gov/articles/PMC3540038"),
+    ("popi_chlamydia_cohort", "Incidence of Chlamydia trachomatis infection in a community-based cohort of sexually active young women (POPI trial), England. Sex Transm Infect (3.4 per 100 PY; 6.6 in teenagers).", "https://openaccess.sgul.ac.uk/107366/"),
     ("kent2005_msm_sites", "Kent CK, et al. Prevalence of rectal, urethral, and pharyngeal chlamydia and gonorrhea detected in 2 clinical settings among men who have sex with men: San Francisco, 2003. Clin Infect Dis 2005;41:67-74 (~85% of rectal infections asymptomatic).", "https://pubmed.ncbi.nlm.nih.gov/15937765/"),
     ("barbee2021_pharyngeal_gc", "Barbee LA, et al. The duration of pharyngeal gonorrhea: a natural history study. Clin Infect Dis 2021;73:575-82 (median 16.3 weeks).", "https://pubmed.ncbi.nlm.nih.gov/33513222/"),
     ("bachmann2020_extragenital_naat", "Bachmann LH, et al. Extragenital NAAT performance for Chlamydia trachomatis and Neisseria gonorrhoeae (multi-assay evaluation leading to FDA clearance, 2019). Details from abstract.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7393578"),

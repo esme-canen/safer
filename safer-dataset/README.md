@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.10)
+# Safer — STI risk parameter dataset (v0.11)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -6,7 +6,9 @@ Population parameters are held fixed. Network feedback, meaning what happens if 
 
 Transmission is modeled from **acts and roles only** (receptive/insertive vaginal, receptive/insertive anal, giving/receiving fellatio and cunnilingus), with no sex or orientation. A population label enters in one place: the **partner pool**, which sets partner prevalence. Current scope: US partner pools of men who have sex with women (`msw`), women who have sex with men (`wsm`) and men who have sex with men (`msm`).
 
-**v0.10** replaces the arbitrary "very good" (95%) condom use with an explicit **adherence** dimension, and corrects a set of inconsistent rows (review pass 2).
+**v0.11** adds a `validation` group: observed incidence from cohorts (PrEPX, the DoxyPEP trial's standard-of-care arm, iPrEx and iPrEx OLE, the Herpevac control arm, the POPI chlamydia cohort, Kreisel 2021), read by the notebook's plausibility check (§12b) rather than by the model. `strategies.yaml` is now validated (strategy fields and modes, act profiles, site maps, scenarios), and `measured` rows must cite a source.
+
+**v0.10** replaced the arbitrary "very good" (95%) condom use with an explicit **adherence** dimension, and corrects a set of inconsistent rows (review pass 2).
 - Every decade ideal is written once in `strategies.yaml` and expanded at load time into `<name>_perfect` and `<name>_realistic`. Perfect = a condom on every vaginal and anal act (the consistent-use effectiveness rows then apply directly) and PrEP at high adherence; realistic = era- and pool-specific survey condom use (`condom_use_prob_realistic`, with new `msm` anal rows from NHBS) and PrEP at trial intention-to-treat efficacy (new `prep_efficacy_oral_typical` row for anal exposure, iPrEx). DoxyPEP and testing are the same at both levels until adherence data exist. `condom_use_prob_ideal` is gone.
 - `ideal_2006` now includes the HBV vaccine (ACIP recommended it for adults with more than one partner); `ideal_1996` does not.
 - The no-prevention baseline carries age-cohort vaccination (`vaccines: cohort`, new `vaccination_coverage` rows for a 25-year-old's infant HBV and adolescent HPV coverage by era and sex) instead of being unvaccinated.
@@ -34,8 +36,8 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 
 | File | Contents |
 |---|---|
-| `data/parameters.csv` | 325 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 134 sources (`source_id`, citation, URL/DOI) |
+| `data/parameters.csv` | 335 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 137 sources (`source_id`, citation, URL/DOI) |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `scripts/build_dataset.py` | Source of truth: regenerates both CSVs. Edit values here, not in the CSVs. |
 | `scripts/reference_model.py` | Validates the dataset, then runs the reference Bernoulli model over the heterosexual grid (4 eras × 11 strategies × 2 act profiles × 3 partner counts). It does not handle site-specific prevalence or multi-act profiles, so it skips the `msm` scenarios. Its pathogen list is fixed at the original eight, so it leaves out `hpv_other`. The full model is `lib/safer` in the parent repo. |
@@ -179,8 +181,8 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 
 | Grade | Meaning | Rows |
 |---|---|---|
-| A | RCT, national probability survey, regulatory fact | 41 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 77 |
+| A | RCT, national probability survey, regulatory fact | 44 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 84 |
 | C | Weak, old, single-site, derived or extrapolated | 83 |
 | X | Our conjecture or a scenario choice | 124 |
 
@@ -188,7 +190,7 @@ The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 121 |
+| measured | Taken directly from a source, possibly with a range we set | 131 |
 | derived | Computed from sourced numbers (the arithmetic is in the note) | 19 |
 | extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 84 |
 | assumed | No usable source; our judgment (the note says why) | 63 |
