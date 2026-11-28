@@ -277,7 +277,7 @@ for prof, pool in SCENARIOS:
 md(r'''
 ## 5. Risk of acquiring each pathogen
 
-The annual probability of acquiring each pathogen at 5 new partners a year, for each named scenario. Strategies are each pool's decade ideals in their own era, next to the 2026 no-prevention baseline, each at perfect adherence (filled dots) and realistic adherence (open dots, directly below). Dots are medians and lines are 90% intervals over parameter draws. The heatmaps and table further down use perfect adherence.
+The annual probability of acquiring each pathogen at 5 new partners a year, for each named scenario. Strategies are each pool's decade ideals in their own era, next to the 2026 no-prevention baseline, each at perfect adherence (filled dots) and realistic adherence (open dots, directly below). Dots are medians and lines are 90% intervals over parameter draws. The heatmaps below show both levels; the table further down uses perfect adherence.
 
 The axis is logarithmic and shared by all five charts, because the risks span about seven orders of magnitude: from below one in a million (heterosexual HIV under PrEP) to tens of percent (HPV). Trichomoniasis is transmitted only by vaginal sex in the model, so it is zero in the anal scenarios.
 
@@ -322,31 +322,47 @@ for prof, pool in SCENARIOS:
 ''')
 
 md(r'''
-The same medians side by side across scenarios. The colour scale is logarithmic. Blank cells are pathogens the scenario's acts cannot transmit in the model.
+The same medians side by side across scenarios, for the baseline and for the 2016 ideal and 2026 biomedical at perfect (top row) and realistic (bottom row) adherence. The colour scale is logarithmic. Blank cells are pathogens the scenario's acts cannot transmit in the model.
 ''')
 
 code(r'''
 from matplotlib.colors import LogNorm
 
-# Median annual risk per pathogen across the five scenarios, for three strategies
+# Median annual risk per pathogen across the five scenarios: the baseline, then the 2016 ideal and 2026 biomedical
+# at perfect (top row) and realistic (bottom row) adherence
 cols = [PROFILE_SHORT[p] for p, _ in SCENARIOS]
 med = all_risk["median"]
 norm = LogNorm(10 ** np.floor(np.log10(med[med > 0].min())), 10 ** np.ceil(np.log10(med.max())))
-fig, axes = plt.subplots(1, 3, figsize=(18, 5.8), sharey=True, gridspec_kw=dict(width_ratios=(1, 1, 1.12)))
-for ax, (s_key, title) in zip(axes, [("none", "No prevention (2026)"),
-                                     ("2016", "Each pool's 2016 ideal (2016)"),
-                                     (BIO, "2026 biomedical (no condoms)")]):
+
+def risk_table(select):
     t = {}
     for prof, pool in SCENARIOS:
         d = risk[prof]
-        sel = d[(d.era == "2016") & ~d.strategy.map(plots.is_realistic)] if s_key == "2016" else d[d.strategy == s_key]
-        t[PROFILE_SHORT[prof]] = sel.set_index("pathogen")["median"]
+        t[PROFILE_SHORT[prof]] = d[select(d)].set_index("pathogen")["median"]
     t = pd.DataFrame(t).loc[pathogen_order, cols]
     t.index = t.index.map(PATHOGEN_LABELS)
-    plots.heatmap(ax, t.where(t > 0), fmt=plots.pct, norm=norm, title=title, colorbar=ax is axes[-1],
+    return t
+
+is_2016 = lambda d, adh: (d.era == "2016") & (d.strategy.map(plots.strategy_adherence) == adh)
+panels = [
+    (0, 0, "No prevention (2026)", lambda d: d.strategy == "none"),
+    (0, 1, "Each pool's 2016 ideal · perfect adherence", lambda d: is_2016(d, "perfect")),
+    (0, 2, "2026 biomedical (no condoms) · perfect adherence", lambda d: d.strategy == BIO),
+    (1, 1, "Each pool's 2016 ideal · realistic adherence", lambda d: is_2016(d, "realistic")),
+    (1, 2, "2026 biomedical (no condoms) · realistic adherence", lambda d: d.strategy == "ideal_2026_biomedical_realistic"),
+]
+fig, axes = plt.subplots(2, 3, figsize=(18, 11), sharey=True, gridspec_kw=dict(width_ratios=(1, 1, 1.12)))
+axes[1, 0].axis("off")
+axes[1, 0].text(0.5, 0.5, "The baseline has no condoms or PrEP,\nso it has only one adherence level.",
+                ha="center", va="center", fontsize=10, color=plots.INK_2, transform=axes[1, 0].transAxes)
+for r_, c_, title, select in panels:
+    ax = axes[r_, c_]
+    t = risk_table(select)
+    plots.heatmap(ax, t.where(t > 0), fmt=plots.pct, norm=norm, title=title, colorbar=c_ == 2,
                   cbar_label="Median annual risk (log scale)", cbar_fmt=plots.pct)
-    ax.set_xticks(range(t.shape[1]), [c.replace(" (", "\n(") for c in t.columns], rotation=0, ha="center",
-                  fontsize=8.5)
+    ax.set_xticks(range(t.shape[1]), [c.replace(" (", "\n(").replace(" ", "\n", 1) for c in t.columns], rotation=0,
+                  ha="center", fontsize=8.5)
+    ax.tick_params(axis="y", labelleft=(c_ == 0 or (r_ == 1 and c_ == 1)))
 fig.tight_layout()
 plt.show()
 ''')
