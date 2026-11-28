@@ -277,7 +277,7 @@ for prof, pool in SCENARIOS:
 md(r'''
 ## 5. Risk of acquiring each pathogen
 
-The annual probability of acquiring each pathogen at 5 new partners a year, for each named scenario. Strategies are each pool's decade ideals in their own era, next to the 2026 no-prevention baseline. Dots are medians and lines are 90% intervals over parameter draws.
+The annual probability of acquiring each pathogen at 5 new partners a year, for each named scenario. Strategies are each pool's decade ideals in their own era, next to the 2026 no-prevention baseline, each at perfect adherence (filled dots) and realistic adherence (open dots, directly below). Dots are medians and lines are 90% intervals over parameter draws. The heatmaps and table further down use perfect adherence.
 
 The axis is logarithmic and shared by all five charts, because the risks span about seven orders of magnitude: from below one in a million (heterosexual HIV under PrEP) to tens of percent (HPV). Trichomoniasis is transmitted only by vaginal sex in the model, so it is zero in the anal scenarios.
 
@@ -293,14 +293,16 @@ def pathogen_risk_table(prof, pool, strategies):
         for k in run.pathogens:
             x = m[f"annual_{k}"]
             rows_.append(dict(profile=prof, strategy=s, era=e, pathogen=k,
-                              label=("No prevention (2026)" if s == "none" else strategy_label(s)),
+                              label=("No prevention (2026)" if s == "none" else strategy_label(s, adherence=False)),
                               median=np.median(x), p05=np.quantile(x, 0.05), p95=np.quantile(x, 0.95)))
     return pd.DataFrame(rows_)
 
 pathogen_order = ["hiv", "syphilis", "gonorrhea", "chlamydia", "trichomoniasis", "hsv2", "hbv", "hpv9v", "hpv_other"]
 risk, plotted = {}, {}
 for prof, pool in SCENARIOS:
-    native_ = sorted(((s, e) for s, e in model.native_strategies(pool, "perfect").items() if s != "none"), key=lambda x: (x[1], x[0]))
+    # each decade ideal at perfect then realistic adherence, in era order
+    native_ = sorted(((s, e) for s, e in model.native_strategies(pool).items() if s != "none"),
+                     key=lambda x: (x[1], plots.strategy_base(x[0]), plots.is_realistic(x[0])))
     strategies = [("none", "2026"), *native_]
     plotted[prof] = [s for s, _ in strategies]
     risk[prof] = pathogen_risk_table(prof, pool, strategies)
@@ -309,13 +311,13 @@ for prof, pool in SCENARIOS:
 all_risk = pd.concat(risk.values())
 floor = 10 ** np.floor(np.log10(all_risk.p05[all_risk.p05 > 0].min()))
 for prof, pool in SCENARIOS:
-    fig, ax = plt.subplots(figsize=(11, 10.5))
+    fig, ax = plt.subplots(figsize=(11, 17))
     plots.pathogen_risk(ax, risk[prof], plotted[prof], pathogen_order, floor=floor)
     ax.set_xlim(floor, 1)
     ax.set_xlabel(f"Probability of acquiring the pathogen in a year with {PARTNERS} new partners (log scale)")
     plots.legend_below(fig, ax, ncol=3)
     fig.suptitle(PROFILE_LABELS[prof], x=0.01, ha="left", fontsize=12, fontweight="bold")
-    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
     plt.show()
 ''')
 
@@ -337,7 +339,7 @@ for ax, (s_key, title) in zip(axes, [("none", "No prevention (2026)"),
     t = {}
     for prof, pool in SCENARIOS:
         d = risk[prof]
-        sel = d[d.era == "2016"] if s_key == "2016" else d[d.strategy == s_key]
+        sel = d[(d.era == "2016") & ~d.strategy.map(plots.is_realistic)] if s_key == "2016" else d[d.strategy == s_key]
         t[PROFILE_SHORT[prof]] = sel.set_index("pathogen")["median"]
     t = pd.DataFrame(t).loc[pathogen_order, cols]
     t.index = t.index.map(PATHOGEN_LABELS)

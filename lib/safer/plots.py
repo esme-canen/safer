@@ -184,7 +184,9 @@ def pct(v: float) -> str:
 def pathogen_risk(ax, df: pd.DataFrame, strategies: list[str], pathogens: list[str], floor: float | None = None,
                   title: str | None = None):
     """Grouped dot plot on a log axis: one group per pathogen (top to bottom), one row per strategy
-    within each group, median dot and 90% interval line in the strategy's colour.
+    within each group, median dot and 90% interval line in the strategy's colour. Realistic-adherence
+    strategies get an open circle and share their base strategy's colour and legend entry; when any
+    are present, two legend entries explain filled (perfect) and open (realistic).
 
     `df` has columns pathogen, strategy, label, median, p05, p95. Values below `floor` are clipped
     to it (default: the decade below the smallest positive p05); a group whose medians are all
@@ -210,17 +212,24 @@ def pathogen_risk(ax, df: pd.DataFrame, strategies: list[str], pathogens: list[s
             r = sub.loc[s]
             yi = top - i
             c = strategy_color(s)
+            hollow = is_realistic(s)
+            key = strategy_base(s)
+            label = None if (key in seen or hollow) else r.label
             if r["median"] <= 0:     # true zero: this strategy blocks the pathogen entirely
-                ax.plot(floor, yi, "<", ms=6, color=c, label=None if s in seen else r.label)
-                seen.add(s)
+                ax.plot(floor, yi, "<", ms=6, color=c, label=label)
+                seen.add(key) if not hollow else None
                 continue
             ax.plot([max(r.p05, floor), max(r.p95, floor)], [yi, yi], color=c, lw=2, alpha=0.55,
                     solid_capstyle="round")
             if r.p05 <= floor:
                 ax.plot(floor, yi, "<", ms=4, color=c, alpha=0.7)
-            ax.plot(max(r["median"], floor), yi, "o", ms=6.5, color=c, mec=SURFACE, mew=1.2,
-                    label=None if s in seen else r.label)
-            seen.add(s)
+            ax.plot(max(r["median"], floor), yi, "o", ms=6.5, color=SURFACE if hollow else c,
+                    mec=c if hollow else SURFACE, mew=1.6 if hollow else 1.2, label=label)
+            if not hollow:
+                seen.add(key)
+    if any(is_realistic(s) for s in strategies):
+        ax.plot([], [], "o", ms=6.5, color=INK_2, mec=SURFACE, mew=1.2, label="perfect adherence (filled)")
+        ax.plot([], [], "o", ms=6.5, color=SURFACE, mec=INK_2, mew=1.6, label="realistic adherence (open)")
     ax.set_yticks(centers, [PATHOGEN_LABELS.get(k, k) for k in pathogens])
     ax.tick_params(axis="y", length=0)
     ax.grid(axis="y", visible=False)
