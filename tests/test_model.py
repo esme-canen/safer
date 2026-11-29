@@ -524,3 +524,12 @@ def test_condom_effectiveness_conversion(ds):
     np.testing.assert_array_equal(m.condom_act_effectiveness("hsv2", "vaginal_receptive"), g("condom_effectiveness", "hsv2", act="vaginal_receptive"))
     raw = Model(ds, Options(n_draws=400, condom_scale="per_act"))
     np.testing.assert_array_equal(raw.condom_act_effectiveness("gonorrhea", "vaginal_receptive"), g("condom_effectiveness", "gonorrhea"))
+
+
+def test_row_descriptions_are_short_and_readable(ds):
+    """Plain-language labels used on the §10 tornado charts fit without truncation and carry
+    no raw identifiers."""
+    for r in ds.rows:
+        text = ds.describe(r)
+        assert len(text) <= 80, text
+        assert "_" not in text and ";" not in text, text

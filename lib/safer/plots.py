@@ -363,13 +363,13 @@ def p_better(ax, matrix: pd.DataFrame, title=None):
 
 
 def tornado(ax, sens: pd.DataFrame, title=None):
-    """Spearman rho per input row; label prefixed with the row's evidence grade."""
+    """Spearman rho per input row; plain-language label (`input`) prefixed with the row's evidence grade."""
     d = sens.iloc[::-1]
     y = np.arange(len(d))
     colors = [SLOTS[0] if r >= 0 else SLOTS[1] for r in d.rho]
     ax.barh(y, d.rho, color=colors, height=0.62, edgecolor=SURFACE, linewidth=1)
-    short = lambda l: l if len(l) <= 72 else l[:69] + "…"
-    ax.set_yticks(y, [f"[{q}] {short(l)}" for q, l in zip(d.quality, d.label)], fontsize=8.5)
+    labels = d["input"] if "input" in d else d.label
+    ax.set_yticks(y, [f"[{q}] {l}" for q, l in zip(d.quality, labels)], fontsize=8.5)
     ax.axvline(0, color=AXIS, lw=0.8)
     ax.grid(axis="y", visible=False)
     ax.tick_params(axis="y", length=0)

@@ -630,7 +630,7 @@ display(decomp_shares[["partner pool era", "harm rows era", "strategy"]].style.f
 md(r'''
 ## 10. What drives the answer: global sensitivity
 
-The Spearman rank correlation between each sampled dataset row and an output, across all draws. Rows are prefixed with their evidence grade. A high-|ρ| row graded **C** or **X** is where better research would most change the conclusions.
+The Spearman rank correlation between each sampled dataset row and an output, across all draws. Each row is labelled with what it is (parameter: pathogen, act or site, era, pool, host, where the row is keyed by them; no era means the row covers every era) and prefixed with its evidence grade. A high-|ρ| row graded **C** or **X** is where better research would most change the conclusions.
 
 Two outputs per scenario:
 1. the absolute QALY burden of the 2026 biomedical strategy;
@@ -659,7 +659,7 @@ for prof, pool in SCENARIOS:
     i16 = run.metrics(run.cell(prof, "2016", ideal(pool, "2016"), pool), PARTNERS)
     display(Markdown(f"**{PROFILE_LABELS[prof]}**: ratio of P(any ex-HPV), 2026 biomedical ÷ 2016 ideal"))
     display(analysis.sensitivity(run, bio["p_any_ex_hpv"] / i16["p_any_ex_hpv"], top=8)
-            [["label", "quality", "basis", "rho"]])
+            [["input", "quality", "basis", "rho"]])
 ''')
 
 md(r'''
@@ -677,6 +677,20 @@ Two alternatives, which together are the reference model's treatment:
 
 - **Per act**: VE multiplies each act's transmission probability, like a condom. HPV's per-act risk is high, so several encounters with an infected partner wear this protection down and it protects much less.
 - **Prior-exposure discount**: VE is multiplied by (1 − the share of 9v-type risk already acquired at vaccination age). This answers a different question: the protection of someone vaccinated at that age, counting types they may already have had. The prior-exposure fractions are grade X; the dataset's default age is 25.
+
+**Infections the person already has (not modelled).** Results are for someone susceptible: new HPV infections are not discounted for types the person already carries, or has cleared with some natural immunity. A rough bound, from the literature rather than this notebook:
+
+- About 10–15% of adults carry at least one 9v type at a time, usually one or two of the nine.
+- Natural immunity after clearance is partial in women and weak or absent in men.
+- Together these would block perhaps 10–20% of 9v-type risk in women, less in men, and more in people with many past partners.
+
+The discount scales every strategy's HPV risk by about the same factor. Someone carrying a type can't newly acquire it, vaccinated or not. The vaccine still protects against types a person has cleared: trial efficacy in women seropositive but DNA-negative for a type was high. So the discount lowers absolute HPV risk and P(any), but moves strategy comparisons only by HPV's share of the burden times that factor (§4). HPV is about half of the insertive-vaginal QALYs and under 5% of the MSM QALYs, so comparisons move by at most a few percent.
+
+Other pathogens need no discount:
+
+- **HPV reinfection after clearance** barely matters within one year, since infections take one to two years to clear.
+- **Curable STIs:** expected infections already count repeat infections. The model doesn't block a new infection while one is untreated, which overcounts by about the share of the year spent infected: a few percent.
+- **HIV, HSV-2 and hepatitis B:** results are for someone not already infected.
 ''')
 
 code(r'''
@@ -740,7 +754,7 @@ md(r'''
 - **Acts as uncertainty**: the reference model's treatment of `acts_per_partnership`. All partners in a draw share one act count, and there is no one-act floor.
 - **Acts median 2 / 5**: the between-partner distribution of encounters with its median moved from the assumed 3 (grade X) to 2 or 5.
 - **Independent eras**: the default couples rows that differ only by era (they share a quantile, as if era estimates share their systematic error, e.g. one survey method); this variant draws each era independently, which widens cross-era intervals and pulls P(beats) toward 50%.
-- **Known-positive partners excluded everywhere**: the reference model's treatment, where even the baseline excludes diagnosed HSV-2/HBV partners (finding 16).
+- **Known-positive partners excluded everywhere**: the reference model's treatment, where even the baseline excludes diagnosed HSV-2/HBV partners (finding 16). HPV partners are never excluded, by default or here. Most people don't know their HPV status, and knowing it rarely changes who people have sex with, so the HPV undiagnosed fraction is 1. Some people avoid partners with visible genital warts (HPV 6 and 11); that is not modelled.
 - **Testing-linked QALYs** (*conjecture*): the burden of curable infections scales with expected time untreated, relative to symptom-driven care alone. This credits screening in health terms. Li et al. QALYs already reflect typical US care, so treat it as an upper bound on testing's health value.
 ''')
 
@@ -886,7 +900,9 @@ md(r'''
 
 - **Oral sex.** No strategy uses barriers for oral sex, in any era. The heterosexual pools have a single any-site prevalence, with no separate throat prevalence, and kissing and oral–anal sex are not modelled. Oral-route bacterial STIs are probably understated, most of all in the heterosexual pools.
 - **Known-positive partners and the sexual-health conversation.** The conversation surfaces positive status from outbreaks and from testing (HIV, bacterial STIs, hepatitis B, HSV-2), but the model credits it only for HSV-2 and hepatitis B: HIV disclosure is assumed to happen regardless, and partners who tested positive for a bacterial STI are assumed to abstain until treated in every strategy. Its value in finding 16 is therefore a lower bound. Within that, the extra risk from diagnosed HSV-2 partners is small (~17% in 2026), because about 87% of people with HSV-2 have never been diagnosed. Suppressive HSV therapy and HBV antivirals in diagnosed partners are only roughly allowed for (grade X).
-- **Independence.** Interventions combine multiplicatively and independently, and pathogens are independent within a partner. In the MSM pool, a partner's site infections (urethral, rectal, pharyngeal) are also treated as independent. Real infections are positively correlated, so P(any) is somewhat overstated relative to expected infections.
+- **Independence.** Interventions combine multiplicatively and independently. Two kinds of clustering are not modelled:
+  - **Site clustering (MSM pool).** A partner's urethral, rectal and pharyngeal infections are independent in the model; in reality they cluster: someone with rectal gonorrhea is more likely to have it in the throat too. A one-off check, not in this notebook, held each site's prevalence fixed and clustered the infections (a mix of independent and fully nested site states). At 40% clustering it lowered MSM gonorrhea risk by 3–8%; at full clustering by 8–20%. Chlamydia and HPV moved less, QALYs by under 2%, and the bio-vs-2016 QALY ratios not at all to two decimals. Independence slightly overstates bacterial risk in the MSM scenarios but doesn't change the comparisons.
+  - **Co-infection across pathogens.** A partner with gonorrhea is more likely to have chlamydia too. This overstates P(any) and P(any excl. HPV); expected infections and QALYs add over pathogens and are unaffected.
 - **Per-act inputs** for HPV, HBV, trichomoniasis and syphilis are close to guesses; the syphilis prior spans 1–60%. §10 shows how much each matters.
 - **MSM partner pool.**
   - Chlamydia and gonorrhea site prevalence rests on one community-venue survey (NHBS 2017, 5 cities). Urethral prevalence is assumed, and pre-2016 eras are scaled.
@@ -898,7 +914,7 @@ md(r'''
 - **DoxyPEP at the cervicovaginal site** is extrapolated, with a lower bound of zero.
 - **Testing** affects only untreated days, not acquisition or burden, except in the conjectural testing-linked QALY variant.
 - **What QALYs leave out.** The harm measure counts infections' own health consequences. It omits the burdens of the strategies themselves (PrEP and doxyPEP side effects and monitoring, antimicrobial resistance from doxyPEP, the cost and hassle of quarterly testing), stigma and disclosure burden from lifelong infections, and harm to partners.
-- **P(any) is overstated where pathogens saturate.** Pathogens are combined as independent after averaging over the encounter count, but all pathogens share each partnership's encounter count, which correlates them. With two HPV rows near saturation, P(any) is somewhat too high; expected infections and QALYs are unaffected.
+- **Shared encounters.** All pathogens share a partnership's encounter count and which acts it includes, which correlates them. The model combines pathogens as independent after averaging over these. An exact one-off check, averaging jointly and with per-person vaccine immunity, moved P(any) by at most 1.1% (versatile anal, no prevention) and P(any excl. HPV) by under 0.5%. The shortcut stays; expected infections and QALYs are unaffected.
 - **One kind of partner.** Every partner is new, each year; there are no ongoing or repeat partners, no concurrency, and the partner count is held fixed across strategies (no risk compensation).
 - **Absolute incidence is low against high-partner-number cohorts (§12b).** The model needs 30–60 new partners a year to reproduce the STI and HIV incidence seen in PrEP cohorts and trial control arms, so for people with many partners it probably understates risk several-fold. The comparisons between strategies may survive this (they are ratios on the same inputs), but the partner pool for such people should be a higher-prevalence network than the general-population surveys used here.
 - **No network effects.** 2026 partner-pool prevalence partly reflects everyone else's choices; that is the next model.

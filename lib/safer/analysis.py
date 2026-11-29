@@ -48,7 +48,7 @@ def p_better_matrix(run: Run, cells: dict[str, Cell], metric: str, partners: flo
                          for r in names], index=names, columns=names)
 
 
-SENS_COLUMNS = ["row", "label", "param_id", "pathogen", "era", "population", "host", "act", "quality", "basis", "rho"]
+SENS_COLUMNS = ["row", "label", "input", "param_id", "pathogen", "era", "population", "host", "act", "quality", "basis", "rho"]
 
 
 def sensitivity(run: Run, output: np.ndarray, top: int | None = 20, min_abs: float = 0.0) -> pd.DataFrame:
@@ -95,6 +95,8 @@ def sensitivity(run: Run, output: np.ndarray, top: int | None = 20, min_abs: flo
             grouped.append(first.to_frame().T)
         df = pd.concat(grouped, ignore_index=True)
         df["rho"] = df.rho.astype(float)
+    if len(df):
+        df["input"] = [ds.describe(r) for r in df.to_dict("records")]
     df = df[df.rho.abs() >= min_abs].assign(abs_rho=lambda d: d.rho.abs())
     df = df.sort_values("abs_rho", ascending=False).drop(columns="abs_rho").reset_index(drop=True)
     return df.head(top) if top else df

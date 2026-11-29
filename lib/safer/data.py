@@ -105,6 +105,79 @@ class Dataset:
             parts.append(v)
         return " | ".join(parts)
 
+    PARAM_TEXT = {
+        "acts_per_partnership": "Encounters per partner", "anal_acts_fraction": "Share of encounters with anal sex",
+        "oral_acts_fraction": "Share of encounters with oral sex", "p_partnership_includes_anal": "Partnerships with anal sex",
+        "p_partnership_includes_oral": "Partnerships with oral sex", "bacterial_test_sensitivity": "Test sensitivity",
+        "syphilis_test_sensitivity": "Test sensitivity", "trich_test_sensitivity": "Test sensitivity",
+        "condom_effectiveness": "Condom effectiveness", "condom_use_prob_realistic": "Realistic condom use",
+        "days_to_treatment_if_symptomatic": "Days to treatment if symptomatic",
+        "diagnosed_relative_transmission": "Transmission by diagnosed partners", "doxypep_efficacy": "DoxyPEP efficacy",
+        "focal_age_at_hpv_vaccination": "Age at HPV vaccination", "hpv_prior_exposure_fraction_le18": "Prior exposure, vaccinated ≤18",
+        "hpv_prior_exposure_fraction_19_26": "Prior exposure, vaccinated 19–26",
+        "hpv_prior_exposure_fraction_27_45": "Prior exposure, vaccinated 27–45",
+        "hpv_vaccine_efficacy_naive": "HPV vaccine efficacy", "hpv_vaccine_type_coverage": "HPV vaccine type coverage",
+        "p_symptomatic": "Share symptomatic", "per_act": "Per-act transmission",
+        "prep_efficacy_lenacapavir": "Lenacapavir efficacy", "prep_efficacy_oral_high_adherence": "PrEP efficacy (high adherence)",
+        "prep_efficacy_oral_typical": "PrEP efficacy (typical)", "prevalence": "Partner prevalence",
+        "ps_rate_per_100k": "Reported P&S rate", "qaly_loss_per_infection": "QALYs lost per infection",
+        "serology_sensitivity": "Serology sensitivity", "serology_specificity": "Serology specificity",
+        "syphilis_underascertainment": "Under-ascertainment", "undiagnosed_fraction": "Share undiagnosed",
+        "undiagnosed_infectivity_multiplier": "Infectiousness if undiagnosed",
+        "untreated_duration_years": "Untreated duration", "vaccination_coverage": "Cohort vaccine coverage",
+        "vaccine_efficacy": "Vaccine efficacy",
+    }
+    PATHOGEN_TEXT = {"hiv": "HIV", "hsv2": "HSV-2", "hbv": "hepatitis B", "hpv9v": "9v HPV", "hpv_other": "other HPV",
+                     "chlamydia": "chlamydia", "gonorrhea": "gonorrhea", "syphilis": "syphilis",
+                     "trichomoniasis": "trichomoniasis"}
+    POOL_TEXT = {"msm": "MSM pool", "msw": "MSW pool", "wsm": "WSM pool"}
+    HOST_TEXT = {"m": "men", "f": "women"}
+
+    def _acts_text(self, param_id: str, v: str) -> str:
+        groups = self.config["condom_act_groups"]
+        if v in groups:
+            return f"{v} sex"
+        acts = set(v.split(";"))
+        if param_id in ("prevalence", "ps_rate_per_100k"):
+            for site, a in self.config.get("partner_source_sites", {}).items():
+                if set(a) == acts:
+                    return f"partner {site}"
+        parts = [a.split("_") for a in v.split(";")]        # (kind, role)
+        if len(acts) == 1:
+            kind, role = parts[0]
+            return f"{role} {kind}" if kind in ("vaginal", "anal") else f"{kind} {role}"
+        for mapping, suffix in ((groups, " sex"), (self.config["exposure_sites"], "")):
+            covered = [k for k, a in mapping.items() if set(a) <= acts]
+            if covered and set().union(*(set(mapping[k]) for k in covered)) == acts:
+                return "/".join(covered) + suffix
+        kinds, roles = [k for k, _ in parts], {r for _, r in parts}
+        if len(roles) == 1:
+            role = roles.pop()
+            return f"{role} {'/'.join(kinds)}" if role in ("receptive", "insertive") else f"{'/'.join(kinds)} {role}"
+        if len(set(kinds)) == 1:
+            return f"{kinds[0]}, either role"
+        return f"{len(acts)} act types"
+
+    def describe(self, fields: dict) -> str:
+        """Plain-language label for a row (or a collapsed group of era rows, `era` joined by ';'):
+        what the parameter is, then pathogen, act or site, era, pool and host where they are keyed."""
+        pid = fields["param_id"]
+        name = self.PARAM_TEXT.get(pid, pid.replace("_", " ").capitalize())
+        ctx = []
+        if fields["pathogen"] != "all":
+            ks = fields["pathogen"].split(";")
+            ctx.append("/".join(self.PATHOGEN_TEXT.get(k, k) for k in ks) if len(ks) <= 3 else f"{len(ks)} pathogens")
+        if fields["act"] != "all":
+            ctx.append(self._acts_text(pid, fields["act"]))
+        eras = fields["era"].split(";")
+        if fields["era"] != "all" and len(eras) < len(self.eras):
+            ctx.append(eras[0] if len(eras) == 1 else f"{eras[0]}–{eras[-1]}")
+        if fields["population"] != "all":
+            ctx.append(self.POOL_TEXT.get(fields["population"], fields["population"]))
+        if fields["host"] != "all":
+            ctx.append(self.HOST_TEXT.get(fields["host"], fields["host"]))
+        return name + (": " + ", ".join(ctx) if ctx else "")
+
     # ------------------------------------------------------------ validation
     def validate(self) -> list[str]:
         """Return a list of problems (empty if the dataset is usable)."""
