@@ -1,10 +1,29 @@
-# Safer — STI risk parameter dataset (v0.16)
+# Safer — STI risk parameter dataset (v0.18)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
 For that model, population parameters are held fixed. Since v0.13 the dataset also feeds a second model, the **network model** (`network.ipynb` in the parent repo), which asks how risk depends on how many partners someone has and who they are. Its inputs are the `network` group, `data/network.yaml` and `data/validation_targets.csv`.
 
 Transmission is modeled from **acts and roles only** (receptive/insertive vaginal, receptive/insertive anal, giving/receiving fellatio and cunnilingus), with no sex or orientation. A population label enters in one place: the **partner pool**, which sets partner prevalence. Current scope: US partner pools of men who have sex with women (`msw`), women who have sex with men (`wsm`) and men who have sex with men (`msm`).
+
+**v0.18** applies the five value corrections that the v0.17 review found (the project owner's decision), each with the best source located:
+- **MSM realistic condom use** now comes from CDC's National HIV Behavioral Surveillance reports, which give condom use among most-recent encounters that included anal sex: 58% with casual partners in 2008, 44% in 2014 and 20% in 2023 (HIV-negative men). The rows are 0.58 (2006), 0.45 (2016) and 0.20 (2026; it was an assumed 0.40), with 0.65 assumed for 1996. The old values (0.65, 0.55) were 1 − "condomless anal sex at last sex", a share of all men, a quarter of whose last encounters included no anal sex.
+- **Condom effectiveness against gonorrhea and chlamydia** is on the risk-ratio scale the model uses: gonorrhea 0.44 (Warner 2004's adjusted odds ratio converted at its 43% baseline), chlamydia 0.50 (between that and Niccolai 2005's crude 0.61 for chlamydia alone). Both were 0.58, which is 1 − Warner's odds ratio.
+- **HSV-2 per act** spans the two measurements, which differ about 30-fold: a lognormal with Wald 2001 (8.9 per 10,000 acts, male to female) at the 2.5th percentile and Magaret 2016 (28.5 per 1,000) at the 97.5th, median 5 per 1,000. The female-to-male row is built the same way (median 5 per 10,000), and the two anal rows keep their earlier ratios to the vaginal rows. The medians are about 3–6 times the old modes.
+- **MSM partners' anal 9-valent-type HPV prevalence**: the measured 45.7% (Meites 2016), was an assumed 30%. The 2026 row keeps its ×0.8 for vaccination (36.6%).
+- **Gonorrhea per act, male to female**: range 0.21–0.79 (the binomial interval for Platt 1983's 6 of 12), was 0.4–0.73. Mode unchanged at 0.5.
+- New sources: `nhbs_msm_2008` (MMWR Surveill Summ 60(14)), `nhbs_msm_2014` and `nhbs_msm_2023` (HIV Surveillance Special Reports 15 and 37; mirrored, the 2023 one as the text of its Table 6 because the report is a 27 MB file) and `niccolai2005` (checked against its abstract only).
+
+**v0.17** is a review of every cited figure against the full texts collected in v0.15–v0.16. It changes grades, `basis` labels, citations and notes; **no sampled value changes**, so model results are the same as v0.16. The review also found inputs whose values should change; v0.18 applies the five that matter, and the smaller ones are listed under "Open after the v0.17 review" below.
+- **Verified, `+` removed**: Wald 2001, Fleming 1997, Magaret 2016, Winer 2006, Kelley 2024, Luetkemeyer 2023, Joura 2015, Lunny 2015, Patel 2014 (acute-infection ratio), Burchell 2006, Goldstone 2011 and both American Men's Internet Survey papers.
+- **Wrong attributions corrected**:
+  - The share of people with HSV-2 who have never been diagnosed (87%) was cited to the NCHS data brief for 2015–16, which reports prevalence only. It is Fanfair 2013's figure for NHANES 2007–2010 (87.4%; 90.7% in 1988–94), so the 2016 row is now marked extrapolated.
+  - `screening_class_or` quoted odds ratios that are not in the Sonnenberg 2013 paper it cited. Woodhall 2015 (also Natsal-3) has chlamydia testing by number of partners; its crude odds ratios give 1.5–1.65 per class step against the mode of 1.7.
+  - `hpv_msm_sites` is Kahn 2019, a study of young MSM *with HIV* (now `kahn2019_hpv_msm_hiv`). `nhanes_nonvaccine_hpv` and `markowitz2022_hpv_ve` were the same paper (now `rosenblum2022_hpv`). `tuite2014_syph_cea` is Chesson 2016 (now `chesson2016_syph_cea`).
+  - The 1996 STD surveillance report could not be found; the chlamydia clinic-positivity figure now comes from the 1997 report (`cdc_std_1997`, mirrored), and `cdc_std_1996` is gone.
+- **Secondhand sources marked `+`** (primaries queued in the parent repo's `CLAUDE.md`): gonorrhea per-act values (Kirkcaldy 2019's review; the anal and oral values are a model calibration by Hui 2015, so their basis is now `derived`, not `measured`), symptomatic fractions (Chesson 2021's model inputs), QALYs per HIV infection (Farnham 2013 via Chesson 2016), chlamydia duration in women (Price 2013 via Lewis 2017), chronic hepatitis B prevalence and awareness (NHANES analyses via CDC's 2023 recommendation). `platt1983` (gonorrhea, male to female: 6 of 12 women infected after one exposure) and `fanfair2013` were checked against their PubMed abstracts only.
+- **Grades**: HSV-2 per act, male to female (one study, 26 events) B → C; HPV condom effectiveness (82 university women) B → C; chlamydia and gonorrhea NAAT sensitivity B → C and `extrapolated` (Lunny 2015 measured self- against clinician-collected samples, not sensitivity against true infection); symptomatic fractions B → C; syphilis untreated duration and pre-NAAT trichomoniasis test sensitivity, which have no source, C → X. Oral PrEP efficacy for anal sex (iPrEx) is `measured`, not `extrapolated`.
+- Notes now say what each study measured where that differs from what the model uses (Warner 2004's odds ratio and comparison group; Paz-Bailey 2016's denominator; Meites 2016's anal 9-valent-type prevalence of 45.7% against our assumed 30%).
 
 **v0.16** goes back to primary sources. Sources that reported a study secondhand (a news item, an earlier research report, a summary) are replaced by the study itself, and each figure was checked against it:
 - **Syphilis per-act transmission** was PERT(0.01, 0.15, 0.6), from an unsourced note that read the observed 9–64% *per partnership* as per act. It is now derived from the observed per-partnership probability, PERT(0.3, 0.6, 0.8) (Garnett 1997; Schober 1983; Stoltey 2015), converted to the per-act value that reproduces it over the model's encounters per new partner: PERT(0.087, 0.258, 0.479). Gray 2010's 1–2% per act is the same observation spread over an assumed 50–100 acts a year, so it is not used as a separate estimate. Mean per-act transmissibility rises about a third; the top of the range falls.
@@ -64,7 +83,7 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 | File | Contents |
 |---|---|
 | `data/parameters.csv` | 376 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 149 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
+| `data/sources.csv` | 154 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
 | `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `data/network.yaml` | Network model configuration: systems and sides, activity classes, behaviour types, validation cohorts (v0.13) |
@@ -215,17 +234,17 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 | Grade | Meaning | Rows |
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 45 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 89 |
-| C | Weak, old, single-site, derived or extrapolated | 102 |
-| X | Our conjecture or a scenario choice | 140 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 77 |
+| C | Weak, old, single-site, derived or extrapolated | 113 |
+| X | Our conjecture or a scenario choice | 141 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 128 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 47 |
-| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 86 |
+| measured | Taken directly from a source, possibly with a range we set | 118 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 55 |
+| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 88 |
 | assumed | No usable source; our judgment (the note says why) | 76 |
 | scenario | Project choices (age at vaccination, HIV disclosure) | 2 |
 | definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections, undiagnosed fraction of curable STIs) | 37 |
@@ -243,7 +262,7 @@ The `basis` column says how each value was obtained:
 5. **HIV and syphilis prevalence in the `msw` pool.** National male figures include MSM, so these values are derived.
 6. **The `msm` pool.**
    - Chlamydia and gonorrhea site prevalence rests on one community-venue survey (NHBS 2017, 5 cities). That survey did not test urethral sites, so urethral prevalence is assumed (grade X). Earlier eras are scaled from 2016.
-   - Anal 9v-HPV, anal non-vaccine high-risk HPV and chronic HBV prevalence are assumed.
+   - Anal 9v-HPV prevalence is measured in one two-city sample of men aged 18–26 (Meites 2016); anal non-vaccine high-risk HPV and chronic HBV prevalence are assumed.
    - 1996 HIV and syphilis values are extrapolated: from the 1997–98 Urban Men's Health Study, and from CDC's estimate that MSM had near-zero syphilis cases in 1998.
    - The pool is MSM in general, not specifically men seeking new partners.
 7. **Oral-route transmission.**
@@ -256,6 +275,18 @@ The `basis` column says how each value was obtained:
    - Heterosexual surveys stop at "five or more" partners, and there is no validation target for heterosexual people with many partners.
    - ARTnet is an online convenience sample and reports quartiles and a mean, not the upper tail.
    - Three of the five validation sources are Australian or British.
+
+## Open after the v0.17 review
+
+v0.18 applied the review's five main corrections. These smaller ones are still open; none moved a headline number in a trial run:
+
+- `screening_class_or`: mode 1.7 → about 1.6 (Woodhall 2015's crude odds ratios give 1.5–1.65 per class step).
+- HSV-2 prevalence in men, 1996: 17% (derived) → the measured 17.8% (Fleming 1997).
+- QALYs per HSV-2 infection: upper bound 0.08 → 0.09 (You 2023's HSV-2-specific interval).
+- QALYs per syphilis infection for MSM: 0.06 (Lee 2022) instead of the all-population 0.09. Needs a pool-keyed row.
+- Condom effectiveness against HIV for insertive anal sex: 62.9% (46.3–74.3%) against 72.3% for receptive (Smith 2015). Now one row at 0.72.
+- Non-vaccine high-risk anal HPV prevalence in MSM (assumed 22%) is consistent with Meites 2016 under independence (about 24%), but type-specific data would replace the assumption.
+- Condom use among last anal encounters is by partner type only in the 2008 NHBS report; the 2014 and 2023 values are for any partner, and all three stand in for per-act use with new partners.
 
 ## Regenerating
 

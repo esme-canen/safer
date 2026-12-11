@@ -36,49 +36,49 @@ md(r'''
 ''')
 
 md(r'''
-## Findings so far (dataset v0.16, default seed)
+## Findings so far (dataset v0.18, default seed)
 
 Medians with 90% intervals over parameter draws unless stated. "Any STI" here means any of chlamydia, gonorrhea, syphilis and (heterosexual only) trichomoniasis. Ratios between kinds of partner are more trustworthy than the percentages: see finding 5.
 
 1. **Risk rises far more slowly than partner count.**
-   - In PrEPX, men with more than 50 casual anal partners in six months had 2.47 times the STI rate of men with 1–5. A model in which every partner adds equal exposure gives 40.4 (Table 3.1).
+   - In PrEPX, men with more than 50 casual anal partners in six months had 2.47 times the STI rate of men with 1–5. A model in which every partner adds equal exposure gives 40.5 (Table 3.1).
    - Exposure that rises as (partners)^γ fits with γ = 0.30 (95% range 0.225–0.35). Three data sets not used in the fit prefer 0.30 (NHANES), 0.36 (Natsal-3) and 0.23 (Health in Men) (Table 3.2).
-   - In the model, people with 20 new partners a year have 1.65 (1.45–1.97) times the risk of people with 2 among MSM who test quarterly and use no condoms, 2.25 (1.79–3.55) times among women and 2.32 (1.79–3.91) times among men with no routine testing (Table 6.1).
+   - In the model, people with 20 new partners a year have 1.66 (1.46–1.99) times the risk of people with 2 among MSM who test quarterly and use no condoms, 2.25 (1.79–3.55) times among women and 2.32 (1.79–3.91) times among men with no routine testing (Table 6.1).
    - This describes how people with many partners differ from people with few. It is not what happens to one person who adds partners and changes nothing else.
 
 2. **Who your partners are matters at least as much as how many** (Table 7.1: expected infections relative to the usual mix of partners, for someone with 5 new partners a year).
-   - *Their partner count.* MSM: 0.48 (0.32–0.66) if every partner has 0–1 new partners a year, 1.40 (1.05–1.97) if every partner has 50 or more. Women: 0.47 (0.22–0.69) to 2.17 (1.70–3.04). Men: 0.56 (0.29–0.78) to 2.28 (1.65–3.44).
-   - *Their routine.* MSM: partners with no routine testing 1.60 (1.45–1.81); partners who test quarterly 0.41 (0.33–0.51); partners who test quarterly and take doxyPEP 0.18 (0.12–0.26). Heterosexual: partners who test yearly 0.62 (0.51–0.74) for women and 0.54 (0.42–0.67) for men.
-   - *Their last negative test.* Seven days ago: 0.17 (0.13–0.21) for MSM, 0.16 (0.11–0.25) for women, 0.10 (0.07–0.13) for men. Ninety days ago: 0.62 (0.52–0.71), 0.59 (0.46–0.72), 0.39 (0.30–0.49). A year ago: 0.88 (0.81–0.93), 0.79 (0.69–0.89), 0.78 (0.65–0.89). A recent test is worth a lot and wears off within a year.
+   - *Their partner count.* MSM: 0.48 (0.32–0.66) if every partner has 0–1 new partners a year, 1.39 (1.04–1.96) if every partner has 50 or more. Women: 0.47 (0.22–0.69) to 2.17 (1.70–3.04). Men: 0.56 (0.29–0.78) to 2.28 (1.65–3.44).
+   - *Their routine.* MSM: partners with no routine testing 1.60 (1.45–1.81); partners who test quarterly 0.40 (0.32–0.50); partners who test quarterly and take doxyPEP 0.17 (0.12–0.25). Heterosexual: partners who test yearly 0.62 (0.51–0.74) for women and 0.54 (0.42–0.67) for men.
+   - *Their last negative test.* Seven days ago: 0.17 (0.13–0.21) for MSM, 0.16 (0.11–0.25) for women, 0.10 (0.07–0.13) for men. Ninety days ago: 0.62 (0.53–0.72), 0.59 (0.46–0.72), 0.39 (0.30–0.49). A year ago: 0.88 (0.81–0.93), 0.79 (0.69–0.89), 0.78 (0.65–0.89). A recent test is worth a lot and wears off within a year.
 
 3. **One ongoing partner who has other partners can carry as much risk as several new ones; a tested closed group carries very little** (Table 8.1).
-   - MSM, quarterly testing: five new partners a year 49% (38%–60%). One ongoing partner who has 5–9 new partners a year and no routine testing: 49% (38%–61%) a year. One ongoing partner with 0–1: 21% (14%–30%).
+   - MSM, quarterly testing: five new partners a year 48% (37%–59%). One ongoing partner who has 5–9 new partners a year and no routine testing: 49% (38%–61%) a year. One ongoing partner with 0–1: 21% (14%–30%).
    - Women, no routine testing: five new partners a year 16% (10%–27%). One ongoing partner with 5–9 partners in the last year: 19% (12%–33%) a year.
-   - A member of a closed group: 8.3% (5.5%–12.1%) once if they were not tested on joining and 0.7% (0.4%–1.3%) if they tested negative (MSM; partner had 20–49 partners a year before). For women, 10.1% (6.8%–16.0%) and 0.8% (0.5%–1.4%).
+   - A member of a closed group: 7.9% (5.3%–11.6%) once if they were not tested on joining and 0.7% (0.4%–1.3%) if they tested negative (MSM; partner had 20–49 partners a year before). For women, 10.1% (6.8%–16.0%) and 0.8% (0.5%–1.4%).
 
 4. **Absolute levels** (Tables 6.1, 6.2), to be read with finding 5.
-   - MSM, quarterly testing, no condoms: 32% (24%–41%) a year at 1 new partner, 49% (38%–60%) at 5, 76% (61%–88%) at 50. With doxyPEP, 25% (18%–35%) at 5.
+   - MSM, quarterly testing, no condoms: 31% (23%–40%) a year at 1 new partner, 48% (37%–59%) at 5, 74% (60%–87%) at 50. With doxyPEP, 25% (18%–35%) at 5.
    - Women, no routine testing: 9% (6%–12%) at 1, 16% (10%–27%) at 5, 33% (19%–62%) at 50. Men: 10% (6%–16%), 20% (12%–34%), 40% (22%–73%).
-   - At 5 partners, gonorrhea leads for MSM (37%, against 17% for chlamydia and 1.3% for syphilis); trichomoniasis and chlamydia lead for heterosexual men and women.
+   - At 5 partners, gonorrhea leads for MSM (36%, against 16% for chlamydia and 1.3% for syphilis); trichomoniasis and chlamydia lead for heterosexual men and women.
    - The one-partner levels are high because the calibration loads everything that goes with being sexually active onto each reported new partner (§6).
 
 5. **Validation is mixed: gradients fit, levels often do not** (Tables 5.1, 5.2).
-   - *Gradients.* PrEPX hazard ratios 1.50 / 1.85 / 2.41 / 3.11 modelled against 1.54 / 2.19 / 2.32 / 2.47 observed (these set γ). Not fitted: NHANES chlamydia prevalence at one and at two or more partners 1.77% / 4.11% against 1.4% / 3.2%; Natsal-3 women 1.50% / 3.23% / 3.92% against 1.1% / 3.2% / 3.7%.
-   - *Levels that fit.* PrEPX gonorrhea: pharyngeal 21.0 against 19.7 diagnoses per 100 person-years, rectal 17.6 against 22.6.
-   - *Levels that do not.* PrEPX urethral gonorrhea 21.1 against 7.3; rectal chlamydia 11.5 against 34.3; syphilis 1.5 against 8.0. DoxyPEP standard-care arm, share of quarterly visits with a diagnosis: gonorrhea 14.5% against 20.2%, chlamydia 6.9% against 12.1%, syphilis 0.56% against 2.7%. Health in Men: urethral gonorrhea 2.6–4.8 times too high, chlamydia at 0.38–0.67 of observed. Natsal-3 men with up to two partners: 3–5 times too high.
-   - Of the 37 level targets, 19 are within a factor of two.
+   - *Gradients.* PrEPX hazard ratios 1.50 / 1.85 / 2.41 / 3.11 modelled against 1.54 / 2.19 / 2.32 / 2.47 observed (these set γ). Not fitted: NHANES chlamydia prevalence at one and at two or more partners 1.77% / 4.11% against 1.4% / 3.2%; Natsal-3 women 1.50% / 3.23% / 3.91% against 1.1% / 3.2% / 3.7%.
+   - *Levels that fit.* PrEPX gonorrhea: pharyngeal 20.4 against 19.7 diagnoses per 100 person-years, rectal 17.6 against 22.6.
+   - *Levels that do not.* PrEPX urethral gonorrhea 20.7 against 7.3; rectal chlamydia 11.1 against 34.3; syphilis 1.5 against 8.0. DoxyPEP standard-care arm, share of quarterly visits with a diagnosis: gonorrhea 14.2% against 20.2%, chlamydia 6.5% against 12.1%, syphilis 0.55% against 2.7%. Health in Men: urethral gonorrhea 2.6–4.7 times too high, chlamydia at 0.38–0.70 of observed. Natsal-3 men with up to two partners: 3–5 times too high.
+   - Of the 37 level targets, 20 are within a factor of two.
 
-6. **Partners are only modestly riskier than average people** (Tables 4.3, 4.1). The partners of the most active MSM have 1.37 (1.15–1.95) times the average gonorrhea prevalence; for heterosexual people in the top class the figure is 1.5–2.1. So a riskier partner pool does not by itself explain why the strategy notebook's risks are too low for people with many partners. Here the gap is closed by the calibration multiplier κ, which is about 4–9 and has no clean interpretation.
+6. **Partners are only modestly riskier than average people** (Tables 4.3, 4.1). The partners of the most active MSM have 1.37 (1.15–1.94) times the average gonorrhea prevalence; for heterosexual people in the top class the figure is 1.5–2.1. So a riskier partner pool does not by itself explain why the strategy notebook's risks are too low for people with many partners. Here the gap is closed by the calibration multiplier κ, which is about 4–9 and has no clean interpretation.
 
-7. **An unfitted check that fails: the model under-produces rectal infection in MSM** (Table 4.2). Modelled against surveyed rectal prevalence: chlamydia 3.9% against 6.7%, gonorrhea 2.9% against 4.2%. Urethral prevalence comes out higher than the survey value, but NHBS did not test urethral sites, so that survey value is an assumption. Dataset v0.14 replaced the assumed rectal durations with measured ones (ExGen); that made the gonorrhea split worse, so durations are not the explanation. Dataset v0.16 raised the receptive anal chlamydia per-act value (mode 6% → 10%, now extrapolated from vaginal sex because the cited anal estimate did not exist); rectal chlamydia rose from 3.2% to 3.9%, still well short. The suspects are rectal acquisition: the anal per-act values (one from a conference abstract) and routes the model leaves out (oral–anal sex, saliva).
+7. **An unfitted check that fails: the model under-produces rectal infection in MSM** (Table 4.2). Modelled against surveyed rectal prevalence: chlamydia 4.0% against 6.7%, gonorrhea 3.1% against 4.2%. Urethral prevalence comes out higher than the survey value, but NHBS did not test urethral sites, so that survey value is an assumption. Dataset v0.14 replaced the assumed rectal durations with measured ones (ExGen); that made the gonorrhea split worse, so durations are not the explanation. Dataset v0.16 raised the receptive anal chlamydia per-act value (mode 6% → 10%, now extrapolated from vaginal sex because the cited anal estimate did not exist); rectal chlamydia rose from 3.2% to 3.9% then (4.0% now), still well short. The suspects are rectal acquisition: the anal per-act values (one from a conference abstract) and routes the model leaves out (oral–anal sex, saliva).
 
-8. **What drives the answers** (Table 9.1). The partner-count gradient depends on γ (rank correlation +0.87) and on like-with-like mixing (+0.40), which is an assumption. The comparison between partners with many and few partners depends on γ (+0.65), the screening gradient (−0.44) and mixing (+0.42). Women's risk at 5 partners depends most on mixing (+0.56). The MSM level depends most on MSM gonorrhea prevalence at the throat and rectum (+0.40, +0.37) and on how long urethral chlamydia lasts untreated (−0.35).
+8. **What drives the answers** (Table 9.1). The partner-count gradient depends on γ (rank correlation +0.87) and on like-with-like mixing (+0.39), which is an assumption. The comparison between partners with many and few partners depends on γ (+0.65), the screening gradient (−0.45) and mixing (+0.42). Women's risk at 5 partners depends most on mixing (+0.56). The MSM level depends most on MSM gonorrhea prevalence at the throat and rectum (+0.40, +0.38) and on how long urethral chlamydia lasts untreated (−0.34).
 
 9. **The agent-based check supports the pattern, and shows how fragile the level is** (Tables 10.1, 10.2).
-   - Far from the epidemic threshold, simulated prevalence is 0.92–1.00 of the solved value (the 0.92 is women's throat chlamydia, at 0.4% prevalence: about 80 simulated people).
-   - At calibrated values, prevalence changes by 10–13% for each 1% change in transmission. Run with the model's own assumptions, the simulation gives 0.68 of the model's prevalence, and a 1% rise in κ restores it.
-   - Spreading a partnership's encounters a week apart multiplies prevalence by 7.0 at fixed inputs (κ would need to be 0.66 of its value). Whole-person treatment gives 0.47 (κ × 1.06).
-   - After re-fitting κ, prevalence by activity class stays within 0.93–1.11 of the model's pattern, except that spacing encounters out raises the top class to 1.33. Structure the model leaves out mostly changes κ, not the pattern across partner counts, but partnerships that take time concentrate infection further in the most active men.
+   - Far from the epidemic threshold, simulated prevalence is 0.94–0.99 of the solved value.
+   - At calibrated values, prevalence changes by 13–15% for each 1% change in transmission. Run with the model's own assumptions, the simulation gives 0.35 of the model's prevalence, and a 4% rise in κ restores it.
+   - Spreading a partnership's encounters a week apart multiplies prevalence by 8.0 at fixed inputs (κ would need to be 0.70 of its value). Whole-person treatment gives 0.21 (κ × 1.07).
+   - After re-fitting κ, prevalence by activity class stays within 0.90–1.11 of the model's pattern in all three variants. Spacing encounters out tilts it towards the most active men (0.95 in the lowest class, 1.11 in the highest). Structure the model leaves out mostly changes κ, not the pattern across partner counts.
 ''')
 
 code(r'''

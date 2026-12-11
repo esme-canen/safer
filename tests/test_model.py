@@ -403,10 +403,13 @@ def test_regression_against_pre_refactor_fixture(ds):
     cannot silently move them. The fixture was regenerated at v0.14 (re-sourced chlamydia and
     gonorrhea durations moved untreated days) and at v0.16 (syphilis per-act transmission derived
     from per-partnership data, and receptive anal chlamydia extrapolated from vaginal transmission,
-    moved those two pathogens' per-partner risk; nothing else). Regenerate it only for
-    a deliberate model or data change, and say so in the commit."""
+    moved those two pathogens' per-partner risk; nothing else), and at v0.18 (HSV-2 per-act
+    transmission, the gonorrhea male-to-female range, condom effectiveness against chlamydia and
+    gonorrhea, MSM anal 9v HPV prevalence and MSM realistic condom use, which moves every pathogen
+    in the MSM realistic-adherence cells). Regenerate it only for a deliberate model or data
+    change, and say so in the commit."""
     import json, pathlib
-    fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.16.json"))
+    fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.18.json"))
     run = Model(ds, Options(n_draws=fx["n_draws"], seed=fx["seed"])).run(eras=["2016", "2026"], native_only=True)
     assert run.pathogens == fx["pathogens"]
     for key, vals in fx["cells"].items():
