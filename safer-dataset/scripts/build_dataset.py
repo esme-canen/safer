@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.18).
+"""Build the Safer STI risk parameter dataset (v0.19).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -1039,6 +1039,55 @@ P("screening_class_or", G, "all", "all", "all", "all", "pert", 1.3, 1.7, 2.3, "o
 P("ongoing_encounters_per_year", G, "all", "all", "all", "all", "pert", 20, 50, 100, "sexual encounters per year", "X", "",
   "Assumed frequency of sex with an ongoing partner (about weekly), used for the risk from ongoing partners and closed groups.", basis="assumed")
 
+# Network model, infections that are not cured by a course of treatment (v0.19). The model's prevalence is
+# lam D / (1 + lam D); for these D is the time an infection stays counted in the surveyed, sexually active
+# population, taken as (people with the infection) / (new infections a year) from the same national estimates.
+_PY = "years an infection is counted in prevalence"
+for _k in ("hpv9v", "hpv_other"):
+    P("prevalent_years_per_infection", G, _k, "all", "all", "all", "pert", 1.0, 2.0, 3.5, _PY, "C", "lewis2021_hpv_incidence;giuliano2011_him",
+      "DERIVED. Upper end: Lewis 2021 estimate 42.5 million people with a disease-associated HPV type and 13.0 million acquiring one in 2018 "
+      "(ages 15-59), i.e. 3.3 years of prevalence per incident infection, for infection with any of a group of types. Lower end: single-type "
+      "infections last a median 7.5 months (any type) to 12.2 months (HPV-16) in men (Giuliano 2011, HIM cohort), a mean of 0.9-1.5 years if "
+      "clearance is exponential. The model's 'infection' is carrying any type of the group, so it sits between. Genital data; applied to anal "
+      "and oral infection too. Treatment and testing do not shorten it.", basis="derived")
+P("prevalent_years_per_infection", G, "hsv2", "all", "all", "all", "pert", 27, 32.5, 39, _PY, "C", "spicknall2021_hsv",
+  "DERIVED from Spicknall 2021: 18.6 million prevalent and 572,000 (quartiles 479,000-673,000) incident HSV-2 infections among US adults 18-49 "
+  "in 2018, i.e. 32.5 (27.6-38.8) years. The incidence estimate is itself modelled from NHANES seroprevalence by age, so this is close to the "
+  "length of the surveyed age range. HSV-2 is lifelong; an infection leaves the surveyed population when the person ages out.", basis="derived")
+for _era, _lo, _mo, _hi, _src, _txt in [
+        ("2006", 16, 20, 24, "hall2008_hiv_incidence;cdc_hiv_2006_npr",
+         "56,300 new infections in 2006 (Hall 2008) and about 1.1 million people living with HIV (CDC, 2006): 20 years"),
+        ("2016", 23, 28, 33, "li2019_hiv_continuum",
+         "1,104,900 people living with HIV and 38,700 transmissions in 2016 (Li 2019, Table): 28.6 years. For MSM including those who inject "
+         "drugs, 699,000 and 30,400: 23 years"),
+        ("2026", 30, 37, 43, "kff_hiv_basics;cdc_hiv_facts_2022",
+         "1.2 million people living with HIV and 31,800 new infections in 2022: 37.7 years. Extrapolated from 2022 to 2026")]:
+    P("prevalent_years_per_infection", G, "hiv", _era, "all", "all", "pert", _lo, _mo, _hi, _PY, "C", _src,
+      f"DERIVED: {_txt}. People with HIV now live for decades, and prevalence was built by the higher incidence of earlier years, so the "
+      "ratio keeps the model's incidence in line with CDC's estimate when prevalence is matched.", basis="derived")
+P("hiv_diagnosed_unsuppressed_share", G, "hiv", "2006", "all", "all", "pert", 0.5, 0.65, 0.8, "share of people with diagnosed HIV who are not virally suppressed", "X", "",
+  "Assumed for 2006, before treatment was recommended for everyone with HIV; no estimate retrieved.", basis="assumed")
+P("hiv_diagnosed_unsuppressed_share", G, "hiv", "2016", "all", "all", "pert", 0.33, 0.40, 0.47, "share of people with diagnosed HIV who are not virally suppressed", "B", "li2019_hiv_continuum",
+  "DERIVED from Li 2019 (Table, 2016): aware and not in care 22.6% of people with HIV, in care but not suppressed 11.3%, suppressed 51.2%; "
+  "(22.6 + 11.3) / (22.6 + 11.3 + 51.2) = 40%.", basis="derived")
+P("hiv_diagnosed_unsuppressed_share", G, "hiv", "2026", "all", "all", "pert", 0.28, 0.345, 0.42, "share of people with diagnosed HIV who are not virally suppressed", "C", "kff_hiv_basics",
+  "DERIVED: in 2022, 13% of people with HIV were unaware and 57% of all people with HIV were virally suppressed (CDC figures as summarised "
+  "by KFF), so 57 / 87 = 65.5% of the diagnosed were suppressed. Extrapolated from 2022 to 2026.", basis="extrapolated")
+P("hiv_unsuppressed_relative_transmission", G, "hiv", "all", "all", "all", "pert", 0.5, 0.73, 1.0,
+  "transmissions per person-year, diagnosed and unsuppressed relative to undiagnosed", "C", "li2019_hiv_continuum",
+  "DERIVED from Li 2019 (Table, 2016; a model fitted to surveillance and NHBS behaviour): people unaware of their infection (164,000) generated "
+  "14,500 transmissions, 8.8 per 100 person-years; people diagnosed but not suppressed (375,000) generated 24,200, 6.5 per 100. Ratio 0.73. "
+  "It includes behaviour after diagnosis as well as infectiousness. Used only for who sustains HIV in the population; a person who has a "
+  "sexual-health conversation is still assumed not to have sex with a partner known to have HIV (project scenario).", basis="derived")
+P("hiv_years_to_diagnosis_unscreened", G, "hiv", "all", "all", "all", "pert", 3.0, 4.3, 8.0, "years from infection to diagnosis without routine testing", "C", "dailey2017_hiv_delay",
+  "DERIVED from Dailey 2017: among people diagnosed in 2015 the median time from infection to diagnosis was 3.0 years (interquartile range "
+  "0.7-7.8), a mean of 4.3 years if delays are exponential. That is across everyone diagnosed, including people who test often, so the lower "
+  "bound is the median itself and the range leans upward. Used only relative to the testing intervals of people who screen: it spreads each "
+  "draw's undiagnosed fraction across the model's testing behaviours.", basis="derived")
+P("hiv_test_window_days", G, "hiv", "all", "all", "all", "pert", 10, 18, 44, "days after infection before a laboratory antigen/antibody test turns positive", "C", "delaney2017_hiv_window",
+  "Delaney 2017: the 99th percentile of the window period is 44 days for laboratory antigen/antibody tests (abstract). The mode, about 18 days, "
+  "is assumed (the abstract gives only the upper percentile). Used for the risk from a partner who tested negative some days ago.", basis="derived")
+
 # ---------------------------------------------------------------------------
 # 9. Network validation targets (v0.13): data/validation_targets.csv. Cohort and survey results
 #    broken down by number of partners. Not parameters: nothing here is sampled or fitted except
@@ -1103,8 +1152,22 @@ for sex, vals in [("f", [((0, 1), 1.1, 0.7, 1.6), ((2, 2), 3.2, 1.7, 5.7), ((3, 
         T("natsal3", "prevalence_pct", "chlamydia", "genital", v, lo, hi, band=band, recall=12, sex=sex, source=_S,
           notes="By number of sexual partners in the past year (Table 2). Britain, not the US.")
 
+# Natsal-3, Table 4: high-risk HPV in urine by partners in the past year (v0.19).
+for sex, vals in [("f", [((0, 1), 12.1, 10.6, 13.7), ((2, 2), 26.1, 20.3, 32.9), ((3, ""), 41.2, 35.1, 47.7)]),
+                  ("m", [((0, 1), 8.0, 6.1, 10.5), ((2, 2), 8.3, 5.2, 13.0), ((3, ""), 11.1, 7.6, 15.9)])]:
+    for band, v, lo, hi in vals:
+        T("natsal3", "prevalence_pct", "hpv9v;hpv_other", "genital", v, lo, hi, band=band, recall=12, sex=sex, source=_S,
+          notes="High-risk HPV detected in urine, by number of sexual partners in the past year (Table 4). Britain, not the US; the "
+                "type list differs slightly from the model's (no types 6 and 11), and urine detects less than a genital swab in men. "
+                "Compare the gradient across partner bands, not the level.")
+
 
 SOURCES = [
+    ("giuliano2011_him", "Giuliano AR, Lee JH, Fulp W, et al. Incidence and clearance of genital human papillomavirus infection in men (HIM): a cohort study. Lancet 2011;377:932-40.", "https://pubmed.ncbi.nlm.nih.gov/21367446/"),
+    ("spicknall2021_hsv", "Spicknall IH, Flagg EW, Torrone EA. Estimates of the prevalence and incidence of genital herpes, United States, 2018. Sex Transm Dis 2021;48:260-5.", "https://pubmed.ncbi.nlm.nih.gov/33492103/"),
+    ("hall2008_hiv_incidence", "Hall HI, Song R, Rhodes P, et al. Estimation of HIV incidence in the United States. JAMA 2008;300:520-9.", "https://pubmed.ncbi.nlm.nih.gov/18677024/"),
+    ("dailey2017_hiv_delay", "Dailey AF, Hoots BE, Hall HI, et al. Vital Signs: human immunodeficiency virus testing and diagnosis delays - United States. MMWR 2017;66:1300-6.", "https://pubmed.ncbi.nlm.nih.gov/29190267/"),
+    ("delaney2017_hiv_window", "Delaney KP, Hanson DL, Masciotra S, et al. Time until emergence of HIV test reactivity following infection with HIV-1. Clin Infect Dis 2017;64:53-9.", "https://pubmed.ncbi.nlm.nih.gov/27737954/"),
     ("definition", "Structural/definitional value (no empirical estimate needed).", ""),
     ("user_scenario", "Scenario input chosen for this project.", ""),
     ("fda_gardasil_2006", "FDA licensure of quadrivalent HPV vaccine (Gardasil), June 2006, for females aged 9-26.", ""),

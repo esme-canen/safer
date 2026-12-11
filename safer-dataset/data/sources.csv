@@ -1,4 +1,9 @@
 source_id,citation,url,doi,pmid,pmcid,fulltext_url
+giuliano2011_him,"Giuliano AR, Lee JH, Fulp W, et al. Incidence and clearance of genital human papillomavirus infection in men (HIM): a cohort study. Lancet 2011;377:932-40.",https://pubmed.ncbi.nlm.nih.gov/21367446/,10.1016/s0140-6736(10)62342-2,21367446,PMC3231998,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=3231998&tool=safer-dataset
+spicknall2021_hsv,"Spicknall IH, Flagg EW, Torrone EA. Estimates of the prevalence and incidence of genital herpes, United States, 2018. Sex Transm Dis 2021;48:260-5.",https://pubmed.ncbi.nlm.nih.gov/33492103/,10.1097/olq.0000000000001375,33492103,,
+hall2008_hiv_incidence,"Hall HI, Song R, Rhodes P, et al. Estimation of HIV incidence in the United States. JAMA 2008;300:520-9.",https://pubmed.ncbi.nlm.nih.gov/18677024/,10.1001/jama.300.5.520,18677024,PMC2919237,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=2919237&tool=safer-dataset
+dailey2017_hiv_delay,"Dailey AF, Hoots BE, Hall HI, et al. Vital Signs: human immunodeficiency virus testing and diagnosis delays - United States. MMWR 2017;66:1300-6.",https://pubmed.ncbi.nlm.nih.gov/29190267/,10.15585/mmwr.mm6647e1,29190267,PMC5708685,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=5708685&tool=safer-dataset
+delaney2017_hiv_window,"Delaney KP, Hanson DL, Masciotra S, et al. Time until emergence of HIV test reactivity following infection with HIV-1. Clin Infect Dis 2017;64:53-9.",https://pubmed.ncbi.nlm.nih.gov/27737954/,10.1093/cid/ciw666,27737954,,
 definition,Structural/definitional value (no empirical estimate needed).,,,,,
 user_scenario,Scenario input chosen for this project.,,,,,
 fda_gardasil_2006,"FDA licensure of quadrivalent HPV vaccine (Gardasil), June 2006, for females aged 9-26.",,,,,

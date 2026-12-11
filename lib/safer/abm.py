@@ -57,7 +57,7 @@ def _micro(eq: Equilibrium, k: str, side: str, d: int) -> dict:
             if (scale, doxy) in out:
                 continue
             main_l, group_l, dox, _ = nw.model.partnership_micro(k, eq.era, sd["profile"], sd["partner_pool"],
-                                                                 _COND_DOXY if doxy else _COND, nw.by_site(k), scale)
+                                                                 _COND_DOXY if doxy else _COND, nw.by_site(k, eq.system), scale)
 
             def arr(L):
                 a = np.zeros((len(xs), len(js)))
@@ -79,6 +79,8 @@ def simulate(eq: Equilibrium, k: str, draw: int, opt: AbmOptions = AbmOptions(),
     compartment with the simulated and the equilibrium prevalence (behaviours pooled).
     `kappa_scale` multiplies the calibration multiplier (see `refit`)."""
     nw, st, d = eq.network, eq.st, draw
+    if any(np.ptp(v[:, d]) > 1e-9 * v[:, d].max() for v in eq.kap[k].values()):
+        raise ValueError("the simulation scales the partnership rate by one multiplier: solve with NetOptions(calibrate='total')")
     rng = np.random.default_rng([opt.seed, draw])
     N = opt.population
     sides = st.sides

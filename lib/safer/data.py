@@ -139,6 +139,11 @@ class Dataset:
         "mixing_assortativity": "Like-with-like mixing by partner count", "screened_share": "Share screening yearly or more",
         "quarterly_share": "Share screening quarterly", "doxypep_share_of_quarterly": "DoxyPEP use among quarterly screeners",
         "screening_class_or": "Screening odds per activity class", "ongoing_encounters_per_year": "Encounters a year with an ongoing partner",
+        "prevalent_years_per_infection": "Years an infection stays in prevalence",
+        "hiv_diagnosed_unsuppressed_share": "Share of diagnosed not virally suppressed",
+        "hiv_unsuppressed_relative_transmission": "Transmission from diagnosed, unsuppressed people (relative)",
+        "hiv_years_to_diagnosis_unscreened": "Years to diagnosis without routine testing",
+        "hiv_test_window_days": "Test window (days)",
     }
     CLASS_PARAMS = {"activity_share_": "Share with {} partners a year", "new_partners_per_year_": "New partners a year, class {}"}
 
@@ -267,20 +272,30 @@ class Dataset:
         errors = []
         acts_profiles = self.config["act_profiles"]
         for name, b in net["behaviours"].items():
-            if set(b) != {"label", "testing_interval_days", "condoms", "doxypep"}:
-                errors.append(f"network behaviour {name}: needs exactly label, testing_interval_days, condoms, doxypep")
+            if set(b) != {"label", "testing_interval_days", "condoms", "doxypep", "prep"}:
+                errors.append(f"network behaviour {name}: needs exactly label, testing_interval_days, condoms, doxypep, prep")
             elif b["condoms"] not in ("realistic", "none") or not isinstance(b["doxypep"], bool):
                 errors.append(f"network behaviour {name}: condoms must be realistic|none and doxypep true|false")
+            elif b["prep"] != "none" and self.match(f"prep_efficacy_{b['prep']}", "hiv", "2026") is None:
+                errors.append(f"network behaviour {name}: no row prep_efficacy_{b['prep']}")
         for era in net["eras"]:
             if era not in self.eras:
                 errors.append(f"network era {era!r} is not an era")
-        for k in net["site_pathogens"]:
-            if k not in net["pathogens"]:
-                errors.append(f"network site_pathogen {k!r} is not in pathogens")
+        for k in net["pathogens"]:
+            if k not in self.pathogens:
+                errors.append(f"network pathogen {k!r} is not in the dataset")
         for sname, sysm in net["systems"].items():
             for k in sysm["pathogens"]:
                 if k not in net["pathogens"]:
                     errors.append(f"network system {sname}: unknown pathogen {k!r}")
+            for field_ in ("site_pathogens", "imported", "venue_surveyed"):
+                for k in sysm.get(field_, []):
+                    if k not in sysm["pathogens"]:
+                        errors.append(f"network system {sname}: {field_} entry {k!r} is not one of its pathogens")
+            if "site_pathogens" not in sysm:
+                errors.append(f"network system {sname}: needs site_pathogens (may be empty)")
+            if set(sysm.get("site_pathogens", [])) & set(sysm.get("imported", [])):
+                errors.append(f"network system {sname}: an imported infection cannot be tracked by site")
             uppers = [c.get("upper") for c in sysm["classes"].values()]
             if uppers[-1] is not None or any(u is None for u in uppers[:-1]) or uppers[:-1] != sorted(uppers[:-1]):
                 errors.append(f"network system {sname}: class `upper` bounds must increase, with null only on the last class")

@@ -1,4 +1,9 @@
 source_id,doi,pmid,pmcid,fulltext_url,fulltext_kind,status,checked,note,alt_urls
+giuliano2011_him,10.1016/s0140-6736(10)62342-2,21367446,PMC3231998,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=3231998&tool=safer-dataset,xml,open,2026-12-11,,
+spicknall2021_hsv,10.1097/olq.0000000000001375,33492103,,,,none,2026-12-11,no open copy found: add one to the cache by hand,
+hall2008_hiv_incidence,10.1001/jama.300.5.520,18677024,PMC2919237,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=2919237&tool=safer-dataset,xml,open,2026-12-11,,
+dailey2017_hiv_delay,10.15585/mmwr.mm6647e1,29190267,PMC5708685,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=5708685&tool=safer-dataset,xml,open,2026-12-11,,
+delaney2017_hiv_window,10.1093/cid/ciw666,27737954,,,,none,2026-12-11,no open copy found: add one to the cache by hand,
 definition,,,,,,no_url,2026-12-10,no URL and not a journal citation,
 user_scenario,,,,,,no_url,2026-12-10,no URL and not a journal citation,
 fda_gardasil_2006,,,,,,no_url,2026-12-10,no URL and not a journal citation,

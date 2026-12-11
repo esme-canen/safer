@@ -5,6 +5,7 @@ import pytest
 
 from safer import Dataset
 from safer.abm import AbmOptions, refit, simulate
+from safer.model import CURABLE, HPV_TYPES
 from safer.network import _COND, NetOptions, Network, gradient_weights, like_with_like
 
 
@@ -16,6 +17,12 @@ def ds():
 @pytest.fixture(scope="module")
 def nw(ds):
     return Network(ds, NetOptions(n_draws=200))
+
+
+@pytest.fixture(scope="module")
+def nw_total(ds):
+    """One multiplier per infection and system, fitted to total prevalence."""
+    return Network(ds, NetOptions(n_draws=100, calibrate="total"))
 
 
 def one_class(ds, **overrides):
@@ -83,15 +90,97 @@ def test_like_with_like_is_diagonal_for_equal_marginals():
 def test_calibration_reproduces_survey_prevalence(nw, system, era):
     eq = nw.solve(system, era)
     assert eq.converged
+    assert set(eq.pathogens) == set(nw.net["systems"][system]["pathogens"])
     for k in eq.pathogens:
         target = nw.survey_prevalence(k, system, era)
-        want = sum(sum(v.values()) for v in target.values())
-        got = sum(eq.population_prevalence(k, s, c) for s, v in target.items() for c in v)
-        assert np.allclose(got, want, rtol=1e-5), k
+        for s, v in target.items():                     # every surveyed site and sex is reproduced
+            for c, want in v.items():
+                assert np.allclose(eq.population_prevalence(k, s, c), want, rtol=1e-4, atol=1e-9), (k, s, c)
         assert (eq.kappa[k] > 0).all()
         # No monotonicity check by class: the more active classes screen more (and in 2026 use doxyPEP
         # more), and with like-with-like mixing their partners do too, so neither prevalence nor
         # acquisition has to rise with class in every draw.
+
+
+def test_single_multiplier_reproduces_total_prevalence(nw_total):
+    """calibrate="total": the sum over surveyed sites and sexes is matched; the split is the model's own."""
+    eq = nw_total.solve("msm", "2026")
+    assert eq.converged
+    for k in eq.pathogens:
+        target = nw_total.survey_prevalence(k, "msm", "2026")
+        want = sum(sum(v.values()) for v in target.values())
+        got = sum(eq.population_prevalence(k, s, c) for s, v in target.items() for c in v)
+        assert np.allclose(got, want, rtol=1e-5), k
+        assert np.allclose(eq.kap[k]["men"], eq.kappa[k][None])
+    split = eq.population_prevalence("chlamydia", "men", "rectal") / nw_total.survey_prevalence("chlamydia", "msm", "2026")["men"]["rectal"]
+    assert not np.allclose(split, 1, rtol=0.05)
+
+
+def test_lasting_infections(nw):
+    """HPV, HSV-2, HIV and hepatitis B: vaccination, who can transmit, imported infections."""
+    msm, het = nw.solve("msm", "2026"), nw.solve("het", "2026")
+    g = nw.g
+    # HIV: the pool's undiagnosed fraction is spread over testing behaviours, not changed
+    w = msm.st.weight("men") * msm.prev["hiv"]["men"][:, :, 0]
+    by_beh = msm.undiagnosed_fraction("hiv", "men")
+    assert np.allclose((w * by_beh[None]).sum((0, 1)) / w.sum((0, 1)), g("undiagnosed_fraction", "hiv", "2026", "msm"), rtol=1e-6)
+    order = [msm.st.behaviours["men"].index(b) for b in ("unscreened", "annual", "quarterly")]
+    assert (np.diff(by_beh[order], axis=0) < 0).all()                       # the more often you test, the less likely unaware
+    # incidence is prevalence / years in prevalence, type by type
+    for k in ("hiv", "hsv2"):
+        pi, lam = msm.prev[k]["men"], msm.lam[k]["men"]
+        assert np.allclose(lam * (1 - pi), pi / g("prevalent_years_per_infection", k, "2026"), rtol=1e-5)
+    # vaccination: the population share lies below the 25-year-old cohort's, and is zero before the vaccine
+    cohort = nw.immune_share("hpv9v", "het", "women", "2026", "net_unscreened")
+    pop = het.immune["hpv9v"]["women"]
+    assert (pop > 0).all() and (pop < cohort).all()
+    assert not np.any(nw.solve("het", "2006").immune["hpv9v"]["women"])
+    assert not np.any(het.immune["hsv2"]["women"])
+    # imported infections: the survey prevalence in every type, and the other infections' mean multiplier
+    for eq, system, k in [(msm, "msm", "hbv"), (het, "het", "hiv"), (het, "het", "hbv")]:
+        for s in eq.st.sides:
+            assert np.allclose(eq.prev[k][s], nw.survey_prevalence(k, system, "2026")[s]["any"])
+        others = [np.log(eq.kappa[j]) for j in eq.pathogens if not nw.imported(j, system)]
+        assert np.allclose(np.log(eq.kappa[k]), np.mean(others, axis=0))
+    # asking excludes partners who know; a recent negative HIV test lowers the risk further
+    for k in ("hiv", "hsv2"):
+        ask = msm.per_partner(k, "men", "unscreened", own_class="p5_9")
+        dont = msm.per_partner(k, "men", "unscreened", own_class="p5_9", conversation=False)
+        assert (ask < dont).all()
+    usual = msm.per_partner("hiv", "men", "unscreened", own_class="p5_9")
+    assert (msm.per_partner("hiv", "men", "unscreened", own_class="p5_9", days_since_test=30) < usual).all()
+    assert np.allclose(msm.per_partner("hsv2", "men", "unscreened", own_class="p5_9", days_since_test=30),
+                       msm.per_partner("hsv2", "men", "unscreened", own_class="p5_9"))
+    # a person's own PrEP and vaccines count
+    none = msm.annual_risk("men", 5, "none")
+    bio = msm.annual_risk("men", 5, "ideal_2026_biomedical_perfect")
+    assert (bio["hiv"] < 0.2 * none["hiv"]).all() and (bio["hpv9v"] < none["hpv9v"]).all() and (bio["hbv"] <= none["hbv"]).all()
+    assert np.allclose(bio["hpv_other"], msm.annual_risk("men", 5, "ideal_2026_biomedical_realistic")["hpv_other"])
+    r = msm.annual_risk("men", 5, "quarterly")
+    assert (r["any"] >= r["any_ex_hpv"]).all() and (r["any_ex_hpv"] >= r["curable"]).all()
+    assert np.allclose(r["qaly"], sum(r[f"qaly_{k}"] for k in msm.pathogens))
+    assert np.allclose(r["infections"], r["infections_ex_hpv"] + sum(-np.log1p(-r[k] / (1 - msm.person(k, "men", 5, "quarterly")["immune"]))
+                                                                     * (1 - msm.person(k, "men", 5, "quarterly")["immune"]) for k in HPV_TYPES))
+
+
+def test_optional_structure(ds, nw):
+    """Sorting by behaviour and venue-survey weighting: both still reproduce the surveys."""
+    base = nw.solve("msm", "2026")
+    sorted_ = Network(ds, NetOptions(n_draws=200, sorting=0.5)).solve("msm", "2026")
+    venue_nw = Network(ds, NetOptions(n_draws=200, survey_elasticity=0.3))
+    venue = venue_nw.solve("msm", "2026")
+    assert sorted_.converged and venue.converged
+    want = nw.survey_prevalence("chlamydia", "msm", "2026")["men"]["rectal"]
+    assert np.allclose(sorted_.population_prevalence("chlamydia", "men", "rectal"), want, rtol=1e-4)
+    assert np.allclose(venue.population_prevalence("chlamydia", "men", "rectal", surveyed=True), want, rtol=1e-4)
+    # the venue sample is more active than the population (not in every draw: active classes also screen more)
+    assert np.median(venue.population_prevalence("chlamydia", "men", "rectal") / want) < 0.97
+    assert np.allclose(venue.population_prevalence("syphilis", "men"), base.population_prevalence("syphilis", "men"), rtol=1e-4)   # not a venue survey
+    # people in quarterly care who meet each other meet partners whose infections are found sooner
+    b = base.st.behaviours["men"].index("quarterly")
+    assert np.median(sorted_.lam["chlamydia"]["men"][:, b] / sorted_.kap["chlamydia"]["men"]) < np.median(base.lam["chlamydia"]["men"][:, b] / base.kap["chlamydia"]["men"])
+    with pytest.raises(ValueError, match="calibrate='total'"):
+        simulate(base, "gonorrhea", 0, AbmOptions(population=200, years=1, burn_in=0))
 
 
 def test_more_partners_and_riskier_partners_mean_more_risk(nw):
@@ -134,7 +223,11 @@ def test_ongoing_and_closed_group(nw):
         open_ = eq.closed_group_member(k, "men", "quarterly", "p10_19", "unscreened", tested=False)
         tested = eq.closed_group_member(k, "men", "quarterly", "p10_19", "unscreened", tested=True)
         assert ((ongoing >= 0) & (ongoing <= 1)).all()
-        assert (tested <= open_ + 1e-12).all() and (tested < open_).any()
+        assert (tested <= open_ + 1e-12).all()
+        if k in CURABLE or k == "hiv":                  # what a routine test on joining covers
+            assert (tested < open_).any()
+        else:
+            assert np.allclose(tested, open_)
         # one partner cannot give you more risk than their own chance of being infected
         a, b = eq.st.classes.index("p10_19"), eq.st.behaviours["men"].index("unscreened")
         infected = 1 - np.prod(1 - eq.prev[k]["men"][a, b], axis=0)

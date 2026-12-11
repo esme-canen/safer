@@ -28,14 +28,37 @@ every type that is consistent with that type's own acquisition rate:
                 counts, condoms and doxyPEP as the strategy model).
     prevalence  pi[t, x] = lam D / (1 + lam D), D = expected untreated duration at site x under
                 the type's screening (`expected_untreated_days`).
-    calibration kappa, one multiplier on the acquisition rate per pathogen and system, is set so that
-                population prevalence equals that draw's survey prevalence (the `prevalence` rows the
-                strategy model uses). kappa = 1 means the inputs reproduce the surveys unaided;
-                kappa far from 1 means partner numbers, per-partnership transmission or durations
-                are off, or that the infection is sustained by something the classes leave out.
+    calibration kappa, a multiplier on the acquisition rate, is set so that population prevalence
+                equals that draw's survey prevalence (the `prevalence` rows the strategy model
+                uses): one multiplier for every site and sex that has a survey value (v0.19;
+                `NetOptions(calibrate="total")` fits a single one per pathogen and system to the
+                total, which leaves the split between sites and sexes as a check). kappa = 1 means
+                the inputs reproduce the surveys unaided; kappa far from 1 means partner numbers,
+                per-partnership transmission or durations are off, or that the infection is
+                sustained by something the classes leave out.
 
 Chlamydia and gonorrhea are tracked per anatomic site (sites are independent infections, as
-in the strategy model); syphilis and trichomoniasis are one infection per person ("any").
+in the strategy model), and so is HPV where the pool has site-specific prevalence (MSM);
+the others are one infection per person ("any").
+
+Infections that a course of treatment does not end (v0.19) use the same equations with
+three additions:
+
+    duration    D is the time an infection stays counted in prevalence
+                (`prevalent_years_per_infection`): clearance for HPV; for HSV-2 and HIV the
+                ratio of people living with the infection to new infections a year.
+    immunity    a share v of each type is protected by vaccination (HPV vaccine types, HBV):
+                pi = (1 - v) lam D / (1 + lam D), and lam is the rate among the unprotected.
+    who         only some prevalent infections can reach a new partner. A partner type's
+    transmits   prevalence is weighted by `source weights`: people unaware of their infection,
+                plus (in the population, where not everyone asks) people who know: HSV-2 and
+                HBV by `diagnosed_relative_transmission`, HIV by the share of the diagnosed who
+                are not virally suppressed. HIV's undiagnosed fraction is spread across testing
+                behaviours in proportion to their time from infection to diagnosis. A person
+                who has a sexual-health conversation meets only the unaware (`conversation`).
+    imported    where an infection is not sustained by sex within the system (HBV; HIV among
+                heterosexual people), prevalence is the survey value in every type and the
+                multiplier is the geometric mean of the system's fitted ones.
 
 What is deliberately simple: partnerships are instantaneous here (the agent-based check in
 `abm.py` relaxes that); behaviour does not affect whom you meet within an activity class;
@@ -50,9 +73,16 @@ import numpy as np
 import pandas as pd
 
 from .data import Dataset
-from .model import Model, Options, detection_probability, expected_untreated_days
+from .model import CURABLE, HPV_TYPES, Model, Options, detection_probability, expected_untreated_days
 
-_COND, _COND_DOXY = "net__condoms", "net__condoms_doxy"     # internal strategies: realistic condoms, without / with doxyPEP
+
+def _internal(doxypep: bool = False, prep: str = "none") -> str:
+    """Name of the internal strategy for a recipient with this doxyPEP and PrEP use (realistic
+    condoms, scaled per partnership by the pair rule)."""
+    return f"net__condoms{'_doxy' if doxypep else ''}{'' if prep == 'none' else '_' + prep}"
+
+
+_COND, _COND_DOXY = _internal(False), _internal(True)
 
 
 @dataclass(frozen=True)
@@ -61,7 +91,13 @@ class NetOptions:
     seed: int = 20261124
     assortativity: float | None = None     # fix eps instead of sampling the mixing_assortativity row
     elasticity: float | None = None        # fix gamma instead of sampling partner_exposure_elasticity (1 = exposure proportional to partners)
-    calibrate: bool = True                 # fit kappa to survey prevalence; False keeps kappa = 1
+    calibrate: bool | str = "targets"      # "targets" (or True): one kappa per surveyed site and sex, so every survey
+                                           # prevalence is reproduced; "total": one kappa per pathogen and system, fitted
+                                           # to the sum over sites and sexes (the split is then a check); False: kappa = 1
+    sorting: float = 0.0                   # share of partnerships formed within one's own behaviour group (PrEP-style
+                                           # quarterly care vs everyone else); 0 = behaviour does not affect whom you meet
+    survey_elasticity: float = 0.0         # venue surveys over-sample active people: survey prevalence is matched with
+                                           # classes weighted by share x (new partners)^this (MSM system only); 0 = everyone equally
     max_iter: int = 3000
     tol: float = 1e-8
     overrides: dict = field(default_factory=dict)
@@ -147,9 +183,10 @@ class Network:
         self.net = ds.config["network"]
         extra = {}
         for name, b in self.net["behaviours"].items():
-            extra[f"net_{name}"] = self._strategy(b["label"], b["condoms"], b["testing_interval_days"], b["doxypep"])
-        extra[_COND] = self._strategy("internal", "realistic", None, False)
-        extra[_COND_DOXY] = self._strategy("internal", "realistic", None, True)
+            extra[f"net_{name}"] = self._strategy(b["label"], b["condoms"], b["testing_interval_days"], b["doxypep"], b["prep"])
+            extra[_internal(b["doxypep"], b["prep"])] = self._strategy("internal", "realistic", None, b["doxypep"], b["prep"])
+        for doxy in (False, True):
+            extra.setdefault(_internal(doxy), self._strategy("internal", "realistic", None, doxy))
         self.ds = ds.with_strategies(extra)
         self.model = Model(self.ds, Options(n_draws=options.n_draws, seed=options.seed, overrides=options.overrides))
         self.g = self.model.draws.get
@@ -158,9 +195,10 @@ class Network:
         self._solutions: dict = {}
 
     @staticmethod
-    def _strategy(label, condoms, interval, doxypep) -> dict:
+    def _strategy(label, condoms, interval, doxypep, prep="none") -> dict:
+        # vaccines: cohort = the era's coverage x efficacy, as in the strategy model's baseline
         return dict(label=label, native_era=None, condoms={"vaginal": condoms, "anal": condoms, "oral": "none"},
-                    vaccines=[], testing_interval_days=interval, prep="none", doxypep=doxypep)
+                    vaccines="cohort", testing_interval_days=interval, prep=prep, doxypep=doxypep)
 
     # ------------------------------------------------------------ who is in the system
     def structure(self, system: str, era: str) -> Structure:
@@ -219,13 +257,16 @@ class Network:
     def host(self, system, side) -> str:
         return self.model.cfg["act_profiles"][self.side_cfg(system, side)["profile"]]["host"]
 
-    def by_site(self, k) -> bool:
-        return k in self.net["site_pathogens"]
+    def by_site(self, k, system) -> bool:
+        return k in self.net["systems"][system]["site_pathogens"]
+
+    def imported(self, k, system) -> bool:
+        return k in self.net["systems"][system].get("imported", [])
 
     def compartments(self, k, system, side) -> list:
         """Where an infection with `k` can sit in a person on this side: the exposure sites their
         acts touch, or ["any"] for a pathogen tracked as one infection per person."""
-        if not self.by_site(k):
+        if not self.by_site(k, system):
             return ["any"]
         acts = self.profile_acts(system, side)
         return [site for site, site_acts in self.model.cfg["exposure_sites"].items() if any(a in site_acts for a in acts)]
@@ -243,10 +284,75 @@ class Network:
         return self.model._natural_history_at(k, era, self.host(system, side), self._site(system, side, comp))
 
     def duration_years(self, k, system, side, comp, era, interval) -> np.ndarray:
-        return expected_untreated_days(*self.natural_history(k, system, side, comp, era), interval) / 365.0
+        """(D,) years an infection stays counted in prevalence: untreated duration under the
+        testing interval for curable infections; `prevalent_years_per_infection` otherwise."""
+        if k in CURABLE:
+            return expected_untreated_days(*self.natural_history(k, system, side, comp, era), interval) / 365.0
+        if self.imported(k, system):
+            return np.full(self.D, np.nan)                  # prevalence is not solved from a duration
+        return self.g("prevalent_years_per_infection", k, era)
 
     def detection(self, k, system, side, comp, era, interval) -> np.ndarray:
+        """(D,) P(an acquired infection is diagnosed); 1 for infections a cohort finds by serology or typing."""
+        if k not in CURABLE:
+            return np.ones(self.D)
         return detection_probability(*self.natural_history(k, system, side, comp, era), interval)
+
+    def test_sensitivity(self, k, system, side, comp, era) -> np.ndarray:
+        return self.natural_history(k, system, side, comp, era)[3] if k in CURABLE else np.ones(self.D)
+
+    def immune_share(self, k, system, side, era, strategy) -> np.ndarray:
+        """(D,) share protected by vaccination for a person on `strategy` (a network behaviour's
+        strategy gives the era's cohort coverage x efficacy, as the strategy model's baseline does)."""
+        return self.model.vaccine_effect(k, era, self.host(system, side), strategy)
+
+    def population_immune_share(self, k, system, side, era) -> np.ndarray:
+        """(D,) share of the whole side protected by vaccination. The dataset's coverage rows
+        describe a 25-year-old of each era; the population spans `population_ages`, so this is
+        the average over its birth cohorts of (coverage x efficacy) in the era each cohort was
+        25, interpolated linearly between eras and held at the last era's value for cohorts not
+        yet 25. Zero in an era whose own 25-year-olds have none."""
+        if k not in self.model.VACCINE_OF:
+            return np.zeros(self.D)
+        host, strat = self.host(system, side), f"net_{next(iter(self.net['behaviours']))}"
+        eras = sorted(self.ds.eras, key=int)
+        years = np.array([int(e) for e in eras], float)
+        vals = np.stack([self.model.vaccine_effect(k, e, host, strat) for e in eras])              # (E, D)
+        if not np.any(vals[eras.index(era)]):
+            return np.zeros(self.D)
+        young, old = self.net["population_ages"]
+        grid = np.linspace(int(era) - (old - 25), int(era) + (25 - young), 69)                    # era in which each cohort is 25
+        w = np.stack([np.interp(grid, years, np.eye(len(eras))[i]) for i in range(len(eras))])     # (E, G) interpolation weights
+        return (w.mean(1)[:, None] * vals).sum(0)
+
+    def total_prevalence(self, k, era, pop, act="all") -> np.ndarray:
+        """(D,) everyone carrying the infection, aware of it or not: what a survey measures. HSV-2
+        seroprevalence is corrected for assay error as in the strategy model."""
+        g = self.g
+        if k in CURABLE or k in HPV_TYPES:
+            return self.model.partner_prevalence(k, era, pop, act=act)
+        prev = g("prevalence", k, era, pop)
+        if self.ds.match("serology_specificity", k, era, pop) is None:
+            return prev
+        fp = 1 - g("serology_specificity", k, era, pop)
+        return np.clip((prev - fp) / (g("serology_sensitivity", k, era, pop) - fp), 0, 1)
+
+    def source_weights(self, k, era, pop) -> tuple[np.ndarray, np.ndarray]:
+        """((D,) unaware, (D,) aware): how much of a type's prevalence can reach a new partner,
+        relative to the transmission `log_escape` gives (which is for an unaware partner).
+        Unaware: the undiagnosed share. Aware: counted in the population's transmission only, not
+        for someone who has a sexual-health conversation. HIV's unaware share is spread over
+        testing behaviours afterwards (`Equilibrium._weights`)."""
+        g, one, zero = self.g, np.ones(self.D), np.zeros(self.D)
+        if k in CURABLE or k in HPV_TYPES:
+            return one, zero                                  # the calibration target is already the undiagnosed prevalence
+        total = np.maximum(self.total_prevalence(k, era, pop), 1e-12)
+        unaware = np.clip(self.model.partner_prevalence(k, era, pop) / total, 0, 1)
+        if k == "hiv":
+            aware = (1 - unaware) * g("hiv_diagnosed_unsuppressed_share", k, era) * g("hiv_unsuppressed_relative_transmission", k)
+        else:
+            aware = (1 - unaware) * g("diagnosed_relative_transmission", k, era, pop) / g("undiagnosed_infectivity_multiplier", k)
+        return unaware, aware
 
     def log_escape(self, k, system, side, era, strategy=_COND, condom_scale=1.0, encounters=None, any_site=False) -> np.ndarray:
         """(X, J, D) log(1 - T[x <- j]) for a person on `side` using `strategy`, from partners on the
@@ -254,7 +360,7 @@ class Network:
         gives (1, J, D) instead: T = P(infected at one site or more), which is what a person's
         risk of acquiring the infection needs (site probabilities overlap within a partnership)."""
         sd = self.side_cfg(system, side)
-        out = self.model.partnership_transmission(k, era, sd["profile"], sd["partner_pool"], strategy, self.by_site(k),
+        out = self.model.partnership_transmission(k, era, sd["profile"], sd["partner_pool"], strategy, self.by_site(k, system),
                                                   condom_scale, encounters)
         xs = ["any"] if any_site else self.compartments(k, system, side)
         js = self.compartments(k, system, sd["partner_side"])
@@ -269,19 +375,21 @@ class Network:
 
     def survey_prevalence(self, k, system, era) -> dict:
         """{side: {compartment: (D,) survey prevalence}}: the calibration targets. Site-specific
-        where the pool has site-keyed rows (MSM chlamydia and gonorrhea), else the genital site."""
+        where the pool has site-keyed rows (MSM chlamydia, gonorrhea and HPV), else the genital
+        site. Curable infections: the undiagnosed prevalence the strategy model uses; chronic
+        ones: everyone carrying the infection (`total_prevalence`)."""
         out = {}
         for side in self.net["systems"][system]["sides"]:
             pop = self.side_cfg(system, side)["population"]
             comps = self.compartments(k, system, side)
             # this side's own sites are the source sites of the acts their partners perform
             partner_acts = self.profile_acts(system, self.side_cfg(system, side)["partner_side"])
-            sites = self.model.source_sites(k, era, pop, partner_acts) if self.by_site(k) else None
+            sites = self.model.source_sites(k, era, pop, partner_acts) if self.by_site(k, system) else None
             if sites is not None:
                 out[side] = {c: sites[c] for c in comps if c in sites}
             else:
                 comp = "any" if comps == ["any"] else self._site(system, side, "genital")
-                out[side] = {comp: self.model.partner_prevalence(k, era, pop)}
+                out[side] = {comp: self.total_prevalence(k, era, pop)}
         return out
 
     # ------------------------------------------------------------ solve
@@ -290,7 +398,8 @@ class Network:
         if key not in self._solutions:
             st = self.structure(system, era)
             eq = Equilibrium(self, st)
-            for k in self.net["systems"][system]["pathogens"]:
+            ks = self.net["systems"][system]["pathogens"]
+            for k in sorted(ks, key=lambda k: self.imported(k, system)):      # imported ones borrow the fitted multipliers
                 eq._solve(k)
             self._solutions[key] = eq
         return self._solutions[key]
@@ -304,35 +413,45 @@ class Equilibrium:
     """Solved prevalence and acquisition rates for one system and era.
 
     Per pathogen k and side s: `prev[k][s]` and `lam[k][s]` have shape (A, B, X, D): class,
-    behaviour, compartment, draw. `kappa[k]` is the calibration multiplier per draw."""
+    behaviour, compartment, draw. `prev` is everyone carrying the infection (what a survey
+    counts); `lam` is the acquisition rate of a susceptible, unvaccinated person. `kappa[k]` is
+    the calibration multiplier per draw (`kap[k][s]`, (X, D), by compartment: all equal unless
+    calibrated to each survey target). `w[k][s]` = (unaware, aware) source weights and
+    `immune[k][s]` the share protected by vaccination."""
 
     def __init__(self, network: Network, st: Structure):
         self.network, self.st = network, st
         self.system, self.era = st.system, st.era
         self.net = network.net
         self.cfg_classes = self.net["systems"][st.system]["classes"]
-        self.prev, self.lam, self.kappa, self.comps, self.iterations = {}, {}, {}, {}, {}
+        self.prev, self.lam, self.kappa, self.kap, self.comps, self.iterations = {}, {}, {}, {}, {}, {}
+        self.w, self.immune, self.undx_years = {}, {}, {}
         self._L, self._dur, self._Q = {}, {}, {}
         self._cache = {}
+        self.converged = True
 
     @property
     def pathogens(self) -> list:
         return list(self.prev)
 
-    # -------------------------------------------------------- the fixed point
+    # -------------------------------------------------------- pieces of the fixed point
+    def _recipient(self, b) -> str:
+        """Internal strategy for a person with network behaviour b (their doxyPEP and PrEP)."""
+        bh = self.net["behaviours"][b]
+        return _internal(bh["doxypep"], bh["prep"])
+
     def _pair_L(self, k, side, b, b2, any_site=False) -> np.ndarray:
         """log(1 - T) for a person with behaviour b on `side` and a partner with behaviour b2:
-        the partnership's condom use is the mean of the two, doxyPEP is the recipient's."""
+        the partnership's condom use is the mean of the two, doxyPEP and PrEP are the recipient's."""
         scale = (_condoms(self.net, b) + _condoms(self.net, b2)) / 2
-        doxy = self.net["behaviours"][b]["doxypep"]
-        key = (k, side, scale, doxy, any_site)
+        strat = self._recipient(b)
+        key = (k, side, scale, strat, any_site)
         if key not in self._L:
-            self._L[key] = self.network.log_escape(k, self.system, side, self.era, _COND_DOXY if doxy else _COND, scale,
-                                                   any_site=any_site)
+            self._L[key] = self.network.log_escape(k, self.system, side, self.era, strat, scale, any_site=any_site)
         return self._L[key]
 
     def _durations(self, k, side) -> np.ndarray:
-        """(B, X, D) expected untreated years by behaviour and compartment."""
+        """(B, X, D) years an infection stays in prevalence, by behaviour and compartment."""
         if (k, side) not in self._dur:
             nw = self.network
             self._dur[(k, side)] = np.stack([
@@ -346,68 +465,186 @@ class Equilibrium:
             self._cache[key] = -np.expm1(self._pair_L(k, side, b, b2))
         return self._cache[key]
 
-    def _partner_exposure(self, k, side, b, pi2) -> np.ndarray:
-        """(A', X, D): for a person with behaviour b, the probability that one partnership with a
-        partner from each class a' infects each of their compartments, averaged over that class's
-        behaviours. `pi2` (A', B', J, D) is the partner side's prevalence."""
+    def _in_prep_care(self, b) -> bool:
+        return self.net["behaviours"][b]["prep"] != "none"
+
+    def _sorted_weights(self, side, b) -> np.ndarray:
+        """(A', B', D) who a person with behaviour b meets in the sorted share of partnerships:
+        partner types in the same behaviour group (PrEP-style care or not), in proportion to the
+        exposure they offer. Falls back to everyone if the group is empty on the partner side."""
         st, s2 = self.st, self.st.partner[side]
-        acc = 0.0
+        key = ("sorted", side, self._in_prep_care(b))
+        if key not in self._cache:
+            offer = (st.share[s2] * st.rate[s2])[:, None, :] * st.beh[s2]                        # (A', B', D)
+            same = np.array([self._in_prep_care(b2) == self._in_prep_care(b) for b2 in st.behaviours[s2]], float)[None, :, None]
+            grp = offer * same
+            tot = grp.sum((0, 1))
+            self._cache[key] = np.where(tot > 0, grp / np.maximum(tot, 1e-300), offer / offer.sum((0, 1)))
+        return self._cache[key]
+
+    def _partner_exposure(self, k, side, b, src2) -> tuple[np.ndarray, np.ndarray]:
+        """For a person with behaviour b: ((A', X, D) probability that one partnership with a
+        partner from each class a' infects each of their compartments, averaged over that
+        class's behaviours; (X, D) the same for a partner drawn from their own behaviour group).
+        `src2` (A', B', J, D) is the partner side's prevalence that can transmit."""
+        st, s2 = self.st, self.st.partner[side]
+        sort = self._sorted_weights(side, b) if self.network.opt.sorting else None
+        acc, srt = 0.0, 0.0
         for b2i, b2 in enumerate(st.behaviours[s2]):
-            P = 1 - np.prod(1 - pi2[:, b2i][:, None] * self._pair_T(k, side, b, b2)[None], axis=2)   # (A', X, D)
+            P = 1 - np.prod(1 - src2[:, b2i][:, None] * self._pair_T(k, side, b, b2)[None], axis=2)   # (A', X, D)
             acc = acc + st.beh[s2][:, b2i][:, None, :] * P
-        return acc
+            if sort is not None:
+                srt = srt + (sort[:, b2i][:, None, :] * P).sum(0)
+        return acc, srt
+
+    def _weights(self, k, side, pi) -> tuple[np.ndarray, np.ndarray]:
+        """((1|A, 1|B, 1, D) unaware, same shape aware) source weights for the types of `side`,
+        given their prevalence `pi`. HIV: the pool's undiagnosed fraction is spread over testing
+        behaviours in proportion to their time from infection to diagnosis."""
+        nw, st = self.network, self.st
+        pop = nw.side_cfg(self.system, side)["population"]
+        u, aware = nw.source_weights(k, self.era, pop)
+        if k != "hiv":
+            return u[None, None, None, :], aware[None, None, None, :]
+        g = nw.g
+        window = g("hiv_test_window_days", "hiv") / 365.0
+        unscreened = g("hiv_years_to_diagnosis_unscreened", "hiv")
+        rel = np.stack([unscreened if self.net["behaviours"][b]["testing_interval_days"] is None
+                        else self.net["behaviours"][b]["testing_interval_days"] / 730.0 + window for b in st.behaviours[side]])   # (B, D)
+        pos = st.weight(side) * pi[:, :, 0, :]                                             # (A, B, D) people with HIV
+        mean_rel = (pos * rel[None]).sum((0, 1)) / np.maximum(pos.sum((0, 1)), 1e-300)
+        ub = np.clip(u * rel / mean_rel, 0, 1)                                             # (B, D)
+        per_aware = aware / np.maximum(1 - u, 1e-12)                                       # weight of one diagnosed person
+        self.undx_years[(k, side)] = (ub * g("prevalent_years_per_infection", k, self.era))[None, :, None, :] \
+            if not nw.imported(k, self.system) else (rel * u / mean_rel)[None, :, None, :]
+        return ub[None, :, None, :], ((1 - ub) * per_aware)[None, :, None, :]
+
+    def _survey_weight(self, k, side) -> np.ndarray:
+        """(A, B, D) weights with which a survey samples the types of `side` (sums to 1): their
+        population shares, tilted towards active classes for venue-surveyed infections when
+        `survey_elasticity` is set."""
+        st, opt = self.st, self.network.opt
+        w = st.weight(side)
+        if opt.survey_elasticity and k in self.net["systems"][self.system].get("venue_surveyed", []):
+            w = w * (st.partners[side] ** opt.survey_elasticity)[:, None, :]
+            w = w / w.sum((0, 1))
+        return w
+
+    def _rates(self, k, side, src2, kap) -> tuple[np.ndarray, np.ndarray]:
+        """((A, B, X, D) acquisition rate, (B, A', X, D) per-partnership table) given the partner
+        side's transmitting prevalence and the multiplier `kap` (X, D)."""
+        st, eta = self.st, self.network.opt.sorting
+        tables = [self._partner_exposure(k, side, b, src2) for b in st.behaviours[side]]
+        Q = np.stack([t[0] for t in tables])                                               # (B, A', X, D)
+        mixed = np.einsum("aed,bexd->abxd", st.mix[side], Q)
+        if eta:
+            mixed = (1 - eta) * mixed + eta * np.stack([t[1] for t in tables])[None]
+        return kap[None, None] * st.rate[side][:, None, None, :] * mixed, Q
 
     def _solve(self, k):
         nw, st, opt = self.network, self.st, self.network.opt
         D = nw.D
+        mode = {True: "targets", False: None}.get(opt.calibrate, opt.calibrate)
+        if mode not in (None, "total", "targets"):
+            raise ValueError(f"NetOptions.calibrate: {opt.calibrate!r}")
         self.comps[k] = {s: nw.compartments(k, self.system, s) for s in st.sides}
         target = nw.survey_prevalence(k, self.system, self.era)
         t_idx = {s: [self.comps[k][s].index(c) for c in target[s]] for s in st.sides}
+        self.immune[k] = imm = {s: nw.population_immune_share(k, self.system, s, self.era) for s in st.sides}
+        shape = lambda s: (len(st.classes), len(st.behaviours[s]), len(self.comps[k][s]), D)
+        if nw.imported(k, self.system):
+            return self._solve_imported(k, target, shape)
         t_sum = np.maximum(sum(sum(target[s].values()) for s in st.sides), 1e-12)
         n_targets = sum(len(v) for v in t_idx.values())
-        pi = {s: np.broadcast_to(t_sum / n_targets, (len(st.classes), len(st.behaviours[s]), len(self.comps[k][s]), D)).copy()
-              for s in st.sides}
+        pi = {s: np.broadcast_to(t_sum / n_targets, shape(s)).copy() for s in st.sides}
         dur = {s: self._durations(k, s) for s in st.sides}
-        logk = np.zeros(D)
+        sw = {s: self._survey_weight(k, s) for s in st.sides}
+        logk = {s: np.zeros((len(self.comps[k][s]), D)) for s in st.sides}
         for it in range(opt.max_iter):
-            kap = np.exp(logk)
             new, lam, Q = {}, {}, {}
             for s in st.sides:
                 # Gauss-Seidel: the second side sees the first side's update. Updating both sides
                 # at once would oscillate in a two-sided system.
-                pi2 = new.get(st.partner[s], pi[st.partner[s]])
-                Q[s] = np.stack([self._partner_exposure(k, s, b, pi2) for b in st.behaviours[s]])   # (B, A', X, D)
-                lam[s] = kap * st.rate[s][:, None, None, :] * np.einsum("aed,bexd->abxd", st.mix[s], Q[s])
-                new[s] = lam[s] * dur[s][None] / (1 + lam[s] * dur[s][None])
-            if opt.calibrate:
+                s2 = st.partner[s]
+                pi2 = new.get(s2, pi[s2])
+                wu, wa = self._weights(k, s2, pi2)
+                lam[s], Q[s] = self._rates(k, s, pi2 * (wu + wa), np.exp(logk[s]))
+                x = lam[s] * dur[s][None]
+                new[s] = (1 - imm[s]) * x / (1 + x)
+            if mode == "total":
                 # Normalised power iteration: rescale prevalence to the survey total and move kappa
                 # by the same factor. At the fixed point the factor is 1 and pi = F(kappa, pi).
-                level = sum((st.weight(s)[:, :, None, :] * new[s])[:, :, t_idx[s]].sum((0, 1, 2)) for s in st.sides)
+                level = sum((sw[s][:, :, None, :] * new[s])[:, :, t_idx[s]].sum((0, 1, 2)) for s in st.sides)
                 f = t_sum / np.maximum(level, 1e-300)
-                logk = np.clip(logk + np.log(f), -30, 30)
+                logk = {s: np.clip(logk[s] + np.log(f), -30, 30) for s in st.sides}
                 new = {s: np.clip(new[s] * f, 0, 0.999) for s in st.sides}
-                change = max(np.abs(np.log(f)).max(), max(np.abs(new[s] - pi[s]).max() for s in st.sides))
+                step = np.abs(np.log(f)).max()
+            elif mode == "targets":
+                # The same, one factor per surveyed compartment; compartments with no survey value
+                # take the mean log multiplier of those that have one.
+                step, fitted = 0.0, []
+                for s in st.sides:
+                    for xi, c in zip(t_idx[s], target[s]):
+                        level = (sw[s] * new[s][:, :, xi]).sum((0, 1))
+                        lf = np.log(np.maximum(target[s][c], 1e-12) / np.maximum(level, 1e-300))
+                        logk[s][xi] = np.clip(logk[s][xi] + 0.7 * lf, -30, 30)
+                        new[s][:, :, xi] = np.clip(new[s][:, :, xi] * np.exp(lf), 0, 0.999)
+                        step = max(step, np.abs(lf).max())
+                        fitted.append(logk[s][xi])
+                mean = np.mean(fitted, axis=0)
+                for s in st.sides:
+                    for xi in set(range(len(self.comps[k][s]))) - set(t_idx[s]):
+                        logk[s][xi] = mean
             else:
-                change = max(np.abs(new[s] - pi[s]).max() for s in st.sides)
+                step = 0.0
+            change = max(step, max(np.abs(new[s] - pi[s]).max() for s in st.sides))
             pi = new
             if change < opt.tol:
                 break
-        self.prev[k], self.lam[k], self.kappa[k], self._Q[k], self.iterations[k] = pi, lam, np.exp(logk), Q, it + 1
-        self.converged = getattr(self, "converged", True) and change < opt.tol * 100
+        self.prev[k], self.lam[k], self._Q[k], self.iterations[k] = pi, lam, Q, it + 1
+        self.kap[k] = {s: np.exp(logk[s]) for s in st.sides}
+        fitted = [logk[s][xi] for s in st.sides for xi in t_idx[s]]
+        self.kappa[k] = np.exp(np.mean(fitted, axis=0))
+        self.w[k] = {s: self._weights(k, s, pi[s]) for s in st.sides}
+        self.converged = self.converged and change < opt.tol * 100
+
+    def _solve_imported(self, k, target, shape):
+        """An infection not sustained within the system: every type has the survey prevalence,
+        and acquisition uses the geometric mean of the multipliers fitted for the other infections."""
+        nw, st = self.network, self.st
+        if any(self.comps[k][s] != ["any"] for s in st.sides):
+            raise NotImplementedError(f"{k}: imported infections are one per person")
+        fitted = [np.log(v) for j, v in self.kappa.items() if not nw.imported(j, self.system)]
+        kappa = np.exp(np.mean(fitted, axis=0)) if (fitted and nw.opt.calibrate) else np.ones(nw.D)
+        pi = {s: np.broadcast_to(target[s]["any"], shape(s)).copy() for s in st.sides}
+        self.w[k] = {s: self._weights(k, s, pi[s]) for s in st.sides}
+        self.kap[k] = {s: kappa[None, :] for s in st.sides}
+        lam, Q = {}, {}
+        for s in st.sides:
+            s2 = st.partner[s]
+            lam[s], Q[s] = self._rates(k, s, pi[s2] * (self.w[k][s2][0] + self.w[k][s2][1]), self.kap[k][s])
+        self.prev[k], self.lam[k], self.kappa[k], self._Q[k], self.iterations[k] = pi, lam, kappa, Q, 1
 
     # -------------------------------------------------------- population summaries
+    def _comp_index(self, k, side, comp) -> int:
+        xs = self.comps[k][side]
+        if xs == ["any"]:
+            return 0
+        return xs.index(self.network._site(self.system, side, comp) if comp == "genital" else comp)
+
     def class_prevalence(self, k, side, comp=None) -> np.ndarray:
         """(A, D) prevalence by activity class, averaged over behaviours; one compartment, or
         P(infected at any compartment) treating sites as independent."""
         p = (self.st.beh[side][:, :, None, :] * self.prev[k][side]).sum(1)                 # (A, X, D)
         if comp is not None:
-            return p[:, self.comps[k][side].index(self.network._site(self.system, side, comp) if comp == "genital" else comp)]
+            return p[:, self._comp_index(k, side, comp)]
         return 1 - np.prod(1 - p, axis=1)
 
-    def population_prevalence(self, k, side, comp=None, classes=None) -> np.ndarray:
-        """(D,) prevalence over the whole side, or over the listed classes."""
+    def population_prevalence(self, k, side, comp=None, classes=None, surveyed=False) -> np.ndarray:
+        """(D,) prevalence over the whole side, or over the listed classes. `surveyed` weights
+        classes the way the survey sampled them (`NetOptions.survey_elasticity`)."""
         idx = list(range(len(self.st.classes))) if classes is None else [self.st.classes.index(c) for c in classes]
-        w = self.st.share[side][idx]
+        w = (self._survey_weight(k, side).sum(1) if surveyed else self.st.share[side])[idx]
         return (w * self.class_prevalence(k, side, comp)[idx]).sum(0) / w.sum(0)
 
     def partner_prevalence(self, k, side, comp=None) -> np.ndarray:
@@ -416,7 +653,15 @@ class Equilibrium:
         s2 = self.st.partner[side]
         return np.einsum("aed,ed->ad", self.st.mix[side], self.class_prevalence(k, s2, comp))
 
+    def undiagnosed_fraction(self, k, side) -> np.ndarray:
+        """(B, D) share of people carrying `k` who are unaware of it, by behaviour."""
+        wu = self.w[k][side][0]
+        return np.broadcast_to(wu, (1, len(self.st.behaviours[side]), 1, self.network.D))[0, :, 0]
+
     # -------------------------------------------------------- one person
+    def _strategy_of(self, own) -> str:
+        return f"net_{own}" if own in self.net["behaviours"] else own
+
     def _own(self, k, side, own, any_site=False):
         """([L (X, J, D) for each partner behaviour], own testing interval). With `any_site`,
         X is one row: infection at one site or more."""
@@ -429,22 +674,32 @@ class Equilibrium:
             self._L[key] = self.network.log_escape(k, self.system, side, self.era, own, any_site=any_site)
         return [self._L[key]] * len(st.behaviours[s2]), self.network.model.cfg["strategies"][own]["testing_interval_days"]
 
-    def _partner_state(self, k, side, days_since_test=None) -> np.ndarray:
-        """(A', B', J, D) prevalence in the partner side's types, optionally `days_since_test`
-        days after a negative test: the test clears detected infections, then prevalence
-        relaxes back towards the type's usual level at rate lam + 1/D."""
+    def _partner_state(self, k, side, days_since_test=None, conversation=True) -> np.ndarray:
+        """(A', B', J, D) the partner side's prevalence that can reach you. `conversation`: you ask,
+        so partners who know they carry a lasting infection are left out. `days_since_test`: the
+        partner tested negative that many days ago. Curable infections: the test cleared what it
+        detected, and prevalence relaxes back to the type's usual level at rate lam + 1/D. HIV:
+        only infections acquired since about one window period before the test can be there. HPV,
+        HSV-2 and hepatitis B are not part of a routine test, so the date changes nothing."""
         s2 = self.st.partner[side]
         pi = self.prev[k][s2]
+        wu, wa = self.w[k][s2]
+        usual = pi * (wu if conversation else wu + wa)
         if days_since_test is None:
-            return pi
+            return usual
         nw = self.network
-        sens = np.stack([nw.natural_history(k, self.system, s2, x, self.era)[3] for x in self.comps[k][s2]])      # (J, D)
-        dur = self._durations(k, s2)[None]                                                                        # (1, B', J, D)
-        rate = self.lam[k][s2] + 1 / dur
-        return pi + ((1 - sens[None, None]) * pi - pi) * np.exp(-rate * days_since_test / 365.0)
+        if k in CURABLE:
+            sens = np.stack([nw.test_sensitivity(k, self.system, s2, x, self.era) for x in self.comps[k][s2]])    # (J, D)
+            dur = self._durations(k, s2)[None]                                                                    # (1, B', J, D)
+            rate = self.lam[k][s2] + 1 / dur
+            return pi + ((1 - sens[None, None]) * pi - pi) * np.exp(-rate * days_since_test / 365.0)
+        if k == "hiv":
+            window = nw.g("hiv_test_window_days", "hiv") / 365.0
+            return pi * wu * -np.expm1(-(days_since_test / 365.0 + window) / np.maximum(self.undx_years[(k, s2)], 1e-9))
+        return pi * wu
 
     def per_partner(self, k, side, own, own_class=None, partner_class=None, partner_behaviour=None,
-                    days_since_test=None, any_site=False) -> np.ndarray:
+                    days_since_test=None, any_site=False, conversation=True) -> np.ndarray:
         """(X, D) probability that one standard partnership infects each of your compartments
         (before the calibration multiplier and the exposure rate; `person` applies both).
         `any_site`: (1, D), the probability that it infects you at one site or more.
@@ -454,26 +709,29 @@ class Equilibrium:
         condom use applies). The partner is drawn from `partner_class` if given, else by the
         mixing of `own_class` (a class name or index, or (A, D) weights over classes as from
         `Structure.class_weights`); their behaviour is `partner_behaviour` if given, else the
-        mix in their class."""
+        mix in their class. See `_partner_state` for `days_since_test` and `conversation`."""
         st, s2 = self.st, self.st.partner[side]
         Ls, _ = self._own(k, side, own, any_site)
-        pi2 = self._partner_state(k, side, days_since_test)
+        src2 = self._partner_state(k, side, days_since_test, conversation)
         b2s = range(len(st.behaviours[s2])) if partner_behaviour is None else [st.behaviours[s2].index(partner_behaviour)]
-        acc, wsum = 0.0, 0.0
-        for b2i in b2s:
-            P = 1 - np.prod(1 - pi2[:, b2i][:, None] * -np.expm1(Ls[b2i])[None], axis=2)          # (A', X, D)
-            w = st.beh[s2][:, b2i][:, None, :] if partner_behaviour is None else 1.0
-            acc, wsum = acc + w * P, wsum + w
-        by_class = acc if partner_behaviour is None else acc / wsum
+        Pb = {b2i: 1 - np.prod(1 - src2[:, b2i][:, None] * -np.expm1(Ls[b2i])[None], axis=2) for b2i in b2s}    # (A', X, D)
+        if partner_behaviour is None:
+            by_class = sum(st.beh[s2][:, b2i][:, None, :] * Pb[b2i] for b2i in b2s)
+        else:
+            by_class = Pb[b2s[0]]
         if partner_class is not None:
-            P = by_class[st.classes.index(partner_class)]
-        elif own_class is None:
+            return by_class[st.classes.index(partner_class)]
+        if own_class is None:
             raise ValueError("give own_class (to draw partners by mixing) or partner_class")
-        elif isinstance(own_class, np.ndarray):
+        if isinstance(own_class, np.ndarray):
             P = np.einsum("ad,aed,exd->xd", own_class, st.mix[side], by_class)
         else:
             a = st.classes.index(own_class) if isinstance(own_class, str) else own_class
             P = np.einsum("ed,exd->xd", st.mix[side][a], by_class)
+        eta = self.network.opt.sorting
+        if eta and partner_behaviour is None and own in self.net["behaviours"]:
+            sort = self._sorted_weights(side, own)
+            P = (1 - eta) * P + eta * sum((sort[:, b2i][:, None, :] * Pb[b2i]).sum(0) for b2i in b2s)
         return P
 
     def exposure(self, side, partners: float) -> np.ndarray:
@@ -484,81 +742,122 @@ class Equilibrium:
         return partners ** st.gamma * balance
 
     def person(self, k, side, partners: float, own, interval="own", **who) -> dict:
-        """Someone with `partners` new partners a year: acquisition rate `lam` (X, D) by site, own
-        prevalence `prev`, new infections per year `incidence` = lam (1 - prev), and
-        `diagnosed` = incidence x P(diagnosed before clearing) under their testing interval
-        (`interval` overrides it, e.g. a cohort's schedule). Whom they meet is interpolated
-        between the activity classes that bracket their partner count. `lam_any` (D,) is the rate of
-        acquiring the infection at one site or more: less than the sum over sites, because one
-        partnership can infect several sites at once."""
+        """Someone with `partners` new partners a year who does not have the infection: acquisition
+        rate `lam` (X, D) by site, `lam_any` (D,) the rate of acquiring it at one site or more
+        (less than the sum over sites, because one partnership can infect several sites at once),
+        `immune` the share protected by their vaccination, and for curable infections own
+        prevalence `prev`, new infections per year `incidence` = lam (1 - prev) and `diagnosed` =
+        incidence x P(diagnosed before clearing) under their testing interval (`interval` overrides
+        it, e.g. a cohort's schedule). Whom they meet is interpolated between the activity classes
+        that bracket their partner count."""
         nw = self.network
         _, own_interval = self._own(k, side, own)
         interval = own_interval if interval == "own" else interval
         who.setdefault("own_class", self.st.class_weights(side, partners))
-        scale = self.exposure(side, partners) * self.kappa[k]
-        lam = scale * self.per_partner(k, side, own, **who)
-        lam_any = scale * self.per_partner(k, side, own, any_site=True, **who)[0]
+        expo, kap = self.exposure(side, partners), self.kap[k][side]
+        P = self.per_partner(k, side, own, **who)
+        lam = expo * kap * P
+        tot = P.sum(0)
+        k_eff = np.where(tot > 0, (kap * P).sum(0) / np.maximum(tot, 1e-300), kap.mean(0))
+        # With one multiplier per site there is no unique any-site rate: use the multiplier averaged
+        # over sites by their share of transmission, kept between the largest site rate and their sum.
+        lam_any = np.clip(expo * k_eff * self.per_partner(k, side, own, any_site=True, **who)[0], lam.max(0), lam.sum(0))
         xs = self.comps[k][side]
-        dur = np.stack([nw.duration_years(k, self.system, side, x, self.era, interval) for x in xs])
-        det = np.stack([nw.detection(k, self.system, side, x, self.era, interval) for x in xs])
-        prev = lam * dur / (1 + lam * dur)
-        return dict(lam=lam, lam_any=lam_any, prev=prev, incidence=lam * (1 - prev), diagnosed=lam * (1 - prev) * det, sites=xs)
-
-    def annual_risk(self, side, partners: float, own, pathogens=None, **who) -> dict:
-        """{pathogen: (D,) probability of acquiring it at least once in a year, "any": any of
-        them, "infections": expected infections}. Acquisition only, counted per person: an
-        infection at several sites from one partnership is one infection (rate `lam_any`)."""
-        out, total = {}, 0.0
-        for k in pathogens or self.pathogens:
-            lam = self.person(k, side, partners, own, **who)["lam_any"]
-            out[k] = -np.expm1(-lam)
-            total = total + lam
-        out["any"], out["infections"] = -np.expm1(-total), total
+        out = dict(lam=lam, lam_any=lam_any, sites=xs,
+                   immune=nw.immune_share(k, self.system, side, self.era, self._strategy_of(own)))
+        if k in CURABLE:
+            dur = np.stack([nw.duration_years(k, self.system, side, x, self.era, interval) for x in xs])
+            det = np.stack([nw.detection(k, self.system, side, x, self.era, interval) for x in xs])
+            prev = lam * dur / (1 + lam * dur)
+            out.update(prev=prev, incidence=lam * (1 - prev), diagnosed=lam * (1 - prev) * det)
+        else:
+            out.update(prev=np.zeros_like(lam), incidence=lam, diagnosed=lam)
         return out
 
-    def _episode_transmission(self, k, side, own) -> np.ndarray:
-        """(B', A', J, D): P(an ongoing partner's infection at site j reaches you, at any site,
-        before it is treated or clears). Encounters happen at rate r a year, each with
-        per-encounter log-escape l; the episode lasts Exp(mean D'): P = -l r D' / (1 - l r D')."""
+    def annual_risk(self, side, partners: float, own, pathogens=None, **who) -> dict:
+        """{pathogen: (D,) probability of acquiring it at least once in a year; "any": any of
+        them; "any_ex_hpv": any but HPV; "curable": any of the curable ones; "infections",
+        "infections_ex_hpv", "infections_curable": expected infections; "qaly": QALYs lost, and
+        "qaly_<pathogen>"}. Acquisition only, for someone who does not
+        already carry the infection, counted per person: an infection at several sites from one
+        partnership is one infection (rate `lam_any`). Vaccination protects a share of people
+        entirely (`immune`), as in the strategy model."""
+        g, host = self.network.g, self.network.host(self.system, side)
+        out = {}
+        groups = {"any": lambda k: True, "any_ex_hpv": lambda k: k not in HPV_TYPES, "curable": lambda k: k in CURABLE}
+        log_escape = {name: np.zeros(self.network.D) for name in groups}
+        count = {name: np.zeros(self.network.D) for name in groups}
+        qaly = np.zeros(self.network.D)
+        for k in pathogens or self.pathogens:
+            p = self.person(k, side, partners, own, **who)
+            lam, sus = p["lam_any"], 1 - p["immune"]
+            out[k] = sus * -np.expm1(-lam)
+            out[f"qaly_{k}"] = sus * lam * g("qaly_loss_per_infection", k, self.era, host=host)
+            qaly = qaly + out[f"qaly_{k}"]
+            for name, member in groups.items():
+                if member(k):
+                    log_escape[name] = log_escape[name] + np.log1p(-out[k])
+                    count[name] = count[name] + sus * lam
+        for name in groups:
+            out[name] = -np.expm1(log_escape[name])
+        out.update(infections=count["any"], infections_ex_hpv=count["any_ex_hpv"], infections_curable=count["curable"], qaly=qaly)
+        return out
+
+    def _encounter_hazard(self, k, side, own) -> np.ndarray:
+        """(B', J, D): rate per year at which an ongoing partner whose site j is infected infects
+        you (at any site): encounters a year x per-encounter log-escape. The calibration
+        multiplier is not applied (v0.19): it makes up for what the count of new partners leaves
+        out, ongoing partners among it, and here the encounters are counted directly."""
         st, s2, nw = self.st, self.st.partner[side], self.network
         r = nw.g("ongoing_encounters_per_year")
-        dur2 = self._durations(k, s2)                                              # (B', J, D)
         out = []
-        for b2i, b2 in enumerate(st.behaviours[s2]):
+        for b2 in st.behaviours[s2]:
             if own in self.net["behaviours"]:
-                scale = (_condoms(self.net, own) + _condoms(self.net, b2)) / 2
-                strat = _COND_DOXY if self.net["behaviours"][own]["doxypep"] else _COND
+                scale, strat = (_condoms(self.net, own) + _condoms(self.net, b2)) / 2, self._recipient(own)
             else:
                 scale, strat = 1.0, own
             key = ("encounter", k, side, strat, scale)
             if key not in self._L:
-                self._L[key] = nw.log_escape(k, self.system, side, self.era, strat, scale, encounters=1, any_site=True)[0]
-            x = -self.kappa[k] * self._L[key] * r * dur2[b2i]                     # (J, D)
-            out.append(np.broadcast_to((x / (1 + x))[None], (len(st.classes),) + x.shape))
+                self._L[key] = -nw.log_escape(k, self.system, side, self.era, strat, scale, encounters=1, any_site=True)[0] * r
+            out.append(self._L[key])
         return np.stack(out)
 
     def ongoing_partner(self, k, side, own, partner_class, partner_behaviour) -> np.ndarray:
         """(D,) probability per year of acquiring `k` from one ongoing partner of this type who
-        keeps their usual number of other partners: each new infection they pick up (rate
-        lam' (1 - pi') per site) may be passed on before it is treated or clears."""
+        keeps their usual number of other partners. Curable infections: each new infection they
+        pick up (rate lam' (1 - pi') per site) may be passed on before it is treated or clears.
+        Lasting infections (HPV, HSV-2, HIV, HBV), first year together: they may already carry
+        it without knowing, or acquire it during the year."""
         st, s2 = self.st, self.st.partner[side]
         a2, b2 = st.classes.index(partner_class), st.behaviours[s2].index(partner_behaviour)
-        inc2 = self.lam[k][s2][a2, b2] * (1 - self.prev[k][s2][a2, b2])            # (J, D)
-        P = self._episode_transmission(k, side, own)[b2, a2]                       # (J, D)
-        return -np.expm1(-(P * inc2).sum(0))
+        h = self._encounter_hazard(k, side, own)[b2]                              # (J, D)
+        prev2, lam2 = self.prev[k][s2][a2, b2], self.lam[k][s2][a2, b2]           # (J, D)
+        if k in CURABLE:
+            x = h * self._durations(k, s2)[b2]
+            return -np.expm1(-(x / (1 + x) * lam2 * (1 - prev2)).sum(0))
+        src = self._partner_state(k, side)[a2, b2]
+        hs = np.maximum(h, 1e-12)
+        during = 1 + np.expm1(-hs) / hs                                           # mean of 1 - exp(-h (1 - s)) over the year
+        new = lam2 * (1 - self.immune[k][s2]) * (1 - prev2)
+        return 1 - np.prod(1 - src * -np.expm1(-h), axis=0) * np.exp(-(new * during).sum(0))
 
     def closed_group_member(self, k, side, own, partner_class, partner_behaviour, tested=True) -> np.ndarray:
         """(D,) probability of acquiring `k` from one member of a closed group (nobody has outside
         partners): only an infection they brought in can reach you. `tested` = they tested
-        negative on entry, so only infections the test missed remain."""
+        negative on entry, so only infections the test missed remain (the routine panel:
+        chlamydia, gonorrhea, syphilis, trichomoniasis and HIV; for HPV, HSV-2 and hepatitis B
+        nothing changes). Curable infections: ever, before it clears. Lasting ones: in the first year."""
         st, s2, nw = self.st, self.st.partner[side], self.network
         a2, b2 = st.classes.index(partner_class), st.behaviours[s2].index(partner_behaviour)
-        resid = self.prev[k][s2][a2, b2]                                           # (J, D)
-        if tested:
-            sens = np.stack([nw.natural_history(k, self.system, s2, x, self.era)[3] for x in self.comps[k][s2]])
-            resid = resid * (1 - sens)
-        P = self._episode_transmission(k, side, own)[b2, a2]                       # (J, D)
-        return 1 - np.prod(1 - P * resid, axis=0)
+        h = self._encounter_hazard(k, side, own)[b2]                              # (J, D)
+        if k in CURABLE:
+            resid = self.prev[k][s2][a2, b2]
+            if tested:
+                resid = resid * (1 - np.stack([nw.test_sensitivity(k, self.system, s2, x, self.era) for x in self.comps[k][s2]]))
+            x = h * self._durations(k, s2)[b2]
+            return 1 - np.prod(1 - x / (1 + x) * resid, axis=0)
+        resid = self._partner_state(k, side, days_since_test=0 if tested else None)[a2, b2]
+        return 1 - np.prod(1 - resid * -np.expm1(-h), axis=0)
 
     # -------------------------------------------------------- validation against cohorts
     def _band_partners(self, t) -> float:
@@ -581,7 +880,7 @@ class Equilibrium:
             """(D,) diagnoses per year at one site, or at any site. Sites infected by the same
             partnership are found at the same visit and count once, so the any-site rate is
             the sum over sites scaled by (rate of infection at any site) / (sum of site rates)."""
-            p = self.person(k, c["side"], partners, c["behaviour"], interval=c["testing_interval_days"])
+            p = self.person(k, c["side"], partners, c["behaviour"], interval=c["testing_interval_days"], conversation=False)
             if site != "any":
                 return p["diagnosed"][p["sites"].index(site)]
             return p["diagnosed"].sum(0) * p["lam_any"] / p["lam"].sum(0)
@@ -599,7 +898,8 @@ class Equilibrium:
                 cls = [cl for cl, spec in self.cfg_classes.items()
                        if (spec["past_year"][1] or np.inf) >= lo and spec["past_year"][0] <= hi]
                 sides = {"f": ["women"], "m": ["men"], "both": ["women", "men"]}[t["sex"]]
-                draws = 100 * np.mean([self.population_prevalence(ks[0], s, "genital", cls) for s in sides], axis=0)
+                any_of = lambda s: 1 - np.prod([1 - self.population_prevalence(k, s, "genital", cls) for k in ks], axis=0)
+                draws = 100 * np.mean([any_of(s) for s in sides], axis=0)
             elif t["measure"] == "incidence_per_100py":
                 if band:
                     draws = 100 * diagnosed(ks[0], t["site"], n)

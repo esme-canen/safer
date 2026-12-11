@@ -1,9 +1,9 @@
 # Configuration of the network model (lib/safer/network.py).
 #
 # The network model groups people into types: side x activity class x behaviour.
-# It solves, for each curable STI, the prevalence in every type that is consistent
-# with that type's own acquisition rate and screening, then reads off the risk a
-# person faces from partners of each type.
+# It solves, for each infection, the prevalence in every type that is consistent
+# with that type's own acquisition rate, screening and vaccination, then reads off
+# the risk a person faces from partners of each type.
 #
 # Numbers with uncertainty (class shares, new-partner rates, screening shares,
 # assortativity) are dataset rows in group "network" (scripts/build_dataset.py);
@@ -12,36 +12,47 @@
 
 eras: ["2006", "2016", "2026"]
 
-# Version 1 covers the curable infections. `site_pathogens` are tracked per anatomic
-# site (an infection in the throat and one in the rectum are separate); the others
-# are one infection per person.
-pathogens: [chlamydia, gonorrhea, syphilis, trichomoniasis]
-site_pathogens: [chlamydia, gonorrhea]
+# The curable infections (v0.13) and, since v0.19, HPV (two groups of types), HSV-2,
+# HIV and hepatitis B. Each system lists its own `pathogens`; its `site_pathogens` are
+# tracked per anatomic site (an infection in the throat and one in the rectum are
+# separate), the others are one infection per person; its `imported` infections are not
+# sustained by sex within the system, so every type has the survey prevalence.
+pathogens: [chlamydia, gonorrhea, syphilis, trichomoniasis, hpv9v, hpv_other, hsv2, hiv, hbv]
+
+# Ages of the modelled population. Vaccine coverage rows describe a 25-year-old of each
+# era; the population's protected share averages them over the birth cohorts in this range.
+population_ages: [15, 49]
 
 # What a type does. `condoms: realistic` uses condom_use_prob_realistic for the era and
 # pool; a partnership's condom use is the mean of the two people's. Screening interval
-# is in days (null = care only when symptomatic).
+# is in days (null = care only when symptomatic). `prep` is the HIV PrEP row the type's
+# own protection uses (none | oral_typical | oral_high_adherence | lenacapavir); types
+# with PrEP form the behaviour group that NetOptions.sorting pairs with itself.
 behaviours:
   unscreened:
     label: "No routine testing"
     testing_interval_days: null
     condoms: realistic
     doxypep: false
+    prep: none
   annual:
     label: "Yearly testing"
     testing_interval_days: 365
     condoms: realistic
     doxypep: false
+    prep: none
   quarterly:
     label: "Quarterly testing (PrEP-style care)"
     testing_interval_days: 91
     condoms: none
     doxypep: false
+    prep: oral_typical
   quarterly_doxy:
     label: "Quarterly testing + doxyPEP"
     testing_interval_days: 91
     condoms: none
     doxypep: true
+    prep: oral_typical
 
 # A system is a closed set of people who partner with each other. Each side has a
 # `population` (the dataset label for who they are: activity, screening and survey
@@ -53,7 +64,12 @@ behaviours:
 systems:
   msm:
     label: "Men who have sex with men"
-    pathogens: [chlamydia, gonorrhea, syphilis]
+    pathogens: [chlamydia, gonorrhea, syphilis, hpv9v, hpv_other, hsv2, hiv, hbv]
+    site_pathogens: [chlamydia, gonorrhea, hpv9v, hpv_other]
+    imported: [hbv]
+    # infections whose survey prevalence comes from a venue sample (NHBS): used only by
+    # NetOptions.survey_elasticity, which weights classes the way such a survey samples them
+    venue_surveyed: [chlamydia, gonorrhea, hiv]
     sides:
       men: {label: "MSM", population: msm, partner_side: men, partner_pool: msm, profile: versatile_anal}
     classes:
@@ -65,7 +81,9 @@ systems:
       p50plus: {label: "50+",   upper: null}
   het:
     label: "Heterosexual men and women"
-    pathogens: [chlamydia, gonorrhea, syphilis, trichomoniasis]
+    pathogens: [chlamydia, gonorrhea, syphilis, trichomoniasis, hpv9v, hpv_other, hsv2, hiv, hbv]
+    site_pathogens: [chlamydia, gonorrhea]
+    imported: [hiv, hbv]
     sides:
       women: {label: "Women", population: wsm, partner_side: men, partner_pool: msw, profile: receptive_vaginal}
       men:   {label: "Men",   population: msw, partner_side: women, partner_pool: wsm, profile: insertive_vaginal}
