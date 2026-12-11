@@ -31,7 +31,7 @@ QUALITY = ("A", "B", "C", "X")
 BASIS = ("measured", "derived", "extrapolated", "assumed", "scenario", "definitional")
 POPULATIONS = ("all", "msw", "wsm", "msm")
 HOSTS = ("all", "f", "m")
-DISTS = ("point", "uniform", "pert", "lognormal")
+DISTS = ("point", "uniform", "pert", "lognormal", "inverse_gamma")
 KEY_FIELDS = ("pathogen", "era", "population", "host", "act")
 
 
@@ -242,6 +242,14 @@ class Dataset:
                     implied_low = float(r["mode"]) ** 2 / float(r["high"])   # median^2 / p97.5 = p2.5
                     if abs(float(r["low"]) - implied_low) > 0.1 * implied_low:
                         errors.append(f"{tag}: lognormal low {r['low']} is inconsistent with median and 97.5th "
+                                      f"percentile (implied 2.5th percentile {implied_low:.3g})")
+            elif r["dist"] == "inverse_gamma":
+                if not (0 < float(r["low"]) < float(r["mode"]) < float(r["high"])):
+                    errors.append(f"{tag}: bad inverse_gamma")
+                else:
+                    implied_low = inverse_gamma_quantile(r, 0.025)
+                    if abs(float(r["low"]) - implied_low) > 0.1 * implied_low:
+                        errors.append(f"{tag}: inverse_gamma low {r['low']} is inconsistent with median and 97.5th "
                                       f"percentile (implied 2.5th percentile {implied_low:.3g})")
             elif r["dist"] == "uniform" and not float(r["low"]) < float(r["high"]):
                 errors.append(f"{tag}: bad uniform")
@@ -467,6 +475,8 @@ def _inverse_cdf(r: dict, u: np.ndarray) -> np.ndarray:
     if d == "lognormal":
         mu, sigma = lognormal_params(r)
         return np.exp(mu + sigma * stats.norm.ppf(u))
+    if d == "inverse_gamma":
+        return inverse_gamma_quantile(r, u)
     raise ValueError(d)
 
 
@@ -474,6 +484,24 @@ def lognormal_params(r: dict) -> tuple[float, float]:
     """Dataset convention: `mode` column holds the median, `high` the 97.5th percentile."""
     med, hi = float(r["mode"]), float(r["high"])
     return math.log(med), math.log(hi / med) / 1.96
+
+
+def inverse_gamma_params(r: dict) -> tuple[float, float]:
+    """For a duration whose *rate* (1 / duration) is Gamma-distributed, as when a clearance rate
+    is estimated from follow-up data. Dataset convention, as for lognormal: `mode` holds the
+    median duration and `high` the 97.5th percentile; `low` (the 2.5th) must agree. Returns
+    the Gamma shape and scale of the rate."""
+    med, hi = float(r["mode"]), float(r["high"])
+    ratio = hi / med                                   # = rate median / rate 2.5th percentile
+    from scipy.optimize import brentq
+    shape = brentq(lambda a: stats.gamma.ppf(0.5, a) / stats.gamma.ppf(0.025, a) - ratio, 0.05, 1000.0)
+    return shape, (1.0 / med) / stats.gamma.ppf(0.5, shape)
+
+
+def inverse_gamma_quantile(r: dict, u):
+    """Duration quantile at probability u: the reciprocal of the rate's (1 - u) quantile."""
+    shape, scale = inverse_gamma_params(r)
+    return 1.0 / (stats.gamma.ppf(1.0 - np.asarray(u, float), shape) * scale)
 
 
 def _stable_seed(*parts: str) -> int:

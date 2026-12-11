@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.13).
+"""Build the Safer STI risk parameter dataset (v0.14).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes.
@@ -707,15 +707,28 @@ G = "natural_history"
 # Natural history is keyed by the exposure site (v0.9): urethral and cervicovaginal rows carry the
 # host-specific genital values; rectal and pharyngeal rows are site-specific and host-independent.
 P("untreated_duration_years", G, "chlamydia", "all", "f", _CVX, "pert", 1.13, 1.35, 1.63, "years", "B", "lewis2017_ct_clear", "Cervicovaginal. Slow-clearing infections (77% of incident).")
-P("untreated_duration_years", G, "chlamydia", "all", "m", _URE, "lognormal", 0.43, 2.84, 18.79, "years", "B", "lewis2017_ct_clear",
-  "Urethral. Slow-clearing (68% of incident). Median 2.84 y, 97.5th percentile 18.79 y; the 2.5th percentile 0.43 is implied by the fitted lognormal.")
+P("untreated_duration_years", G, "chlamydia", "all", "m", _URE, "inverse_gamma", 0.87, 2.84, 18.79, "years", "B", "lewis2017_ct_clear",
+  "Urethral. Mean duration of slow-clearing infections (68% of incident; the rest clear in ~7 days and, like the per-act and QALY rows, "
+  "are not counted as infections here; the authors note prevalent infections are overwhelmingly slow-clearing). The paper estimates the "
+  "clearance RATE, 0.35/y (95% CrI 0.05-1.15), so the duration is drawn as 1/rate with the rate Gamma (shape 2.07), which reproduces "
+  "the reported 2.84 (0.87-18.79) y. v0.14 replaces a lognormal whose 2.5th percentile (0.43) was below the paper's. Rests on up to 6 "
+  "months' follow-up; the long tail assumes clearance stays constant beyond that.")
 P("untreated_duration_years", G, "gonorrhea", "all", "all", _URE + ";" + _CVX, "pert", 0.17, 0.5, 1.0, "years", "X", "", "Genital. Assumed: published transmission models commonly use 1-6 months for untreated gonorrhea; no clearance synthesis comparable to chlamydia found.")
-P("untreated_duration_years", G, "gonorrhea", "all", "all", _PHX, "pert", 0.1, 0.31, 0.5, "years", "B", "barbee2021_pharyngeal_gc",
-  "Pharyngeal. Natural-history study of 140 MSM, weekly NAAT: median 16.3 weeks (95% CI 5.1-19.7); ~10 weeks if single-positive blips count as infections.")
-P("untreated_duration_years", G, "gonorrhea", "all", "all", _REC, "pert", 0.17, 0.5, 1.0, "years", "X", "", basis="extrapolated",
-  notes="Rectal. Extrapolated: set equal to the genital assumption; no rectal clearance study found.")
-P("untreated_duration_years", G, "chlamydia", "all", "all", _REC + ";" + _PHX, "pert", 0.8, 1.35, 3.0, "years", "X", "lewis2017_ct_clear", basis="extrapolated",
-  notes="Rectal and pharyngeal. Extrapolated from the female genital clearance estimate (1.35 y), widened upward; no extragenital clearance synthesis found.")
+P("untreated_duration_years", G, "gonorrhea", "all", "all", _PHX, "pert", 0.14, 0.4, 0.57, "years", "B", "barbee2021_pharyngeal_gc", basis="derived",
+  notes="Pharyngeal. Natural-history study of 140 MSM, weekly NAAT: Kaplan-Meier median 16.3 weeks (95% CI 5.1-19.7); ~10 weeks if "
+  "single-positive blips count as infections. The model treats durations as exponential, so mean = median / ln 2: 0.45 y (0.14-0.55), "
+  "0.27 y on the blip definition. v0.14: earlier versions used the median as the mean (0.31 y).")
+P("untreated_duration_years", G, "gonorrhea", "all", "all", _REC, "pert", 0.08, 0.25, 0.4, "years", "B", "barbee2022_rectal_exgen", basis="derived",
+  notes="Rectal. ExGen: 140 MSM, weekly self-collected rectal swabs for 48 weeks; 20 incident rectal gonococcal infections, Kaplan-Meier "
+  "median 9 weeks (95% CI 3-12), 30% censored for treatment, longest 23 weeks. Exponential mean = median / ln 2 = 0.25 y (0.08-0.33); "
+  "upper end widened for the censoring. v0.14 replaces an assumption (mode 0.5 y). Chow 2016's prevalence/incidence ratio (346 days) is "
+  "longer but counts incidence only at test visits, which misses short infections.")
+P("untreated_duration_years", G, "chlamydia", "all", "all", _REC + ";" + _PHX, "pert", 0.3, 1.0, 2.0, "years", "C", "barbee2022_rectal_exgen;chow2016_extragenital_duration", basis="derived",
+  notes="Rectal and pharyngeal. The two direct estimates disagree. ExGen (140 MSM, weekly rectal swabs): 32 rectal chlamydial infections, "
+  "Kaplan-Meier median 13 weeks (95% CI 6 weeks-undefined), 60% censored, some lasting 42 weeks; exponential mean 0.36 y, a lower bound "
+  "given the censoring and a slow-clearing class (Lewis 2017). Chow 2016 (prevalence/incidence ratio, 4 cohorts): rectal 579 days "
+  "(1.6 y), pharyngeal 667 days (1.8 y), which overstates duration because incidence is counted only at test visits. Range 0.3-2.0 y "
+  "spans both; mode 1.0 y between them. v0.14 replaces an extrapolation from the female genital estimate (mode 1.35 y).")
 P("untreated_duration_years", G, "syphilis", "all", "all", "all", "pert", 0.25, 0.5, 1.0, "years", "C", "", basis="assumed",
   notes="Assumed: duration of the infectious stages (primary, secondary, early latent with relapse) if untreated, from the natural history of syphilis; no synthesis retrieved. Shared with the prevalence derivation.")
 P("untreated_duration_years", G, "trichomoniasis", "all", "f", "all", "pert", 0.5, 1.0, 3.0, "years", "X", "", basis="assumed",
@@ -900,8 +913,8 @@ P("mixing_assortativity", G, "all", "all", "all", "all", "pert", 0.0, 0.25, 0.7,
 P("partner_exposure_elasticity", G, "all", "all", "all", "all", "pert", 0.2, 0.28, 0.4, "exponent gamma", "C", "traeger2019_prepx",
   "DERIVED by fitting the network model to PrEPX: the exposure of someone with N new partners a year is N^gamma standard partnerships. "
   "With gamma = 1 (every partner adds equal exposure) the model predicts a 40-fold STI hazard ratio for >50 vs 1-5 casual anal partners in "
-  "6 months; PrEPX observed 2.47. The four hazard ratios give gamma 0.29 (95% 0.225-0.35, uniform prior on 0.10-0.50). Not fitted, but "
-  "consistent: NHANES chlamydia prevalence by partners 0.30 (0.15-0.475), the Health in Men incidence gradient 0.24, Natsal-3 0.35 (0.225-0.50). The range "
+  "6 months; PrEPX observed 2.47. The four hazard ratios give gamma 0.30 (95% 0.225-0.35, uniform prior on 0.10-0.50). Not fitted, but "
+  "consistent: NHANES chlamydia prevalence by partners 0.30 (0.15-0.475), the Health in Men incidence gradient 0.23, Natsal-3 0.36 (0.225-0.50). The range "
   "here is widened to cover them. It is a cross-sectional pattern between people (fewer acts per partner, different acts, misreported "
   "counts), not the effect of one person adding partners. The network notebook repeats the fit.", basis="derived")
 
@@ -1111,6 +1124,8 @@ SOURCES = [
     ("herpevac_control_2013", "Epidemiology, clinical presentation, and antibody response to primary infection with HSV-1 and HSV-2 in young women (Herpevac Trial for Women control arm). Clin Infect Dis 2013;56:344-51 (HSV-2 1.1 per 100 PY).", "https://pmc.ncbi.nlm.nih.gov/articles/PMC3540038"),
     ("popi_chlamydia_cohort", "Incidence of Chlamydia trachomatis infection in a community-based cohort of sexually active young women (POPI trial), England. Sex Transm Infect (3.4 per 100 PY; 6.6 in teenagers).", "https://openaccess.sgul.ac.uk/107366/"),
     ("kent2005_msm_sites", "Kent CK, et al. Prevalence of rectal, urethral, and pharyngeal chlamydia and gonorrhea detected in 2 clinical settings among men who have sex with men: San Francisco, 2003. Clin Infect Dis 2005;41:67-74 (~85% of rectal infections asymptomatic).", "https://pubmed.ncbi.nlm.nih.gov/15937765/"),
+    ("barbee2022_rectal_exgen", "Barbee LA, et al. The natural history of rectal gonococcal and chlamydial infections: the ExGen study. Clin Infect Dis 2022;74:1549-56 (rectal gonorrhea median 9 weeks; rectal chlamydia 13 weeks).", "https://doi.org/10.1093/cid/ciab680"),
+    ("chow2016_extragenital_duration", "Chow EPF, et al. Duration of gonorrhoea and chlamydia infection at the pharynx and rectum among men who have sex with men: a systematic review. Sex Health 2016;13:199-204.", "https://doi.org/10.1071/SH15175"),
     ("barbee2021_pharyngeal_gc", "Barbee LA, et al. The duration of pharyngeal gonorrhea: a natural history study. Clin Infect Dis 2021;73:575-82 (median 16.3 weeks).", "https://pubmed.ncbi.nlm.nih.gov/33513222/"),
     ("bachmann2020_extragenital_naat", "Bachmann LH, et al. Extragenital NAAT performance for Chlamydia trachomatis and Neisseria gonorrhoeae (multi-assay evaluation leading to FDA clearance, 2019). Details from abstract.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7393578"),
     ("ccdr2020_extragenital_naat", "Nucleic acid amplification testing for gonorrhea and chlamydia at extragenital sites. Canada Communicable Disease Report 2020;46(9) (culture detected 13% of pharyngeal GC and 38% of rectal CT found by NAAT).", "https://www.canada.ca/en/public-health/services/reports-publications/canada-communicable-disease-report-ccdr/monthly-issue/2020-46/issue-9-september-3-2020/nucleic-acid-amplification-testing-gonorrhea-chlamydia.html"),

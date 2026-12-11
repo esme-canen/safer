@@ -1,10 +1,16 @@
-# Safer — STI risk parameter dataset (v0.13)
+# Safer — STI risk parameter dataset (v0.14)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
 For that model, population parameters are held fixed. Since v0.13 the dataset also feeds a second model, the **network model** (`network.ipynb` in the parent repo), which asks how risk depends on how many partners someone has and who they are. Its inputs are the `network` group, `data/network.yaml` and `data/validation_targets.csv`.
 
 Transmission is modeled from **acts and roles only** (receptive/insertive vaginal, receptive/insertive anal, giving/receiving fellatio and cunnilingus), with no sex or orientation. A population label enters in one place: the **partner pool**, which sets partner prevalence. Current scope: US partner pools of men who have sex with women (`msw`), women who have sex with men (`wsm`) and men who have sex with men (`msm`).
+
+**v0.14** re-sources four untreated-duration rows. The network model ranked them among its most influential inputs, and its one failed unfitted check was the site split of MSM chlamydia.
+- Urethral chlamydia in men keeps Lewis 2017's 2.84 years (slow-clearing infections; the ~7-day fast-clearing third is not counted as an infection, consistent with the per-act and QALY rows). It is now drawn as the paper estimates it: a Gamma-distributed clearance rate (new `inverse_gamma` dist: `mode` = median duration, `high` = 97.5th, `low` = 2.5th, checked for consistency). That reproduces the reported 0.87–18.79 years; the old lognormal put the 2.5th percentile at 0.43.
+- Rectal gonorrhea: ExGen (Barbee 2022, weekly rectal swabs in 140 MSM), median 9 weeks, so an exponential mean of 0.25 years. This replaces an assumption of 0.5 years (grade X → B).
+- Rectal and pharyngeal chlamydia: 0.3–1.0–2.0 years, spanning ExGen (median 13 weeks, heavily censored) and Chow 2016's prevalence/incidence ratios (1.6–1.8 years). This replaces an extrapolation from the female genital estimate (mode 1.35 years; grade X → C).
+- Pharyngeal gonorrhea: ExGen's Kaplan–Meier median (16.3 weeks) converted to an exponential mean (0.45 years). Earlier versions used the median as the mean.
 
 **v0.13** adds the inputs of the network model. Nothing the strategy model reads has changed.
 - A `network` group of 41 rows:
@@ -50,7 +56,7 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 | File | Contents |
 |---|---|
 | `data/parameters.csv` | 376 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 145 sources (`source_id`, citation, URL/DOI) |
+| `data/sources.csv` | 147 sources (`source_id`, citation, URL/DOI) |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `data/network.yaml` | Network model configuration: systems and sides, activity classes, behaviour types, validation cohorts (v0.13) |
 | `data/validation_targets.csv` | 55 rows: cohort and survey results by number of partners, for the network model's validation (v0.13). Columns: `cohort, measure, pathogen, site, sex, partners_low, partners_high, recall_months, value, low, high, source, notes`. |
@@ -197,17 +203,17 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 | Grade | Meaning | Rows |
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 45 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 88 |
-| C | Weak, old, single-site, derived or extrapolated | 102 |
-| X | Our conjecture or a scenario choice | 141 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 89 |
+| C | Weak, old, single-site, derived or extrapolated | 103 |
+| X | Our conjecture or a scenario choice | 139 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 131 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 43 |
-| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 87 |
+| measured | Taken directly from a source, possibly with a range we set | 130 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 46 |
+| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 85 |
 | assumed | No usable source; our judgment (the note says why) | 76 |
 | scenario | Project choices (age at vaccination, HIV disclosure) | 2 |
 | definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections, undiagnosed fraction of curable STIs) | 37 |
@@ -246,4 +252,4 @@ python3 scripts/build_dataset.py     # writes data/parameters.csv, data/sources.
 python3 scripts/reference_model.py   # validates and runs the reference grid
 ```
 
-Requires `numpy` and `pyyaml`.
+Requires `numpy`, `scipy` and `pyyaml`.

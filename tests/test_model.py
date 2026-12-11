@@ -239,17 +239,19 @@ def test_fractional_acts_are_per_encounter(ds):
 
 
 def test_untreated_days_follow_the_exposure_site(ds):
-    """Rectal gonorrhea is mostly asymptomatic, urethral gonorrhea mostly symptomatic, so a receptive
-    partner's infections go untreated longer than an insertive partner's. Site shares sum to 1."""
-    run = Model(ds, Options(n_draws=1000)).run(eras=["2026"], strategies=["none"],
-                                               scenarios=[("receptive_anal", "msm"), ("insertive_anal", "msm")])
-    rec = run.results[Cell("receptive_anal", "msm", "2026", "none")]
-    ins = run.results[Cell("insertive_anal", "msm", "2026", "none")]
+    """Untreated days are the site-share-weighted average of each exposure site's own value, and the
+    sites differ (pharyngeal gonorrhea is mostly asymptomatic and lasts longest; urethral is mostly
+    symptomatic), so the weighting matters. Site shares sum to 1."""
+    model = Model(ds, Options(n_draws=1000))
+    run = model.run(eras=["2026"], strategies=["none"], scenarios=[("receptive_anal", "msm"), ("insertive_anal", "msm")])
     k = run.pathogens.index("gonorrhea")
-    assert np.median(rec.days[k]) > 1.2 * np.median(ins.days[k])
-    for res in (rec, ins):
-        total = sum(res.site_share["gonorrhea"].values())
-        np.testing.assert_allclose(total, 1.0)
+    by_site = {s: model.untreated_days("gonorrhea", "2026", "m", None, {s: np.ones(1000)}) for s in ("urethral", "rectal", "pharyngeal")}
+    assert np.median(by_site["pharyngeal"]) > 1.5 * np.median(by_site["urethral"])
+    for profile in ("receptive_anal", "insertive_anal"):
+        res = run.results[Cell(profile, "msm", "2026", "none")]
+        shares = res.site_share["gonorrhea"]
+        np.testing.assert_allclose(sum(shares.values()), 1.0)
+        np.testing.assert_allclose(res.days[k], sum(sh * by_site[site] for site, sh in shares.items()), rtol=1e-9)
 
 
 def test_ties_count_as_half():
@@ -273,6 +275,22 @@ def test_validate_rejects_inconsistent_lognormal(ds):
     bad.rows[i] = dict(bad.rows[i], low="1")
     assert any("inconsistent" in e for e in bad.validate())
     assert ds.validate() == []
+
+
+def test_inverse_gamma_rows(ds):
+    """A duration whose clearance rate is Gamma: the sampled quantiles match the row (median,
+    2.5th and 97.5th percentiles), and an inconsistent `low` is rejected."""
+    import copy
+    from safer.data import _inverse_cdf
+    rows = [r for r in ds.rows if r["dist"] == "inverse_gamma"]
+    assert rows
+    for r in rows:
+        q = _inverse_cdf(r, np.array([0.025, 0.5, 0.975]))
+        assert np.allclose(q, [float(r["low"]), float(r["mode"]), float(r["high"])], rtol=0.1)
+    bad = copy.deepcopy(ds)
+    i = next(j for j, r in enumerate(bad.rows) if r["dist"] == "inverse_gamma")
+    bad.rows[i] = dict(bad.rows[i], low=str(float(bad.rows[i]["low"]) / 3))
+    assert any("inverse_gamma low" in e for e in bad.validate())
 
 
 def test_every_dataset_row_is_consulted(ds):
@@ -382,10 +400,11 @@ def test_comonotonic_eras_share_rank_order(ds):
 
 def test_regression_against_pre_refactor_fixture(ds):
     """per_partner_risk and untreated days match a stored fixture (seed 11, 64 draws), so a refactor
-    cannot silently move them. The fixture was regenerated at v0.12 (per-person condom effectiveness
-    converted to per act). Regenerate it only for a deliberate model change, and say so in the commit."""
+    cannot silently move them. The fixture was regenerated at v0.14 (re-sourced chlamydia and
+    gonorrhea durations moved untreated days; per-partner risk unchanged). Regenerate it only for a
+    deliberate model or data change, and say so in the commit."""
     import json, pathlib
-    fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.12.json"))
+    fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.14.json"))
     run = Model(ds, Options(n_draws=fx["n_draws"], seed=fx["seed"])).run(eras=["2016", "2026"], native_only=True)
     assert run.pathogens == fx["pathogens"]
     for key, vals in fx["cells"].items():

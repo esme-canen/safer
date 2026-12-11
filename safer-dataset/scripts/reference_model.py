@@ -80,8 +80,8 @@ for i, r in enumerate(rows):
         lo, mo, hi = float(r["low"]), float(r["mode"]), float(r["high"])
         if not (lo <= mo <= hi) or lo == hi:
             errors.append(f"row {i} {r['param_id']} {r['pathogen']}: bad pert {lo},{mo},{hi}")
-    if r["dist"] == "lognormal" and not (0 < float(r["low"]) < float(r["mode"]) < float(r["high"])):
-        errors.append(f"row {i}: bad lognormal")
+    if r["dist"] in ("lognormal", "inverse_gamma") and not (0 < float(r["low"]) < float(r["mode"]) < float(r["high"])):
+        errors.append(f"row {i}: bad {r['dist']}")
     if r["quality"] in {"A", "B"} and not r["sources"]:
         errors.append(f"row {i} {r['param_id']} {r['pathogen']}: graded {r['quality']} with no source")
 if errors:
@@ -110,6 +110,12 @@ def sample(idx):
     elif d == "lognormal":
         med, hi = float(r["mode"]), float(r["high"])
         x = np.exp(RNG.normal(math.log(med), math.log(hi / med) / 1.96, NDRAW))
+    elif d == "inverse_gamma":
+        # a duration whose rate (1 / duration) is Gamma: median `mode`, 97.5th percentile `high`
+        from scipy import optimize, stats
+        med, hi = float(r["mode"]), float(r["high"])
+        shape = optimize.brentq(lambda a: stats.gamma.ppf(0.5, a) / stats.gamma.ppf(0.025, a) - hi / med, 0.05, 1000.0)
+        x = 1.0 / RNG.gamma(shape, (1.0 / med) / stats.gamma.ppf(0.5, shape), NDRAW)
     else:
         raise ValueError(d)
     _cache[idx] = x
