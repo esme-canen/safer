@@ -107,7 +107,7 @@ print(f"dataset: {ds.root.relative_to(pathlib.Path.cwd())}  ({len(ds.rows)} rows
 ''')
 
 md(r'''
-## Findings so far (dataset v0.14, default seed)
+## Findings so far (dataset v0.15, default seed)
 
 *Every number below comes from a cell of this notebook; the table it comes from is cited. Re-check them whenever the dataset changes.*
 

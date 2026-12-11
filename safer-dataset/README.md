@@ -1,10 +1,12 @@
-# Safer — STI risk parameter dataset (v0.14)
+# Safer — STI risk parameter dataset (v0.15)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
 For that model, population parameters are held fixed. Since v0.13 the dataset also feeds a second model, the **network model** (`network.ipynb` in the parent repo), which asks how risk depends on how many partners someone has and who they are. Its inputs are the `network` group, `data/network.yaml` and `data/validation_targets.csv`.
 
 Transmission is modeled from **acts and roles only** (receptive/insertive vaginal, receptive/insertive anal, giving/receiving fellatio and cunnilingus), with no sex or orientation. A population label enters in one place: the **partner pool**, which sets partner prevalence. Current scope: US partner pools of men who have sex with women (`msw`), women who have sex with men (`wsm`) and men who have sex with men (`msm`).
+
+**v0.15** links every source to its full text. `sources.csv` gains `doi`, `pmid`, `pmcid` and `fulltext_url` columns, merged from the new `data/source_links.csv`. `scripts/fetch_sources.py` fills that file and downloads open full texts into a local cache, which is gitignored. No parameter values changed.
 
 **v0.14** re-sources four untreated-duration rows. The network model ranked them among its most influential inputs, and its one failed unfitted check was the site split of MSM chlamydia.
 - Urethral chlamydia in men keeps Lewis 2017's 2.84 years (slow-clearing infections; the ~7-day fast-clearing third is not counted as an infection, consistent with the per-act and QALY rows). It is now drawn as the paper estimates it: a Gamma-distributed clearance rate (new `inverse_gamma` dist: `mode` = median duration, `high` = 97.5th, `low` = 2.5th, checked for consistency). That reproduces the reported 0.87–18.79 years; the old lognormal put the 2.5th percentile at 0.43.
@@ -56,11 +58,14 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 | File | Contents |
 |---|---|
 | `data/parameters.csv` | 376 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 147 sources (`source_id`, citation, URL/DOI) |
+| `data/sources.csv` | 147 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
+| `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `data/network.yaml` | Network model configuration: systems and sides, activity classes, behaviour types, validation cohorts (v0.13) |
 | `data/validation_targets.csv` | 55 rows: cohort and survey results by number of partners, for the network model's validation (v0.13). Columns: `cohort, measure, pathogen, site, sex, partners_low, partners_high, recall_months, value, low, high, source, notes`. |
 | `scripts/build_dataset.py` | Source of truth: regenerates the three CSVs. Edit values here, not in the CSVs. |
+| `scripts/fetch_sources.py` | Finds each source's identifiers and an open full text (PubMed Central via NCBI and Europe PMC, open copies listed by OpenAlex or Unpaywall, or the source's own URL for reports and web pages), downloads it to `cache/fulltext/<source_id>.<pdf|xml|html>` and extracts `<source_id>.txt`. Run `status` for what is missing; `path ID` prints a cached text. Open routes only. |
+| `cache/` | Local full-text cache. **Gitignored**: copies of papers are not redistributed. To add a paper with no open copy, save one you have access to as `cache/fulltext/<source_id>.pdf` and run `fetch --only <source_id>`. |
 | `scripts/reference_model.py` | Validates the dataset, then runs the reference Bernoulli model over the heterosexual grid (4 eras × 11 strategies × 2 act profiles × 3 partner counts). It does not handle site-specific prevalence or multi-act profiles, so it skips the `msm` scenarios. Its pathogen list is fixed at the original eight, so it leaves out `hpv_other`. The full model is `lib/safer` in the parent repo. |
 | `scripts/reference_output.csv` | Output of the reference run: medians, 5th/95th percentiles and per-pathogen risks, with `native` and `anachronistic` flags. |
 
@@ -248,8 +253,9 @@ The `basis` column says how each value was obtained:
 ## Regenerating
 
 ```bash
+python3 scripts/fetch_sources.py     # identifiers and open full texts for new sources -> data/source_links.csv, cache/
 python3 scripts/build_dataset.py     # writes data/parameters.csv, data/sources.csv, data/validation_targets.csv
 python3 scripts/reference_model.py   # validates and runs the reference grid
 ```
 
-Requires `numpy`, `scipy` and `pyyaml`.
+Requires `numpy`, `scipy` and `pyyaml`; `fetch_sources.py` uses only the standard library, plus `pypdf` to extract PDF text.

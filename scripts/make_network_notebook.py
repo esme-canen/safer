@@ -36,7 +36,7 @@ md(r'''
 ''')
 
 md(r'''
-## Findings so far (dataset v0.14, default seed)
+## Findings so far (dataset v0.15, default seed)
 
 Medians with 90% intervals over parameter draws unless stated. "Any STI" here means any of chlamydia, gonorrhea, syphilis and (heterosexual only) trichomoniasis. Ratios between kinds of partner are more trustworthy than the percentages: see finding 5.
 

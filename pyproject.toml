@@ -6,7 +6,7 @@ requires-python = ">=3.11"
 dependencies = ["numpy", "scipy", "pandas", "matplotlib", "pyyaml"]
 
 [project.optional-dependencies]
-dev = ["pytest", "nbformat", "nbclient", "ipykernel", "jupyterlab"]
+dev = ["pytest", "nbformat", "nbclient", "ipykernel", "jupyterlab", "pypdf"]
 
 [tool.setuptools.packages.find]
 where = ["lib"]

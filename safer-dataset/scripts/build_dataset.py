@@ -1,7 +1,9 @@
-"""Build the Safer STI risk parameter dataset (v0.14).
+"""Build the Safer STI risk parameter dataset (v0.15).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
-every number lives next to its source ids, quality grade and notes.
+every number lives next to its source ids, quality grade and notes. sources.csv also carries each
+source's DOI, PMID, PMCID and open full-text link, merged from data/source_links.csv, which
+scripts/fetch_sources.py maintains (and which may be edited by hand).
 
 Conventions
 -----------
@@ -18,7 +20,8 @@ act       : the act and the exposed person's role in it. No sex or orientation:
             A row may list several acts separated by ";".
 dist      : pert(low, mode, high) | uniform(low, high) | lognormal(median=mode,
             97.5th percentile=high; low is the 2.5th percentile, informational)
-            | point(mode)
+            | inverse_gamma(a duration whose rate is Gamma: median=mode, 97.5th=high,
+            2.5th=low, checked) | point(mode)
 quality   : A  RCT / national probability survey / regulatory fact
             B  surveillance, large cohort, meta-analysis, model fit to good data
             C  weak, old, single-site, derived or extrapolated
@@ -1193,12 +1196,26 @@ with open(ROOT / "data" / "parameters.csv", "w", newline="") as f:
     w.writeheader()
     w.writerows(rows)
 
+# Identifiers and open full-text links found by scripts/fetch_sources.py (committed; hand edits kept)
+LINK_COLS = ["doi", "pmid", "pmcid", "fulltext_url"]
+_links = {}
+if (ROOT / "data" / "source_links.csv").exists():
+    with open(ROOT / "data" / "source_links.csv", newline="") as f:
+        _links = {r["source_id"]: r for r in csv.DictReader(f)}
+_known = {sid for sid, *_ in SOURCES}
+_stale = sorted(set(_links) - _known)
+if _stale:
+    raise SystemExit(f"data/source_links.csv has rows for unknown sources: {_stale}")
 with open(ROOT / "data" / "sources.csv", "w", newline="") as f:
     w = csv.writer(f)
-    w.writerow(["source_id", "citation", "url"])
-    w.writerows(SOURCES)
+    w.writerow(["source_id", "citation", "url"] + LINK_COLS)
+    for sid, citation, url in SOURCES:
+        link = _links.get(sid, {})
+        w.writerow([sid, citation, url] + [link.get(c, "") for c in LINK_COLS])
+_unlinked = [sid for sid in _known if sid not in _links]
+if _unlinked:
+    print(f"{len(_unlinked)} sources not yet in data/source_links.csv: run scripts/fetch_sources.py")
 
-_known = {sid for sid, *_ in SOURCES}
 for t in TARGETS:
     if t["source"] not in _known:
         raise SystemExit(f"validation target {t['cohort']} cites unknown source {t['source']!r}")

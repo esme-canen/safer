@@ -5,7 +5,7 @@ expected to be replaced as the project evolves, so everything here reads only th
 documented file layout:
 
     data/parameters.csv   one row per parameter x pathogen x era x pool x host x act
-    data/sources.csv      bibliography (source_id, citation, url)
+    data/sources.csv      bibliography (source_id, citation, url, doi, pmid, pmcid, fulltext_url)
     data/strategies.yaml  strategies, era availability, act profiles, scenario grid
     data/network.yaml     network model: systems, activity classes, behaviours, cohorts (optional)
     data/validation_targets.csv  cohort results by number of partners (optional)
