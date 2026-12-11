@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.15).
+"""Build the Safer STI risk parameter dataset (v0.16).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -31,7 +31,10 @@ quality   : A  RCT / national probability survey / regulatory fact
 """
 
 import csv
+import math
 import pathlib
+
+import numpy as np
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -122,7 +125,7 @@ P("prevalence", G, "chlamydia", "1996", "all", "all", "pert", 0.015, 0.025, 0.04
   "datta2007;cdc_std_1996",
   "No national survey in 1996. Proxy: NHANES 1999-2002 (2.2%), nudged up for the 1999->2008 decline. 1996 family-planning-clinic positivity 2.5-10.9% (young women, not general pop).")
 P("prevalence", G, "chlamydia", "2006", "all", "all", "pert", 0.014, 0.019, 0.028, "proportion", "B",
-  "datta2007;mmwr_2014_ct", "NHANES ages 14-39: 2.2% (1999-2002), 1.7% (2007-2012).")
+  "datta2007;torrone2014_ct_nhanes", "NHANES ages 14-39: 2.2% (1999-2002), 1.7% (2007-2012).")
 P("prevalence", G, "chlamydia", "2026", "all", "all", "pert", 0.013, 0.02, 0.03, "proportion", "X",
   "kreisel2021_ctng;cdc_sti_2024", "No post-2018 national prevalence survey retrieved. 2016 value nudged down for falling reported cases 2022-2024; reported cases also track screening.")
 P("prevalence", G, "chlamydia", "2016", "all", "all", "pert", 0.015, 0.022, 0.03, "proportion", "C",
@@ -133,7 +136,7 @@ for e in ERAS:
 
 # Gonorrhea ------------------------------------------------------------------
 P("prevalence", G, "gonorrhea", "1996", "all", "all", "pert", 0.001, 0.0025, 0.005, "proportion", "C",
-  "cdc_std_1996;datta2007", "Proxy: reported rate in 1996 (124/100k) similar to early-2000s; NHANES 1999-2002 0.24%.")
+  "cdc_nnds_1996;datta2007", "Proxy: reported rate in 1996 (122.8/100k; Summary of Notifiable Diseases 1996) similar to early-2000s; NHANES 1999-2002 0.24%.")
 P("prevalence", G, "gonorrhea", "2006", "all", "all", "pert", 0.0013, 0.0025, 0.0047, "proportion", "B",
   "datta2007;torrone_ng_1999_2008", "NHANES 14-39: 0.24% (1999-2002); 0.27% (0.13-0.47%) over 1999-2008.")
 P("prevalence", G, "gonorrhea", "2026", "all", "all", "pert", 0.001, 0.002, 0.004, "proportion", "X",
@@ -168,8 +171,8 @@ for e in ERAS:
 # Syphilis -------------------------------------------------------------------
 # Infectious-syphilis prevalence = reported P&S rate (ages ~15-44) x factor k.
 P("ps_rate_per_100k", G, "syphilis", "1996", "all", "all", "pert", 3.0, 5.5, 9.0, "per 100k per yr", "C",
-  "cdc_std_1996",
-  "Overall P&S 1996 = 4.3/100k, a mostly heterosexual epidemic. Scaled up for concentration in ages 15-44. Sex split not retrieved.")
+  "cdc_nnds_1996",
+  "Overall P&S 1996 = 4.3/100k (11,387 cases; men 4.7, women 4.0), a mostly heterosexual epidemic. Scaled up for concentration in ages 15-44.")
 P("ps_rate_per_100k", G, "syphilis", "2006", "wsm", "all", "pert", 0.5, 1.0, 2.0, "per 100k per yr", "X",
   "cdc_std_2006+",
   "Female partners. Overall P&S 2006 = 3.3/100k, mostly among MSM, so the female rate was far lower. Female-specific 2006 rate not retrieved.")
@@ -252,11 +255,11 @@ P("prevalence", G, "hpv9v", "2016", "msw", "all", "pert", 0.11, 0.154, 0.20, "pr
 P("prevalence", G, "hpv9v", "2026", "msw", "all", "pert", 0.07, 0.12, 0.18, "proportion", "X",
   "markowitz2022_hpv_ve", "Male partners. Assumed modest decline from male vaccination (male VE 51% in 2013-16).")
 P("prevalence", G, "hpv9v", "1996", "wsm", "all", "pert", 0.10, 0.15, 0.25, "proportion", "C",
-  "lewis2021_hpv_ltsp;liu2016_hpv_sero", "Female partners; prevaccine. Unvaccinated women 27-45 with >5 lifetime partners: 9v-type 13.4%. 9v seroprevalence (ever infected) 40.5% in 2005-06.")
+  "rositch2021_hpv_ltsp;liu2016_hpv_sero", "Female partners; prevaccine. Unvaccinated women 27-45 with >5 lifetime partners: 9v-type 13.4%. 9v seroprevalence (ever infected) 40.5% in 2005-06.")
 P("prevalence", G, "hpv9v", "2006", "wsm", "all", "pert", 0.10, 0.15, 0.25, "proportion", "C",
-  "lewis2021_hpv_ltsp", "As 1996 (vaccine licensed June 2006, no population effect yet).")
+  "rositch2021_hpv_ltsp", "As 1996 (vaccine licensed June 2006, no population effect yet).")
 P("prevalence", G, "hpv9v", "2016", "wsm", "all", "pert", 0.05, 0.10, 0.16, "proportion", "C",
-  "lewis2021_hpv_ltsp;markowitz2022_hpv_ve", "Female partners. Vaccine-type prevalence falling in young women by 2013-16; adult partner pool mixed.")
+  "rositch2021_hpv_ltsp;markowitz2022_hpv_ve", "Female partners. Vaccine-type prevalence falling in young women by 2013-16; adult partner pool mixed.")
 P("prevalence", G, "hpv9v", "2026", "wsm", "all", "pert", 0.03, 0.07, 0.12, "proportion", "X",
   "markowitz2022_hpv_ve", "Female partners. Large declines in vaccine types among young women (female VE 60-84%). Magnitude for 9v types in adult partners assumed.")
 for e in ERAS:
@@ -275,7 +278,7 @@ for pool, sex, union, v9, floor, hi in (("msw", "men", "24.2%", "15.4% (Han 2017
                                         ("wsm", "women", "19.9%", "13.4% among unvaccinated women 27-45 with >5 lifetime partners (Lewis 2021 LTSP)", "6.5%", 0.17)):
     note = _HPVO.format(sex=sex, union=union, v9=v9, floor=floor)
     P("prevalence", G, "hpv_other", "all", pool, "all", "pert", 0.07 if pool == "wsm" else 0.08, 0.11 if pool == "wsm" else 0.12, hi, "proportion", "C",
-      "lewis2021_hpv_incidence;han2017_hpv_men;lewis2021_hpv_ltsp;nhanes_nonvaccine_hpv+", basis="derived",
+      "lewis2021_hpv_incidence;han2017_hpv_men;rositch2021_hpv_ltsp;nhanes_nonvaccine_hpv+", basis="derived",
       notes="DERIVED for 2013-16 and applied to all eras: non-vaccine-type prevalence has been stable in NHANES 2003-2018 "
             "(vaccination does not target these types). " + note)
 P("undiagnosed_fraction", G, "hpv_other", "all", "all", "all", "point", "", 1.0, "", "proportion", "X", "",
@@ -340,7 +343,7 @@ P("undiagnosed_fraction", G, "hiv", "2026", "msm", "all", "pert", 0.12, 0.14, 0.
 
 # Syphilis (P&S rate per 100k MSM) -------------------------------------------
 P("ps_rate_per_100k", G, "syphilis", "1996", "msm", "all", "pert", 3.0, 10.0, 30.0, "per 100k per yr", "X",
-  "heffelfinger2007;cdc_std_1996", basis="derived", notes=
+  "heffelfinger2007;cdc_nnds_1996", basis="derived", notes=
   "Derived, very uncertain: 1996 P&S 11,387 cases, mostly heterosexual; CDC's method assumed the 1998 M:F ratio (1.26) meant ~0 MSM cases. Assumed MSM ~2-15% of male cases (~150-900) over ~4M MSM.")
 P("ps_rate_per_100k", G, "syphilis", "2006", "msm", "all", "pert", 90.0, 140.0, 200.0, "per 100k per yr", "C",
   "heffelfinger2007;cdc_std_2006+", basis="derived", notes=
@@ -425,21 +428,38 @@ for acts, ((lo, mo, hi), q, src, note) in _HPVO_SITE.items():
 
 # Hepatitis B ----------------------------------------------------------------
 P("prevalence", G, "hbv", "1996", "msm", "all", "pert", 0.005, 0.012, 0.03, "proportion", "X",
-  "uspstf_hbv_aafp2021", basis="assumed", notes=
-  "Assumed: MSM are a group with HBsAg prevalence >=2% in USPSTF screening guidance; set higher before adult vaccination expanded (low uptake through the 1990s).")
+  "uspstf2020_hbv", basis="assumed", notes=
+  "Assumed: USPSTF 2020 lists MSM among high-prevalence groups, HBsAg 1.1-2.3% in the studies it cites; set higher before adult vaccination expanded (low uptake through the 1990s).")
 P("prevalence", G, "hbv", "2006", "msm", "all", "pert", 0.004, 0.01, 0.025, "proportion", "X",
-  "uspstf_hbv_aafp2021", basis="assumed", notes="Assumed: as 1996, slightly lower with growing adult vaccination.")
+  "uspstf2020_hbv", basis="assumed", notes="Assumed: as 1996, slightly lower with growing adult vaccination.")
 P("prevalence", G, "hbv", "2016", "msm", "all", "pert", 0.002, 0.007, 0.02, "proportion", "X",
-  "uspstf_hbv_aafp2021", basis="assumed", notes=
-  "Assumed: USPSTF lists MSM among groups with HBsAg >=2%; a 2020s HIV-vaccine-trial cohort of MSM/TGW had 0.11% HBsAg+. Mode between.")
+  "uspstf2020_hbv", basis="assumed", notes=
+  "Assumed: USPSTF 2020 lists MSM among high-prevalence groups (HBsAg 1.1-2.3% in the studies it cites); a 2020s HIV-vaccine-trial cohort of MSM/TGW had 0.11% HBsAg+. Mode between.")
 P("prevalence", G, "hbv", "2026", "msm", "all", "pert", 0.001, 0.005, 0.02, "proportion", "X",
-  "uspstf_hbv_aafp2021", basis="assumed", notes="Assumed: as 2016, lower with universal adult HBV vaccination (ACIP 2022).")
+  "uspstf2020_hbv", basis="assumed", notes="Assumed: as 2016, lower with universal adult HBV vaccination (ACIP 2022).")
 
 # ---------------------------------------------------------------------------
 # 2. Per-act transmission probability, untreated infected partner, no barrier
 # ---------------------------------------------------------------------------
 G = "transmission"
 U = "per act"
+
+# Encounters with each new partner (the acts_per_partnership row in section 6 uses these), and the
+# per-act probability that reproduces a per-partnership transmission probability over that
+# distribution, exactly as the model integrates it (24-node Gauss-Hermite, floor of one encounter).
+ACTS_MEDIAN, ACTS_P975 = 3, 20
+
+
+def per_act_from_partnership(p_partnership: float) -> float:
+    mu, sigma = math.log(ACTS_MEDIAN), math.log(ACTS_P975 / ACTS_MEDIAN) / 1.96
+    x, w = np.polynomial.hermite.hermgauss(24)
+    n, w = np.maximum(np.exp(mu + math.sqrt(2) * sigma * x), 1.0), w / math.sqrt(math.pi)
+    lo, hi = 0.0, 1.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (lo, mid) if w @ (1 - (1 - mid) ** n) > p_partnership else (mid, hi)
+    return round((lo + hi) / 2, 3)
+
 # Per-act probability that an exposed person acquires infection from one act with an
 # infected (untreated, undiagnosed) partner, no barrier. Keyed by act and role only.
 # Sources mostly measured these in particular populations (heterosexual couples,
@@ -483,11 +503,14 @@ P("per_act", G, "gonorrhea", "all", "all", "cunnilingus_receiving", "pert", 0.0,
   notes="Assumed: pharyngeal->vulvovaginal transmission is plausible but unquantified; no estimate found.")
 
 # Chlamydia -------------------------------------------------------------------
-P("per_act", G, "chlamydia", "all", "all", "vaginal_receptive", "pert", 0.04, 0.10, 0.17, U, "C", "lewis2021_ct;davies2014",
-  "Models use 0.0375-0.154 per act; pair model 0.10 (IQR 0.06-0.17). Per-partnership male->female 32-35% (Lewis 2021) for validation.")
+P("per_act", G, "chlamydia", "all", "all", "vaginal_receptive", "pert", 0.04, 0.10, 0.17, U, "C", "lewis2021_ct;davies2014;althaus2012",
+  "Models use 0.0375-0.154 per act; heterosexual pair model 9.5% (IQR 6.0-16.7%; Althaus 2012). Per-partnership male->female 32-35% (Lewis 2021) for validation.")
 P("per_act", G, "chlamydia", "all", "all", "vaginal_insertive", "pert", 0.02, 0.07, 0.15, U, "C", "lewis2021_ct;quinn1996",
   "Per-partnership female->male 21.4% (Natsal-2) vs 4.6% (NHANES): direction asymmetry uncertain; Quinn 1996 found bidirectional and equal.")
-P("per_act", G, "chlamydia", "all", "all", "anal_receptive", "pert", 0.03, 0.06, 0.10, U, "C", "report_ct_msm_fit+", "Anal fit 5.8% (IQR 3.0-8.3%) in MSM; conference abstract.")
+P("per_act", G, "chlamydia", "all", "all", "anal_receptive", "pert", 0.04, 0.10, 0.17, U, "X", "althaus2012;althaus2011_abstract", basis="extrapolated",
+  notes="Extrapolated from penile-vaginal transmission (the vaginal_receptive row; Althaus 2012 heterosexual pair model 9.5%, IQR 6.0-16.7%; "
+        "the 2011 abstract's 4.5%). No per-act estimate for anal sex found. (Until v0.16 this row cited a '5.8% anal fit in MSM' to the Althaus "
+        "abstract, which reports heterosexual couples only.)")
 P("per_act", G, "chlamydia", "all", "all", "anal_insertive", "pert", 0.01, 0.04, 0.10, U, "X", "lewis2021_ct", basis="extrapolated",
   notes="Extrapolated: rectal->urethral assumed somewhat below the vaginal->penile range (0.02-0.15); no direct estimate.")
 P("per_act", G, "chlamydia", "all", "all", "fellatio_giving;cunnilingus_giving", "pert", 0.0, 0.02, 0.05, U, "X", "", basis="assumed",
@@ -496,8 +519,18 @@ P("per_act", G, "chlamydia", "all", "all", "fellatio_receiving;cunnilingus_recei
   notes="Assumed: pharyngeal->genital transmission appears inefficient; no per-act estimate found.")
 
 # Syphilis (contact with an infectious lesion; any act) -----------------------
-P("per_act", G, "syphilis", "all", "all", "all", "pert", 0.01, 0.15, 0.6, U, "C", "stoltey2015;schober1983;report_syph_r0+",
-  "Per-act estimates are sparse and span 1.4%-64%. Per-partnership: 51% of contacts at risk infected (Schober 1983); 51-64% (PHAC). Oral transmission documented.")
+# Observed per partnership (an infectious partner, primary or secondary syphilis): PERT(0.3, 0.6, 0.8), converted to
+# per act over this model's encounters per new partner. No study counted acts, so per act is not observed.
+_SYPH_PARTNERSHIP = (0.3, 0.6, 0.8)
+P("per_act", G, "syphilis", "all", "all", "all", "pert", *[per_act_from_partnership(x) for x in _SYPH_PARTNERSHIP], U, "C",
+  "garnett1997;schober1983;stoltey2015;gray2010", basis="derived", notes=
+  "DERIVED from per-partnership transmission, PERT(0.3, 0.6, 0.8), converted to the per-act value that reproduces it over this model's "
+  "encounters per new partner (acts_per_partnership). Observed per partnership: Alexander & Schoch 1949 placebo controls 63% (102/161; "
+  "Garnett's best estimate, ~60%); contact tracing 51% (Schober 1983; 49% homosexual, 58% heterosexual contacts), 64-80% in older series "
+  "(biased upward); Schroeter 28% and Moore 9% are lower bounds (contacts with signs or reactive serology excluded) (Garnett 1997 Tables 3-4; "
+  "Stoltey 2015). No study recorded the number of acts (Garnett 1997). Gray 2010's 1-2% per act is the same ~60% spread over an assumed 50-100 "
+  "acts a year in a regular partnership, not a separate measurement; if traced partnerships had more encounters than a new partner here, "
+  "per act is lower. Oral transmission documented.")
 
 # Trichomoniasis (urogenital) --------------------------------------------------
 P("per_act", G, "trichomoniasis", "all", "all", "vaginal_receptive;vaginal_insertive", "pert", 0.05, 0.2, 0.5, U, "X", "sena2007", basis="assumed",
@@ -543,7 +576,8 @@ P("condom_effectiveness", G, "hiv", "all", "all", "all", "pert", 0.56, 0.80, 0.9
   "Consistent use in heterosexual couples: 80.2% (56.3-91.0%). Includes real-world failures; per-correct-use efficacy is higher.")
 P("condom_effectiveness", G, "hiv", "all", "all", "anal_receptive;anal_insertive", "pert", 0.50, 0.72, 0.92, "relative reduction (per person: consistent use vs none)", "B",
   "smith2015_condom_msm;johnson2018_condom_msm",
-  "Anal sex, MSM: 70% with consistent vs never use (72.3% receptive; Smith 2015, cohort self-report). CDC 2018 meta-analysis: 91.6% receptive. Range spans both.")
+  "Anal sex, MSM: 70% with consistent vs never use (72.3% receptive; Smith 2015, cohort self-report). Johnson 2018 (four US MSM cohorts, 1993-2003): "
+  "91% per HIV-positive partner for receptive anal sex with condoms always used (95% CI 69-101%). Range spans both.")
 P("condom_effectiveness", G, "hsv2", "all", "all", "vaginal_receptive;anal_receptive", "pert", 0.8, 0.96, 0.99, "relative reduction (per act)", "B", "magaret2016+",
   "Per-act, partner with penis -> receptive partner (measured male->female, vaginal). Applied to receptive anal by extension.")
 P("condom_effectiveness", G, "hsv2", "all", "all", "vaginal_insertive;anal_insertive", "pert", 0.2, 0.65, 0.85, "relative reduction (per act)", "C", "magaret2016+;martin2009_hsv",
@@ -593,8 +627,9 @@ P("prep_efficacy_oral_typical", G, "hiv", "all", "all", "anal_receptive;anal_ins
 P("prep_efficacy_oral_high_adherence", G, "hiv", "all", "all", "all", "pert", 0.80, 0.90, 0.97, "relative reduction", "B", "baeten2012",
   "90% among those with detectable tenofovir.")
 P("prep_efficacy_oral_high_adherence", G, "hiv", "all", "all", "anal_receptive;anal_insertive", "pert", 0.86, 0.96, 0.995, "relative reduction", "B",
-  "iprex_ole_2014;anderson2012_prep",
-  "Anal exposure, MSM: iPrEx drug-level analyses estimate ~96% protection at 4 doses/week and ~99% daily; combined 4-7 doses/week 86-100%. Modelled from drug levels, not directly observed.")
+  "grant2014_iprex_ole;anderson2012_prep",
+  "Anal exposure, MSM: iPrEx drug-level model, 96% (95% CI 90 to >99%) at 4 doses/week and 99% (96 to >99%) at 7 (Anderson 2012). iPrEx OLE: no infections "
+  "at drug levels indicating 4-7 tablets/week, a 100% reduction (95% CI 86-100% vs concurrent off-PrEP participants; Grant 2014).")
 P("prep_efficacy_lenacapavir", G, "hiv", "2026", "all", "all", "pert", 0.90, 0.99, 1.0, "relative reduction", "A", "bekker2024;kelley2024+", basis="measured", notes=
   "PURPOSE 1 (cis women): 0 infections in 2,134. PURPOSE 2 (MSM/TGW): IRR 0.04.")
 
@@ -610,13 +645,13 @@ P("doxypep_efficacy", G, "syphilis", "2026", "all", _NONCV, "pert", 0.6, 0.87, 0
 P("doxypep_efficacy", G, "gonorrhea", "2026", "all", _NONCV, "pert", 0.2, 0.55, 0.68, "relative reduction", "B", "luetkemeyer2023+", basis="measured",
   notes="DoxyPEP trial (MSM/TGW): gonorrhea RR 0.43-0.45; erodes with tetracycline resistance (~20% US baseline in trial).")
 P("doxypep_efficacy", G, "chlamydia", "2026", "all", _CV, "pert", 0.0, 0.6, 0.9, "relative reduction", "X",
-  "stewart2023;haaland2023;luetkemeyer2023+", basis="extrapolated",
+  "stewart2023;haaland2024;luetkemeyer2023+", basis="extrapolated",
   notes="Extrapolated to the cervicovaginal site from the MSM/TGW trial, discounted: dPEP Kenya ITT overall RR 0.88 (0.60-1.29), chlamydia RR 0.73 (0.47-1.13), "
-        "drug detected in only 29% of hair samples. Vaginal/cervical drug levels adequate for chlamydia and syphilis for 3-4 days. Mode assumes an adherent user.")
-P("doxypep_efficacy", G, "syphilis", "2026", "all", _CV, "pert", 0.0, 0.6, 0.9, "relative reduction", "X", "stewart2023;haaland2023;la_doxypep2026", basis="extrapolated",
-  notes="Extrapolated to the cervicovaginal site from the MSM/TGW trial, discounted: no direct trial data. Ecological study: county syphilis in women fell 47% after doxyPEP rollout (mostly indirect).")
-P("doxypep_efficacy", G, "gonorrhea", "2026", "all", _CV, "pert", 0.0, 0.15, 0.5, "relative reduction", "X", "stewart2023;haaland2023", basis="extrapolated",
-  notes="Extrapolated to the cervicovaginal site, heavily discounted: mucosal levels above gonococcal MIC for only ~2 days; all Kenyan isolates resistant.")
+        "drug detected in only 29% of hair samples. Vaginal drug levels above the MIC for 4 days (chlamydia) and 3 days (syphilis) after a 200 mg dose (Haaland 2024). Mode assumes an adherent user.")
+P("doxypep_efficacy", G, "syphilis", "2026", "all", _CV, "pert", 0.0, 0.6, 0.9, "relative reduction", "X", "stewart2023;haaland2024;menza2026", basis="extrapolated",
+  notes="Extrapolated to the cervicovaginal site from the MSM/TGW trial, discounted: no direct trial data. Ecological study (King County, WA): syphilis among cisgender women 46.9% (95% CI 35.5-58.3%) below the counterfactual after doxyPEP rollout, mostly indirect since few women used it (Menza 2026).")
+P("doxypep_efficacy", G, "gonorrhea", "2026", "all", _CV, "pert", 0.0, 0.15, 0.5, "relative reduction", "X", "stewart2023;haaland2024", basis="extrapolated",
+  notes="Extrapolated to the cervicovaginal site, heavily discounted: mucosal levels above the MIC of tetracycline-sensitive gonorrhea for only ~2 days (Haaland 2024); all Kenyan isolates resistant.")
 for pth in ["trichomoniasis", "hsv2", "hpv9v", "hpv_other", "hbv", "hiv"]:
     P("doxypep_efficacy", G, pth, "2026", "all", "all", "point", "", 0.0, "", "relative reduction", "A", "definition", "No activity against this pathogen (pharmacology).")
 
@@ -812,9 +847,9 @@ P("qaly_loss_per_infection", G, "hpv_other", "all", "m", "all", "pert", 0.0001, 
   "800 of 11,300 = 7%, anal 100 of 2,000 = 5%, penile 100 of 800 = 12%; warts 0) = ~750 QALYs (7%), / ~3.4M men with an incident non-9v "
   "high-risk infection (6.9M with any disease-associated type x ~0.5) = 0.0002 per infection."))
 P("qaly_loss_per_infection", G, "hbv", "all", "all", "all", "pert", 0.15, 0.29, 0.6, "QALYs", "C",
-  "hall2022_hbv_cea;hbv_diabetes_cea", basis="derived", notes=(
+  "hall2022_hbv_cea;hoerger2013", basis="derived", notes=(
   "DERIVED: QALYs gained per acute adult HBV infection averted by vaccination (includes downstream chronic infection, ~6% of acute in these models). "
-  "Hall 2022 universal adult vaccination: +0.0008 QALY per vaccinated person, NNV 372 per acute infection averted -> 0.30. Adults-with-diabetes CEA: "
+  "Hall 2022 universal adult vaccination: +0.0008 QALY per vaccinated person, NNV 372 per acute infection averted -> 0.30. Adults with diagnosed diabetes (Hoerger 2013): "
   "1,218 QALYs / 4,271 acute infections prevented -> 0.29. Both discount at 3%."))
 
 # ---------------------------------------------------------------------------
@@ -822,7 +857,7 @@ P("qaly_loss_per_infection", G, "hbv", "all", "all", "all", "pert", 0.15, 0.29, 
 # ---------------------------------------------------------------------------
 G = "behavior"
 # Partner counts per year are the scenario grid in strategies.yaml (scenarios.new_partners_per_year).
-P("acts_per_partnership", G, "all", "all", "all", "all", "lognormal", 0.45, 3, 20, "sexual encounters", "X", "",
+P("acts_per_partnership", G, "all", "all", "all", "all", "lognormal", 0.45, ACTS_MEDIAN, ACTS_P975, "sexual encounters", "X", "",
   "Assumed number of encounters with each new/casual partner (median 3, 97.5th percentile 20; the 2.5th percentile 0.45 is implied; the model "
   "floors each partnership at one encounter, which puts ~13% of partnerships at exactly 1). Each encounter includes the profile's main act; other acts occur on a fraction of encounters (see act profiles in strategies.yaml).")
 P("p_partnership_includes_oral", G, "all", "all", "all", "all", "pert", 0.6, 0.8, 0.92, "probability", "C", "nsfg_2011_2019_behaviors", basis="derived",
@@ -852,8 +887,9 @@ P("observed_incidence", G, "gonorrhea", "2016", "msm", "all", "pert", 36, 39, 42
 P("observed_incidence", G, "syphilis", "2016", "msm", "all", "pert", 7, 8, 9, V, "B", "traeger2019_prepx", "PrEPX: 252 syphilis diagnoses.")
 P("observed_incidence", G, "hiv", "2006", "msm", "all", "pert", 3.0, 3.9, 4.9, V, "A", "grant2010_iprex",
   "iPrEx placebo arm, 2007-09 (MSM and transgender women, mostly Peru, Ecuador, Brazil; condoms and counselling provided): 3.9 per 100 PY. Interval is our approximation.")
-P("observed_incidence", G, "hiv", "2016", "msm", "all", "pert", 2.99, 4.7, 7.76, V, "B", "iprex_ole_2014",
-  "iPrEx OLE 2011-13: HIV incidence 4.7 per 100 PY among participants with no drug detected in dried blood spots (18 infections / 384 PY).")
+P("observed_incidence", G, "hiv", "2016", "msm", "all", "pert", 2.99, 4.7, 7.76, V, "B", "grant2014_iprex_ole",
+  "iPrEx OLE 2011-13: HIV incidence 4.7 per 100 PY among participants receiving PrEP with no drug detected in dried blood spots (Grant 2014; "
+  "counts and interval are in a figure only, so the interval is our approximation).")
 P("observed_quarterly_incidence_any", G, "chlamydia;gonorrhea;syphilis", "2026", "msm", "all", "pert", 0.26, 0.319, 0.38, "share of quarters with >=1 diagnosis", "A", "luetkemeyer2023",
   "DoxyPEP trial 2020-22 (San Francisco, Seattle), standard-of-care arm of the PrEP cohort: >=1 bacterial STI in 82 of 257 quarterly visits (31.9%). Quarterly testing. Interval is our approximation.")
 P("observed_quarterly_incidence", G, "chlamydia", "2026", "msm", "all", "pert", 0.08, 0.121, 0.16, "share of quarters with a diagnosis", "A", "luetkemeyer2023",
@@ -1031,7 +1067,6 @@ SOURCES = [
     ("lewis2021_hpv_incidence", "Lewis RM, et al. Estimated prevalence and incidence of disease-associated HPV types among 15-59-year-olds in the United States. Sex Transm Dis 2021;48:273-7 (6.9M men, 6.1M women incident, 2018).", "https://pubmed.ncbi.nlm.nih.gov/33492097/"),
     ("chesson2020_hpv_adult_cea", "Chesson HW, et al. Cost-effectiveness of HPV vaccination for adults aged 27-45 in the US. Vaccine 2020;38:8032-9 (Table 2: QALYs lost per case).", "https://pmc.ncbi.nlm.nih.gov/articles/PMC10395540"),
     ("hall2022_hbv_cea", "Hall EW, et al. Assessing the cost-utility of universal hepatitis B vaccination among adults. J Infect Dis 2022;226:1041-51.", "https://doi.org/10.1093/infdis/jiac088"),
-    ("hbv_diabetes_cea", "Cost-effectiveness of hepatitis B vaccination in adults with diagnosed diabetes (10% uptake: 4,271 acute infections prevented, 1,218 QALYs gained).", "https://ouci.dntb.gov.ua/en/works/7Xp3g2X7/"),
     ("hbv_china_model2025", "ANN-LMB modeling of hepatitis B transmission (Sci Rep 2025, in press), Table 1: per-contact transmission male->female 3.06e-3, citing its ref [59].", "https://www.nature.com/articles/s41598-025-31252-2_reference.pdf"),
     ("castellsague2011", "Castellsague X, et al. End-of-study safety, immunogenicity, and efficacy of quadrivalent HPV vaccine in adult women 24-45 years of age. Br J Cancer 2011;105:28-37.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC3137403"),
     ("acip2019_hpv_adults", "Meites E, et al. Human papillomavirus vaccination for adults: updated recommendations of the ACIP. MMWR 2019;68(32):698-702.", "https://www.cdc.gov/mmwr/volumes/68/wr/mm6832a3.htm"),
@@ -1051,18 +1086,23 @@ SOURCES = [
     ("lewis2021_ct", "Lewis J, White PJ, Price MJ. Per-partnership transmission probabilities for Chlamydia trachomatis infection: evidence synthesis of population-based survey data. Int J Epidemiol 2021;50:510-17.", "https://doi.org/10.1093/ije/dyaa202"),
     ("davies2014", "Davies B, et al. How robust are the natural history parameters used in chlamydia transmission dynamic models? Theor Biol Med Model 2014;11:8.", "https://link.springer.com/article/10.1186/1742-4682-11-8"),
     ("quinn1996", "Quinn TC, et al. Epidemiologic and microbiologic correlates of Chlamydia trachomatis infection in sexual partnerships. JAMA 1996 (NIAID press release 3 Dec 1996).", "https://webarchive.library.unt.edu/eot2008/20090117194508/http://www.hhs.gov/news/press/1996pres/961203a.html"),
-    ("report_ct_msm_fit", "Conference abstract P1-S5.02: Towards more robust estimates of the per sex act transmission probability of Chlamydia trachomatis. Sex Transm Infect (via prior research report).", "https://www.researchgate.net/publication/273585103"),
     ("lewis2017_ct_clear", "Lewis J, et al. Genital Chlamydia trachomatis infections clear more slowly in men than women, but are less likely to become established. J Infect Dis 2017;216:237-44.", "https://doi.org/10.1093/infdis/jix283"),
     ("stoltey2015", "Stoltey JE, Cohen SE. Syphilis transmission: a review of the current evidence. Sex Health 2015;12:103-9.", "https://pubmed.ncbi.nlm.nih.gov/25702043/"),
     ("schober1983", "Schober PC, et al. How infectious is syphilis? Br J Vener Dis 1983;59:217-9.", "https://sti.bmj.com/content/59/4/217.abstract"),
-    ("report_syph_r0", "Syphilis R0 model prior Uniform(0.09-0.64) per act and Gray et al. 2010 MSM fit 1.4% (via prior research report).", ""),
+    ("garnett1997", "Garnett GP, Aral SO, Hoyle DV, Cates W Jr, Anderson RM. The natural history of syphilis: implications for the transmission dynamics and control of infection. Sex Transm Dis 1997;24:185-200.", "https://doi.org/10.1097/00007435-199704000-00002"),
+    ("gray2010", "Gray RT, Hoare A, Prestage GP, Donovan B, Kaldor JM, Wilson DP. Frequent testing of highly sexually active gay men is required to control syphilis. Sex Transm Dis 2010;37:298-305.", "https://doi.org/10.1097/OLQ.0b013e3181ca3c0a"),
+    ("althaus2011_abstract", "Althaus C, Low N. P1-S5.02 Towards more robust estimates of the per sex act transmission probability of Chlamydia trachomatis. Sex Transm Infect 2011;87(Suppl 1):A175.", "https://doi.org/10.1136/sextrans-2011-050108.180"),
+    ("althaus2012", "Althaus CL, Heijne JCM, Low N. Towards more robust estimates of the transmissibility of Chlamydia trachomatis. Sex Transm Dis 2012;39:402-4.", "https://doi.org/10.1097/OLQ.0b013e318248a550"),
+    ("haaland2024", "Haaland RE, Fountain J, Edwards TE, et al. Pharmacokinetics of single dose doxycycline in the rectum, vagina, and urethra: implications for prevention of bacterial sexually transmitted infections. eBioMedicine 2024;101:105037.", "https://doi.org/10.1016/j.ebiom.2024.105037"),
+    ("hoerger2013", "Hoerger TJ, Schillie S, Wittenborn JS, et al. Cost-effectiveness of hepatitis B vaccination in adults with diagnosed diabetes. Diabetes Care 2013;36:63-9.", "https://doi.org/10.2337/dc12-0759"),
+    ("grant2014_iprex_ole", "Grant RM, Anderson PL, McMahan V, et al. Uptake of pre-exposure prophylaxis, sexual practices, and HIV incidence in men and transgender women who have sex with men: a cohort study. Lancet Infect Dis 2014;14:820-9.", "https://doi.org/10.1016/S1473-3099(14)70847-3"),
+    ("uspstf2020_hbv", "US Preventive Services Task Force. Screening for hepatitis B virus infection in adolescents and adults: recommendation statement. JAMA 2020;324:2415-22.", "https://doi.org/10.1001/jama.2020.22980"),
     ("sena2007", "Sena AC, et al. Trichomonas vaginalis infection in male sexual partners. Clin Infect Dis 2007;44:13-22.", "https://doi.org/10.1086/511144"),
     ("burchell2006", "Burchell AN, et al. Chapter 6: Epidemiology and transmission dynamics of genital HPV infection. Vaccine 2006;24 Suppl 3:S52-61.", ""),
     ("burchell2011", "Burchell AN, et al. Genital transmission of HPV in recently formed heterosexual couples. J Infect Dis 2011;204:1723-9.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC3203235"),
     ("chesson2014_hpv", "Chesson HW, et al. The estimated lifetime probability of acquiring HPV in the United States. Sex Transm Dis 2014;41:660-4.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6745688"),
     ("datta2007", "Datta SD, et al. Gonorrhea and chlamydia in the United States among persons 14 to 39 years of age, 1999 to 2002. Ann Intern Med 2007;147:89-96.", ""),
     ("torrone_ng_1999_2008", "Torrone EA, et al. Prevalence of Neisseria gonorrhoeae among persons 14 to 39 years of age, United States, 1999 to 2008. Sex Transm Dis 2013.", "https://stacks.cdc.gov/view/cdc/83372"),
-    ("mmwr_2014_ct", "Torrone E, et al. Prevalence of Chlamydia trachomatis genital infection among persons aged 14-39 years, United States, 2007-2012. MMWR 2014;63(38):834-8.", "https://stacks.cdc.gov/view/cdc/54943"),
     ("kreisel2021_ctng", "Kreisel KM, et al. Estimates of the prevalence and incidence of chlamydia and gonorrhea among US men and women, 2018. Sex Transm Dis 2021;48:222-31.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC10153658"),
     ("flagg2019", "Flagg EW, et al. Prevalence of Trichomonas vaginalis among civilian, noninstitutionalized male and female population aged 14 to 59 years: United States, 2013 to 2016. Am J Public Health 2019.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6924265"),
     ("cdc_trich_stats", "CDC. Trichomoniasis statistics (NHANES 2013-2016: women 2.1%, men 0.5%).", "https://www.cdc.gov/std/trichomonas/stats.htm"),
@@ -1076,7 +1116,7 @@ SOURCES = [
     ("cdc_hiv_2006_npr", "CDC estimates for 2006 (21% unaware), as reported by NPR, 24 Nov 2008. Primary: Campsmith et al. JAIDS 2010.", "https://www.npr.org/2008/11/24/97315837/many-americans-with-hiv-dont-know-they-have-it"),
     ("kff_hiv_basics", "KFF. The HIV/AIDS epidemic in the United States: the basics (2024; 13% unaware, 57% suppressed in 2022).", "https://www.kff.org/hiv-aids/the-hiv-aids-epidemic-in-the-united-states-the-basics/"),
     ("han2017_hpv_men", "Han JJ, et al. Prevalence of genital HPV infection and HPV vaccination rates among US adult men: NHANES 2013-2014. JAMA Oncol 2017.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC5540044"),
-    ("lewis2021_hpv_ltsp", "HPV prevalence by lifetime sex partners among unvaccinated adults 18-59, NHANES 2013-2016. J Infect Dis 2021.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC8096262"),
+    ("rositch2021_hpv_ltsp", "Rositch AF, Patel EU, Petersen MR, Quinn TC, Gravitt PE, Tobian AAR. Importance of lifetime sexual history on the prevalence of genital human papillomavirus (HPV) among unvaccinated adults in the National Health and Nutrition Examination Surveys: implications for adult HPV vaccination. Clin Infect Dis 2021;72:e272-9.", "https://doi.org/10.1093/cid/ciaa1050"),
     ("liu2016_hpv_sero", "Liu G, et al. Seroprevalence of 9 HPV types in the United States, 2005-2006. J Infect Dis 2016.", "https://stacks.cdc.gov/view/cdc/160682"),
     ("markowitz2022_hpv_ve", "Rosenblum HG, et al. HPV vaccine impact and effectiveness through 12 years after vaccine introduction in the United States, 2003-2018. Ann Intern Med 2022.", "https://pubmed.ncbi.nlm.nih.gov/35576590/"),
     ("joura2015", "Joura EA, et al. A 9-valent HPV vaccine against infection and intraepithelial neoplasia in women. N Engl J Med 2015;372:711-23.", ""),
@@ -1088,8 +1128,7 @@ SOURCES = [
     ("kelley2024", "Kelley CF, et al. Twice-yearly lenacapavir for HIV prevention in men and gender-diverse persons (PURPOSE 2). N Engl J Med 2024.", "https://doi.org/10.1056/NEJMoa2411858"),
     ("luetkemeyer2023", "Luetkemeyer AF, et al. Postexposure doxycycline to prevent bacterial sexually transmitted infections. N Engl J Med 2023;388:1296-1306.", "https://doi.org/10.1056/NEJMoa2211934"),
     ("stewart2023", "Stewart J, et al. Doxycycline prophylaxis to prevent sexually transmitted infections in women. N Engl J Med 2023;389:2331-40.", "https://doi.org/10.1056/NEJMoa2304007"),
-    ("haaland2023", "Haaland R, et al. Mucosal pharmacology of doxycycline for bacterial STI prevention in men and women. CROI 2023 (via aidsmap).", "https://www.aidsmap.com/node/37311"),
-    ("la_doxypep2026", "aidsmap, Apr 2026: DoxyPEP halves overall syphilis cases, with possible indirect benefits for women (county-level interrupted time series).", "https://www.aidsmap.com/news/apr-2026/doxypep-halves-overall-syphilis-cases-possible-indirect-benefits-women"),
+    ("menza2026", "Menza TW, Berzkalns A, Cannon CA, et al. The population-level impact of doxycycline postexposure prophylaxis on syphilis in King County, WA: an interrupted time series analysis. Clin Infect Dis 2026;83:267-73.", "https://doi.org/10.1093/cid/ciag209"),
     ("bankole1999", "Bankole A, Darroch JE, Singh S. Determinants of trends in condom use in the United States, 1988-1995. Fam Plann Perspect 1999;31:264-71.", "https://www.guttmacher.org/node/13720"),
     ("nasrullah2017", "Nasrullah M, et al. Factors associated with condom use among sexually active US adults, NSFG 2006-2010 and 2011-2013. J Sex Med 2017;14:541-50.", "https://pubmed.ncbi.nlm.nih.gov/28364979/"),
     ("copen2017", "Copen CE. Condom use during sexual intercourse among women and men aged 15-44 in the United States: 2011-2015 NSFG. NHSR 105, 2017.", "https://www.cdc.gov/nchs/data/nhsr/nhsr105.pdf"),
@@ -1105,6 +1144,7 @@ SOURCES = [
     ("lee2022_syph_qaly", "Lee K, et al. Estimation of the lifetime QALYs lost due to syphilis acquired in the United States in 2018. Clin Infect Dis 2022;76:e810-9.", "https://doi.org/10.1093/cid/ciac427"),
     ("you2023_gh_qaly", "You S, et al. Lifetime QALYs lost due to genital herpes acquired in the United States in 2018. Lancet Reg Health Am 2023;19:100427.", "https://doi.org/10.1016/j.lana.2023.100427"),
     ("tuite2014_syph_cea", "Cost-effectiveness of syphilis screening among MSM in the United States (Table: lifetime QALYs lost per HIV case 5.8, 4.4-8.0).", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6745685"),
+    ("cdc_nnds_1996", "CDC. Summary of notifiable diseases, United States, 1996. MMWR Morb Mortal Wkly Rep 1997;45(53):1-87.", "https://pubmed.ncbi.nlm.nih.gov/9385877/"),
     ("cdc_std_1996", "CDC Division of STD Prevention. Sexually Transmitted Disease Surveillance, 1996. Atlanta: CDC, 1997.", "https://wonder.cdc.gov/wonder/std/STDD006.PCW.html"),
     ("cdc_std_2006", "CDC. Sexually Transmitted Disease Surveillance, 2006.", ""),
     ("cdc_sti_2024", "CDC. Sexually Transmitted Infections Surveillance, 2024 (Provisional).", "https://cdc.gov/sti-statistics/annual/index.html"),
@@ -1139,20 +1179,18 @@ SOURCES = [
     ("ashley1988_gg", "Ashley R, et al. Comparison of Western blot and glycoprotein G-specific immunodot enzyme assay for detecting antibodies to HSV-1 and HSV-2. J Clin Microbiol 1988 (no mistyping in 137 culture-proven sera). Details from abstract.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC266403"),
     ("safrin1992_gg2", "Safrin S, et al. HSV-2 seroprevalence in AIDS patients: Western blot 77% vs gG-2 immunoassay 44%; 8 of 16 culture-proven HSV-2 detected by gG-2. J Clin Microbiol. Details from abstract.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC265273"),
     ("tronstein2011", "Tronstein E, et al. Genital shedding of herpes simplex virus among symptomatic and asymptomatic persons with HSV-2 infection. JAMA 2011;305:1441-9 (shedding 20.1% vs 10.2% of days; subclinical 13.1% vs 8.8%).", "https://pubmed.ncbi.nlm.nih.gov/21486977/"),
-    ("involvement_hsv2", "InvolveMENt cohort, Atlanta: HSV-2 seroprevalence 19.5% (77/394) in HIV-negative MSM; 23% Black, 16% white (Emory thesis and BMC Infect Dis).", "https://etd.library.emory.edu/downloads/r494vk55x?locale=en"),
+    ("involvement_hsv2", "Okafor N. Herpes simplex virus-2 infection in black and white HIV-negative men who have sex with men. MPH thesis, Emory University, 2013 (InvolveMENt cohort, Atlanta, 2010-12: 77 of 394 seropositive, 19.5%).", "https://etd.library.emory.edu/downloads/r494vk55x?locale=en"),
     ("mmwr2019_hpv_cancers", "Human papillomavirus-attributable cancers - United States, 2012-2016. MMWR 2019;68:724-8 (Table 1: 9v-targeted vs other HPV types by cancer site).", "https://www.cdc.gov/mmwr/volumes/68/wr/mm6833a3.htm"),
     ("cebp2015_cin_attribution", "HPV type attribution in high-grade cervical lesions: assessing the potential benefits of vaccines in a population-based evaluation in the United States. Cancer Epidemiol Biomarkers Prev 2015;24:393-9 (HPV-IMPACT: ~50% of CIN2+ attributable to HPV 16/18, ~25% to 31/33/45/52/58).", "https://pubmed.ncbi.nlm.nih.gov/25416715/"),
     ("goldstone2011_msm_hpv", "Goldstone S, et al. Prevalence of and risk factors for HPV infection among HIV-seronegative men who have sex with men. J Infect Dis 2011;203:66-74 (type-specific anal-canal DNA, Table 3). Type-specific values not re-verified.", "https://pubmed.ncbi.nlm.nih.gov/21148498"),
     ("nhanes_nonvaccine_hpv", "NHANES analyses of HPV prevalence 2003-2018: no significant decline in non-vaccine-type prevalence. Not fully re-read; verify.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC11614147"),
     ("hpv_msm_sites", "MSM vaccine-era cohort 2012-2015: 9vHPV types by anatomic site (anal, penile/scrotal). Not fully re-read; verify.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6356116"),
-    ("ymhp_anal", "Young Men's HPV study, MSM aged 18-26 (2012-14): anal HPV in HIV-negative young MSM (any type ~69%).", "https://escholarship.org/content/qt84v4z83s/qt84v4z83s.pdf"),
+    ("ymhp_anal", "Meites E, Gorbach PM, Gratzer B, et al. Monitoring for human papillomavirus vaccine impact among gay, bisexual, and other men who have sex with men - United States, 2012-2014. J Infect Dis 2016;214:689-96 (any anal HPV 69.4% of 834 without HIV).", "https://doi.org/10.1093/infdis/jiw232"),
     ("ymhp_oral", "Young Men's HPV study: oral HPV among young MSM, Chicago and Los Angeles 2012-14 (9v types 4.0%).", "https://stacks.cdc.gov/view/cdc/59153/cdc_59153_DS1.pdf"),
-    ("uspstf_hbv_aafp2021", "USPSTF 2020 HBV screening recommendation (AAFP summary 2021): MSM among groups with HBsAg prevalence >=2%.", "https://www.aafp.org/pubs/afp/issues/2021/0415/p495.pdf"),
     ("smith2015_condom_msm", "Smith DK, et al. Condom effectiveness for HIV prevention by consistency of use among MSM in the United States. JAIDS 2015;68:337-44.", "https://pubmed.ncbi.nlm.nih.gov/25469526/"),
-    ("johnson2018_condom_msm", "CDC meta-analysis of condom efficacy for anal sex among MSM (91.6% when HIV-negative partner is receptive), via aidsmap, Jul 2018.", "https://www.aidsmap.com/news/jul-2018/condom-efficacy-may-have-been-underestimated-new-cdc-study-suggests"),
+    ("johnson2018_condom_msm", "Johnson WD, O'Leary A, Flores SA. Per-partner condom effectiveness against HIV for men who have sex with men. AIDS 2018;32:1499-505.", "https://doi.org/10.1097/QAD.0000000000001832"),
     ("cdc_std_tx_2006", "CDC. Sexually transmitted diseases treatment guidelines, 2006. MMWR 2006;55(RR-11): MSM screening at least annually; every 3-6 months with multiple or anonymous partners.", "https://cdc.gov/MMWr/preview/mmwrhtml/rr5511a1.htm"),
     ("cdc_prep_2014", "US Public Health Service. Preexposure prophylaxis for the prevention of HIV infection in the United States - 2014 clinical practice guideline (HIV test every 3 months; STI screening 3-6 months).", "https://stacks.cdc.gov/view/cdc/23109"),
-    ("iprex_ole_2014", "Grant RM, et al. iPrEx open-label extension (AIDS 2014 / Lancet Infect Dis 2014): no infections with drug levels consistent with >=4 doses/week; estimated 96% (4/week) and 99% (daily), via POZ.", "https://poz.com/article/iPrEx-OLE-results-25922-2484"),
     ("anderson2012_prep", "Anderson PL, et al. Emtricitabine-tenofovir concentrations and pre-exposure prophylaxis efficacy in men who have sex with men. Sci Transl Med 2012;4:151ra125.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC3721979"),
     ("acip_hbv_adults_2006", "ACIP. A comprehensive immunization strategy to eliminate transmission of HBV, part II: adults. MMWR 2006;55(RR-16) (HBV vaccine recommended for MSM since 1982).", "https://cdc.gov/mmwr/preview/mmwrhtml/rr5516a1.htm"),
     ("weiss2020_artnet", "Weiss KM, et al. Egocentric sexual networks of men who have sex with men in the United States: results from the ARTnet study. Epidemics 2020;30:100386 (one-time partnership rate 0.163/week; quartiles 0.000, 0.038, 0.154).", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7089812"),

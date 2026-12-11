@@ -401,10 +401,12 @@ def test_comonotonic_eras_share_rank_order(ds):
 def test_regression_against_pre_refactor_fixture(ds):
     """per_partner_risk and untreated days match a stored fixture (seed 11, 64 draws), so a refactor
     cannot silently move them. The fixture was regenerated at v0.14 (re-sourced chlamydia and
-    gonorrhea durations moved untreated days; per-partner risk unchanged). Regenerate it only for a
-    deliberate model or data change, and say so in the commit."""
+    gonorrhea durations moved untreated days) and at v0.16 (syphilis per-act transmission derived
+    from per-partnership data, and receptive anal chlamydia extrapolated from vaginal transmission,
+    moved those two pathogens' per-partner risk; nothing else). Regenerate it only for
+    a deliberate model or data change, and say so in the commit."""
     import json, pathlib
-    fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.14.json"))
+    fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.16.json"))
     run = Model(ds, Options(n_draws=fx["n_draws"], seed=fx["seed"])).run(eras=["2016", "2026"], native_only=True)
     assert run.pathogens == fx["pathogens"]
     for key, vals in fx["cells"].items():

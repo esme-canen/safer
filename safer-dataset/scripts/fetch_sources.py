@@ -5,7 +5,7 @@
     python scripts/fetch_sources.py fetch           # download full texts into cache/fulltext/ and extract text
     python scripts/fetch_sources.py status          # what is cached, what is missing
     python scripts/fetch_sources.py path ID [ID ..] # print the cached text file for each source
-    python scripts/fetch_sources.py missing         # journal articles with no cached full text -> cache/missing_fulltext.csv
+    python scripts/fetch_sources.py missing         # sources with no copy yet, and where to save one -> cache/missing_fulltext.csv
     options: --only ID,ID   --refresh (redo rows that are done)   --retry (redo rows with no full text yet)
 
 `data/source_links.csv` is committed: per source, its DOI, PMID, PMCID, an open full-text URL and
@@ -14,9 +14,15 @@ source_links.csv are kept: `resolve` skips rows that are already there unless --
 --retry for rows without a full-text link), so to point a source at a different copy, edit its
 `fulltext_url` and run `fetch --only ID --refresh`.
 
-The cache (`cache/fulltext/`, gitignored) holds `<source_id>.<pdf|xml|html>` and an extracted
-`<source_id>.txt`. A paper with no open copy can be added by hand: put a copy you have access to
-at `cache/fulltext/<source_id>.pdf` (or .html / .xml) and run `fetch --only ID` to extract its text.
+Where the copies go depends on whether the source can be found again:
+- A source with a DOI, PMID or PMCID can always be retrieved again, so its copy is kept in the
+  gitignored cache, `cache/fulltext/<source_id>.<pdf|xml|html>`.
+- A source with none of these (a web page, an agency report, a news item) may change or vanish, so
+  its copy is mirrored in `mirror/<source_id>.<ext>`, which is committed. `fetch` moves a cached
+  copy into the mirror when it finds one there.
+Extracted text always goes to `cache/fulltext/<source_id>.txt`. A paper with no open copy can be
+added by hand: put a copy at `cache/fulltext/<source_id>.pdf` (or .html / .xml; a web-only source
+at `mirror/<source_id>.<ext>`) and run `fetch --only ID` to extract its text.
 
 Only open routes are used: PubMed Central (NCBI E-utilities and Europe PMC), open-access locations
 listed by OpenAlex (and by Unpaywall if UNPAYWALL_EMAIL is set), and the source's own URL for
@@ -45,6 +51,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SOURCES = ROOT / "data" / "sources.csv"
 LINKS = ROOT / "data" / "source_links.csv"
 CACHE = ROOT / "cache" / "fulltext"
+MIRROR = ROOT / "mirror"
 COLUMNS = ["source_id", "doi", "pmid", "pmcid", "fulltext_url", "fulltext_kind", "status", "checked", "note", "alt_urls"]
 # status: open (an open full text was found), web (a report or web page: the source's own URL is the
 # text), none (no open copy found: add one by hand), no_url (nothing to fetch), manual (set by hand)
@@ -343,31 +350,55 @@ def landing_pdf(body: bytes) -> str | None:
     return any_pdf.group(1).decode() if any_pdf else ""
 
 
+def web_only(link: dict) -> bool:
+    """No DOI, PMID or PMCID: nothing to retrieve the source by later, so its copy is mirrored."""
+    return not (link.get("doi") or link.get("pmid") or link.get("pmcid"))
+
+
 def cached(sid: str) -> Path | None:
-    for ext in ("pdf", "xml", "html"):
-        p = CACHE / f"{sid}.{ext}"
-        if p.exists():
-            return p
+    for d in (MIRROR, CACHE):
+        for ext in ("pdf", "xml", "html"):
+            p = d / f"{sid}.{ext}"
+            if p.exists():
+                return p
     return None
+
+
+def text_path(sid: str) -> Path:
+    return CACHE / f"{sid}.txt"
 
 
 def extract(path: Path) -> Path | None:
     text = pdf_text(path) if path.suffix == ".pdf" else markup_text(path.read_bytes())
     if text is None:
         return None
-    out = path.with_suffix(".txt")
+    out = text_path(path.stem)
     out.write_text(text)
     return out
 
 
+def place(link: dict) -> str | None:
+    """Move a copy to where it belongs (mirror for web-only sources, cache otherwise)."""
+    have = cached(link["source_id"])
+    if have is None:
+        return None
+    home = MIRROR if web_only(link) else CACHE
+    if have.parent == home:
+        return None
+    home.mkdir(parents=True, exist_ok=True)
+    have.rename(home / have.name)
+    return f"moved to {home.relative_to(ROOT)}/"
+
+
 def fetch(link: dict, refresh: bool) -> str:
     sid = link["source_id"]
+    moved = place(link)
     have = cached(sid)
     if have and not refresh:
-        if not have.with_suffix(".txt").exists():
+        if not text_path(sid).exists():
             extract(have)
-            return "text extracted"
-        return "cached"
+            return "text extracted" + (f"; {moved}" if moved else "")
+        return moved or "cached"
     if not link.get("fulltext_url"):
         return "nothing to fetch"
     errors, body = [], None
@@ -409,7 +440,9 @@ def fetch(link: dict, refresh: bool) -> str:
         kind = "html"
     if have:
         have.unlink()
-    path = CACHE / f"{sid}.{kind}"
+    home = MIRROR if web_only(link) else CACHE
+    home.mkdir(parents=True, exist_ok=True)
+    path = home / f"{sid}.{kind}"
     path.write_bytes(body)
     extract(path)
     return f"fetched {kind}, {len(body) // 1024} KB"
@@ -455,9 +488,8 @@ def main(argv: list[str]):
 
     if cmd == "path":
         for sid in args[1:]:
-            p = cached(sid)
-            t = p.with_suffix(".txt") if p else None
-            print(t if t and t.exists() else f"{sid}: not cached")
+            t = text_path(sid)
+            print(t if t.exists() else f"{sid}: not cached")
         return
 
     if cmd == "missing":
@@ -465,21 +497,22 @@ def main(argv: list[str]):
         rows = []
         for sid in order:
             link = links.get(sid, {})
-            if cached(sid) or link.get("status") in ("no_url", "web") and not (link.get("doi") or link.get("pmid")):
-                continue                                  # cached, or a web page / nothing to fetch
-            if link.get("status") == "no_url":
-                continue
+            if cached(sid) or link.get("status") == "no_url":
+                continue                                  # have a copy, or nothing to fetch
+            web = web_only(link)
             rows.append({"source_id": sid, "doi": link.get("doi", ""), "pmid": link.get("pmid", ""),
-                         "doi_url": f"https://doi.org/{link['doi']}" if link.get("doi") else "",
-                         "save_as": f"cache/fulltext/{sid}.pdf", "citation": cites[sid]["citation"],
+                         "url": f"https://doi.org/{link['doi']}" if link.get("doi") else cites[sid]["url"],
+                         "save_as": f"mirror/{sid}.html (or .pdf)" if web else f"cache/fulltext/{sid}.pdf",
+                         "citation": cites[sid]["citation"],
                          "why": link.get("note", "") or link.get("status", "unresolved")})
         out = CACHE.parent / "missing_fulltext.csv"
         with open(out, "w", newline="") as f:
-            w = csv.DictWriter(f, ["source_id", "doi", "pmid", "doi_url", "save_as", "citation", "why"])
+            w = csv.DictWriter(f, ["source_id", "doi", "pmid", "url", "save_as", "citation", "why"])
             w.writeheader()
             w.writerows(rows)
         for r in rows:
-            print(f"{r['source_id']}\t{r['doi'] or ('PMID ' + r['pmid'] if r['pmid'] else '(no identifier)')}\t{r['citation'][:110]}")
+            ident = r["doi"] or ("PMID " + r["pmid"] if r["pmid"] else r["url"] or "(no identifier or URL)")
+            print(f"{r['source_id']}\t{ident}\t{r['citation'][:110]}")
         print(f"\n{len(rows)} sources without a cached full text; list written to {out.relative_to(ROOT)}")
         return
 
@@ -510,13 +543,18 @@ def main(argv: list[str]):
             if not link.get("fulltext_url") and not cached(sid):
                 continue
             print(f"{sid}: {fetch(link, refresh)}")
+        for p in sorted(MIRROR.glob("*.*")) if MIRROR.exists() else []:
+            if p.suffix in (".pdf", ".html", ".xml") and p.stem not in links:
+                print(f"note: {p.relative_to(ROOT)} belongs to no source")
 
     if cmd in ("all", "status", "fetch", "resolve"):
         have = {sid for sid in order if cached(sid)}
         by_status = {}
         for sid in order:
             by_status.setdefault(links.get(sid, {}).get("status", "unresolved"), []).append(sid)
-        print(f"\n{len(have)} of {len(order)} sources cached in {CACHE.relative_to(ROOT)}")
+        mirrored = sum(1 for sid in have if cached(sid).parent == MIRROR)
+        print(f"\n{len(have)} of {len(order)} sources have a copy ({mirrored} mirrored in {MIRROR.relative_to(ROOT)}/, "
+              f"the rest cached in {CACHE.relative_to(ROOT)}/)")
         for st, ids in sorted(by_status.items()):
             missing = [i for i in ids if i not in have]
             print(f"  {st}: {len(ids)}" + (f"; not cached: {', '.join(missing)}" if missing and st not in ("no_url", "unresolved") else ""))

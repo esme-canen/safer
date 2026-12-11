@@ -1,10 +1,16 @@
-# Safer — STI risk parameter dataset (v0.15)
+# Safer — STI risk parameter dataset (v0.16)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
 For that model, population parameters are held fixed. Since v0.13 the dataset also feeds a second model, the **network model** (`network.ipynb` in the parent repo), which asks how risk depends on how many partners someone has and who they are. Its inputs are the `network` group, `data/network.yaml` and `data/validation_targets.csv`.
 
 Transmission is modeled from **acts and roles only** (receptive/insertive vaginal, receptive/insertive anal, giving/receiving fellatio and cunnilingus), with no sex or orientation. A population label enters in one place: the **partner pool**, which sets partner prevalence. Current scope: US partner pools of men who have sex with women (`msw`), women who have sex with men (`wsm`) and men who have sex with men (`msm`).
+
+**v0.16** goes back to primary sources. Sources that reported a study secondhand (a news item, an earlier research report, a summary) are replaced by the study itself, and each figure was checked against it:
+- **Syphilis per-act transmission** was PERT(0.01, 0.15, 0.6), from an unsourced note that read the observed 9–64% *per partnership* as per act. It is now derived from the observed per-partnership probability, PERT(0.3, 0.6, 0.8) (Garnett 1997; Schober 1983; Stoltey 2015), converted to the per-act value that reproduces it over the model's encounters per new partner: PERT(0.087, 0.258, 0.479). Gray 2010's 1–2% per act is the same observation spread over an assumed 50–100 acts a year, so it is not used as a separate estimate. Mean per-act transmissibility rises about a third; the top of the range falls.
+- Condom effectiveness for anal sex among MSM now cites Johnson 2018 itself (91%, 95% CI 69–101%, per partner), not aidsmap's report of it. Doxycycline mucosal levels cite Haaland 2024 (eBioMedicine), not a CROI abstract via aidsmap. QALYs per HBV infection cite Hoerger 2013. iPrEx OLE cites Grant 2014; the 96%/99% drug-level efficacy figures are Anderson 2012's. MSM hepatitis B prevalence cites the USPSTF 2020 statement (which gives 1.1–2.3% HBsAg for MSM, not "≥2%" as a summary had it); the doxyPEP ecological effect in women cites Menza 2026 (46.9% fewer cases than expected; checked against the PubMed abstract, as the full text is embargoed until March 2027); the 1996 gonorrhea and P&S syphilis rates cite CDC's Summary of Notifiable Diseases, 1996 (MMWR 45(53)), not the STD surveillance report's web page; HPV prevalence by lifetime partners is Rositch 2021 (Clin Infect Dis; id `rositch2021_hpv_ltsp`), previously mislabelled as a Lewis 2021 J Infect Dis paper; anal HPV in young MSM cites Meites 2016; MSM HSV-2 in Atlanta cites the Emory thesis that reports it. A duplicate entry for Torrone 2014 is merged.
+- **Receptive anal chlamydia per act** cited a "5.8% anal fit in MSM" to an Althaus abstract that reports heterosexual couples only. With no anal estimate found, it is now extrapolated from penile-vaginal transmission (Althaus 2012): PERT(0.04, 0.10, 0.17), was (0.03, 0.06, 0.10).
+- Web-only sources (no DOI, PMID or PMCID) are now **mirrored** in `mirror/`, which is committed, because web pages change or vanish. Sources with an identifier stay in the gitignored cache.
 
 **v0.15** links every source to its full text. `sources.csv` gains `doi`, `pmid`, `pmcid` and `fulltext_url` columns, merged from the new `data/source_links.csv`. `scripts/fetch_sources.py` fills that file and downloads open full texts into a local cache, which is gitignored. No parameter values changed.
 
@@ -58,14 +64,15 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 | File | Contents |
 |---|---|
 | `data/parameters.csv` | 376 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 147 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
+| `data/sources.csv` | 149 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
 | `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `data/network.yaml` | Network model configuration: systems and sides, activity classes, behaviour types, validation cohorts (v0.13) |
 | `data/validation_targets.csv` | 55 rows: cohort and survey results by number of partners, for the network model's validation (v0.13). Columns: `cohort, measure, pathogen, site, sex, partners_low, partners_high, recall_months, value, low, high, source, notes`. |
 | `scripts/build_dataset.py` | Source of truth: regenerates the three CSVs. Edit values here, not in the CSVs. |
-| `scripts/fetch_sources.py` | Finds each source's identifiers and an open full text (PubMed Central via NCBI and Europe PMC, open copies listed by OpenAlex or Unpaywall, or the source's own URL for reports and web pages), downloads it to `cache/fulltext/<source_id>.<pdf|xml|html>` and extracts `<source_id>.txt`. Run `status` for what is missing; `path ID` prints a cached text. Open routes only. |
-| `cache/` | Local full-text cache. **Gitignored**: copies of papers are not redistributed. To add a paper with no open copy, save one you have access to as `cache/fulltext/<source_id>.pdf` and run `fetch --only <source_id>`. |
+| `scripts/fetch_sources.py` | Finds each source's identifiers and an open full text (PubMed Central via NCBI and Europe PMC, open copies listed by OpenAlex or Unpaywall, or the source's own URL for reports and web pages), downloads it to `cache/fulltext/<source_id>.<pdf|xml|html>` (or to `mirror/` for a web-only source) and extracts `cache/fulltext/<source_id>.txt`. `status` reports coverage, `missing` lists what still needs a copy and where to save it, and `path ID` prints a source's text. Open routes only. |
+| `mirror/` | Copies of the web-only sources (no DOI, PMID or PMCID): agency pages, reports and news items, which change or disappear. **Committed**, so a cited page can still be checked later (v0.16). |
+| `cache/` | Local full-text cache for sources with a DOI, PMID or PMCID, which can always be retrieved again. **Gitignored**: copies of papers are not redistributed. To add a paper with no open copy, save one you have access to as `cache/fulltext/<source_id>.pdf` and run `fetch --only <source_id>`. |
 | `scripts/reference_model.py` | Validates the dataset, then runs the reference Bernoulli model over the heterosexual grid (4 eras × 11 strategies × 2 act profiles × 3 partner counts). It does not handle site-specific prevalence or multi-act profiles, so it skips the `msm` scenarios. Its pathogen list is fixed at the original eight, so it leaves out `hpv_other`. The full model is `lib/safer` in the parent repo. |
 | `scripts/reference_output.csv` | Output of the reference run: medians, 5th/95th percentiles and per-pathogen risks, with `native` and `anachronistic` flags. |
 
@@ -209,16 +216,16 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 45 |
 | B | Surveillance, large cohort, meta-analysis, good model fit | 89 |
-| C | Weak, old, single-site, derived or extrapolated | 103 |
-| X | Our conjecture or a scenario choice | 139 |
+| C | Weak, old, single-site, derived or extrapolated | 102 |
+| X | Our conjecture or a scenario choice | 140 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 130 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 46 |
-| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 85 |
+| measured | Taken directly from a source, possibly with a range we set | 128 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 47 |
+| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 86 |
 | assumed | No usable source; our judgment (the note says why) | 76 |
 | scenario | Project choices (age at vaccination, HIV disclosure) | 2 |
 | definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections, undiagnosed fraction of curable STIs) | 37 |
@@ -229,7 +236,7 @@ The `basis` column says how each value was obtained:
 
 ## Biggest gaps
 
-1. **Per-act transmission for HPV, HBV, trichomoniasis and syphilis.** These are essentially guesses; the syphilis prior spans 1%–60%. HBV per-act values are extrapolated from one fitted model plus reasoning about chronic carriers. Gonorrhea and chlamydia per-act values rest on 1970s partner studies and model fits.
+1. **Per-act transmission for HPV, HBV, trichomoniasis and syphilis.** These are essentially guesses. Syphilis is observed only per partnership (about 60%); its per-act value depends on how many encounters the traced partnerships had, which no study recorded. HBV per-act values are extrapolated from one fitted model plus reasoning about chronic carriers. Gonorrhea and chlamydia per-act values rest on 1970s partner studies and model fits.
 2. **Acts per new partnership.** Assumed lognormal, median 3.
 3. **QALYs per infection are fixed.** They don't respond to time untreated. HPV and HBV values are derived (grade C), not directly estimated.
 4. **The 1996 partner pool** (no NHANES STI testing before 1999–2001) and **the 2026 partner pool** (no national STI surveys retrieved after 2018).
@@ -253,7 +260,7 @@ The `basis` column says how each value was obtained:
 ## Regenerating
 
 ```bash
-python3 scripts/fetch_sources.py     # identifiers and open full texts for new sources -> data/source_links.csv, cache/
+python3 scripts/fetch_sources.py     # identifiers and open full texts for new sources -> data/source_links.csv, cache/, mirror/
 python3 scripts/build_dataset.py     # writes data/parameters.csv, data/sources.csv, data/validation_targets.csv
 python3 scripts/reference_model.py   # validates and runs the reference grid
 ```
