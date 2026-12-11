@@ -1,0 +1,114 @@
+# Configuration of the network model (lib/safer/network.py).
+#
+# The network model groups people into types: side x activity class x behaviour.
+# It solves, for each curable STI, the prevalence in every type that is consistent
+# with that type's own acquisition rate and screening, then reads off the risk a
+# person faces from partners of each type.
+#
+# Numbers with uncertainty (class shares, new-partner rates, screening shares,
+# assortativity) are dataset rows in group "network" (scripts/build_dataset.py);
+# cohort results are in data/validation_targets.csv. This file only names things
+# and says how each cohort is modelled.
+
+eras: ["2006", "2016", "2026"]
+
+# Version 1 covers the curable infections. `site_pathogens` are tracked per anatomic
+# site (an infection in the throat and one in the rectum are separate); the others
+# are one infection per person.
+pathogens: [chlamydia, gonorrhea, syphilis, trichomoniasis]
+site_pathogens: [chlamydia, gonorrhea]
+
+# What a type does. `condoms: realistic` uses condom_use_prob_realistic for the era and
+# pool; a partnership's condom use is the mean of the two people's. Screening interval
+# is in days (null = care only when symptomatic).
+behaviours:
+  unscreened:
+    label: "No routine testing"
+    testing_interval_days: null
+    condoms: realistic
+    doxypep: false
+  annual:
+    label: "Yearly testing"
+    testing_interval_days: 365
+    condoms: realistic
+    doxypep: false
+  quarterly:
+    label: "Quarterly testing (PrEP-style care)"
+    testing_interval_days: 91
+    condoms: none
+    doxypep: false
+  quarterly_doxy:
+    label: "Quarterly testing + doxyPEP"
+    testing_interval_days: 91
+    condoms: none
+    doxypep: true
+
+# A system is a closed set of people who partner with each other. Each side has a
+# `population` (the dataset label for who they are: activity, screening and survey
+# prevalence rows), a `partner_pool` and act `profile` (how they are exposed, as in
+# strategies.yaml), and the side their partners come from.
+# Classes: `upper` is the top of the class in new partners per year, used to place a
+# person with a given partner count; `past_year` (heterosexual system) is the survey
+# category that defines the class, partners of any kind in the last 12 months.
+systems:
+  msm:
+    label: "Men who have sex with men"
+    pathogens: [chlamydia, gonorrhea, syphilis]
+    sides:
+      men: {label: "MSM", population: msm, partner_side: men, partner_pool: msm, profile: versatile_anal}
+    classes:
+      p0_1:    {label: "0–1",   upper: 1.5}
+      p2_4:    {label: "2–4",   upper: 4.5}
+      p5_9:    {label: "5–9",   upper: 9.5}
+      p10_19:  {label: "10–19", upper: 19.5}
+      p20_49:  {label: "20–49", upper: 49.5}
+      p50plus: {label: "50+",   upper: null}
+  het:
+    label: "Heterosexual men and women"
+    pathogens: [chlamydia, gonorrhea, syphilis, trichomoniasis]
+    sides:
+      women: {label: "Women", population: wsm, partner_side: men, partner_pool: msw, profile: receptive_vaginal}
+      men:   {label: "Men",   population: msw, partner_side: women, partner_pool: wsm, profile: insertive_vaginal}
+    classes:
+      p0_1:    {label: "0–1",  past_year: [0, 1],     upper: 0.6}
+      p2:      {label: "2",    past_year: [2, 2],     upper: 2.1}
+      p3_4:    {label: "3–4",  past_year: [3, 4],     upper: 4.2}
+      p5_9:    {label: "5–9",  past_year: [5, 9],     upper: 9.5}
+      p10plus: {label: "10+",  past_year: [10, null], upper: null}
+
+# How each validation cohort is modelled. `behaviour` is the type its members are
+# treated as; `testing_interval_days` the cohort's own screening schedule, which sets
+# how many infections are diagnosed. Partner bands in validation_targets.csv are
+# annualised (x 12 / recall months); a closed band is represented by its geometric
+# mean and an open-ended one by `open_band_factor` x its lower bound.
+open_band_factor: 1.5
+cohorts:
+  prepx:
+    label: "PrEPX, Melbourne 2016–18: MSM on PrEP, tested quarterly"
+    system: msm
+    side: men
+    era: "2016"
+    behaviour: quarterly
+    testing_interval_days: 91
+  him:
+    label: "Health in Men, Sydney 2001–07: HIV-negative gay men, tested yearly"
+    system: msm
+    side: men
+    era: "2006"
+    behaviour: annual
+    testing_interval_days: 365
+  doxypep_soc:
+    label: "DoxyPEP trial 2020–22, standard-care arm: MSM/TGW on PrEP, tested quarterly"
+    system: msm
+    side: men
+    era: "2026"
+    behaviour: quarterly
+    testing_interval_days: 91
+  nhanes_2007_2012:
+    label: "NHANES 2007–2012, US ages 14–39: chlamydia prevalence"
+    system: het
+    era: "2016"
+  natsal3:
+    label: "Natsal-3, Britain 2010–12, ages 16–44: chlamydia prevalence"
+    system: het
+    era: "2016"

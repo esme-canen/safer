@@ -7,6 +7,8 @@ documented file layout:
     data/parameters.csv   one row per parameter x pathogen x era x pool x host x act
     data/sources.csv      bibliography (source_id, citation, url)
     data/strategies.yaml  strategies, era availability, act profiles, scenario grid
+    data/network.yaml     network model: systems, activity classes, behaviours, cohorts (optional)
+    data/validation_targets.csv  cohort results by number of partners (optional)
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ class Dataset:
     sources: dict[str, dict]
     config: dict
     _by_param: dict[str, list[int]] = field(default_factory=dict, repr=False)
+    targets: list[dict] = field(default_factory=list, repr=False)   # validation_targets.csv rows (network model)
 
     @classmethod
     def load(cls, root: str | pathlib.Path | None = None, validate: bool = True) -> "Dataset":
@@ -51,7 +54,14 @@ class Dataset:
         with open(root / "data" / "strategies.yaml") as f:
             config = yaml.safe_load(f)
         config["strategies"] = expand_strategies(config)
-        ds = cls(root, rows, sources, config)
+        if (root / "data" / "network.yaml").exists():
+            with open(root / "data" / "network.yaml") as f:
+                config["network"] = yaml.safe_load(f)
+        targets = []
+        if (root / "data" / "validation_targets.csv").exists():
+            with open(root / "data" / "validation_targets.csv", newline="") as f:
+                targets = list(csv.DictReader(f))
+        ds = cls(root, rows, sources, config, targets=targets)
         for i, r in enumerate(rows):
             ds._by_param.setdefault(r["param_id"], []).append(i)
         if validate:
@@ -70,7 +80,7 @@ class Dataset:
             base.update(spec)
             cfg["strategies"][name] = base
         cfg["strategies"] = expand_strategies(cfg)
-        return Dataset(self.root, self.rows, self.sources, cfg, self._by_param)
+        return Dataset(self.root, self.rows, self.sources, cfg, self._by_param, self.targets)
 
     # ------------------------------------------------------------ vocabulary
     @property
@@ -126,7 +136,17 @@ class Dataset:
         "undiagnosed_infectivity_multiplier": "Infectiousness if undiagnosed",
         "untreated_duration_years": "Untreated duration", "vaccination_coverage": "Cohort vaccine coverage",
         "vaccine_efficacy": "Vaccine efficacy",
+        "mixing_assortativity": "Like-with-like mixing by partner count", "screened_share": "Share screening yearly or more",
+        "quarterly_share": "Share screening quarterly", "doxypep_share_of_quarterly": "DoxyPEP use among quarterly screeners",
+        "screening_class_or": "Screening odds per activity class", "ongoing_encounters_per_year": "Encounters a year with an ongoing partner",
     }
+    CLASS_PARAMS = {"activity_share_": "Share with {} partners a year", "new_partners_per_year_": "New partners a year, class {}"}
+
+    @staticmethod
+    def class_text(cls: str) -> str:
+        """'p2_4' -> '2–4', 'p50plus' -> '50+'."""
+        t = cls[1:] if cls.startswith("p") else cls
+        return t.replace("plus", "+").replace("_", "–")
     PATHOGEN_TEXT = {"hiv": "HIV", "hsv2": "HSV-2", "hbv": "hepatitis B", "hpv9v": "9v HPV", "hpv_other": "other HPV",
                      "chlamydia": "chlamydia", "gonorrhea": "gonorrhea", "syphilis": "syphilis",
                      "trichomoniasis": "trichomoniasis"}
@@ -163,6 +183,9 @@ class Dataset:
         what the parameter is, then pathogen, act or site, era, pool and host where they are keyed."""
         pid = fields["param_id"]
         name = self.PARAM_TEXT.get(pid, pid.replace("_", " ").capitalize())
+        for prefix, text in self.CLASS_PARAMS.items():
+            if pid.startswith(prefix):
+                name = text.format(self.class_text(pid[len(prefix):]))
         ctx = []
         if fields["pathogen"] != "all":
             ks = fields["pathogen"].split(";")
@@ -224,6 +247,63 @@ class Dataset:
                 errors.append(f"{tag}: bad uniform")
         errors += self._overlaps()
         errors += self._validate_config()
+        errors += self._validate_network()
+        return errors
+
+    def _validate_network(self) -> list[str]:
+        """Check network.yaml and validation_targets.csv: every class has its share and rate rows,
+        behaviours are well formed, cohorts and targets refer to things that exist."""
+        net = self.config.get("network")
+        if net is None:
+            return [f"validation target without network.yaml: {t['cohort']}" for t in self.targets[:1]]
+        errors = []
+        acts_profiles = self.config["act_profiles"]
+        for name, b in net["behaviours"].items():
+            if set(b) != {"label", "testing_interval_days", "condoms", "doxypep"}:
+                errors.append(f"network behaviour {name}: needs exactly label, testing_interval_days, condoms, doxypep")
+            elif b["condoms"] not in ("realistic", "none") or not isinstance(b["doxypep"], bool):
+                errors.append(f"network behaviour {name}: condoms must be realistic|none and doxypep true|false")
+        for era in net["eras"]:
+            if era not in self.eras:
+                errors.append(f"network era {era!r} is not an era")
+        for k in net["site_pathogens"]:
+            if k not in net["pathogens"]:
+                errors.append(f"network site_pathogen {k!r} is not in pathogens")
+        for sname, sysm in net["systems"].items():
+            for k in sysm["pathogens"]:
+                if k not in net["pathogens"]:
+                    errors.append(f"network system {sname}: unknown pathogen {k!r}")
+            uppers = [c.get("upper") for c in sysm["classes"].values()]
+            if uppers[-1] is not None or any(u is None for u in uppers[:-1]) or uppers[:-1] != sorted(uppers[:-1]):
+                errors.append(f"network system {sname}: class `upper` bounds must increase, with null only on the last class")
+            for side, sd in sysm["sides"].items():
+                if sd["partner_side"] not in sysm["sides"]:
+                    errors.append(f"network system {sname}.{side}: partner_side {sd['partner_side']!r} is not a side")
+                if sd["profile"] not in acts_profiles:
+                    errors.append(f"network system {sname}.{side}: profile {sd['profile']!r} is not an act profile")
+                for pop in (sd["population"], sd["partner_pool"]):
+                    if pop not in set(POPULATIONS) - {"all"}:
+                        errors.append(f"network system {sname}.{side}: unknown population {pop!r}")
+                for cls in sysm["classes"]:
+                    for pid in (f"activity_share_{cls}", f"new_partners_per_year_{cls}"):
+                        if self.match(pid, population=sd["population"]) is None:
+                            errors.append(f"network system {sname}.{side}: no row {pid} for {sd['population']}")
+        for cname, c in net["cohorts"].items():
+            if c["system"] not in net["systems"] or c["era"] not in net["eras"]:
+                errors.append(f"network cohort {cname}: unknown system or era")
+            elif "behaviour" in c and (c["behaviour"] not in net["behaviours"] or c.get("side") not in net["systems"][c["system"]]["sides"]):
+                errors.append(f"network cohort {cname}: unknown behaviour or side")
+        measures = {"incidence_per_100py", "prevalence_pct", "hazard_ratio", "quarterly_share", "cohort_share"}
+        for i, t in enumerate(self.targets):
+            tag = f"validation target {i} ({t['cohort']})"
+            if t["cohort"] not in net["cohorts"]:
+                errors.append(f"{tag}: cohort is not in network.yaml")
+            if t["measure"] not in measures:
+                errors.append(f"{tag}: unknown measure {t['measure']!r}")
+            if t["source"].rstrip("+") not in self.sources:
+                errors.append(f"{tag}: unknown source {t['source']!r}")
+            if (t["partners_low"] or t["partners_high"]) and not t["recall_months"]:
+                errors.append(f"{tag}: a partner band needs recall_months")
         return errors
 
     def _validate_config(self) -> list[str]:

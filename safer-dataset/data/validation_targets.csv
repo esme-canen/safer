@@ -1,0 +1,56 @@
+cohort,measure,pathogen,site,sex,partners_low,partners_high,recall_months,value,low,high,source,notes
+prepx,incidence_per_100py,chlamydia,rectal,,,,,34.3,32.3,36.3,traeger2019_prepx,Diagnoses per 100 person-years (Table 2).
+prepx,incidence_per_100py,chlamydia,urethral,,,,,12.0,10.8,13.2,traeger2019_prepx,Diagnoses per 100 person-years (Table 2).
+prepx,incidence_per_100py,chlamydia,pharyngeal,,,,,4.0,3.3,4.7,traeger2019_prepx,Diagnoses per 100 person-years (Table 2).
+prepx,incidence_per_100py,gonorrhea,rectal,,,,,22.6,21.0,24.3,traeger2019_prepx,Diagnoses per 100 person-years (Table 2).
+prepx,incidence_per_100py,gonorrhea,urethral,,,,,7.3,6.4,8.3,traeger2019_prepx,Diagnoses per 100 person-years (Table 2).
+prepx,incidence_per_100py,gonorrhea,pharyngeal,,,,,19.7,18.3,21.3,traeger2019_prepx,Diagnoses per 100 person-years (Table 2).
+prepx,incidence_per_100py,syphilis,any,,,,,8.0,7.1,9.0,traeger2019_prepx,Diagnoses per 100 person-years (Table 2).
+prepx,cohort_share,,,,1,5,6,45.3,,,traeger2019_prepx,"Casual anal sex partners in the last 6 months, % of participants (Table 3)."
+prepx,cohort_share,,,,6,10,6,25.3,,,traeger2019_prepx,"Casual anal sex partners in the last 6 months, % of participants (Table 3)."
+prepx,cohort_share,,,,11,20,6,17.6,,,traeger2019_prepx,"Casual anal sex partners in the last 6 months, % of participants (Table 3)."
+prepx,cohort_share,,,,21,50,6,9.5,,,traeger2019_prepx,"Casual anal sex partners in the last 6 months, % of participants (Table 3)."
+prepx,cohort_share,,,,51,,6,2.4,,,traeger2019_prepx,"Casual anal sex partners in the last 6 months, % of participants (Table 3)."
+prepx,hazard_ratio,chlamydia;gonorrhea;syphilis,any,,6,10,6,1.54,1.31,1.82,traeger2019_prepx,Unadjusted hazard ratio for any STI vs 1-5 casual anal partners in the last 6 months (Table 3).
+prepx,hazard_ratio,chlamydia;gonorrhea;syphilis,any,,11,20,6,2.19,1.85,2.58,traeger2019_prepx,Unadjusted hazard ratio for any STI vs 1-5 casual anal partners in the last 6 months (Table 3).
+prepx,hazard_ratio,chlamydia;gonorrhea;syphilis,any,,21,50,6,2.32,1.88,2.86,traeger2019_prepx,Unadjusted hazard ratio for any STI vs 1-5 casual anal partners in the last 6 months (Table 3).
+prepx,hazard_ratio,chlamydia;gonorrhea;syphilis,any,,51,,6,2.47,1.72,3.55,traeger2019_prepx,Unadjusted hazard ratio for any STI vs 1-5 casual anal partners in the last 6 months (Table 3).
+him,incidence_per_100py,gonorrhea,urethral,,,,,3.49,2.86,4.21,jin2007_him,"Combined interval and study-visit diagnoses per 100 person-years, whole cohort (Table 1)."
+him,incidence_per_100py,gonorrhea,urethral,,1,1,6,0.0,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,gonorrhea,urethral,,2,5,6,2.56,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,gonorrhea,urethral,,6,10,6,4.68,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,gonorrhea,urethral,,11,50,6,6.03,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,gonorrhea,urethral,,51,,6,6.1,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,chlamydia,urethral,,,,,7.43,6.52,8.43,jin2007_him,"Combined interval and study-visit diagnoses per 100 person-years, whole cohort (Table 1)."
+him,incidence_per_100py,chlamydia,urethral,,1,1,6,4.39,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,chlamydia,urethral,,2,5,6,5.96,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,chlamydia,urethral,,6,10,6,8.5,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,chlamydia,urethral,,11,50,6,10.9,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,chlamydia,urethral,,51,,6,15.95,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,gonorrhea,rectal,,,,,2.96,2.38,3.62,jin2007_him,"Combined interval and study-visit diagnoses per 100 person-years, whole cohort (Table 1)."
+him,incidence_per_100py,gonorrhea,rectal,,1,1,6,2.77,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,gonorrhea,rectal,,2,5,6,1.42,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,gonorrhea,rectal,,6,10,6,4.22,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,gonorrhea,rectal,,11,50,6,4.98,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,gonorrhea,rectal,,51,,6,3.32,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,chlamydia,rectal,,,,,4.98,4.23,5.82,jin2007_him,"Combined interval and study-visit diagnoses per 100 person-years, whole cohort (Table 1)."
+him,incidence_per_100py,chlamydia,rectal,,1,1,6,2.19,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,chlamydia,rectal,,2,5,6,3.4,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,chlamydia,rectal,,6,10,6,6.0,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,chlamydia,rectal,,11,50,6,7.47,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+him,incidence_per_100py,chlamydia,rectal,,51,,6,11.8,,,jin2007_him,By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.
+doxypep_soc,quarterly_share,gonorrhea,any,,,,,20.2,15.8,25.6,luetkemeyer2023,"52 of 257 quarterly visits with a diagnosis at any site. Interval: Wilson binomial computed here, ignoring repeat visits by one person."
+doxypep_soc,quarterly_share,chlamydia,any,,,,,12.1,8.6,16.6,luetkemeyer2023,"31 of 257 quarterly visits with a diagnosis at any site. Interval: Wilson binomial computed here, ignoring repeat visits by one person."
+doxypep_soc,quarterly_share,syphilis,any,,,,,2.7,1.3,5.5,luetkemeyer2023,"7 of 257 quarterly visits with a diagnosis at any site. Interval: Wilson binomial computed here, ignoring repeat visits by one person."
+doxypep_soc,cohort_share,,,,1,5,3,25.0,,,luetkemeyer2023,"Quartile bands built from the reported median 10 (IQR 5-16.5) sexual partners in the past 3 months, standard-care PrEP arm (Table 1)."
+doxypep_soc,cohort_share,,,,5,10,3,25.0,,,luetkemeyer2023,"Quartile bands built from the reported median 10 (IQR 5-16.5) sexual partners in the past 3 months, standard-care PrEP arm (Table 1)."
+doxypep_soc,cohort_share,,,,10,16.5,3,25.0,,,luetkemeyer2023,"Quartile bands built from the reported median 10 (IQR 5-16.5) sexual partners in the past 3 months, standard-care PrEP arm (Table 1)."
+doxypep_soc,cohort_share,,,,16.5,,3,25.0,,,luetkemeyer2023,"Quartile bands built from the reported median 10 (IQR 5-16.5) sexual partners in the past 3 months, standard-care PrEP arm (Table 1)."
+nhanes_2007_2012,prevalence_pct,chlamydia,genital,both,1,1,12,1.4,1.1,1.7,torrone2014_ct_nhanes,"One sex partner in the last year (n=3,727)."
+nhanes_2007_2012,prevalence_pct,chlamydia,genital,both,2,,12,3.2,2.2,4.2,torrone2014_ct_nhanes,"Two or more sex partners in the last year (n=1,686)."
+natsal3,prevalence_pct,chlamydia,genital,f,0,1,12,1.1,0.7,1.6,sonnenberg2013_natsal3,"By number of sexual partners in the past year (Table 2). Britain, not the US."
+natsal3,prevalence_pct,chlamydia,genital,f,2,2,12,3.2,1.7,5.7,sonnenberg2013_natsal3,"By number of sexual partners in the past year (Table 2). Britain, not the US."
+natsal3,prevalence_pct,chlamydia,genital,f,3,,12,3.7,2.1,6.3,sonnenberg2013_natsal3,"By number of sexual partners in the past year (Table 2). Britain, not the US."
+natsal3,prevalence_pct,chlamydia,genital,m,0,1,12,0.6,0.4,1.1,sonnenberg2013_natsal3,"By number of sexual partners in the past year (Table 2). Britain, not the US."
+natsal3,prevalence_pct,chlamydia,genital,m,2,2,12,0.7,0.2,2.3,sonnenberg2013_natsal3,"By number of sexual partners in the past year (Table 2). Britain, not the US."
+natsal3,prevalence_pct,chlamydia,genital,m,3,,12,4.0,2.2,6.9,sonnenberg2013_natsal3,"By number of sexual partners in the past year (Table 2). Britain, not the US."

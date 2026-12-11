@@ -1,6 +1,6 @@
-"""Build the Safer STI risk parameter dataset (v0.12).
+"""Build the Safer STI risk parameter dataset (v0.13).
 
-Writes data/parameters.csv and data/sources.csv from the tables below, so that
+Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes.
 
 Conventions
@@ -850,6 +850,155 @@ P("observed_incidence", G, "chlamydia", "2016", "msw", "all", "pert", 7.8, 8.2, 
   "Modelled US chlamydia incidence 2018: ~1.73 million infections among women 15-24, 8,219 per 100,000. Infections, not diagnoses, and the denominator includes women with no partners that year.")
 
 
+# ---------------------------------------------------------------------------
+# 8. Network model (v0.13): who has how many partners, who screens, how people mix.
+#    Read by lib/safer/network.py, not by the prevention strategy model. Activity classes
+#    are listed in data/network.yaml; a class's share and new-partner rate are the rows
+#    activity_share_<class> and new_partners_per_year_<class> for that population
+#    (msm = men who have sex with men; wsm = women, msw = men, in the heterosexual system).
+#    Shares are renormalised to sum to 1 in each draw.
+# ---------------------------------------------------------------------------
+G = "network"
+_ART = ("DERIVED from ARTnet (US, 2017-19, n=4,904): one-time partners per year have quartiles 0, 2.0 and 8.0 and mean 8.5 "
+        "(0.163 per week); class shares were chosen to reproduce those four numbers (they give median in the 2-4 class, 75th "
+        "percentile in the 5-9 class, mean 8.6). ARTnet is an online convenience sample, and the upper tail is not reported.")
+for cls, lo, mo, hi in [("p0_1", 0.30, 0.38, 0.45), ("p2_4", 0.17, 0.22, 0.27), ("p5_9", 0.13, 0.17, 0.21),
+                        ("p10_19", 0.08, 0.11, 0.14), ("p20_49", 0.06, 0.09, 0.12), ("p50plus", 0.015, 0.03, 0.05)]:
+    P(f"activity_share_{cls}", G, "all", "all", "msm", "all", "pert", lo, mo, hi, "share of men", "C", "weiss2020_artnet", _ART, basis="derived")
+for cls, lo, mo, hi, q in [("p0_1", 0.1, 0.3, 0.6, "X"), ("p2_4", 2.2, 3, 3.8, "C"), ("p5_9", 6, 7, 8, "C"), ("p10_19", 12, 14, 16, "C"),
+                           ("p20_49", 25, 30, 36, "C"), ("p50plus", 60, 80, 120, "X")]:
+    P(f"new_partners_per_year_{cls}", G, "all", "all", "msm", "all", "pert", lo, mo, hi, "new partners per year", q, "weiss2020_artnet",
+      "DERIVED: mean new partners a year within the class, taken near the middle of its range; the lowest class (mostly men with a steady "
+      "partner or none) and the open-ended top class are assumptions.", basis="derived")
+
+_NSFG = ("DERIVED from NSFG 2006-2008, ages 15-44, opposite-sex partners in the last 12 months, renormalised to people who have ever had sex "
+         "(women: none 6.1%, one 69.0%, two 7.6%, three 2.5%, four or more 2.9%; men: 6.6%, 62.5%, 8.6%, 3.9%, 6.0%). ")
+_TAIL = ("The split of four-or-more into 4, 5-9 and 10+ uses NSFG 2015-2019 (five or more: women 2.0%, men 2.9%, ages 15-49) and, "
+         "within five or more, an assumed 3:1 split between 5-9 and 10+.")
+for who, vals in [("wsm", [("p0_1", 0.83, 0.852, 0.87, "B"), ("p2", 0.075, 0.086, 0.097, "B"), ("p3_4", 0.03, 0.039, 0.048, "C"),
+                           ("p5_9", 0.01, 0.016, 0.022, "C"), ("p10plus", 0.003, 0.006, 0.012, "X")]),
+                  ("msw", [("p0_1", 0.765, 0.788, 0.81, "B"), ("p2", 0.085, 0.098, 0.112, "B"), ("p3_4", 0.068, 0.08, 0.092, "C"),
+                           ("p5_9", 0.017, 0.024, 0.031, "C"), ("p10plus", 0.005, 0.009, 0.016, "X")])]:
+    for cls, lo, mo, hi, q in vals:
+        P(f"activity_share_{cls}", G, "all", "all", who, "all", "pert", lo, mo, hi, "share of women" if who == "wsm" else "share of men",
+          q, "chandra2011_nsfg;nsfg_keystats_2015_2019", _NSFG + (_TAIL if cls in ("p3_4", "p5_9", "p10plus") else ""), basis="derived")
+for cls, lo, mo, hi, note in [
+        ("p0_1", 0.05, 0.15, 0.3, "people with no partner or one partner in a year start a new partnership only every several years"),
+        ("p2", 1.0, 1.5, 2.0, "two partners in a year: one or both are new"),
+        ("p3_4", 2.2, 3.0, 4.0, "three or four partners in a year, most of them new"),
+        ("p5_9", 4.5, 6.0, 8.0, "five to nine partners in a year, nearly all new"),
+        ("p10plus", 10, 15, 30, "ten or more partners in a year; open-ended, so the mean is a guess")]:
+    P(f"new_partners_per_year_{cls}", G, "all", "all", "all", "all", "pert", lo, mo, hi, "new partners per year", "X", "",
+      f"Assumed: heterosexual classes are defined by partners in the last 12 months (NSFG), which counts ongoing partners too; {note}. "
+      "Men's and women's rates are then scaled to balance (men report more partners than women).", basis="assumed")
+
+P("mixing_assortativity", G, "all", "all", "all", "all", "pert", 0.0, 0.25, 0.7, "share of partnerships formed within one's own activity class", "X", "",
+  "Assumed. 0 = proportionate mixing (partners drawn in proportion to the partnerships each class offers); 1 = people only meet their own "
+  "activity class. Egocentric surveys cannot measure it (ARTnet: 'unobserved'); contact-tracing studies suggest some like-with-like mixing, "
+  "and models fitted to STI data often sit near proportionate.", basis="assumed")
+
+P("partner_exposure_elasticity", G, "all", "all", "all", "all", "pert", 0.2, 0.28, 0.4, "exponent gamma", "C", "traeger2019_prepx",
+  "DERIVED by fitting the network model to PrEPX: the exposure of someone with N new partners a year is N^gamma standard partnerships. "
+  "With gamma = 1 (every partner adds equal exposure) the model predicts a 40-fold STI hazard ratio for >50 vs 1-5 casual anal partners in "
+  "6 months; PrEPX observed 2.47. The four hazard ratios give gamma 0.29 (95% 0.225-0.35, uniform prior on 0.10-0.50). Not fitted, but "
+  "consistent: NHANES chlamydia prevalence by partners 0.30 (0.15-0.475), the Health in Men incidence gradient 0.24, Natsal-3 0.35 (0.225-0.50). The range "
+  "here is widened to cover them. It is a cross-sectional pattern between people (fewer acts per partner, different acts, misreported "
+  "counts), not the effect of one person adding partners. The network notebook repeats the fit.", basis="derived")
+
+# Behaviour by activity class. Shares are population averages; screening_class_or tilts them towards the more active classes.
+P("screened_share", G, "all", "2026", "msm", "all", "pert", 0.38, 0.475, 0.57, "share screening at least yearly", "C", "amis2019+",
+  "AMIS 2019: 47.5% of sexually active MSM had a gonorrhea, chlamydia or syphilis test in the past 12 months. Extrapolated from 2019 to 2026 "
+  "and read from a search summary, not the paper.", basis="extrapolated")
+P("screened_share", G, "all", "2016", "msm", "all", "pert", 0.32, 0.42, 0.52, "share screening at least yearly", "C", "amis2017_extragenital+",
+  "AMIS 2017: 42% reported any STI test in the past 12 months (16% an extragenital test). Read from a search summary, not the paper; proxy for the 2016 era.", basis="extrapolated")
+P("screened_share", G, "all", "2006", "msm", "all", "pert", 0.2, 0.33, 0.5, "share screening at least yearly", "X", "",
+  "Assumed: fewer MSM screened yearly before extragenital NAAT and PrEP visits; no estimate retrieved.", basis="assumed")
+P("screened_share", G, "all", "all", "wsm", "all", "pert", 0.15, 0.25, 0.40, "share screening at least yearly", "X", "",
+  "Assumed share of sexually experienced women 15-44 screened for chlamydia/gonorrhea at least yearly without symptoms. US screening "
+  "recommendations cover sexually active women under 25; coverage in that group is about half.", basis="assumed")
+P("screened_share", G, "all", "all", "msw", "all", "pert", 0.05, 0.12, 0.22, "share screening at least yearly", "X", "",
+  "Assumed share of sexually experienced men 15-44 screened at least yearly without symptoms; routine screening of heterosexual men is not recommended.", basis="assumed")
+P("quarterly_share", G, "all", "all", "all", "all", "point", "", 0.0, "", "share screening every three months", "X", "",
+  "Assumed: no quarterly-screening (PrEP-style) group is modelled in the heterosexual system.", basis="assumed")
+P("quarterly_share", G, "all", "2006", "msm", "all", "point", "", 0.0, "", "share screening every three months", "A", "definition",
+  "PrEP, and the quarterly visits that come with it, did not exist.")
+P("quarterly_share", G, "all", "2016", "msm", "all", "pert", 0.05, 0.10, 0.18, "share screening every three months", "X", "",
+  "Assumed: PrEP users (quarterly visits) as a share of all MSM around 2016, when uptake was rising quickly.", basis="assumed")
+P("quarterly_share", G, "all", "2026", "msm", "all", "pert", 0.14, 0.20, 0.28, "share screening every three months", "C", "amis2019+",
+  "AMIS 2019: 20.3% of MSM without HIV used PrEP in the past 12 months; PrEP care includes quarterly STI testing. Extrapolated to 2026 and read from a search summary.", basis="extrapolated")
+P("doxypep_share_of_quarterly", G, "all", "2026", "all", "all", "pert", 0.05, 0.2, 0.4, "share of quarterly screeners using doxyPEP", "X", "",
+  "Assumed: doxyPEP uptake among people in quarterly (PrEP-style) care in 2026; no national estimate retrieved.", basis="assumed")
+P("screening_class_or", G, "all", "all", "all", "all", "pert", 1.3, 1.7, 2.3, "odds ratio per activity class step", "C", "sonnenberg2013_natsal3",
+  "DERIVED from Natsal-3 (Britain, ages 16-24): chlamydia testing in the past year by partners in the past year, adjusted odds ratios 2.13 "
+  "(two partners) and 2.88 (three or more) vs 0-1 in women, 1.88 and 2.87 in men: about 1.7 per class step. Applied to quarterly screening too.", basis="derived")
+P("ongoing_encounters_per_year", G, "all", "all", "all", "all", "pert", 20, 50, 100, "sexual encounters per year", "X", "",
+  "Assumed frequency of sex with an ongoing partner (about weekly), used for the risk from ongoing partners and closed groups.", basis="assumed")
+
+# ---------------------------------------------------------------------------
+# 9. Network validation targets (v0.13): data/validation_targets.csv. Cohort and survey results
+#    broken down by number of partners. Not parameters: nothing here is sampled or fitted except
+#    that hazard-ratio gradients weight the assortativity draws. Partner bands are counts over
+#    `recall_months`; an empty band is the whole cohort. How each cohort is modelled (pool, era,
+#    screening) is in data/network.yaml.
+# ---------------------------------------------------------------------------
+TARGET_COLS = ["cohort", "measure", "pathogen", "site", "sex", "partners_low", "partners_high", "recall_months",
+               "value", "low", "high", "source", "notes"]
+TARGETS = []
+
+
+def T(cohort, measure, pathogen, site, value, low="", high="", band=("", ""), recall="", sex="", source="", notes=""):
+    TARGETS.append(dict(cohort=cohort, measure=measure, pathogen=pathogen, site=site, sex=sex, partners_low=band[0],
+                        partners_high=band[1], recall_months=recall, value=value, low=low, high=high, source=source, notes=notes))
+
+
+# PrEPX (Melbourne, 2016-18): 2,981 MSM on PrEP, 3,185 person-years, tested about quarterly. Table 2 and Table 3.
+_S = "traeger2019_prepx"
+for k, site, v, lo, hi in [("chlamydia", "rectal", 34.3, 32.3, 36.3), ("chlamydia", "urethral", 12.0, 10.8, 13.2),
+                           ("chlamydia", "pharyngeal", 4.0, 3.3, 4.7), ("gonorrhea", "rectal", 22.6, 21.0, 24.3),
+                           ("gonorrhea", "urethral", 7.3, 6.4, 8.3), ("gonorrhea", "pharyngeal", 19.7, 18.3, 21.3),
+                           ("syphilis", "any", 8.0, 7.1, 9.0)]:
+    T("prepx", "incidence_per_100py", k, site, v, lo, hi, source=_S, notes="Diagnoses per 100 person-years (Table 2).")
+for band, v in [((1, 5), 45.3), ((6, 10), 25.3), ((11, 20), 17.6), ((21, 50), 9.5), ((51, ""), 2.4)]:
+    T("prepx", "cohort_share", "", "", v, band=band, recall=6, source=_S, notes="Casual anal sex partners in the last 6 months, % of participants (Table 3).")
+for band, v, lo, hi in [((6, 10), 1.54, 1.31, 1.82), ((11, 20), 2.19, 1.85, 2.58), ((21, 50), 2.32, 1.88, 2.86), ((51, ""), 2.47, 1.72, 3.55)]:
+    T("prepx", "hazard_ratio", "chlamydia;gonorrhea;syphilis", "any", v, lo, hi, band=band, recall=6, source=_S,
+      notes="Unadjusted hazard ratio for any STI vs 1-5 casual anal partners in the last 6 months (Table 3).")
+
+# Health in Men (Sydney, 2001-07): 1,427 HIV-negative gay men; yearly NAAT screening plus self-reported diagnoses between visits.
+_S = "jin2007_him"
+for k, site, overall, bands in [
+        ("gonorrhea", "urethral", (3.49, 2.86, 4.21), (0.00, 2.56, 4.68, 6.03, 6.10)),
+        ("chlamydia", "urethral", (7.43, 6.52, 8.43), (4.39, 5.96, 8.50, 10.90, 15.95)),
+        ("gonorrhea", "rectal", (2.96, 2.38, 3.62), (2.77, 1.42, 4.22, 4.98, 3.32)),
+        ("chlamydia", "rectal", (4.98, 4.23, 5.82), (2.19, 3.40, 6.00, 7.47, 11.80))]:
+    T("him", "incidence_per_100py", k, site, *overall, source=_S, notes="Combined interval and study-visit diagnoses per 100 person-years, whole cohort (Table 1).")
+    for band, v in zip([(1, 1), (2, 5), (6, 10), (11, 50), (51, "")], bands):
+        T("him", "incidence_per_100py", k, site, v, band=band, recall=6, source=_S,
+          notes="By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.")
+
+# DoxyPEP trial (San Francisco and Seattle, 2020-22), standard-care arm of the PrEP cohort: 107 people, 257 quarterly visits.
+_S = "luetkemeyer2023"
+for k, v, lo, hi, n in [("gonorrhea", 20.2, 15.8, 25.6, 52), ("chlamydia", 12.1, 8.6, 16.6, 31), ("syphilis", 2.7, 1.3, 5.5, 7)]:
+    T("doxypep_soc", "quarterly_share", k, "any", v, lo, hi, source=_S,
+      notes=f"{n} of 257 quarterly visits with a diagnosis at any site. Interval: Wilson binomial computed here, ignoring repeat visits by one person.")
+for band in [(1, 5), (5, 10), (10, 16.5), (16.5, "")]:
+    T("doxypep_soc", "cohort_share", "", "", 25.0, band=band, recall=3, source=_S,
+      notes="Quartile bands built from the reported median 10 (IQR 5-16.5) sexual partners in the past 3 months, standard-care PrEP arm (Table 1).")
+
+# NHANES 2007-2012 (US, ages 14-39, urine NAAT), both sexes, among people who have ever had sex.
+_S = "torrone2014_ct_nhanes"
+T("nhanes_2007_2012", "prevalence_pct", "chlamydia", "genital", 1.4, 1.1, 1.7, band=(1, 1), recall=12, sex="both", source=_S, notes="One sex partner in the last year (n=3,727).")
+T("nhanes_2007_2012", "prevalence_pct", "chlamydia", "genital", 3.2, 2.2, 4.2, band=(2, ""), recall=12, sex="both", source=_S, notes="Two or more sex partners in the last year (n=1,686).")
+
+# Natsal-3 (Britain, 2010-12, ages 16-44, urine NAAT), Table 2.
+_S = "sonnenberg2013_natsal3"
+for sex, vals in [("f", [((0, 1), 1.1, 0.7, 1.6), ((2, 2), 3.2, 1.7, 5.7), ((3, ""), 3.7, 2.1, 6.3)]),
+                  ("m", [((0, 1), 0.6, 0.4, 1.1), ((2, 2), 0.7, 0.2, 2.3), ((3, ""), 4.0, 2.2, 6.9)])]:
+    for band, v, lo, hi in vals:
+        T("natsal3", "prevalence_pct", "chlamydia", "genital", v, lo, hi, band=band, recall=12, sex=sex, source=_S,
+          notes="By number of sexual partners in the past year (Table 2). Britain, not the US.")
+
+
 SOURCES = [
     ("definition", "Structural/definitional value (no empirical estimate needed).", ""),
     ("user_scenario", "Scenario input chosen for this project.", ""),
@@ -988,6 +1137,14 @@ SOURCES = [
     ("iprex_ole_2014", "Grant RM, et al. iPrEx open-label extension (AIDS 2014 / Lancet Infect Dis 2014): no infections with drug levels consistent with >=4 doses/week; estimated 96% (4/week) and 99% (daily), via POZ.", "https://poz.com/article/iPrEx-OLE-results-25922-2484"),
     ("anderson2012_prep", "Anderson PL, et al. Emtricitabine-tenofovir concentrations and pre-exposure prophylaxis efficacy in men who have sex with men. Sci Transl Med 2012;4:151ra125.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC3721979"),
     ("acip_hbv_adults_2006", "ACIP. A comprehensive immunization strategy to eliminate transmission of HBV, part II: adults. MMWR 2006;55(RR-16) (HBV vaccine recommended for MSM since 1982).", "https://cdc.gov/mmwr/preview/mmwrhtml/rr5516a1.htm"),
+    ("weiss2020_artnet", "Weiss KM, et al. Egocentric sexual networks of men who have sex with men in the United States: results from the ARTnet study. Epidemics 2020;30:100386 (one-time partnership rate 0.163/week; quartiles 0.000, 0.038, 0.154).", "https://pmc.ncbi.nlm.nih.gov/articles/PMC7089812"),
+    ("chandra2011_nsfg", "Chandra A, et al. Sexual behavior, sexual attraction, and sexual identity in the United States: data from the 2006-2008 National Survey of Family Growth. Natl Health Stat Report 2011;(36) (Tables 1-2: opposite-sex partners in the last 12 months).", "https://www.cdc.gov/nchs/data/nhsr/nhsr036.pdf"),
+    ("nsfg_keystats_2015_2019", "NSFG Key Statistics, 2015-2019: STD/HIV risk-related behaviors in the last 12 months, ages 15-49 (five or more opposite-sex partners: women 2.0%, men 2.9%).", "https://www.cdc.gov/nchs/nsfg/key-statistics/s.html"),
+    ("torrone2014_ct_nhanes", "Torrone E, Papp J, Weinstock H. Prevalence of Chlamydia trachomatis genital infection among persons aged 14-39 years - United States, 2007-2012. MMWR 2014;63(38):834-8.", "https://www.cdc.gov/MMWR/preview/mmwrhtml/mm6338a3.htm"),
+    ("sonnenberg2013_natsal3", "Sonnenberg P, et al. Prevalence, risk factors, and uptake of interventions for sexually transmitted infections in Britain: findings from the National Surveys of Sexual Attitudes and Lifestyles (Natsal). Lancet 2013;382:1795-806 (Tables 2-3).", "https://pmc.ncbi.nlm.nih.gov/articles/PMC3899025/"),
+    ("jin2007_him", "Jin F, et al. Incidence and risk factors for urethral and anal gonorrhoea and chlamydia in a cohort of HIV-negative homosexual men: the Health in Men Study. Sex Transm Infect 2007;83:113-9.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC2598603/"),
+    ("amis2019", "American Men's Internet Survey 2019 key indicators (STI testing in the past 12 months 47.5%; PrEP use in the past 12 months 20.3%).", "https://pmc.ncbi.nlm.nih.gov/articles/PMC10207945/"),
+    ("amis2017_extragenital", "Extragenital STI testing among MSM, American Men's Internet Survey 2017 (42% any STI test in the past 12 months; 16% extragenital).", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6702959"),
 ]
 
 
@@ -1026,4 +1183,13 @@ with open(ROOT / "data" / "sources.csv", "w", newline="") as f:
     w.writerow(["source_id", "citation", "url"])
     w.writerows(SOURCES)
 
-print(f"wrote {len(rows)} parameter rows, {len(SOURCES)} sources")
+_known = {sid for sid, *_ in SOURCES}
+for t in TARGETS:
+    if t["source"] not in _known:
+        raise SystemExit(f"validation target {t['cohort']} cites unknown source {t['source']!r}")
+with open(ROOT / "data" / "validation_targets.csv", "w", newline="") as f:
+    w = csv.DictWriter(f, fieldnames=TARGET_COLS)
+    w.writeheader()
+    w.writerows(TARGETS)
+
+print(f"wrote {len(rows)} parameter rows, {len(SOURCES)} sources, {len(TARGETS)} validation targets")

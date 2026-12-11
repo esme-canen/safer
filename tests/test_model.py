@@ -5,6 +5,7 @@ import pytest
 from safer import DEFAULT_DATASET, Cell, Dataset, Draws, Model, Options, expected_untreated_days
 
 from safer import analysis
+from safer.network import NetOptions, Network
 
 # The reference model (safer-dataset/scripts/reference_model.py) has a fixed list of eight pathogens
 REFERENCE_PATHOGENS = ("hiv", "hsv2", "gonorrhea", "chlamydia", "syphilis", "trichomoniasis", "hpv9v", "hbv")
@@ -287,6 +288,13 @@ def test_every_dataset_row_is_consulted(ds):
         m.run()
         used |= set(m.draws.used)
         used |= {m.ds.match("acts_per_partnership")}
+    # rows in group "network" are read by the network model: every system and era, plus the ongoing-partner calculation
+    net = Network(ds, NetOptions(n_draws=4))
+    for system in net.net["systems"]:
+        for era in net.net["eras"]:
+            eq = net.solve(system, era)
+    eq.ongoing_partner("chlamydia", "women", "annual", "p2", "annual")
+    used |= set(net.model.draws.used)
     # validation targets (group "validation") are read by the notebook, not the model
     unused = sorted(ds.row_label(i) for i in range(len(ds.rows)) if i not in used and ds.rows[i]["group"] != "validation")
     assert unused == [], unused

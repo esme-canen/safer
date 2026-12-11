@@ -344,9 +344,11 @@ class Model:
         cache[key] = np.clip(1 - (lo + hi) / 2, 0, 1)
         return cache[key]
 
-    def per_act_prob(self, pathogen, era, pool, strategy, act, mult) -> np.ndarray:
+    def per_act_prob(self, pathogen, era, pool, strategy, act, mult, condom_use_scale: float = 1.0) -> np.ndarray:
         """Transmission probability of one act, after PrEP (HIV, per route) and condoms, times
-        the per-act multiplier `mult` (per-act vaccine effect, undiagnosed-partner infectivity)."""
+        the per-act multiplier `mult` (per-act vaccine effect, undiagnosed-partner infectivity).
+        `condom_use_scale` multiplies the strategy's condom-use probability (the network model
+        uses it for partnerships in which only one of the two people would use condoms)."""
         g = self.draws.get
         s = self.cfg["strategies"][strategy]
         a = g("per_act", pathogen, act=act) * mult
@@ -356,10 +358,11 @@ class Model:
         group = self.act_group[act]
         u = self.condom_use(s["condoms"][group], era, group, pool)
         if u is not None:
-            a = a * (1 - u * self.condom_act_effectiveness(pathogen, act))
+            a = a * (1 - condom_use_scale * u * self.condom_act_effectiveness(pathogen, act))
         return np.clip(a, 0, 1 - 1e-12)
 
-    def encounter_log_escapes(self, pathogen, era, pool, strategy, acts: dict, mult, src_of) -> dict:
+    def encounter_log_escapes(self, pathogen, era, pool, strategy, acts: dict, mult, src_of,
+                              condom_use_scale: float = 1.0) -> dict:
         """{(exposure site, partner source site): per-encounter log-escape} for a set of acts with
         their encounter rates. An act that occurs on a fraction `rate` of encounters contributes
         log(1 - rate * a), not rate * log(1 - a), which would treat a half-time act as half an
@@ -367,7 +370,7 @@ class Model:
         out = {}
         for act, rate in acts.items():
             k = (self.act_site[act], src_of(act))
-            a = self.per_act_prob(pathogen, era, pool, strategy, act, mult)
+            a = self.per_act_prob(pathogen, era, pool, strategy, act, mult, condom_use_scale)
             out[k] = out.get(k, 0) + np.log1p(-np.clip(rate * a, 0, 1 - 1e-12))
         return out
 
@@ -378,15 +381,18 @@ class Model:
         return {site: self.draws.get("doxypep_efficacy", pathogen, INTERVENTION_ERA, act=acts[0])[:, None]
                 for site, acts in self.cfg["exposure_sites"].items()}
 
-    def risk_from_log_escapes(self, main_l: dict, group_l: list, sources: dict, doxy: dict) -> tuple[np.ndarray, dict]:
+    def risk_from_log_escapes(self, main_l: dict, group_l: list, sources: dict, doxy: dict,
+                              nodes=None, weights=None) -> tuple[np.ndarray, dict]:
         """Per-partner risk and expected infections per exposure site, given per-encounter
         log-escapes for the main acts and for each optional act group (with its inclusion
         probability), the partner's infected-site probabilities, and doxyPEP efficacy per
         exposure site. Enumerates which groups the partnership includes and which partner sites
         are infected, applies doxyPEP to each exposed site's infection probability, and averages
-        over the encounter-count distribution (quadrature nodes `n_nodes`, weights `n_weights`)."""
+        over the encounter-count distribution (quadrature nodes `n_nodes`, weights `n_weights`,
+        or the `nodes` / `weights` given, e.g. a single encounter)."""
         D = self.opt.n_draws
-        n = self.n_nodes
+        n = self.n_nodes if nodes is None else nodes
+        n_weights = self.n_weights if weights is None else weights
         src_names = list(sources)
         risk = np.zeros(D)
         site_inf = {}
@@ -417,8 +423,8 @@ class Model:
                     if exp_site in doxy:
                         p_site = p_site * (1 - doxy[exp_site])
                     escape = escape * (1 - p_site)
-                    site_inf[exp_site] = site_inf.get(exp_site, 0) + w * p_state * (p_site @ self.n_weights)
-                risk = risk + w * p_state * ((1 - escape) @ self.n_weights)
+                    site_inf[exp_site] = site_inf.get(exp_site, 0) + w * p_state * (p_site @ n_weights)
+                risk = risk + w * p_state * ((1 - escape) @ n_weights)
         return risk, site_inf
 
     def _per_partner_risk_by_site(self, pathogen, era, profile, pool, strategy) -> tuple[np.ndarray, dict]:
@@ -474,6 +480,39 @@ class Model:
                 for k, v in by_site_dx.items():
                     by_site[k] = by_site.get(k, 0) + v
         return risk, by_site
+
+    def partnership_transmission(self, pathogen, era, profile, pool, strategy, by_site: bool,
+                                 condom_use_scale: float = 1.0, encounters: float | None = None) -> dict:
+        """Transmission over one partnership given that the partner is infected, for the network
+        model: {partner source site: (P(you are infected at any site), {your exposure site: P})}.
+
+        `by_site=True` treats each of the partner's anatomic sites as a separate infection and
+        returns one entry per source site, with only that site infected; `by_site=False` gives
+        one entry, "any" (a single infection every act can transmit). Same engine as
+        `per_partner_risk` (acts, optional act groups, the encounter-count distribution,
+        condoms, doxyPEP per exposure site), with partner prevalence set to 1.
+        `encounters` fixes the number of encounters (e.g. 1 for a per-encounter probability)."""
+        D = self.opt.n_draws
+        main_l, group_l, doxy, names = self.partnership_micro(pathogen, era, profile, pool, strategy, by_site, condom_use_scale)
+        nodes, weights = (None, None) if encounters is None else (np.full((1, 1), float(encounters)), np.ones(1))
+        out = {}
+        for src in names:
+            sources = {s: (np.ones(D) if s == src else np.zeros(D)) for s in names}
+            out[src] = self.risk_from_log_escapes(main_l, group_l, sources, doxy, nodes, weights)
+        return out
+
+    def partnership_micro(self, pathogen, era, profile, pool, strategy, by_site: bool, condom_use_scale: float = 1.0):
+        """The per-encounter ingredients of one partnership, for `partnership_transmission` and the
+        agent-based check: (main log-escapes {(exposure site, source site): (D,)}, [(P(group
+        included), group log-escapes)], doxyPEP efficacy by exposure site, source-site names)."""
+        mult = np.ones(self.opt.n_draws) * self.draws.get("undiagnosed_infectivity_multiplier", pathogen)
+        main, groups = self.profile_acts(profile, pool)
+        all_acts = list(main) + [a for _, acts in groups for a in acts]
+        src_of = (lambda act: self.source_site[act]) if by_site else (lambda act: "any")
+        main_l = self.encounter_log_escapes(pathogen, era, pool, strategy, main, mult, src_of, condom_use_scale)
+        group_l = [(p_inc, self.encounter_log_escapes(pathogen, era, pool, strategy, acts, mult, src_of, condom_use_scale))
+                   for p_inc, acts in groups]
+        return main_l, group_l, self.doxypep_by_site(pathogen, strategy), list(dict.fromkeys(src_of(a) for a in all_acts))
 
     def untreated_days(self, pathogen, era, host, interval, site_share=None):
         """Expected untreated days per infection, averaged over the exposure sites the infection

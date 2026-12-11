@@ -1,22 +1,28 @@
 # Safer — project guide for Claude
 
-Research project on "the New Safer Sex": how annual STI risk compares across safer-sex strategies (condoms, testing, HBV/HPV vaccines, PrEP, doxyPEP), and how today's options compare with what a careful person did in 1996, 2006 and 2016. Disease risk only; contraception is out of scope. See README.md for the framing.
+Research project on "the New Safer Sex". Disease risk only; contraception is out of scope. See README.md for the framing. There are two analyses:
+
+- **The prevention strategy model** (`prevention_strategy.ipynb`): what you do when you have sex. How annual STI risk compares across safer-sex strategies (condoms, testing, HBV/HPV vaccines, PrEP, doxyPEP), and how today's options compare with what a careful person did in 1996, 2006 and 2016.
+- **The network model** (`network.ipynb`): how many partners you have and who they are. Curable infections only so far.
 
 ## Layout
 
 | Path | What | Who owns it |
 |---|---|---|
-| `safer-dataset/` | Parameter dataset (**v0.12**): `data/parameters.csv`, `data/sources.csv`, `data/strategies.yaml`, plus `scripts/build_dataset.py` (source of truth for the CSVs) and `scripts/reference_model.py` (original reference simulation; heterosexual scenarios only). Its README documents the model and every assumption. | Started in a claude.ai research chat; **now maintained in this repo, which holds the authoritative dataset.** Do not put new simulation code here. Data edits go in `build_dataset.py`; then rerun it and `reference_model.py`. |
-| `lib/safer/` | Simulation library: `data.py` (load, validate, sample), `model.py` (Bernoulli model, `Run`), `analysis.py` (paired comparisons, sensitivity), `plots.py` (matplotlib helpers, palette). | This repo |
-| `scripts/make_notebook.py` | Generates `simulation.ipynb`: every cell's source lives here. | This repo |
-| `simulation.ipynb` | The analysis notebook: headline results, charts, per-pathogen risk and oral-sex share, sensitivity, model checks. **Generated; don't hand-edit.** Committed **with outputs**. | This repo |
-| `tests/` | pytest suite: regression against `safer-dataset/scripts/reference_output.csv` (reference mode), a pre-refactor fixture (`tests/fixtures/risk_regression_v0.10.json`; regenerate only on a deliberate model change and say so), reachability of every dataset row, config validation, closed forms vs brute force, plot smoke tests. | This repo |
+| `safer-dataset/` | Parameter dataset (**v0.13**): `data/parameters.csv`, `data/sources.csv`, `data/strategies.yaml`, the network model's `data/network.yaml` and `data/validation_targets.csv`, plus `scripts/build_dataset.py` (source of truth for the CSVs) and `scripts/reference_model.py` (original reference simulation; heterosexual scenarios only). Its README documents the model and every assumption. | Started in a claude.ai research chat; **now maintained in this repo, which holds the authoritative dataset.** Do not put new simulation code here. Data edits go in `build_dataset.py`; then rerun it and `reference_model.py`. |
+| `lib/safer/` | Simulation library: `data.py` (load, validate, sample), `model.py` (Bernoulli model, `Run`), `analysis.py` (paired comparisons, sensitivity), `plots.py` (matplotlib helpers, palette), `network.py` (network model: `Network`, `Equilibrium`), `abm.py` (agent-based check of the network model). | This repo |
+| `scripts/make_strategy_notebook.py` | Generates `prevention_strategy.ipynb`: every cell's source lives here. | This repo |
+| `prevention_strategy.ipynb` | The strategy notebook: headline results, charts, per-pathogen risk and oral-sex share, sensitivity, model checks. **Generated; don't hand-edit.** Committed **with outputs**. | This repo |
+| `scripts/make_network_notebook.py` | Generates `network.ipynb`. | This repo |
+| `network.ipynb` | The network notebook: activity classes, the exposure-elasticity fit, calibration, validation against cohorts, risk by number and kind of partner, ongoing partners and closed groups, sensitivity, agent-based check, limitations, TODO. **Generated; don't hand-edit.** Committed **with outputs**. | This repo |
+| `scripts/nbgen.py` | Shared notebook-writing helper (`Notebook.md`, `.code`, `.main`) used by both generators. | This repo |
+| `tests/` | pytest suite (`test_network.py` covers the network model and the agent-based check): regression against `safer-dataset/scripts/reference_output.csv` (reference mode), a pre-refactor fixture (`tests/fixtures/risk_regression_v0.10.json`; regenerate only on a deliberate model change and say so), reachability of every dataset row, config validation, closed forms vs brute force, plot smoke tests. | This repo |
 
 **Dataset versioning.** Every change to the data (`build_dataset.py`, `strategies.yaml`) increments the dataset version, e.g. v0.6 → v0.7. Update it in all of these:
 - the `build_dataset.py` docstring
 - the `safer-dataset/README.md` title, plus a short "vX adds …" note, row/source counts and the grade/basis tables
 - the `CLAUDE.md` layout row above
-- the notebook's "Findings so far" heading (in `scripts/make_notebook.py`)
+- both notebooks' "Findings so far" headings (in `scripts/make_strategy_notebook.py` and `scripts/make_network_notebook.py`)
 
 `.gitignore` has a generic `lib/` rule from the Python template. `!/lib/` re-includes ours; keep that line.
 
@@ -25,15 +31,17 @@ Research project on "the New Safer Sex": how annual STI risk compares across saf
 ```bash
 /opt/homebrew/bin/python3.13 -m venv .venv          # already created; Python 3.13
 .venv/bin/pip install -e '.[dev]'                   # numpy scipy pandas matplotlib pyyaml + pytest/jupyter
-.venv/bin/python -m pytest                          # ~10 s
-.venv/bin/python scripts/make_notebook.py --execute   # regenerate simulation.ipynb from the script and execute it (~3 min)
+.venv/bin/python -m pytest                          # ~40 s
+.venv/bin/python scripts/make_strategy_notebook.py --execute   # regenerate prevention_strategy.ipynb from the script and execute it (~3 min)
+.venv/bin/python scripts/make_network_notebook.py --execute    # regenerate network.ipynb and execute it (~7 min, about 5 of them the agent-based check)
+SAFER_NET_DRAWS=300 .venv/bin/python scripts/make_network_notebook.py --execute   # quick look while editing; don't commit this one
 ```
 
 The shell's default `python3` belongs to an unrelated virtualenv and lacks numpy. Always use `.venv/bin/python`. The notebook imports the library by inserting `lib/` into `sys.path`, so it works without an editable install. pytest gets `lib` from `pyproject.toml`.
 
-To change the notebook, edit `scripts/make_notebook.py` and rerun it with `--execute`; edits made directly in the `.ipynb` are lost on the next regeneration. After changing library code or the dataset, rerun it so the committed outputs stay current. The **"Findings so far"** cell (in the script) has hand-written numbers: update it when results move.
+To change a notebook, edit its generator script and rerun it with `--execute`; edits made directly in the `.ipynb` are lost on the next regeneration. After changing library code or the dataset, rerun both so the committed outputs stay current. Each **"Findings so far"** cell (in the script) has hand-written numbers: update it when results move.
 
-## Model in one paragraph
+## Strategy model in one paragraph
 
 For each pathogen and each new partner: partner prevalence × undiagnosed fraction (a sexual-health conversation excludes known-positive partners; in the no-prevention baseline diagnosed HSV-2/HBV partners are added back, v0.7) × probability of transmission over the partnership's encounters. Per-act risk is reduced by condoms and PrEP; an act on a fraction *r* of encounters contributes per-encounter escape `1 − r·a` (v0.9; the old `(1−a)^r` overstated risk); doxyPEP is applied per exposure site; vaccines act per person. Annual risk is `1 − (1 − P)^N` over N new partners. Testing does not change acquisition. It changes expected days with an untreated curable STI, computed in closed form and weighted over the exposure sites the infection may be at (v0.9: rectal and pharyngeal CT/NG are mostly asymptomatic, so `p_symptomatic`, durations and test sensitivity are keyed by site via the `act` column). HPV is two pathogens: `hpv9v` (vaccine types; the vaccine acts on this one only) and `hpv_other` (high-risk types 35/39/51/56/59/66/68, v0.6). Outputs: P(any), P(any excluding HPV, i.e. both HPV pathogens: `HPV_TYPES` in `model.py`), expected infections, QALYs lost, and untreated days, plus per-pathogen values.
 
@@ -55,9 +63,26 @@ Differences from `reference_model.py`, all deliberate:
 - **Pools and native strategies.** Strategies may carry `pools:`. `Model.native(strategy, era, pool)` and `Model.native_strategies(pool)` give each pool's decade ideals.
 - Behaviour lookups (`p_partnership_includes_*`, fractions) pass the pool, so `msm` rows override `all`.
 
+## Network model in one paragraph
+
+People are grouped into **types**: side (`msm`: one side; `het`: women and men, who partner with each other) × activity class (bands of new partners a year) × behaviour (`unscreened`, `annual`, `quarterly`, `quarterly_doxy` in `network.yaml`). For each pathogen and parameter draw, `Network.solve(system, era)` finds the prevalence of every type and site that is consistent with that type's acquisition rate: `λ = κ × exposure × P(one standard partnership with a random partner infects the site)` and `π = λD/(1 + λD)`, where *D* is untreated duration under the type's testing interval. **Exposure is `(new partners)^γ`**, not the partner count (see decisions). Mixing: a share ε within one's own class (`like_with_like`), the rest in proportion to exposure offered. κ is one multiplier per pathogen and system, solved in every draw so population prevalence equals that draw's survey prevalence. Per-partnership transmission comes from the strategy model (`Model.partnership_transmission`), so both models share inputs and draws. Chlamydia and gonorrhea are per site; syphilis and trichomoniasis are one infection per person. The **ego layer** (`Equilibrium.annual_risk`, `.person`, `.per_partner`, `.ongoing_partner`, `.closed_group_member`) gives one person's risk by their partner count and by their partners' class, behaviour and days since a negative test. `Equilibrium.validate(cohort)` compares with `validation_targets.csv`.
+
+Things to know before changing it:
+
+- **Risk is counted per person.** `person()["lam"]` is by site; `lam_any` is the rate of infection at one site or more, and `annual_risk`, `ongoing_partner` and `closed_group_member` use the any-site transmission. Summing site rates overstates risk, because one partnership can infect several sites.
+- **No steps at class boundaries.** In the ego layer, whom a person meets is interpolated between the activity classes that bracket their partner count (`Structure.class_weights`), so risk is continuous in partner count.
+- **Solver.** Sides are updated Gauss–Seidel (simultaneous updates oscillate in the two-sided system). κ multiplies the acquisition *rate* and is found by normalised power iteration; a hazard exponent on transmission could not always reach the target.
+- **Pair rule.** A partnership's condom use is the mean of the two people's (`condom_use_scale` in `Model.per_act_prob`); doxyPEP is the recipient's. `own` in the ego methods may be a network behaviour (pair rule applies) or any strategy name from `strategies.yaml` (own condom use applies).
+- **Calibrated prevalence is near threshold**, so prevalence responds about tenfold to changes in transmission. Simulated and solved prevalence only agree closely far from threshold (`NetOptions(elasticity=1.0, calibrate=False)`, used by the test and §10) or after re-fitting κ (`abm.refit`, which also returns that elasticity). Don't treat a 2× gap at fixed calibrated inputs as a bug without checking the κ factor that closes it.
+- **Agent-based check** (`abm.simulate`, `abm.refit`): one parameter draw, same inputs, no separate calibration, no headline numbers. Variants: `spacing_days` (encounters spread over time) and `treat_all_sites`.
+- `NetOptions(elasticity=, assortativity=, overrides={...})` fix inputs for scans and tests. `analysis.sensitivity(network, output)` works because `Network` has `.model`.
+- The reachability test solves every network system and era, so network rows count as consulted.
+
 ## Decisions the user has made (don't relitigate)
 
-- Individual risk only, with population parameters held fixed. A network/community model (a town where everyone adopts a strategy) is a **later**, separate model.
+- **Network model (v0.13, user's decisions):** a type-based equilibrium model, checked by an agent-based simulation that borrows its parameters; curable infections first (chlamydia, gonorrhea, syphilis, trichomoniasis), then the rest; partner traits compared are their partner count, testing recency, prevention use, and new vs ongoing partners including closed groups. It lives in its own notebook; the original notebook is "the prevention strategy model".
+
+- The strategy model is individual risk only, with population parameters held fixed. Community effects belong to the network model.
 - Per-year risk with **2, 5 and 15 new partners/yr**. **Keep the per-act numbers.** A per-partnership simplification was considered and rejected.
 - Transmission is keyed by **act and role** (`vaginal_receptive`, `fellatio_giving`, …), not by gender or orientation. Population enters only through the **partner pool** (`msw`, `wsm`, later `msm`). Host anatomy (`f`/`m`) is used only for biology: sequelae, clearance, symptoms, vaccine licensure.
 - Strategies are **each decade's "responsible" ideal**: 1996 condoms; 2006 + HBV vaccine + yearly testing (HBV added in v0.10 per ACIP's multiple-partner recommendation; not in 1996, when it wasn't in the public conversation); 2016 + HBV/HPV vaccines; 2026 biomedical (oral PrEP + doxyPEP + vaccines + quarterly testing, no condoms); 2026 biomedical + condoms. Plus a no-prevention baseline. The primary comparison is each strategy in its own era; the cross grid separates strategy from partner-pool effects.
@@ -80,15 +105,31 @@ Differences from `reference_model.py`, all deliberate:
 - **MSM decade ideals are MSM-specific** (user's choice): 1996 condoms + HBV vaccine; 2006 + testing every 6 months; 2016 + HPV vaccine + oral PrEP + quarterly testing. 2026 strategies are shared by all pools. Heterosexual ideals still run on the msm pool in the cross grid.
 - DoxyPEP efficacy at non-cervicovaginal sites comes straight from MSM/TGW trials; at the cervicovaginal site it is extrapolated.
 
+## Network model: a finding that changed the design (not a user decision)
+
+The plan had every partner add equal exposure. That fails every gradient check: PrEPX's hazard ratio for >50 vs 1–5 casual anal partners is 2.47 and the proportional model gives about 40. The model therefore has an **exposure elasticity γ** (`partner_exposure_elasticity`, PERT 0.2 / 0.28 / 0.4), fitted to the four PrEPX hazard ratios; NHANES, Natsal-3 and Health in Men, not used in the fit, prefer 0.24–0.35 (notebook Table 3.2). It is a cross-sectional pattern between people, with no mechanism, and says nothing certain about one person adding partners. With γ < 1, κ is 4–8 and has no clean reading. Always state these caveats with network results.
+
 ## Working conventions
 
 - Charts follow the dataviz palette in `lib/safer/plots.py`. Colour follows the entity (fixed per strategy base; realistic adherence is hollow/dashed); the baseline is muted grey. No dual axes. Zeros on log axes are drawn as open-ended `<` markers at a floor, not dropped. §4 stacked bars are shares of the mean with the median total annotated (means add, medians don't).
-- When reporting results, always give P(any) **with and without HPV**, since HPV dominates the any-infection measure. Quote 90% intervals or paired P(A beats B), not bare medians, and give both adherence levels where they disagree.
-- **Every number in the notebook's "Findings so far" must come from a notebook cell** and cite its table (8.1, 9.1, 11.1, 11.3 …). Don't quote ratios of medians from separate tables; use `analysis.paired` (it works across variant runs).
+- Network model results: "any STI" means any of the four curable infections until the other pathogens are added; say so. Prefer paired ratios between kinds of partner over absolute percentages, and report where validation fails (chlamydia and syphilis in PrEP cohorts) alongside any headline.
+- When reporting strategy results, always give P(any) **with and without HPV**, since HPV dominates the any-infection measure. Quote 90% intervals or paired P(A beats B), not bare medians, and give both adherence levels where they disagree.
+- **Every number in either notebook's "Findings so far" must come from a notebook cell** and cite its table (8.1, 9.1, 11.1, 11.3 …). Don't quote ratios of medians from separate tables; use `analysis.paired` (it works across variant runs).
 - Treat grade-X / `assumed` inputs that rank high in the sensitivity analysis as research priorities, not findings.
 - Dataset rows whose source ID ends in `+` were not re-verified against the original paper.
 
 ## Open items / likely next steps
+
+**Network model** (the notebook's §12 TODO is the full list):
+
+- Add the other pathogens: HPV first, then HSV-2, HIV and HBV (cumulative exposure; HIV partner status modelled directly). Then P(any) with and without HPV, and QALYs.
+- Sorting by behaviour (PrEP users partnering with each other): the first candidate for the chlamydia and syphilis shortfall in PrEP cohorts.
+- A mechanism for γ (acts per partner falling with partner count, ongoing partners, reporting error).
+- Feed class-specific partner prevalence back into the strategy model as partner pools; that is the fix for the strategy model's top-priority item below.
+- Calibrate MSM prevalence to the venue survey's sample, not the whole population. More validation targets (heterosexual cohorts with many partners, US MSM cohorts). Verify the two AMIS sources.
+- Known misfits: the MSM chlamydia site split (model puts more at the urethra than the rectum; suspect the male urethral duration); urethral gonorrhea too high in PrEPX and Health in Men.
+
+**Strategy model:**
 
 **Top priority: the plausibility check (§12b) shows absolute incidence 3–10× too low for high-partner-number cohorts** (implied 30–60 partners/yr to match PrEPX, the DoxyPEP control arm, iPrEx, Herpevac; the general-population POPI cohort matches at ~8). Likely fixes: a higher-prevalence partner pool for people with many partners (assortative mixing), per-act values for new rather than steady partners, repeat/ongoing partners, co-infection. Ratios between strategies may survive; absolute levels won't.
 
@@ -104,4 +145,4 @@ Done in the review passes (v0.9–v0.11): fractional-act math, curable undiagnos
 - Validation (§12b) is a plausibility table against seven cohorts via `Model.detection_probability` and an implied partner rate; it is not a calibration. Next: more cohorts (Amsterdam Cohort, Health in Men, DISCOVER), partner-rate data for each cohort, and repeat-infection handling.
 - Link testing to burden (the `qaly_duration_scaled` output is a conjectural upper bound).
 - Oral sex (no barriers in any era, by design): the heterosexual pools have no separate throat (pharyngeal) prevalence, so oral exposure uses genital-based any-site prevalence. Add pharyngeal CT/NG (and syphilis/HPV where data exist) for `msw`/`wsm`. Kissing and oral–anal sex (rimming) are not modelled; kissing is a proposed route for pharyngeal gonorrhea in MSM. Oral per-act values (gonorrhea fellatio 30–80%) are weak.
-- Correlated co-infection within a partner; a network model.
+- Correlated co-infection within a partner.

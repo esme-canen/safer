@@ -1,10 +1,21 @@
-# Safer — STI risk parameter dataset (v0.12)
+# Safer — STI risk parameter dataset (v0.13)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
-Population parameters are held fixed. Network feedback, meaning what happens if a whole community adopts a strategy, is out of scope for this version.
+For that model, population parameters are held fixed. Since v0.13 the dataset also feeds a second model, the **network model** (`network.ipynb` in the parent repo), which asks how risk depends on how many partners someone has and who they are. Its inputs are the `network` group, `data/network.yaml` and `data/validation_targets.csv`.
 
 Transmission is modeled from **acts and roles only** (receptive/insertive vaginal, receptive/insertive anal, giving/receiving fellatio and cunnilingus), with no sex or orientation. A population label enters in one place: the **partner pool**, which sets partner prevalence. Current scope: US partner pools of men who have sex with women (`msw`), women who have sex with men (`wsm`) and men who have sex with men (`msm`).
+
+**v0.13** adds the inputs of the network model. Nothing the strategy model reads has changed.
+- A `network` group of 41 rows:
+  - `activity_share_<class>` and `new_partners_per_year_<class>`: who has how many partners. MSM classes are new partners a year, from ARTnet's one-time partner counts (quartiles 0 / 2 / 8, mean 8.5). Heterosexual classes are the NSFG categories of opposite-sex partners in the last 12 months (2006–08 and 2015–19), with an assumed number of *new* partners per class. The top class of each pool and the heterosexual new-partner counts are grade X.
+  - `partner_exposure_elasticity` (γ, mode 0.28): exposure rises as (new partners)^γ. Fitted to the four PrEPX hazard ratios by number of casual anal partners; NHANES, Natsal-3 and Health in Men, which were not used, prefer 0.24–0.35. With γ = 1 the model's hazard ratio for the top PrEPX band is about 40 against an observed 2.47.
+  - `mixing_assortativity` (ε): the share of partnerships formed within one's own activity class. Assumed, 0–0.7.
+  - `screened_share`, `quarterly_share`, `doxypep_share_of_quarterly`, `screening_class_or`: how many people screen yearly, are in PrEP-style quarterly care, and use doxyPEP, and how steeply screening rises with activity (Natsal-3 testing odds). Mostly assumed.
+  - `ongoing_encounters_per_year`: sex with an ongoing partner. Assumed.
+- `data/network.yaml`: the network model's systems (MSM; heterosexual women and men), activity classes, behaviour types and validation cohorts.
+- `data/validation_targets.csv`: 55 published results by number of partners, which the network model is compared with and (apart from the PrEPX hazard ratios) not fitted to. PrEPX incidence by site and hazard ratios by casual-partner band; Health in Men incidence by band; the DoxyPEP trial's standard-care arm; chlamydia prevalence by partners in NHANES 2007–2012 and Natsal-3.
+- Eight new sources. Two (`amis2019`, `amis2017_extragenital`) were read from summaries only, so the rows citing them carry `+`.
 
 **v0.12** marks how each condom-effectiveness row was measured, in its `units`: "per person" (consistent users vs non-users over whole partnerships: HIV, chlamydia, gonorrhea, syphilis, trichomoniasis, HPV, HBV) or "per act" (HSV-2). The full model converts per-person values to the per-act effectiveness that reproduces the measured reduction over its encounter distribution; applying them directly per act had understated condom protection against pathogens that saturate within a few acts (gonorrhea per-act effectiveness 0.55 becomes ~0.8). The reference model applies the rows per act.
 
@@ -38,10 +49,12 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 
 | File | Contents |
 |---|---|
-| `data/parameters.csv` | 335 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 137 sources (`source_id`, citation, URL/DOI) |
+| `data/parameters.csv` | 376 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 145 sources (`source_id`, citation, URL/DOI) |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
-| `scripts/build_dataset.py` | Source of truth: regenerates both CSVs. Edit values here, not in the CSVs. |
+| `data/network.yaml` | Network model configuration: systems and sides, activity classes, behaviour types, validation cohorts (v0.13) |
+| `data/validation_targets.csv` | 55 rows: cohort and survey results by number of partners, for the network model's validation (v0.13). Columns: `cohort, measure, pathogen, site, sex, partners_low, partners_high, recall_months, value, low, high, source, notes`. |
+| `scripts/build_dataset.py` | Source of truth: regenerates the three CSVs. Edit values here, not in the CSVs. |
 | `scripts/reference_model.py` | Validates the dataset, then runs the reference Bernoulli model over the heterosexual grid (4 eras × 11 strategies × 2 act profiles × 3 partner counts). It does not handle site-specific prevalence or multi-act profiles, so it skips the `msm` scenarios. Its pathogen list is fixed at the original eight, so it leaves out `hpv_other`. The full model is `lib/safer` in the parent repo. |
 | `scripts/reference_output.csv` | Output of the reference run: medians, 5th/95th percentiles and per-pathogen risks, with `native` and `anachronistic` flags. |
 
@@ -183,24 +196,24 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 
 | Grade | Meaning | Rows |
 |---|---|---|
-| A | RCT, national probability survey, regulatory fact | 44 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 84 |
-| C | Weak, old, single-site, derived or extrapolated | 83 |
-| X | Our conjecture or a scenario choice | 124 |
+| A | RCT, national probability survey, regulatory fact | 45 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 88 |
+| C | Weak, old, single-site, derived or extrapolated | 102 |
+| X | Our conjecture or a scenario choice | 141 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
 | measured | Taken directly from a source, possibly with a range we set | 131 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 19 |
-| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 84 |
-| assumed | No usable source; our judgment (the note says why) | 63 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 43 |
+| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 87 |
+| assumed | No usable source; our judgment (the note says why) | 76 |
 | scenario | Project choices (age at vaccination, HIV disclosure) | 2 |
-| definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections, undiagnosed fraction of curable STIs) | 36 |
+| definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections, undiagnosed fraction of curable STIs) | 37 |
 
 - Every derived, extrapolated and assumed row has an explanatory note. `reference_model.py` fails validation if one doesn't.
-- 43 rows carry a source ID ending in `+`. These figures came from the earlier research report and were not re-retrieved; verify them before publishing.
+- 46 rows carry a source ID ending in `+`. These figures came from the earlier research report and were not re-retrieved; verify them before publishing.
 - There are no remaining placeholders. HPV and HBV QALYs are now derived (see their notes).
 
 ## Biggest gaps
@@ -218,10 +231,18 @@ The `basis` column says how each value was obtained:
 7. **Oral-route transmission.**
 8. **Non-vaccine high-risk HPV.** Type-specific US prevalence was not retrieved; partner prevalence is derived from the union of disease-associated types minus 9v types. The split of CIN1 and CIN2/3 by type, and of incident infections between 9v and other types, are approximate.
 
+9. **Network model inputs** (v0.13).
+   - Behaviour by activity class (who screens, who is in quarterly care, who uses doxyPEP) is mostly assumed.
+   - The exposure elasticity is a fitted, cross-sectional pattern with no mechanism behind it.
+   - Like-with-like mixing has no data.
+   - Heterosexual surveys stop at "five or more" partners, and there is no validation target for heterosexual people with many partners.
+   - ARTnet is an online convenience sample and reports quartiles and a mean, not the upper tail.
+   - Three of the five validation sources are Australian or British.
+
 ## Regenerating
 
 ```bash
-python3 scripts/build_dataset.py     # writes data/parameters.csv, data/sources.csv
+python3 scripts/build_dataset.py     # writes data/parameters.csv, data/sources.csv, data/validation_targets.csv
 python3 scripts/reference_model.py   # validates and runs the reference grid
 ```
 

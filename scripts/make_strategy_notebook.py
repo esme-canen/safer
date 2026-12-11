@@ -1,9 +1,11 @@
-"""Generate simulation.ipynb (unexecuted) from the cell sources below.
+"""Generate prevention_strategy.ipynb, the prevention strategy model, from the cell sources below.
 
 The notebook is generated: edit this file, not the .ipynb, then regenerate and execute:
 
-    .venv/bin/python scripts/make_notebook.py            # write simulation.ipynb without outputs
-    .venv/bin/python scripts/make_notebook.py --execute  # ... and execute it in place (~3 min)
+    .venv/bin/python scripts/make_strategy_notebook.py            # write prevention_strategy.ipynb without outputs
+    .venv/bin/python scripts/make_strategy_notebook.py --execute  # ... and execute it in place (~3 min)
+
+The network model has its own notebook and generator (make_network_notebook.py).
 
 The "Findings so far" cell is hand-written from the notebook's own outputs: update it here when
 results move.
@@ -11,32 +13,20 @@ results move.
 
 from __future__ import annotations
 
-import argparse
-import pathlib
-import subprocess
-import sys
+from nbgen import Notebook
 
-import nbformat as nbf
-
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-NOTEBOOK = ROOT / "simulation.ipynb"
-cells = []
-
-
-def md(src: str):
-    cells.append(nbf.v4.new_markdown_cell(src.strip("\n")))
-
-
-def code(src: str):
-    cells.append(nbf.v4.new_code_cell(src.strip("\n")))
+nb = Notebook("prevention_strategy.ipynb")
+md, code = nb.md, nb.code
 
 
 md(r'''
-# The New Safer Sex: annual STI risk by decade-ideal strategy
+# The New Safer Sex: the prevention strategy model
+
+*Annual STI risk by decade-ideal strategy. The companion notebook, `network.ipynb`, is the network model: risk by how many partners you have and who they are.*
 
 **Question.** When someone chooses a safer-sex strategy today, what is the risk tradeoff across the options, and how does it compare with what a careful person did in 1996, 2006 and 2016?
 
-> **Read this first: compare, don't quote absolute risks.** The main output is *comparative*: one strategy or era against another, as paired ratios on the same inputs. The absolute risks are too low for people with many partners: to reproduce the STI and HIV incidence seen in PrEP cohorts and trial control arms, the model needs 30–60 new partners a year (§12b). Partner prevalence comes from general-population surveys, while people with many partners meet partners from higher-prevalence networks, and the model has no repeat partners or co-infection. Treat absolute percentages as lower bounds for that group. A separate analysis with population and network dynamics will address this.
+> **Read this first: compare, don't quote absolute risks.** The main output is *comparative*: one strategy or era against another, as paired ratios on the same inputs. The absolute risks are too low for people with many partners: to reproduce the STI and HIV incidence seen in PrEP cohorts and trial control arms, the model needs 30–60 new partners a year (§12b). Partner prevalence comes from general-population surveys, while people with many partners meet partners from higher-prevalence networks, and the model has no repeat partners or co-infection. Treat absolute percentages as lower bounds for that group. The network model (`network.ipynb`) takes this up: there, partner prevalence depends on the partner's own number of partners and screening, and the results are checked against cohorts by partner number.
 
 **Approach.** This is a Monte Carlo Bernoulli model of *one person's* risk over a year with *N* new partners. It covers eight STIs, with HPV split into the vaccine-covered (9-valent) types and the other high-risk types, and is driven by the parameter dataset in `safer-dataset/`. Each dataset row is a distribution with an evidence grade and citations. Population parameters are held fixed: there is no network feedback.
 
@@ -117,7 +107,7 @@ print(f"dataset: {ds.root.relative_to(pathlib.Path.cwd())}  ({len(ds.rows)} rows
 ''')
 
 md(r'''
-## Findings so far (dataset v0.12, default seed)
+## Findings so far (dataset v0.13, default seed)
 
 *Every number below comes from a cell of this notebook; the table it comes from is cited. Re-check them whenever the dataset changes.*
 
@@ -917,24 +907,13 @@ md(r'''
 - **Shared encounters.** All pathogens share a partnership's encounter count and which acts it includes, which correlates them. The model combines pathogens as independent after averaging over these. An exact one-off check, averaging jointly and with per-person vaccine immunity, moved P(any) by at most 1.1% (versatile anal, no prevention) and P(any excl. HPV) by under 0.5%. The shortcut stays; expected infections and QALYs are unaffected.
 - **One kind of partner.** Every partner is new, each year; there are no ongoing or repeat partners, no concurrency, and the partner count is held fixed across strategies (no risk compensation).
 - **Absolute incidence is low against high-partner-number cohorts (§12b).** The model needs 30–60 new partners a year to reproduce the STI and HIV incidence seen in PrEP cohorts and trial control arms, so for people with many partners it probably understates risk several-fold. The comparisons between strategies may survive this (they are ratios on the same inputs), but the partner pool for such people should be a higher-prevalence network than the general-population surveys used here.
-- **No network effects.** 2026 partner-pool prevalence partly reflects everyone else's choices; that is the next model.
+- **No network effects.** 2026 partner-pool prevalence partly reflects everyone else's choices, and partners here are average people, not people weighted by how many partners they have. The network model (`network.ipynb`) addresses the second point for the curable infections.
 ''')
 
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--execute", action="store_true", help="execute the notebook in place after writing it")
-    args = ap.parse_args()
-    nb = nbf.v4.new_notebook(cells=cells, metadata={
-        "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
-        "language_info": {"name": "python"}})
-    nbf.write(nb, NOTEBOOK)
-    print(f"wrote {NOTEBOOK.relative_to(ROOT)} ({len(cells)} cells)")
-    if args.execute:
-        jupyter = pathlib.Path(sys.executable).with_name("jupyter")
-        subprocess.run([str(jupyter), "nbconvert", "--to", "notebook", "--execute", "--inplace",
-                        "--ExecutePreprocessor.timeout=1200", str(NOTEBOOK)], check=True, cwd=ROOT)
+    nb.main(__doc__, timeout=1200)
 
 
 if __name__ == "__main__":
