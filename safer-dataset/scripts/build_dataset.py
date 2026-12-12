@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.20).
+"""Build the Safer STI risk parameter dataset (v0.21).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -9,14 +9,19 @@ Conventions
 -----------
 population: the partner pool a prevalence row describes:
             msw = men who have sex with women; wsm = women who have sex with men;
-            msm = men who have sex with men. "all" for everything else.
+            msm = men who have sex with men; wsw = women who have sex with women
+            (a subgroup of wsm: see subgroup_pools in strategies.yaml). "all" for
+            everything else.
 host      : anatomy of the exposed person, for things that depend on it
             (sequelae/QALYs, clearance, symptoms, vaccine licensure):
             f = has vagina/cervix, m = has penis. "all" otherwise.
 act       : the act and the exposed person's role in it. No sex or orientation:
             vaginal_receptive, vaginal_insertive, anal_receptive, anal_insertive,
             fellatio_giving (your mouth, partner's penis), fellatio_receiving,
-            cunnilingus_giving (your mouth, partner's vulva), cunnilingus_receiving.
+            cunnilingus_giving (your mouth, partner's vulva), cunnilingus_receiving,
+            and between women (v0.21) digital_genital (partner's fingers),
+            genital_genital (vulva to vulva), toy_shared (a toy used in partner's
+            vagina, then yours).
             A row may list several acts separated by ";".
 dist      : pert(low, mode, high) | uniform(low, high) | lognormal(median=mode,
             97.5th percentile=high; low is the 2.5th percentile, informational)
@@ -49,7 +54,7 @@ rows = []
 def P(param_id, group, pathogen, era, who, act, dist, low, mode, high,
       units, quality, sources, notes="", basis=None):
     # `who` is a partner population (msw/wsm/msm), a host anatomy (f/m), or "all".
-    population = who if who in ("msw", "wsm", "msm") else "all"
+    population = who if who in ("msw", "wsm", "msm", "wsw") else "all"
     host = who if who in ("f", "m") else "all"
     rows.append(dict(param_id=param_id, group=group, pathogen=pathogen, era=era,
                      population=population, host=host, act=act, dist=dist, low=low, mode=mode,
@@ -452,6 +457,47 @@ P("prevalence", G, "hbv", "2026", "msm", "all", "pert", 0.001, 0.005, 0.02, "pro
   "uspstf2020_hbv", basis="assumed", notes="Assumed: as 2016, lower with universal adult HBV vaccination (ACIP 2022).")
 
 # ---------------------------------------------------------------------------
+# 1c. WSW partner pool (v0.21)
+#     Partners are women who have sex with women. The pool is a subgroup of wsm
+#     (subgroup_pools in strategies.yaml): its prevalence is the wsm value times
+#     subgroup_prevalence_ratio, from surveys that compare women who report female
+#     partners with women who report only male partners. Many women in such surveys
+#     also have male partners, and the ratios include whatever they acquire from them.
+# ---------------------------------------------------------------------------
+_RATIO = "ratio to women with male partners only"
+P("subgroup_prevalence_ratio", G, "hpv9v", "all", "wsw", "all", "pert", 1.1, 1.36, 1.7, _RATIO, "B", "reiter2017_hpv_smw", basis="measured",
+  notes="NHANES 2003-2012, women 20-59: vaccine-type HPV 19.1% among women with any female partner vs 14.0% among women with male "
+        "partners only (ratio 1.36; unadjusted OR 1.47, 95% CI 1.11-1.95). Adjusted for age, partner numbers and other factors the OR is "
+        "0.87 (0.64-1.18): the excess goes with other differences, which is what a partner's prevalence should include. Women with female "
+        "partners only had lower odds than women with male partners only after adjustment. Range set around the unadjusted interval.")
+P("subgroup_prevalence_ratio", G, "hpv_other", "all", "wsw", "all", "pert", 1.1, 1.34, 1.65, _RATIO, "B", "reiter2017_hpv_smw", basis="derived",
+  notes="NHANES 2003-2012, women 20-59: any high-risk HPV 37.7% vs 28.2% (ratio 1.34; unadjusted OR 1.55, 1.22-1.96; adjusted 0.88). "
+        "Applied to the non-vaccine high-risk types, which are not reported separately.")
+P("subgroup_prevalence_ratio", G, "chlamydia", "all", "wsw", "all", "pert", 1.0, 1.35, 1.7, _RATIO, "C", "paris2025_ct_sero;singh2011_ct_wsw+",
+  basis="measured", notes="Paris 2025 (NHANES 2013-2016, women 18-39, Pgp3 serology): seroprevalence 38.9% among women who had ever had a female partner "
+        "(all of whom also reported male partners) vs 28.6% among women with male partners only, ratio 1.36 (1.14-1.62). "
+        "Singh 2011 (family-planning clinics, from the abstract): positivity 7.1% among WSW vs 5.3% among women with male partners only (1.34). "
+        "Seroprevalence marks past infection, so the ratio for current infection may differ.")
+P("subgroup_prevalence_ratio", G, "gonorrhea", "all", "wsw", "all", "pert", 1.0, 1.35, 2.0, _RATIO, "X", "", basis="assumed",
+  notes="Assumed equal to the chlamydia ratio, with a wider upper range: no US comparison of gonorrhea by partner sex among women retrieved.")
+P("subgroup_prevalence_ratio", G, "syphilis", "all", "wsw", "all", "pert", 0.8, 1.6, 3.0, _RATIO, "C", "gore2026_syph_wsw;xu2010_wsw+", basis="derived",
+  notes="DERIVED: among women with early syphilis whose partners' sex was recorded, 0.7% reported female partners only and 5.8% female and "
+        "male partners (Gore 2026); about 2.7% of US women reported a female partner in the past year in NHANES 2001-2006 (Xu 2010, abstract), "
+        "probably more now (lifetime same-sex contact 17.4% in NSFG 2011-2013, Copen 2016). The mode puts 6.5% of cases in 4% of women.")
+P("subgroup_prevalence_ratio", G, "trichomoniasis", "all", "wsw", "all", "pert", 0.5, 1.0, 1.8, _RATIO, "X", "muzny2012_trich_wsw+", basis="assumed",
+  notes="Assumed: female-to-female transmission of T. vaginalis is documented (Muzny 2012, from the abstract) but no population comparison "
+        "by partner sex was retrieved.")
+P("subgroup_prevalence_ratio", G, "hsv2", "all", "wsw", "all", "pert", 0.9, 1.2, 1.7, _RATIO, "X", "xu2010_wsw+", basis="assumed",
+  notes="Assumed. NHANES 2001-2006 (Xu 2010, abstract only): HSV-2 seroprevalence was higher among women who had ever had a female partner "
+        "and identified as heterosexual or bisexual, and not higher among those identifying as lesbian; the full text, with the numbers, is "
+        "still to be read.")
+P("subgroup_prevalence_ratio", G, "hiv", "all", "wsw", "all", "pert", 0.3, 1.0, 2.0, _RATIO, "X", "", basis="assumed",
+  notes="Assumed: no US estimate of HIV prevalence among women by partner sex retrieved. Female-to-female transmission is very rare; "
+        "WSW who also inject drugs or have male partners carry what HIV there is.")
+P("subgroup_prevalence_ratio", G, "hbv", "all", "wsw", "all", "pert", 0.5, 1.0, 2.0, _RATIO, "X", "", basis="assumed",
+  notes="Assumed: no US estimate of chronic HBV among women by partner sex retrieved.")
+
+# ---------------------------------------------------------------------------
 # 2. Per-act transmission probability, untreated infected partner, no barrier
 # ---------------------------------------------------------------------------
 G = "transmission"
@@ -595,6 +641,40 @@ P("per_act", G, "hbv", "all", "all", "anal_insertive", "pert", 0.0001, 0.001, 0.
   notes=_HBV + "Insertive anal assumed equal to insertive vaginal.")
 P("per_act", G, "hbv", "all", "all", "fellatio_giving;cunnilingus_giving;fellatio_receiving;cunnilingus_receiving", "pert", 0.0, 0.0003, 0.002, U, "X", "", basis="assumed",
   notes="Assumed ~1/10 of vaginal: HBV is present in saliva at low titer; oral sex is considered low risk but not zero. No quantitative estimate found.")
+
+# Sex between women (v0.21). No per-act measurements exist for any of these acts; each row is the
+# receptive vaginal value (for syphilis, the all-acts value) times assumed factors, with ranges
+# wide enough to include near zero. Fingers carry little fluid; vulva-to-vulva contact is skin and
+# mucosa without penetration, so infections spread by skin contact (HSV-2, HPV, syphilis) keep a
+# good share of their risk and those needing secretions (HIV, HBV, chlamydia, gonorrhea) little;
+# a shared toy carries the partner's vaginal fluid, so the secretion-borne infections keep more.
+_WSW_BASE = {"hiv": (0.0006, 0.0008, 0.0011), "gonorrhea": (0.21, 0.5, 0.79), "chlamydia": (0.04, 0.10, 0.17),
+             "trichomoniasis": (0.05, 0.2, 0.5), "hpv9v": (0.01, 0.2, 0.6), "hpv_other": (0.01, 0.2, 0.6),
+             "hbv": (0.0001, 0.003, 0.02), "syphilis": tuple(per_act_from_partnership(x) for x in _SYPH_PARTNERSHIP)}
+_WSW_FACTOR = {   # (fingers, vulva to vulva, shared toy), each (low, mode, high)
+    "hiv":            ((0, 0.002, 0.01), (0, 0.01, 0.05), (0, 0.05, 0.2)),
+    "hsv2":           ((0.01, 0.1, 0.3), (0.1, 0.5, 1.0), (0.02, 0.2, 0.5)),
+    "gonorrhea":      ((0, 0.02, 0.1), (0, 0.05, 0.2), (0.05, 0.3, 0.7)),
+    "chlamydia":      ((0, 0.02, 0.1), (0, 0.05, 0.2), (0.05, 0.3, 0.7)),
+    "trichomoniasis": ((0.01, 0.1, 0.3), (0.02, 0.2, 0.5), (0.1, 0.4, 0.8)),
+    "hpv9v":          ((0.02, 0.2, 0.5), (0.1, 0.5, 1.0), (0.05, 0.3, 0.7)),
+    "hpv_other":      ((0.02, 0.2, 0.5), (0.1, 0.5, 1.0), (0.05, 0.3, 0.7)),
+    "syphilis":       ((0.01, 0.1, 0.3), (0.1, 0.5, 1.0), (0.02, 0.2, 0.5)),
+    "hbv":            ((0, 0.01, 0.05), (0, 0.05, 0.2), (0.05, 0.3, 0.7)),
+}
+_WSW_ACT_TEXT = {"digital_genital": "partner's fingers", "genital_genital": "vulva-to-vulva contact", "toy_shared": "a shared toy"}
+for _k, _fs in _WSW_FACTOR.items():
+    for _act, (_flo, _fmo, _fhi) in zip(_WSW_ACT_TEXT, _fs):
+        _note = (f"Assumed: {_WSW_ACT_TEXT[_act]}, {_fmo:g} (range {_flo:g}-{_fhi:g}) times the "
+                 f"{'all-acts' if _k == 'syphilis' else 'receptive vaginal'} value. No per-act estimate exists for sex between women.")
+        if _k == "hsv2":   # lognormal like the vaginal rows: scale median and 97.5th by the mode factor
+            P("per_act", G, _k, "all", "all", _act, "lognormal", 0.00089 * _fmo, 0.005 * _fmo, 0.0285 * _fmo, U, "X", "", basis="assumed",
+              notes=f"Assumed: {_WSW_ACT_TEXT[_act]}, {_fmo:g} times the receptive vaginal value (same lognormal spread). "
+                    "No per-act estimate exists for sex between women.")
+        else:
+            _lo, _mo, _hi = _WSW_BASE[_k]
+            P("per_act", G, _k, "all", "all", _act, "pert", round(_lo * _flo, 8), round(_mo * _fmo, 8), round(_hi * _fhi, 8), U, "X", "",
+              basis="assumed", notes=_note)
 
 G = "intervention"
 
@@ -769,7 +849,9 @@ P("hpv_vaccine_licensed_max_age", G, "hpv9v", "2026", "all", "all", "point", "",
 # ---------------------------------------------------------------------------
 # 4. Testing and natural history (used for duration / burden, not acquisition)
 # ---------------------------------------------------------------------------
-# Exposure sites (your anatomy) used to key natural history and test sensitivity (v0.9).
+# Exposure sites (your anatomy) used to key natural history and test sensitivity (v0.9). The model looks a
+# site's values up with the first act listed for it in strategies.yaml, so the acts between women (v0.21),
+# also at the cervicovaginal site, take these rows without being listed in them.
 _URE = "vaginal_insertive;anal_insertive;fellatio_receiving"
 _CVX = "vaginal_receptive;cunnilingus_receiving"
 _REC = "anal_receptive"
@@ -925,6 +1007,24 @@ P("p_partnership_includes_anal", G, "all", "all", "all", "all", "pert", 0.05, 0.
   "21-25% had anal sex in the past year (person-level); per-partnership lower.")
 P("oral_acts_fraction", G, "all", "all", "all", "all", "pert", 0.5, 0.8, 1.0, "fraction of encounters, each oral act", "X", "", basis="assumed",
   notes="Assumed: in partnerships that include oral sex, each oral act in the profile occurs on most encounters. No per-act frequency data found.")
+# Sex between women (v0.21): the wsw act profile. Schick 2012 (US online sample of women whose last
+# partner was a woman, from the abstract): genital rubbing, fingering, cunnilingus and vibrator use were
+# reported by most at some time; barriers by a minority. Marrazzo 2005 (Seattle, from the abstract): toys
+# were often shared without cleaning or condoms. Per-partnership and per-encounter frequencies were not
+# reported, so the rows below are assumed.
+P("digital_acts_fraction", G, "all", "all", "wsw", "all", "pert", 0.7, 0.9, 1.0, "fraction of encounters", "X", "schick2012_wsw+", basis="assumed",
+  notes="Assumed: a partner's fingers in the vagina on most encounters; fingering was near-universal over a lifetime (Schick 2012, abstract).")
+P("p_partnership_includes_oral", G, "all", "all", "wsw", "all", "pert", 0.7, 0.85, 0.95, "probability", "C", "schick2012_wsw+", basis="derived",
+  notes="DERIVED: cunnilingus was reported by nearly all women over a lifetime (Schick 2012, abstract); per new partnership somewhat lower.")
+P("p_partnership_includes_genital_contact", G, "all", "all", "wsw", "all", "pert", 0.6, 0.8, 0.95, "probability", "C", "schick2012_wsw+", basis="derived",
+  notes="DERIVED: genital rubbing was reported by nearly all women over a lifetime (Schick 2012, abstract); per new partnership lower.")
+P("genital_contact_acts_fraction", G, "all", "all", "wsw", "all", "pert", 0.3, 0.5, 0.8, "fraction of encounters", "X", "", basis="assumed",
+  notes="Assumed: in partnerships that include vulva-to-vulva contact, it occurs on about half of encounters. No frequency data found.")
+P("p_partnership_includes_shared_toys", G, "all", "all", "wsw", "all", "pert", 0.1, 0.3, 0.5, "probability", "X", "marrazzo2005_wsw+;schick2012_wsw+",
+  basis="assumed", notes="Assumed: most women had used a vibrator with a partner at some time (Schick 2012, abstract) and toys were often shared "
+  "(Marrazzo 2005, abstract), but a toy moved from one partner's vagina to the other's without washing in a new partnership is less common.")
+P("shared_toys_acts_fraction", G, "all", "all", "wsw", "all", "pert", 0.1, 0.3, 0.6, "fraction of encounters", "X", "", basis="assumed",
+  notes="Assumed: in partnerships that share toys, a minority of encounters. No frequency data found.")
 P("anal_acts_fraction", G, "all", "all", "all", "all", "pert", 0.1, 0.3, 0.6, "fraction of encounters", "X", "", basis="assumed",
   notes="Assumed: in partnerships that include anal sex, it occurs on a minority of encounters. No per-act frequency data found.")
 P("focal_age_at_hpv_vaccination", G, "all", "all", "all", "all", "point", "", 25, "", "years", "X", "user_scenario",
@@ -999,6 +1099,14 @@ for cls, lo, mo, hi, note in [
     P(f"new_partners_per_year_{cls}", G, "all", "all", "all", "all", "pert", lo, mo, hi, "new partners per year", "X", "",
       f"Assumed: heterosexual classes are defined by partners in the last 12 months (NSFG), which counts ongoing partners too; {note}. "
       "Men's and women's rates are then scaled to balance (men report more partners than women).", basis="assumed")
+
+# Women who have sex with women (v0.21): female partners a year among women in the WSW system.
+for cls, lo, mo, hi in [("p0_1", 0.5, 0.62, 0.75), ("p2", 0.1, 0.16, 0.22), ("p3_4", 0.06, 0.11, 0.16),
+                        ("p5_9", 0.03, 0.07, 0.11), ("p10plus", 0.01, 0.03, 0.06)]:
+    P(f"activity_share_{cls}", G, "all", "all", "wsw", "all", "pert", lo, mo, hi, "share of women", "X", "bailey2003_wsw+", basis="assumed",
+      notes="Assumed: no US distribution of female partners per year retrieved. Bailey 2003 (UK lesbian and bisexual women, from the abstract) "
+            "reports a median of one female partner in the past year; the tail is assumed somewhat heavier than among women with male partners, "
+            "since women in the WSW system are those who have had a female partner.")
 
 P("mixing_assortativity", G, "all", "all", "all", "all", "pert", 0.0, 0.25, 0.7, "share of partnerships formed within one's own activity class", "X", "",
   "Assumed. 0 = proportionate mixing (partners drawn in proportion to the partnerships each class offers); 1 = people only meet their own "
@@ -1227,6 +1335,20 @@ SOURCES = [
     ("chesson2014_hpv", "Chesson HW, et al. The estimated lifetime probability of acquiring HPV in the United States. Sex Transm Dis 2014;41:660-4.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6745688"),
     ("datta2007", "Datta SD, et al. Gonorrhea and chlamydia in the United States among persons 14 to 39 years of age, 1999 to 2002. Ann Intern Med 2007;147:89-96.", ""),
     ("torrone_ng_1999_2008", "Torrone EA, et al. Prevalence of Neisseria gonorrhoeae among persons 14 to 39 years of age, United States, 1999 to 2008. Sex Transm Dis 2013.", "https://stacks.cdc.gov/view/cdc/83372"),
+    # Women who have sex with women (v0.21)
+    ("xu2010_wsw", "Xu F, Sternberg MR, Markowitz LE. Women who have sex with women in the United States: prevalence, sexual behavior and prevalence of herpes simplex virus type 2 infection: results from National Health and Nutrition Examination Survey 2001-2006. Sex Transm Dis 2010;37:407-13.", "https://doi.org/10.1097/OLQ.0b013e3181db2e18"),
+    ("bailey2003_wsw", "Bailey JV, Farquhar C, Owen C, Whittaker D. Sexual behaviour of lesbians and bisexual women. Sex Transm Infect 2003;79:147-50.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC1744617"),
+    ("schick2012_wsw", "Schick V, Rosenberger JG, Herbenick D, Reece M. Sexual behaviour and risk reduction strategies among a multinational sample of women who have sex with women. Sex Transm Infect 2012;88:407-12.", "https://doi.org/10.1136/sextrans-2011-050404"),
+    ("singh2011_ct_wsw", "Singh D, Fine DN, Marrazzo JM. Chlamydia trachomatis infection among women reporting sexual activity with women screened in family planning clinics in the Pacific Northwest, 1997 to 2005. Am J Public Health 2011;101:1284-90.", "https://doi.org/10.2105/AJPH.2009.169631"),
+    ("marrazzo2001_hpv_wsw", "Marrazzo JM, Koutsky LA, Kiviat NB, Kuypers JM, Stine K. Papanicolaou test screening and prevalence of genital human papillomavirus among women who have sex with women. Am J Public Health 2001;91:947-52.", "https://doi.org/10.2105/AJPH.91.6.947"),
+    ("marrazzo2005_wsw", "Marrazzo JM, Coffey P, Bingham A. Sexual practices, risk perception and knowledge of sexually transmitted disease risk among lesbian and bisexual women. Perspect Sex Reprod Health 2005;37:6-12.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC1350985"),
+    ("copen2016_nsfg", "Copen CE, Chandra A, Febo-Vazquez I. Sexual behavior, sexual attraction, and sexual orientation among adults aged 18-44 in the United States: data from the 2011-2013 National Survey of Family Growth. Natl Health Stat Report 2016;(88):1-14.", "https://www.cdc.gov/nchs/data/nhsr/nhsr088.pdf"),
+    ("branstetter2017_hpv_smw", "Branstetter AJ, McRee AL, Reiter PL. Correlates of human papillomavirus infection among a national sample of sexual minority women. J Womens Health 2017;26:1004-11.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC5646741"),
+    ("reiter2017_hpv_smw", "Reiter PL, McRee AL. HPV infection among a population-based sample of sexual minority women from USA. Sex Transm Infect 2017;93:25-31.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC5664198"),
+    ("gore2026_syph_wsw", "Gore DJ, Torrone E, Grey JA, Rushmore J, Jackson DA. Early syphilis cases among women by sex of sex partners, United States, 2014-2023. Sex Transm Dis 2026;53:308-11.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC12629514"),
+    ("paris2025_ct_sero", "Paris KS, Khosropour CM, Balkus JE, Waters MB, Kreisel KM, Manhart LE. Comparison of Chlamydia trachomatis seroprevalence and risk factors for infection among women by gender/sex of sex partner, United States, 2013-2016. Sex Transm Dis 2025;52:325-32.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC12184838"),
+    ("norman1996_wsw", "Norman AD, Perry MJ, Stevenson LY, Kelly JA, Roffman RA. Lesbian and bisexual women in small cities: at risk for HIV? Public Health Rep 1996;111:347-52.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC1381880"),
+    ("muzny2012_trich_wsw", "Muzny CA, Rivers CA, Mena LA, Schwebke JR. Genotypic characterization of Trichomonas vaginalis isolates among women who have sex with women in sexual partnerships. Sex Transm Dis 2012;39:556-8.", "https://doi.org/10.1097/OLQ.0b013e31824f1c49"),
     ("kreisel2021_sti", "Kreisel KM, Spicknall IH, Gargano JW, Lewis FMT, Lewis RM, Markowitz LE, Roberts H, Johnson AS, Song R, St. Cyr SB, Weston EJ, Torrone EA, Weinstock HS. Sexually transmitted infections among US women and men: prevalence and incidence estimates, 2018. Sex Transm Dis 2021;48:208-14.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC10245608"),
     ("kreisel2021_ctng","Kreisel KM, et al. Estimates of the prevalence and incidence of chlamydia and gonorrhea among US men and women, 2018. Sex Transm Dis 2021;48:222-31.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC10153658"),
     ("flagg2019", "Flagg EW, et al. Prevalence of Trichomonas vaginalis among civilian, noninstitutionalized male and female population aged 14 to 59 years: United States, 2013 to 2016. Am J Public Health 2019.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6924265"),

@@ -31,6 +31,9 @@
 # pools: the partner pools whose decade norm this strategy represents (omit = every
 #   pool). A strategy is "native" in a cell when both its era and its pool match.
 #   Every strategy still runs in every cell of the cross grid.
+# condoms.barrier: dental dams, gloves or a condom on a shared toy, for the acts between
+#   women (v0.21). No strategy uses them: the evidence is that few women who have sex with
+#   women ever did (see the WSW ideals below).
 
 adherence_levels:
   perfect:   {condoms: always,    prep_oral: oral_high_adherence}
@@ -41,7 +44,7 @@ strategies:
     label: "Baseline: no condoms, testing or status conversations; only age-cohort vaccination"
     native_era: null            # reference in every era and pool
     status_disclosure: false    # partners who know they have a chronic infection (HSV-2, HBV) are in the pool
-    condoms: {vaginal: false, anal: false, oral: false}
+    condoms: {vaginal: false, anal: false, oral: false, barrier: false}
     vaccines: cohort
     testing_interval_days: null
     prep: none
@@ -52,7 +55,7 @@ strategies:
     label: "1996 ideal: condoms"
     native_era: "1996"
     pools: [msw, wsm]
-    condoms: {vaginal: true, anal: true, oral: false}
+    condoms: {vaginal: true, anal: true, oral: false, barrier: false}
     vaccines: []                # HBV vaccine existed but was not yet in the public conversation for heterosexual adults
     testing_interval_days: null
     prep: none
@@ -63,7 +66,7 @@ strategies:
     label: "2006 ideal: condoms + HBV vaccine + yearly testing"
     native_era: "2006"
     pools: [msw, wsm]
-    condoms: {vaginal: true, anal: true, oral: false}
+    condoms: {vaginal: true, anal: true, oral: false, barrier: false}
     vaccines: [hbv]             # ACIP 2006: recommended for adults with more than one partner in six months (acip_hbv_adults_2006)
     testing_interval_days: 365
     prep: none
@@ -74,7 +77,7 @@ strategies:
     label: "2016 ideal: condoms + yearly testing + HBV/HPV vaccination"
     native_era: "2016"
     pools: [msw, wsm]
-    condoms: {vaginal: true, anal: true, oral: false}
+    condoms: {vaginal: true, anal: true, oral: false, barrier: false}
     vaccines: [hbv, hpv]
     testing_interval_days: 365
     prep: none                  # oral PrEP existed (2012) but was not the heterosexual norm
@@ -84,7 +87,7 @@ strategies:
   ideal_2026_biomedical:
     label: "2026 ideal: PrEP + doxyPEP + vaccines + quarterly testing, no condoms"
     native_era: "2026"          # same package for every pool
-    condoms: {vaginal: false, anal: false, oral: false}
+    condoms: {vaginal: false, anal: false, oral: false, barrier: false}
     vaccines: [hbv, hpv]
     testing_interval_days: 90
     prep: oral                  # lenacapavir is a sensitivity option
@@ -94,7 +97,8 @@ strategies:
   ideal_2026_biomedical_condoms:
     label: "2026 ideal + condoms"
     native_era: "2026"
-    condoms: {vaginal: true, anal: true, oral: false}
+    pools: [msw, wsm, msm]      # condoms play no part in sex between women (v0.21)
+    condoms: {vaginal: true, anal: true, oral: false, barrier: false}
     vaccines: [hbv, hpv]
     testing_interval_days: 90
     prep: oral
@@ -107,7 +111,7 @@ strategies:
     label: "1996 MSM ideal: condoms + HBV vaccine"
     native_era: "1996"
     pools: [msm]
-    condoms: {vaginal: true, anal: true, oral: false}
+    condoms: {vaginal: true, anal: true, oral: false, barrier: false}
     vaccines: [hbv]             # HBV recommended for MSM since 1982 (ACIP); no HPV vaccine yet
     testing_interval_days: null
     prep: none
@@ -118,7 +122,7 @@ strategies:
     label: "2006 MSM ideal: condoms + HBV vaccine + testing every 6 months"
     native_era: "2006"
     pools: [msm]
-    condoms: {vaginal: true, anal: true, oral: false}
+    condoms: {vaginal: true, anal: true, oral: false, barrier: false}
     vaccines: [hbv]             # HPV vaccine not licensed for males until 2009
     testing_interval_days: 182  # CDC 2006: 3-6 months for MSM with multiple/anonymous partners
     prep: none
@@ -129,10 +133,48 @@ strategies:
     label: "2016 MSM ideal: condoms + PrEP + vaccines + quarterly testing"
     native_era: "2016"
     pools: [msm]
-    condoms: {vaginal: true, anal: true, oral: false}
+    condoms: {vaginal: true, anal: true, oral: false, barrier: false}
     vaccines: [hbv, hpv]
     testing_interval_days: 91   # PrEP guideline 2014: HIV every 3 months, STIs every 3-6
     prep: oral
+    doxypep: false
+    adherence: [perfect, realistic]
+
+  # WSW decade ideals (v0.21, the user's choice): the heterosexual ideals without condoms, since
+  # barriers (dental dams, gloves, condoms on shared toys) were promoted to women who have sex
+  # with women from the 1990s but little used (Marrazzo 2005, Schick 2012). 2026 uses the shared
+  # biomedical strategy; PrEP does little here, and doxyPEP's effect at the cervix is extrapolated.
+  # No condoms and no PrEP, so the two adherence levels are identical.
+  ideal_wsw_1996:
+    label: "1996 WSW ideal: a sexual-health conversation"
+    native_era: "1996"
+    pools: [wsw]
+    condoms: {vaginal: false, anal: false, oral: false, barrier: false}
+    vaccines: []
+    testing_interval_days: null
+    prep: none
+    doxypep: false
+    adherence: [perfect, realistic]
+
+  ideal_wsw_2006:
+    label: "2006 WSW ideal: + HBV vaccine + yearly testing"
+    native_era: "2006"
+    pools: [wsw]
+    condoms: {vaginal: false, anal: false, oral: false, barrier: false}
+    vaccines: [hbv]
+    testing_interval_days: 365
+    prep: none
+    doxypep: false
+    adherence: [perfect, realistic]
+
+  ideal_wsw_2016:
+    label: "2016 WSW ideal: + HPV vaccine"
+    native_era: "2016"
+    pools: [wsw]
+    condoms: {vaginal: false, anal: false, oral: false, barrier: false}
+    vaccines: [hbv, hpv]
+    testing_interval_days: 365
+    prep: none
     doxypep: false
     adherence: [perfect, realistic]
 
@@ -191,10 +233,24 @@ act_profiles:
     groups:
       oral: {p_include: p_partnership_includes_oral, frac: oral_acts_fraction,
              acts: [fellatio_giving, fellatio_receiving]}
+  # Sex between women (v0.21). Each partner gives and receives, so the acts are listed from the
+  # exposed woman's side: her partner's fingers (`digital_genital`, on a share of encounters),
+  # vulva-to-vulva contact (`genital_genital`), a toy used in her partner's vagina and then in
+  # hers (`toy_shared`), and oral sex both ways.
+  wsw:
+    host: f
+    main: {digital_genital: digital_acts_fraction}
+    groups:
+      oral: {p_include: p_partnership_includes_oral, frac: oral_acts_fraction,
+             acts: [cunnilingus_giving, cunnilingus_receiving]}
+      genital: {p_include: p_partnership_includes_genital_contact, frac: genital_contact_acts_fraction,
+                acts: [genital_genital]}
+      toys: {p_include: p_partnership_includes_shared_toys, frac: shared_toys_acts_fraction,
+             acts: [toy_shared]}
 
 # Exposure sites, used to apply doxyPEP per site (trial evidence is site-specific).
 exposure_sites:
-  cervicovaginal: [vaginal_receptive, cunnilingus_receiving]
+  cervicovaginal: [vaginal_receptive, cunnilingus_receiving, digital_genital, genital_genital, toy_shared]
   urethral: [vaginal_insertive, anal_insertive, fellatio_receiving]
   rectal: [anal_receptive]
   pharyngeal: [fellatio_giving, cunnilingus_giving]
@@ -205,7 +261,7 @@ exposure_sites:
 # without them keep one any-site infection per partner.
 partner_source_sites:
   urethral: [vaginal_receptive, anal_receptive, fellatio_giving]
-  cervicovaginal: [vaginal_insertive, cunnilingus_giving]
+  cervicovaginal: [vaginal_insertive, cunnilingus_giving, digital_genital, genital_genital, toy_shared]
   rectal: [anal_insertive]
   pharyngeal: [fellatio_receiving, cunnilingus_receiving]
 
@@ -214,6 +270,18 @@ condom_act_groups:
   vaginal: [vaginal_receptive, vaginal_insertive]
   anal: [anal_receptive, anal_insertive]
   oral: [fellatio_giving, fellatio_receiving, cunnilingus_giving, cunnilingus_receiving]
+  barrier: [digital_genital, genital_genital, toy_shared]
+
+# A pool that is a subgroup of another (v0.21): women who have sex with women are a subgroup of
+# women. Rows for the parameters in `inherits` come from the parent pool, and partner prevalence
+# is the parent's times `prevalence_ratio` (keyed by pathogen and the subgroup pool), from
+# surveys comparing women with and without female partners. Every other pool-keyed row must
+# exist for the subgroup itself or for all pools.
+subgroup_pools:
+  wsw:
+    parent: wsm
+    inherits: [prevalence, ps_rate_per_100k, serology_sensitivity, serology_specificity, screened_share]
+    prevalence_ratio: subgroup_prevalence_ratio
 
 # Scenario grid. The partner pool (population) is the only place a population
 # label enters: it sets who your partners are, and therefore partner prevalence.
@@ -225,3 +293,4 @@ scenarios:
     - {profile: receptive_anal, partner_pool: msm}
     - {profile: insertive_anal, partner_pool: msm}
     - {profile: versatile_anal, partner_pool: msm}
+    - {profile: wsw, partner_pool: wsw}

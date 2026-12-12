@@ -55,7 +55,8 @@ def expand_strategies(cfg):
 cfg["strategies"] = expand_strategies(cfg)
 
 ACT_VOCAB = {"all", "vaginal", "anal", "oral", "vaginal_receptive", "vaginal_insertive", "anal_receptive", "anal_insertive",
-             "fellatio_giving", "fellatio_receiving", "cunnilingus_giving", "cunnilingus_receiving"}
+             "fellatio_giving", "fellatio_receiving", "cunnilingus_giving", "cunnilingus_receiving",
+             "digital_genital", "genital_genital", "toy_shared"}
 
 # ---------------------------------------------------------------- validation
 errors = []
@@ -72,7 +73,7 @@ for i, r in enumerate(rows):
     for a in r["act"].split(";"):
         if a not in ACT_VOCAB:
             errors.append(f"row {i} {r['param_id']}: unknown act {a}")
-    if r["population"] not in {"all", "msw", "wsm", "msm"} or r["host"] not in {"all", "f", "m"}:
+    if r["population"] not in {"all", "msw", "wsm", "msm", "wsw"} or r["host"] not in {"all", "f", "m"}:
         errors.append(f"row {i}: bad population/host")
     if r["era"] not in ERAS + ["all"]:
         errors.append(f"row {i}: bad era {r['era']}")
@@ -296,7 +297,7 @@ for sc in SCENARIOS:
     host = cfg["act_profiles"][sc["profile"]]["host"]
     for era in ERAS:
         for strat, s in cfg["strategies"].items():
-            if "msm" in s.get("pools", []):
+            if "pools" in s and not {"msw", "wsm"} & set(s["pools"]):      # the MSM and WSW ideals
                 continue
             per = {k: partner_risk(k, era, sc, strat) for k in PATHOGENS}
             days = {k: untreated_days(k, era, host, s["testing_interval_days"]) for k in CURABLE}

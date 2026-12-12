@@ -93,6 +93,24 @@ systems:
       p3_4:    {label: "3–4",  past_year: [3, 4],     upper: 4.2}
       p5_9:    {label: "5–9",  past_year: [5, 9],     upper: 9.5}
       p10plus: {label: "10+",  past_year: [10, null], upper: null}
+  # Women who have sex with women (v0.21): one side, partnering with each other. Many also have
+  # male partners, who are outside this system, so the infections that sex between women
+  # cannot plausibly sustain (the bacterial ones, HIV and HBV) are imported: every type has the
+  # survey prevalence. Trichomoniasis, HPV and HSV-2 are solved, with κ absorbing what partners
+  # outside the system contribute.
+  wsw:
+    label: "Women who have sex with women"
+    pathogens: [chlamydia, gonorrhea, syphilis, trichomoniasis, hpv9v, hpv_other, hsv2, hiv, hbv]
+    site_pathogens: []
+    imported: [chlamydia, gonorrhea, syphilis, hiv, hbv]
+    sides:
+      women: {label: "WSW", population: wsw, partner_side: women, partner_pool: wsw, profile: wsw}
+    classes:
+      p0_1:    {label: "0–1",  upper: 0.6}
+      p2:      {label: "2",    upper: 2.1}
+      p3_4:    {label: "3–4",  upper: 4.2}
+      p5_9:    {label: "5–9",  upper: 9.5}
+      p10plus: {label: "10+",  upper: null}
 
 # How each validation cohort is modelled. `behaviour` is the type its members are
 # treated as; `testing_interval_days` the cohort's own screening schedule, which sets

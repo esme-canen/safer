@@ -41,16 +41,19 @@ md(r'''
 | receptive anal | anal, receptive | oral | men who have sex with men (MSM) |
 | insertive anal | anal, insertive | oral | MSM |
 | versatile anal | anal, each role on half of encounters | oral | MSM |
+| sex between women | a partner's fingers, on most encounters | oral (often), vulva-to-vulva contact (often), a shared toy (sometimes) | women who have sex with women (WSW) |
 
-**Strategies** are each decade's "responsible" ideal for that pool. Each runs at two **adherence** levels: *perfect* (a condom on every vaginal and anal act, never oral; PrEP at high adherence) and *realistic* (era- and pool-specific survey condom use; PrEP at trial-typical adherence). DoxyPEP and testing are the same at both levels. MSM ideals follow MSM guidance in each era: HBV vaccine since 1982, 3–6-monthly testing from 2006, PrEP from 2016. Both pools share the 2026 strategies.
+The WSW pool (dataset v0.21) is women who report female partners. Its prevalence is that of women with male partners times a ratio from surveys that compare the two: measured for HPV and chlamydia (about 1.35), derived for syphilis (1.6), assumed for the rest. Many of these women also have male partners, and the ratios include what they acquire from them. **No per-act transmission value has been measured for fingers, vulva-to-vulva contact or a shared toy**: every one is the receptive vaginal value times an assumed factor (grade X), so the WSW results show what follows from those assumptions (§6a shows which act each result rests on).
 
-| Decade | MSW / WSM pools | MSM pool |
-|---|---|---|
-| 1996 | condoms | condoms + HBV vaccine |
-| 2006 | + HBV vaccine, yearly testing | + testing every 6 months |
-| 2016 | + HBV/HPV vaccines | + HPV vaccine, oral PrEP, quarterly testing |
-| 2026 | PrEP + doxyPEP + vaccines + quarterly testing, **no condoms** | same |
-| 2026 | the same **+ condoms** | same |
+**Strategies** are each decade's "responsible" ideal for that pool. Each runs at two **adherence** levels: *perfect* (a condom on every vaginal and anal act, never oral; PrEP at high adherence) and *realistic* (era- and pool-specific survey condom use; PrEP at trial-typical adherence). DoxyPEP and testing are the same at both levels. MSM ideals follow MSM guidance in each era: HBV vaccine since 1982, 3–6-monthly testing from 2006, PrEP from 2016. WSW ideals are the heterosexual ones without condoms: dental dams, gloves and condoms on shared toys were promoted from the 1990s, but surveys find few women used them, so no ideal includes barriers. With no condoms and PrEP of little use, a WSW ideal's two adherence levels are the same. All pools share 2026 biomedical; the condoms variant is not a WSW strategy.
+
+| Decade | MSW / WSM pools | MSM pool | WSW pool |
+|---|---|---|---|
+| 1996 | condoms | condoms + HBV vaccine | a sexual-health conversation only |
+| 2006 | + HBV vaccine, yearly testing | + testing every 6 months | + HBV vaccine, yearly testing |
+| 2016 | + HBV/HPV vaccines | + HPV vaccine, oral PrEP, quarterly testing | + HPV vaccine |
+| 2026 | PrEP + doxyPEP + vaccines + quarterly testing, **no condoms** | same | same |
+| 2026 | the same **+ condoms** | same | – |
 
 Every strategy includes a **sexual-health conversation**, so a partner who knows they have an infection, from an outbreak or a test result, says so, and you don't have sex with them. The **no-prevention baseline** has no condoms, testing *or* conversation, so partners who know they have HSV-2 or hepatitis B are in its pool too. It does carry the vaccination a 25-year-old of that era had without choosing anything (infant hepatitis B and adolescent HPV coverage by birth cohort), so in 2016 and 2026 the baseline is partly vaccinated. People with HIV are assumed always to disclose, conversation or not. In every strategy, including the baseline, nobody has sex while symptomatic, and symptomatic curable infections get treated.
 
@@ -77,7 +80,7 @@ The model covers eight sexually transmitted infections. HPV is split in two: the
 | **Syphilis** | bacterium | Yes | Average QALYs lost per case | Condoms; doxyPEP; testing | Prevalence comes from reported primary and secondary case rates times an assumed infectious-prevalence factor. Per-act risk is very uncertain (1–60%). |
 | **Gonorrhea** | bacterium | Yes | Lifetime sequelae, mainly pelvic inflammatory disease in women; small for men | Condoms; doxyPEP (weaker than for the others); testing | MSM prevalence is by site: rectal, throat, urethral. |
 | **Chlamydia** | bacterium | Yes | As gonorrhea: mostly pelvic inflammatory disease in women; small for men | Condoms; doxyPEP; testing | Usually asymptomatic. MSM prevalence is by site. |
-| **Trichomoniasis** | parasite (protozoan) | Yes | Small; mostly sequelae in women | Condoms; testing (doxyPEP has no effect) | Only vaginal sex transmits it in the model, so it is zero in the anal scenarios. |
+| **Trichomoniasis** | parasite (protozoan) | Yes | Small; mostly sequelae in women | Condoms; testing (doxyPEP has no effect) | Only genital contact transmits it in the model (vaginal sex; between women, fingers, vulva-to-vulva contact and shared toys), so it is zero in the anal scenarios. |
 | **HSV-2** | virus | No; lifelong | Genital herpes outbreaks | Condoms (they protect the receptive partner more) | No vaccine. Genital HSV-1 is not modelled. Most infected people (~87%) have never been diagnosed. Partners unaware of their infection are ~0.8× as infectious per act as the recognized-herpes partners the per-act values come from. Survey seroprevalence is corrected for assay error. |
 | **Hepatitis B** | virus | Adult infections usually clear; a few percent become chronic | The acute infection plus downstream chronic disease (cirrhosis, liver cancer) | Condoms; HBV vaccine | Vaccine is in the MSM ideals from 1996 and the heterosexual ideals from 2016. |
 | **HPV** (9v types) | virus | Infection usually clears on its own; no treatment for the infection | Genital warts, precancers and cancers caused by the nine vaccine types | Condoms; HPV vaccine (4-valent from 2006, 9-valent from 2016) | Only the nine vaccine types are counted, and only *new* infections: the vaccine protects at type-naive efficacy (~89%), with no discount for types acquired before vaccination. HPV dominates P(any), so results are given with and without it ("excl. HPV" leaves out both HPV rows). |
@@ -115,7 +118,7 @@ print(f"dataset: {ds.root.relative_to(pathlib.Path.cwd())}  ({len(ds.rows)} rows
 ''')
 
 md(r'''
-## Findings so far (dataset v0.20, default seed)
+## Findings so far (dataset v0.21, default seed)
 
 *Every number below comes from a cell of this notebook; the table it comes from is cited. Re-check them whenever the dataset changes.*
 
@@ -166,6 +169,14 @@ All figures are at 5 new partners a year. "Beats" means a lower value in that sh
     - **Bacterial STIs found by testing are assumed treated, and partners abstain until cured**, in every strategy. The model gives no risk to a partner who has tested positive and not yet finished treatment, or who was told by another partner that they were exposed, so the conversation gets no credit for surfacing them either.
     - What remains is partners who know they have HSV-2 or hepatitis B. Letting them back in raises the baseline's HSV-2 risk by 1.17–1.18× (1.11–1.26) in 2026 (~87% of people with HSV-2 have never been diagnosed) and hepatitis B by 1.43× (1.27–1.66); total QALYs rise by 3% or less. Read this as a lower bound on the conversation's worth, not an estimate of it.
 
+**WSW pool (sex between women, dataset v0.21)**
+
+Every per-act value for sex between women is assumed (grade X), and so is how often each act happens. These findings say what follows from those assumptions and from survey prevalence among women with female partners; nothing here has been checked against incidence among women who have sex with women. The WSW ideals have no condoms, so their two adherence levels are identical.
+
+17. **2026 bio beats every WSW ideal, in every draw (Tables 8.1, 9.1, 11.1).** Against the 2016 WSW ideal (HBV and HPV vaccines, yearly testing): QALYs 0.57 (0.41–0.72), P(any, excl. HPV) 0.72 (0.58–0.83), untreated days 0.22 (0.17–0.28). DoxyPEP does most of it: without it bio's QALYs rise 1.62× (1.27–2.27). Against the 1996 WSW ideal in 1996 (a sexual-health conversation only), bio's QALYs are 0.26 (0.18–0.36); the partner pool's era contributes ×0.46 and the strategy ×0.58.
+18. **What is left under bio (§5 table, Table 11.2).** At 5 new partners a year P(any, excl. HPV) is 4.0% (2.5%–6.2%). Bio cuts chlamydia (1.9% → 0.56% a year against the 2016 ideal) and gonorrhea (0.51% → 0.38%), and leaves trichomoniasis (2.3%) and non-vaccine HPV (33%) where they were; nothing in either strategy acts on them. Syphilis is a little higher under bio (0.025% against 0.016%, bio lower in 9% of draws), because the 2026 pool has more syphilis than the 2016 one.
+19. **Which act carries the risk is set by the assumed per-act values (Table 6.1).** With no prevention, removing oral sex removes 26% of expected infections excluding HPV, fingers 24%, vulva-to-vulva contact 25% and shared toys 9%. Oral sex carries most of the chlamydia (63%), syphilis (52%) and gonorrhea (46%); vulva-to-vulva contact most of the HSV-2 (56%); fingers the largest share of trichomoniasis (39%). Under bio the oral share of infections excluding HPV falls to 12%, because doxyPEP acts at the throat. These shares restate the assumed per-act factors; they are a guide to which assumption matters, not evidence about the acts.
+
 **Absolute levels are too low for people with many partners (§12b, Table 12.1).** Against cohorts of MSM on PrEP (PrEPX, the DoxyPEP control arm) and the iPrEx placebo arm, the model reproduces the observed incidence of chlamydia, syphilis and HIV only at 30–55 new partners a year (chlamydia 43–45, syphilis 53, HIV 31–51), which is far above what those cohorts report. Three targets come out near plausible rates: PrEPX gonorrhea (20), the general-population POPI chlamydia cohort (8.1 partners a year, plausible for women 16–27 seeking testing) and, since dataset v0.18, HSV-2 in the Herpevac control arm (8.9, 90% interval 2.3–29.3; it was 39 when per-act transmission came from Wald 2001 alone). So the model's relative comparisons rest on absolute risks that are probably 3–10× too low for people who actually have many new partners. Partner prevalence is not the main reason. In the network model, the partners of the most active people have only about 1.1–2.1 times the average prevalence (network notebook, Table 4.3), and that model reaches cohort levels for the curable infections only through a multiplier of about 4–9 on their acquisition (Table 4.1 there; for HIV among MSM its multiplier is close to 1). The likelier reasons are per-act transmission from long-term couples, too few encounters per new partner, no repeat or ongoing partners, no co-infection, and cohorts enriched for repeat infection. Closing this gap is the top modelling priority, ahead of any single parameter.
 
 **Structural choices (§11c, Tables 8.2 and 11.2).** Treating encounters per partner as variability between partners, not as shared uncertainty, narrows 90% intervals by 2.6× (1.8–3.7×) across 20 cell × metric pairs without changing any ranking. Moving the assumed median of 3 encounters per partner to 2 or 5 moves bio's absolute risks by about −20% to +30% (QALYs for receptive anal by −29% to +57%) and the bio-vs-2016 QALY ratios by up to 0.25 (receptive anal 1.70 to 2.12), without reversing any. Drawing eras independently changes medians by nothing and P(beats) by up to 9 points. Crediting testing with QALYs (the conjectural testing-linked variant) leaves receptive vaginal level (0.98, bio winning 52%) and moves every anal comparison towards the 2016 ideal: bio loses in every draw for receptive and versatile anal sex and wins only 9% for insertive (1.27), where it otherwise wins 84%.
@@ -186,7 +197,7 @@ display(pd.crosstab([rows["group"]], rows["population"], margins=True).rename(co
 md(r'''
 ## 2. Run the model
 
-Grid: 5 scenarios × 4 eras × every strategy, at 20,000 parameter draws. All cells share one set of draws, so differences between cells are paired. Every strategy also runs in every pool and era (the cross grid, §9). "Native" cells are each pool's decade ideal in its own decade.
+Grid: 6 scenarios × 4 eras × every strategy, at 20,000 parameter draws. All cells share one set of draws, so differences between cells are paired. Every strategy also runs in every pool and era (the cross grid, §9). "Native" cells are each pool's decade ideal in its own decade.
 ''')
 
 code(r'''
@@ -202,6 +213,10 @@ native["label"] = native.era + " · " + native.strategy.map(strategy_label)
 
 BIO, BIOC = "ideal_2026_biomedical_perfect", "ideal_2026_biomedical_condoms_perfect"
 STRATEGY_POS = {s: i for i, s in enumerate(model.cfg["strategies"])}   # config order: perfect before realistic
+
+def has_condoms_2026(pool):
+    # "2026 biomedical + condoms" is not an ideal in the WSW pool, where condoms play no part
+    return model.native(BIOC, "2026", pool)
 
 def ideal(pool, era, adherence="perfect"):
     # The decade ideal of `pool` native to `era`, at the given adherence level
@@ -287,7 +302,7 @@ md(r'''
 
 The annual probability of acquiring each pathogen at 5 new partners a year, for each named scenario. Strategies are each pool's decade ideals in their own era, next to the 2026 no-prevention baseline, each at perfect adherence (filled dots) and realistic adherence (open dots, directly below). Dots are medians and lines are 90% intervals over parameter draws. The heatmaps below show both levels; the table further down uses perfect adherence.
 
-The axis is logarithmic and shared by all five charts, because the risks span about seven orders of magnitude: from below one in a million (heterosexual HIV under PrEP) to tens of percent (HPV). Trichomoniasis is transmitted only by vaginal sex in the model, so it is zero in the anal scenarios.
+The axis is logarithmic and shared by all six charts, because the risks span about seven orders of magnitude: from below one in a million (heterosexual HIV under PrEP) to tens of percent (HPV). Trichomoniasis is transmitted only by vaginal sex in the model, so it is zero in the anal scenarios.
 
 These are acquisition risks only. They do not weigh how serious each infection is; §4 does that with QALYs.
 ''')
@@ -419,15 +434,16 @@ rows_ = []
 for prof, pool in SCENARIOS:
     i16 = run.metrics(run.cell(prof, "2016", ideal(pool, "2016"), pool), PARTNERS)
     bio = run.metrics(run.cell(prof, "2026", BIO, pool), PARTNERS)
-    bioc = run.metrics(run.cell(prof, "2026", BIOC, pool), PARTNERS)
+    bioc = run.metrics(run.cell(prof, "2026", BIOC, pool), PARTNERS) if has_condoms_2026(pool) else None
     for k in pathogen_order:
-        a, b, c = (m[f"annual_{k}"] for m in (i16, bio, bioc))
-        fmt = lambda x: f"{plots.pct(np.median(x))} ({plots.pct(np.quantile(x, .05))}–{plots.pct(np.quantile(x, .95))})"
+        a, b = i16[f"annual_{k}"], bio[f"annual_{k}"]
+        c = bioc[f"annual_{k}"] if bioc is not None else None
+        fmt = lambda x: "–" if x is None else f"{plots.pct(np.median(x))} ({plots.pct(np.quantile(x, .05))}–{plots.pct(np.quantile(x, .95))})"
         tie = np.all(a == b)
         rows_.append({"scenario": PROFILE_SHORT[prof], "pathogen": PATHOGEN_LABELS[k],
                       "2016 ideal": fmt(a), "2026 biomedical": fmt(b), "2026 biomedical + condoms": fmt(c),
                       "P(bio < 2016 ideal)": np.nan if tie else analysis.p_lower(b, a),
-                      "condoms cut bio risk by": np.nan if np.all(b == 0) else 1 - np.median(c[b > 0] / b[b > 0])})
+                      "condoms cut bio risk by": np.nan if (c is None or np.all(b == 0)) else 1 - np.median(c[b > 0] / b[b > 0])})
 display(pd.DataFrame(rows_).set_index(["scenario", "pathogen"]).style
         .format({"P(bio < 2016 ideal)": "{:.0%}", "condoms cut bio risk by": "{:.0%}"}, na_rep="–"))
 ''')
@@ -435,7 +451,7 @@ display(pd.DataFrame(rows_).set_index(["scenario", "pathogen"]).style
 md(r'''
 ### 5a. How much of each risk comes from oral sex
 
-No strategy, in any era, uses barriers for oral sex: condoms cover vaginal and anal acts only. PrEP, vaccines and doxyPEP still act on oral exposures. So as condoms and biomedical tools cut the other routes, oral sex carries a growing share of what is left, especially for the bacterial STIs.
+No strategy, in any era, uses barriers for oral sex: condoms cover vaginal and anal acts only, and the WSW ideals use no barriers at all. PrEP, vaccines and doxyPEP still act on oral exposures. So as condoms and biomedical tools cut the other routes, oral sex carries a growing share of what is left, especially for the bacterial STIs.
 
 To measure this, the 2016 and 2026 cells are re-run with no oral sex in any partnership (`p_partnership_includes_oral` = 0). Every other dataset row keeps its own draw stream, so the comparison is paired draw by draw. Each cell shows the median share of expected infections, or QALYs, that would disappear without oral sex. Partners and all other acts are unchanged.
 
@@ -460,9 +476,9 @@ def oral_shares(prof, pool, era, strategy):
 panels = {"No prevention (2026)": lambda pool: ("2026", "none"),
           "Each pool's 2016 ideal (2016)": lambda pool: ("2016", ideal(pool, "2016")),
           "2026 biomedical (no condoms)": lambda pool: ("2026", BIO),
-          "2026 biomedical + condoms": lambda pool: ("2026", BIOC)}
-oral = {title: pd.DataFrame({PROFILE_SHORT[prof]: oral_shares(prof, pool, *pick(pool)) for prof, pool in SCENARIOS})
-        for title, pick in panels.items()}
+          "2026 biomedical + condoms": lambda pool: ("2026", BIOC) if has_condoms_2026(pool) else None}
+oral = {title: pd.DataFrame({PROFILE_SHORT[prof]: oral_shares(prof, pool, *pick(pool))
+                             for prof, pool in SCENARIOS if pick(pool)}) for title, pick in panels.items()}
 
 fig, axes = plt.subplots(2, 2, figsize=(17, 11.5), sharey=True)
 for i, (ax, (title, t)) in enumerate(zip(axes.flat, oral.items())):
@@ -488,13 +504,13 @@ Caveats specific to oral sex:
 md(r'''
 ## 6. Roles and pools side by side
 
-The two 2026 strategies and the 2016 ideal across all five scenarios, at 5 partners a year. Rows are scenarios. Act and role set per-act risk; the pool sets partner prevalence.
+The two 2026 strategies and the 2016 ideal across all six scenarios, at 5 partners a year (the condoms variant is not a WSW strategy). Rows are scenarios. Act and role set per-act risk; the pool sets partner prevalence.
 ''')
 
 code(r'''
 rows_ = []
 for prof, pool in SCENARIOS:
-    for s in (ideal(pool, "2016"), BIO, BIOC):
+    for s in (ideal(pool, "2016"), BIO) + ((BIOC,) if has_condoms_2026(pool) else ()):
         e = "2016" if s == ideal(pool, "2016") else "2026"
         r = native[(native.profile == prof) & (native.strategy == s) & (native.era == e) & (native.partners == PARTNERS)].iloc[0]
         rows_.append(r)
@@ -508,6 +524,38 @@ fig.suptitle(f"2016 ideal vs 2026 strategies, every scenario — {PARTNERS} new 
              fontsize=12, fontweight="bold")
 fig.tight_layout()
 plt.show()
+''')
+
+md(r'''
+### 6a. Sex between women: which acts carry the risk
+
+Every per-act value for sex between women is an assumption (grade X): no study has measured transmission by fingers, vulva-to-vulva contact or a shared toy. So it matters which act the result rests on. Each column below re-runs the WSW cells with one act removed from every partnership and gives the median share of expected infections, or QALYs, that disappears (paired, same draws). The shares need not add to 100%: removing an act takes away its own risk and also the overlap with risk the other acts would have carried anyway.
+''')
+
+code(r'''
+WSW_ACTS = {"oral sex": {"p_partnership_includes_oral": 0.0}, "fingers": {"digital_acts_fraction": 0.0},
+            "vulva to vulva": {"p_partnership_includes_genital_contact": 0.0}, "shared toys": {"p_partnership_includes_shared_toys": 0.0}}
+WSW_CELLS = [("2026", "none"), ("2016", "ideal_wsw_2016_perfect"), ("2026", BIO)]
+wsw_runs = {act: Model(ds, Opts(overrides=ov)).run(cells=picks(*WSW_CELLS, scenarios=[("wsw", "wsw")])) for act, ov in WSW_ACTS.items()}
+
+def act_share(x, y):
+    return np.nan if np.all(x == 0) else float(np.median(1 - y[x > 0] / x[x > 0]))
+
+ex_hpv = [k for k in pathogen_order if not k.startswith("hpv")]
+rows_ = {}
+for era, strat in WSW_CELLS:
+    a = run.metrics(run.cell("wsw", era, strat, "wsw"), PARTNERS)
+    for act, vr in wsw_runs.items():
+        b = vr.metrics(vr.cell("wsw", era, strat, "wsw"), PARTNERS)
+        col = {PATHOGEN_LABELS[k]: act_share(a[f"infections_{k}"], b[f"infections_{k}"]) for k in pathogen_order}
+        col["All infections excl. HPV"] = act_share(sum(a[f"infections_{k}"] for k in ex_hpv), sum(b[f"infections_{k}"] for k in ex_hpv))
+        col["QALYs lost"] = act_share(a["qaly"], b["qaly"])
+        rows_[(f"{era} · {strategy_label(strat, adherence=False)}", act)] = col
+t6a = pd.DataFrame(rows_)
+t6a.columns = pd.MultiIndex.from_tuples(t6a.columns, names=["strategy", "act removed"])
+display(t6a.style.format("{:.0%}", na_rep="–").set_caption(
+    f"Table 6.1. Sex between women: median share of each risk removed when one act is left out of every partnership, "
+    f"{PARTNERS} new partners/yr (paired with the main run). Columns: strategy, then the act removed."))
 ''')
 
 md(r'''
@@ -562,6 +610,8 @@ for prof, pool in SCENARIOS:
              (ideal(pool, "2016"), "2016", ideal(pool, "2006"), "2006", "2016 ideal vs 2006 ideal (perfect)"),
              (i16r, "2016", ideal(pool, "2016"), "2016", "2016 ideal: realistic vs perfect"),
              (bio_r, "2026", BIO, "2026", "2026 bio: realistic vs perfect")]
+    if not has_condoms_2026(pool):
+        pairs = [p for p in pairs if "condoms" not in p[4]]
     for a, ea, b, eb, name in pairs:
         for m in ("p_any_ex_hpv", "qaly", "untreated_days"):
             r = analysis.paired(run, run.cell(prof, ea, a, pool), run.cell(prof, eb, b, pool), m, PARTNERS)

@@ -29,7 +29,7 @@ DEFAULT_DATASET = REPO_ROOT / "safer-dataset"
 
 QUALITY = ("A", "B", "C", "X")
 BASIS = ("measured", "derived", "extrapolated", "assumed", "scenario", "definitional")
-POPULATIONS = ("all", "msw", "wsm", "msm")
+POPULATIONS = ("all", "msw", "wsm", "msm", "wsw")
 HOSTS = ("all", "f", "m")
 DISTS = ("point", "uniform", "pert", "lognormal", "inverse_gamma")
 KEY_FIELDS = ("pathogen", "era", "population", "host", "act")
@@ -144,7 +144,12 @@ class Dataset:
         "hiv_unsuppressed_relative_transmission": "Transmission from diagnosed, unsuppressed people (relative)",
         "hiv_years_to_diagnosis_unscreened": "Years to diagnosis without routine testing",
         "hiv_test_window_days": "Test window (days)",
+        "subgroup_prevalence_ratio": "Prevalence ratio to the parent pool", "digital_acts_fraction": "Share of encounters with fingering",
+        "p_partnership_includes_genital_contact": "Partnerships with vulva-to-vulva contact",
+        "genital_contact_acts_fraction": "Share of encounters with vulva-to-vulva contact",
+        "p_partnership_includes_shared_toys": "Partnerships sharing toys", "shared_toys_acts_fraction": "Share of encounters sharing toys",
     }
+    ACT_TEXT = {"digital_genital": "fingers", "genital_genital": "vulva to vulva", "toy_shared": "shared toy"}
     CLASS_PARAMS = {"activity_share_": "Share with {} partners a year", "new_partners_per_year_": "New partners a year, class {}"}
 
     @staticmethod
@@ -155,7 +160,7 @@ class Dataset:
     PATHOGEN_TEXT = {"hiv": "HIV", "hsv2": "HSV-2", "hbv": "hepatitis B", "hpv9v": "9v HPV", "hpv_other": "other HPV",
                      "chlamydia": "chlamydia", "gonorrhea": "gonorrhea", "syphilis": "syphilis",
                      "trichomoniasis": "trichomoniasis"}
-    POOL_TEXT = {"msm": "MSM pool", "msw": "MSW pool", "wsm": "WSM pool"}
+    POOL_TEXT = {"msm": "MSM pool", "msw": "MSW pool", "wsm": "WSM pool", "wsw": "WSW pool"}
     HOST_TEXT = {"m": "men", "f": "women"}
 
     def _acts_text(self, param_id: str, v: str) -> str:
@@ -168,10 +173,13 @@ class Dataset:
                 if set(a) == acts:
                     return f"partner {site}"
         parts = [a.split("_") for a in v.split(";")]        # (kind, role)
+        if len(acts) == 1 and v in self.ACT_TEXT:
+            return self.ACT_TEXT[v]
         if len(acts) == 1:
             kind, role = parts[0]
             return f"{role} {kind}" if kind in ("vaginal", "anal") else f"{kind} {role}"
-        for mapping, suffix in ((groups, " sex"), (self.config["exposure_sites"], "")):
+        sites = self.config["exposure_sites"]
+        for mapping, suffix in ((groups, " sex"), (sites, "")):
             covered = [k for k, a in mapping.items() if set(a) <= acts]
             if covered and set().union(*(set(mapping[k]) for k in covered)) == acts:
                 return "/".join(covered) + suffix
@@ -181,6 +189,11 @@ class Dataset:
             return f"{role} {'/'.join(kinds)}" if role in ("receptive", "insertive") else f"{'/'.join(kinds)} {role}"
         if len(set(kinds)) == 1:
             return f"{kinds[0]}, either role"
+        # a site's natural history and doxyPEP are looked up with its first act, so a row listing that act
+        # (and only others at the same site) stands for the whole site
+        by_site = {site: acts & set(a) for site, a in sites.items() if acts & set(a)}
+        if set().union(*by_site.values()) == acts and all(sites[site][0] in hit for site, hit in by_site.items()):
+            return "/".join(by_site)
         return f"{len(acts)} act types"
 
     def describe(self, fields: dict) -> str:
@@ -397,6 +410,16 @@ class Dataset:
                 errors.append(f"scenario profile {sc['profile']!r} is not an act profile")
             if sc["partner_pool"] not in set(POPULATIONS) - {"all"}:
                 errors.append(f"scenario pool {sc['partner_pool']!r} is unknown")
+        for pool, sub in cfg.get("subgroup_pools", {}).items():
+            if pool not in POPULATIONS or sub.get("parent") not in POPULATIONS or set(sub) != {"parent", "inherits", "prevalence_ratio"}:
+                errors.append(f"subgroup pool {pool}: needs a known parent, `inherits` and `prevalence_ratio`")
+                continue
+            for pid in sub["inherits"] + [sub["prevalence_ratio"]]:
+                if pid not in params:
+                    errors.append(f"subgroup pool {pool}: {pid!r} is not a parameter")
+            for pid in sub["inherits"]:
+                if any(self.rows[i]["population"] == pool for i in self._by_param.get(pid, ())):
+                    errors.append(f"subgroup pool {pool}: inherits {pid} but also has its own rows for it")
         for level, spec in cfg.get("adherence_levels", {}).items():
             if spec.get("condoms") not in condom_modes or spec.get("prep_oral") not in prep_modes:
                 errors.append(f"adherence level {level}: condoms must be a condom mode and prep_oral a prep_efficacy row")
@@ -426,6 +449,7 @@ class Dataset:
         several values separated by ';'). Each exact match on a key scores 1; the highest
         score wins. Ties between different rows raise, because the answer would depend on
         row order."""
+        population = self.parent_pool(population, pid)
         best, best_score, tied = None, -1, False
         for i in self._by_param.get(pid, ()):
             r = self.rows[i]
@@ -446,6 +470,12 @@ class Dataset:
         if tied:
             raise LookupError(f"ambiguous lookup {(pid, pathogen, era, population, host, act)}")
         return best
+
+    def parent_pool(self, population: str, pid: str) -> str:
+        """The pool whose rows `population` uses for parameter `pid`: its parent, if it is a
+        subgroup pool that inherits `pid` (strategies.yaml `subgroup_pools`), else itself."""
+        sub = self.config.get("subgroup_pools", {}).get(population)
+        return sub["parent"] if sub and pid in sub["inherits"] else population
 
 
 def expand_strategies(cfg: dict) -> dict:

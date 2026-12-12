@@ -239,18 +239,29 @@ class Model:
         rel = g("diagnosed_relative_transmission", pathogen, era, pool)
         if not np.any(rel):
             return np.zeros(self.opt.n_draws)
-        return g("prevalence", pathogen, era, pool) * (1 - g("undiagnosed_fraction", pathogen, era, pool)) * rel
+        return self.observed_prevalence(pathogen, era, pool) * (1 - g("undiagnosed_fraction", pathogen, era, pool)) * rel
+
+    def observed_prevalence(self, pathogen, era, pool, act="all") -> np.ndarray:
+        """Prevalence as a survey measures it (seroprevalence for HSV-2, before assay correction).
+        Syphilis: reported cases x under-ascertainment x untreated infectious duration (the same draw
+        that sets untreated days). A subgroup pool (`subgroup_pools`, v0.21) takes its parent's value
+        times its `prevalence_ratio` row."""
+        g = self.draws.get
+        if pathogen == "syphilis":
+            prev = (g("ps_rate_per_100k", pathogen, era, pool, act=act) / 1e5 * g("syphilis_underascertainment", pathogen)
+                    * g("untreated_duration_years", pathogen))
+        else:
+            prev = g("prevalence", pathogen, era, pool, act=act)
+        sub = self.cfg.get("subgroup_pools", {}).get(pool)
+        if sub:
+            prev = np.clip(prev * g(sub["prevalence_ratio"], pathogen, era, pool), 0, 1)
+        return prev
 
     def partner_prevalence(self, pathogen, era, pool, act="all"):
         """Share of new partners with an undiagnosed infection (at the site `act` draws on,
         when the pool has site-specific rows)."""
         g = self.draws.get
-        if pathogen == "syphilis":
-            # reported cases x under-ascertainment x untreated infectious duration (the same draw that sets untreated days)
-            prev = (g("ps_rate_per_100k", pathogen, era, pool, act=act) / 1e5 * g("syphilis_underascertainment", pathogen)
-                    * g("untreated_duration_years", pathogen))
-        else:
-            prev = g("prevalence", pathogen, era, pool, act=act)
+        prev = self.observed_prevalence(pathogen, era, pool, act)
         undx = g("undiagnosed_fraction", pathogen, era, pool)
         if self.ds.match("serology_specificity", pathogen, era, pool) is None:
             return prev * undx

@@ -32,13 +32,14 @@ md(r'''
 > - **All nine infections of the strategy notebook are here** (since dataset v0.19): chlamydia, gonorrhea, syphilis, trichomoniasis, HPV (vaccine types and other high-risk types), HSV-2, HIV and hepatitis B. Results are given three ways: any infection, any infection except HPV, and any curable infection. HPV is common and usually harmless, and it dominates "any infection".
 > - **For infections that last** (HPV, HSV-2, HIV, hepatitis B) the figures are the chance of *acquiring* the infection, for someone who does not already carry it. HIV among heterosexual people and hepatitis B are not spread mainly by sex within these populations, so the model does not solve for them: every kind of partner gets the survey prevalence.
 > - **How fast risk rises with partner count** is set by one parameter, fitted to a cohort and checked against three other data sets (§3). It describes how people with many partners differ from people with few. It is not a promise about what happens if *you* add partners and change nothing else.
+> - **Women who have sex with women** (WSW, since dataset v0.21) are a third system, partnering with each other. Many also have male partners, who are outside the system, so the bacterial infections, HIV and hepatitis B are not solved there: every partner gets the WSW survey prevalence. Trichomoniasis, HPV and HSV-2 are solved. Transmission by fingers, vulva-to-vulva contact and shared toys has never been measured, the WSW activity classes are assumed, and no cohort checks the WSW results.
 > - **Levels are checked against cohorts, and they do not all fit** (§5). Gonorrhea is within about 2× in most comparisons; in PrEP cohorts syphilis comes out about 5× too low and urethral chlamydia about 4×. Nothing yet checks HIV, HSV-2 or hepatitis B against a cohort. Comparisons between kinds of partner are more reliable than absolute percentages.
 
-**Approach.** The strategy model gives every new partner the survey prevalence of an average *person*. But partners are not average people: someone with twenty partners a year is far more likely to be your partner than someone with one, and more likely to be infected. Here, people are grouped into **types**: side (MSM; or women and men) × number of partners × behaviour (screening, condoms, doxyPEP). For each infection the model solves for the prevalence in every type that is consistent with that type's own acquisition rate, and calibrates the level at every surveyed body site, and for each sex, to the same survey prevalence the strategy model uses. A person's risk is then read off from who their partners are. Transmission per partnership, natural history and screening come from the strategy model's library and dataset, so both notebooks share their inputs.
+**Approach.** The strategy model gives every new partner the survey prevalence of an average *person*. But partners are not average people: someone with twenty partners a year is far more likely to be your partner than someone with one, and more likely to be infected. Here, people are grouped into **types**: side (MSM; women and men who partner with each other; or WSW) × number of partners × behaviour (screening, condoms, doxyPEP). For each infection the model solves for the prevalence in every type that is consistent with that type's own acquisition rate, and calibrates the level at every surveyed body site, and for each sex, to the same survey prevalence the strategy model uses. A person's risk is then read off from who their partners are. Transmission per partnership, natural history and screening come from the strategy model's library and dataset, so both notebooks share their inputs.
 ''')
 
 md(r'''
-## Findings so far (dataset v0.20, default seed)
+## Findings so far (dataset v0.21, default seed)
 
 *Every number below comes from a cell of this notebook; the table it comes from is cited.*
 
@@ -91,6 +92,12 @@ Medians with 90% intervals over parameter draws unless stated. Risk is given as 
     - Far from the epidemic threshold, simulated prevalence is 0.94–0.99 of the solved value.
     - At calibrated values, prevalence changes by 13–15% for each 1% change in transmission. With the model's own assumptions the simulation gives 0.35 of the model's prevalence, and a 4% rise in κ restores it. Spacing a partnership's encounters a week apart multiplies prevalence by 8.0 at fixed inputs; whole-person treatment gives 0.21.
     - After re-fitting κ, prevalence by activity class stays within 0.90–1.11 of the model's pattern in all three variants. Structure the model leaves out mostly changes κ, not the pattern across partner counts.
+
+12. **Women who have sex with women** (Tables 4.1, 6.1, 6.3, 6.4, 7.1; dataset v0.21). Every input that sets transmission between women is assumed, the activity classes are assumed, the bacterial infections, HIV and hepatitis B are imported, and no cohort checks any of it.
+    - At 5 new partners a year with no routine testing: any infection 30% (22%–42%), any except HPV 8% (5%–14%), any curable 7% (4%–13%) (Table 6.1). QALYs lost 1.98 per 1,000 (1.27–3.08), 40% of it chlamydia and 28% HSV-2 (Table 6.3).
+    - Twenty new partners a year carry 2.09 (1.74–2.86) times the risk of any infection except HPV of two (Table 6.1). Partners with 0–1 female partners a year give 0.61 (0.42–0.77) of the usual mix's expected infections except HPV, partners with 10 or more 1.47 (1.22–1.91), and partners tested negative a week ago 0.22 (0.16–0.30) (Table 7.1).
+    - The strategy notebook's comparison holds here: 2026 biomedical ÷ the 2016 WSW ideal is 0.69 (0.52–0.84) for QALYs and 0.87 (0.77–0.94) for any infection except HPV (Table 6.4).
+    - κ is 5.2 (2.7–11.5) for trichomoniasis and 4.7 (1.6–11.6) for HSV-2 (Table 4.1): with the assumed per-act values, sex between women does not reproduce survey prevalence unaided. Partners outside the system, or transmission the inputs understate, carry the rest.
 ''')
 
 code(r'''
@@ -132,7 +139,12 @@ MEASURES = [("any", "any infection"), ("any_ex_hpv", "any infection except HPV")
 SIDE = {(s, side): spec["label"] for s, sysm in net["systems"].items() for side, spec in sysm["sides"].items()}
 CLASS = {s: {c: spec["label"] for c, spec in sysm["classes"].items()} for s, sysm in net["systems"].items()}
 BEH = {b: spec["label"] for b, spec in net["behaviours"].items()}
-OWN = {("msm", "men"): "quarterly", ("het", "women"): "unscreened", ("het", "men"): "unscreened"}   # default "you" in §6-8
+OWN = {("msm", "men"): "quarterly", ("het", "women"): "unscreened", ("het", "men"): "unscreened",
+       ("wsw", "women"): "unscreened"}                                                           # default "you" in §6-8
+panels = [(system, side) for system, sysm in net["systems"].items() for side in sysm["sides"]]  # every side of every system
+NP = len(panels)
+# what a system's activity classes count
+CLASS_UNIT = {"msm": "new partners a year", "het": "partners in the last 12 months", "wsw": "female partners in the last 12 months"}
 
 
 def low1(text):
@@ -194,7 +206,7 @@ def mi(x, pct=False, digits=2):
 md(r'''
 ## 1. Who has how many partners
 
-Each system is split into activity classes. For MSM the classes are new partners per year, from the ARTnet study (one-time partners: a quarter of men have none, half have two or fewer, a quarter have eight or more, and the mean is 8.5). For heterosexual men and women they are the survey categories of the National Survey of Family Growth, partners in the last 12 months, with an assumed number of *new* partners for each. Men report more partners than women, so both are scaled to meet in the middle.
+Each system is split into activity classes. For MSM the classes are new partners per year, from the ARTnet study (one-time partners: a quarter of men have none, half have two or fewer, a quarter have eight or more, and the mean is 8.5). For heterosexual men and women they are the survey categories of the National Survey of Family Growth, partners in the last 12 months, with an assumed number of *new* partners for each. Men report more partners than women, so both are scaled to meet in the middle. For WSW the classes count female partners in the last 12 months; their shares are assumed (a UK survey of lesbian and bisexual women found a median of one female partner a year), and the new-partner rates are the heterosexual ones.
 
 **Exposure** is the column to watch. It is the class's partner count raised to the power γ (§3), in units of one standard partnership (the strategy model's partnership: a median of three encounters). It is what drives both how fast a class acquires infections and how much of everyone's partner pool that class makes up.
 
@@ -229,6 +241,8 @@ For each infection and each parameter draw:
 - **Prevalence.** A type's prevalence at a site follows from its acquisition rate and how long an infection there lasts. For curable infections that is the time untreated, given how often that type screens. For the others it is the time an infection stays counted in a survey: about two years for HPV, and for HSV-2 and HIV the number of people living with the infection divided by the number who acquire it each year (about 33 and 37 years).
 - **Solve.** Acquisition depends on partners' prevalence and prevalence depends on acquisition, so the two are solved together.
 - **Calibrate.** κ multiplies the acquisition rate. There is one κ for every body site and sex that has a survey value, set in every draw so that the model's prevalence there equals that draw's survey prevalence (NHANES for the heterosexual system; the NHBS venue survey, by site, for MSM). Until dataset v0.19 there was a single κ per infection; §4 and §5 show what changed.
+
+In the WSW system the bacterial infections, HIV and hepatitis B are imported (see the note at the top); a partnership is fingers on most encounters, with oral sex, vulva-to-vulva contact and shared toys in some partnerships, as in the strategy notebook.
 
 Chlamydia and gonorrhea are tracked per site: urethra, rectum, throat, cervix/vagina. So is HPV among MSM, where surveys give anal, penile and oral prevalence. The other infections are one per person. A partnership's condom use is the average of the two people's; doxyPEP and PrEP protect the person who takes them.
 
@@ -407,8 +421,7 @@ display(pd.DataFrame(rows).fillna("–").set_index(["who", "infection"]).style.s
 
 code(r'''
 # Any-site prevalence by activity class
-panels = [("msm", "men"), ("het", "women"), ("het", "men")]
-fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.2))
+fig, axes = plt.subplots(1, NP, figsize=(4.5 * NP, 4.2))
 for ax, (system, s) in zip(axes, panels):
     eq = eqs[(system, ERA)]
     xs = np.arange(len(eq.st.classes))
@@ -417,7 +430,7 @@ for ax, (system, s) in zip(axes, panels):
         ax.fill_between(xs, np.quantile(p, 0.05, axis=1), np.quantile(p, 0.95, axis=1), color=PATHOGEN_COLORS[k], alpha=0.13, lw=0)
         ax.plot(xs, np.median(p, axis=1), color=PATHOGEN_COLORS[k], marker="o", ms=4, lw=1.8, label=PATHOGEN_LABELS[k])
     ax.set_yscale("log"); ax.set_xticks(xs, [CLASS[system][c] for c in eq.st.classes])
-    ax.set_xlabel("new partners per year" if system == "msm" else "partners in the last 12 months")
+    ax.set_xlabel(CLASS_UNIT[system])
     ax.set_title(SIDE[(system, s)], loc="left")
 axes[0].set_ylabel("prevalence at any site, % (log scale)")
 axes[1].legend(frameon=False, fontsize=7, loc="lower right", ncol=2)      # the heterosexual panels have every infection
@@ -446,8 +459,10 @@ for fig_no, title, xlabel, value, band in [
         ("4.3", "with a single multiplier per infection, how far the split between sites and sexes misses the survey",
          "model ÷ survey (log scale; grey band: within 2×)",
          lambda system, k, s, xi, x, sv: eqs_one[(system, ERA)].population_prevalence(k, s, x) / sv, (0.5, 2))]:
-    fig, axes = plt.subplots(1, 2, figsize=(13.5, 6.2))
-    for ax, system in zip(axes, net["systems"]):
+    # Figure 4.3 leaves out a system with one survey value per infection (WSW), where a single multiplier fits it exactly
+    systems = [sy for sy in net["systems"] if fig_no == "4.2" or len(surveyed[sy]) > len({k for k, *_ in surveyed[sy]})]
+    fig, axes = plt.subplots(1, len(systems), figsize=(6.8 * len(systems), 6.2))
+    for ax, system in zip(axes, systems):
         items = [(label, value(system, k, s, xi, x, sv), PATHOGEN_COLORS[k], False) for k, s, xi, x, label, sv in surveyed[system]]
         ci_rows(ax, items, band=band)
         ax.set_title(net["systems"][system]["label"]); ax.set_xlabel(xlabel)
@@ -457,7 +472,7 @@ for fig_no, title, xlabel, value, band in [
 
 code(r'''
 # Figure 4.4: prevalence among the actual partners of the least and most active, relative to an average person
-fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.8), sharex=True)
+fig, axes = plt.subplots(1, NP, figsize=(4.5 * NP, 4.8), sharex=True)
 for ax, (system, s) in zip(axes, panels):
     eq = eqs[(system, ERA)]
     person = lambda k: eq.population_prevalence(k, eq.st.partner[s])
@@ -482,7 +497,7 @@ How each comparison is made:
 - **Cohort incidence** counts *diagnoses*. The model's new infections are multiplied by the chance an infection is diagnosed before it clears under the cohort's own testing schedule. Cohort members are modelled as people with the reported number of partners (six-month or three-month counts are annualised), behaving like the type named in `network.yaml`.
 - **Whole-cohort** rows average over the cohort's reported spread of partner counts. Health in Men did not report that spread, so only its bands are compared.
 - **Survey prevalence** rows compare the model's genital prevalence in the matching activity classes. The Natsal-3 HPV rows are high-risk HPV in urine; the model's figure is either HPV group. The type lists differ a little and urine finds less HPV than a swab, most of all in men, so compare how prevalence rises across the partner bands, not its level.
-- There are no cohort targets yet for HIV, HSV-2 or hepatitis B.
+- There are no cohort targets yet for HIV, HSV-2 or hepatitis B, and none at all for WSW.
 
 Caveats: PrEPX and Health in Men are Australian and Natsal-3 is British, while the model's populations are calibrated to US surveys. PrEP cohorts select for people at high risk in ways partner counts do not capture.
 ''')
@@ -587,6 +602,8 @@ The chart shows the chance of acquiring at least one infection in a year for som
 - **Quarterly testing, no condoms**: PrEP-style care, with oral PrEP at typical adherence.
 - **Quarterly testing + doxyPEP**, no condoms. DoxyPEP's effect on vaginal exposure is extrapolated from trials in men and transgender women (see the strategy notebook). It does nothing against the viral infections.
 
+For WSW, condoms play no part and PrEP does almost nothing, so the first two lines coincide.
+
 **How to read the left end.** These curves describe *people who report N new partners a year*. The level at one partner is several times what the strategy notebook gives for a single new partnership, because the calibration (κ) loads onto each reported new partner everything else that goes with being sexually active: ongoing partners, repeat encounters, uncounted partners. Read the curves as "people like this get infected this often", not as the cost of one extra partner.
 
 **Which infections** (Figure 6.2, Table 6.2) at 5 new partners a year, for each side's usual routine. **QALYs** (Figure 6.3, Table 6.3) weight each infection by the strategy notebook's quality-adjusted life years lost per infection. **Figure 6.4 and Table 6.4** run the strategy notebook's own strategies through this model, for a person with 5 new partners a year in the 2026 population, so the two notebooks can be compared.
@@ -597,7 +614,7 @@ NS = np.array([1, 2, 3, 5, 7, 10, 15, 20, 30, 50, 75, 100])
 LINES = [("unscreened", SLOTS[0], "no routine testing, condoms at survey rate"), ("quarterly", SLOTS[1], "quarterly testing, no condoms"),
          ("quarterly_doxy", SLOTS[2], "quarterly testing + doxyPEP, no condoms")]
 curve = {}
-fig, axes = plt.subplots(2, 3, figsize=(13.5, 7.6), sharey=True, sharex=True)
+fig, axes = plt.subplots(2, NP, figsize=(4.5 * NP, 7.6), sharey=True, sharex=True)
 for (system, s) in panels:
     eq = eqs[(system, ERA)]
     for own, color, label in LINES:
@@ -663,7 +680,10 @@ STRATS = {"msm": [("none", "no prevention"), ("ideal_msm_2016_realistic", "2016 
                   ("ideal_2026_biomedical_condoms_perfect", "2026 biomedical + condoms, perfect")],
           "het": [("none", "no prevention"), ("ideal_2016_realistic", "2016 ideal, realistic"), ("ideal_2016_perfect", "2016 ideal, perfect"),
                   ("ideal_2026_biomedical_realistic", "2026 biomedical, realistic"), ("ideal_2026_biomedical_perfect", "2026 biomedical, perfect"),
-                  ("ideal_2026_biomedical_condoms_perfect", "2026 biomedical + condoms, perfect")]}
+                  ("ideal_2026_biomedical_condoms_perfect", "2026 biomedical + condoms, perfect")],
+          # no condoms for sex between women, so no "+ condoms" strategy; the two adherence levels differ only in PrEP
+          "wsw": [("none", "no prevention"), ("ideal_wsw_2016_realistic", "2016 WSW ideal, realistic"), ("ideal_wsw_2016_perfect", "2016 WSW ideal, perfect"),
+                  ("ideal_2026_biomedical_realistic", "2026 biomedical, realistic"), ("ideal_2026_biomedical_perfect", "2026 biomedical, perfect")]}
 rows, strat = [], {}
 for (system, s) in panels:
     eq = eqs[(system, ERA)]
@@ -684,7 +704,7 @@ display(pd.DataFrame(rows).set_index(["who", "strategy"]).style.set_caption(
 
 code(r'''
 # Figure 6.2: annual risk by infection at 5 new partners a year (Table 6.2)
-fig, axes = plt.subplots(1, 3, figsize=(13.5, 5.2))
+fig, axes = plt.subplots(1, NP, figsize=(4.5 * NP, 5.2))
 for ax, (system, s) in zip(axes, panels):
     eq = eqs[(system, ERA)]
     r = at(system, s, OWN[(system, s)], 5)
@@ -700,7 +720,7 @@ plt.tight_layout(); plt.show()
 
 code(r'''
 # Figure 6.3: QALYs lost by infection (Table 6.3). Bars are the mean split by infection, since means add and medians don't; the median total is printed
-fig, axes = plt.subplots(3, 1, figsize=(11, 7.4))
+fig, axes = plt.subplots(NP, 1, figsize=(11, 2.47 * NP))
 for ax, (system, s) in zip(axes, panels):
     eq = eqs[(system, ERA)]
     tab, med = {}, []
@@ -724,14 +744,15 @@ plt.tight_layout(); plt.show()
 code(r'''
 # Figure 6.4: the strategy notebook's comparisons in this model (Table 6.4), paired ratios
 BIO_C, BIOC_C = STRATEGY_COLORS["ideal_2026_biomedical"], STRATEGY_COLORS["ideal_2026_biomedical_condoms"]
-fig, axes = plt.subplots(1, 3, figsize=(13.5, 5.0), sharey=True)
+fig, axes = plt.subplots(1, 3, figsize=(13.5, 5.8), sharey=True)
 for ax, (key_, name) in zip(axes, MEASURES[:2] + [("qaly", "QALYs lost")]):
     items = []
     for (system, s) in panels:
         g = lambda st: strat[(system, s, st)][key_]
         items += [(f"{SIDE[(system, s)]}: 2026 bio ÷ 2016 ideal", [(g("ideal_2026_biomedical_realistic") / g(STRATS[system][1][0]), BIO_C, True),
-                                                                   (g("ideal_2026_biomedical_perfect") / g(STRATS[system][2][0]), BIO_C, False)]),
-                  (f"{SIDE[(system, s)]}: + condoms ÷ 2026 bio", g("ideal_2026_biomedical_condoms_perfect") / g("ideal_2026_biomedical_perfect"), BIOC_C, False)]
+                                                                   (g("ideal_2026_biomedical_perfect") / g(STRATS[system][2][0]), BIO_C, False)])]
+        if (system, s, "ideal_2026_biomedical_condoms_perfect") in strat:
+            items += [(f"{SIDE[(system, s)]}: + condoms ÷ 2026 bio", g("ideal_2026_biomedical_condoms_perfect") / g("ideal_2026_biomedical_perfect"), BIOC_C, False)]
     ci_rows(ax, items)
     ax.set_title(name[0].upper() + name[1:], fontsize=10); ax.set_xlabel("paired ratio (log scale; < 1: first strategy lower)")
 dot_legend([("2026 biomedical ÷ 2016 ideal, realistic adherence", BIO_C, True), ("… perfect adherence", BIO_C, False),
@@ -759,7 +780,7 @@ for (system, s) in panels:
     eq = eqs[(system, ERA)]
     own, s2 = OWN[(system, s)], eq.st.partner[s]
     base = eq.annual_risk(s, 5, own)
-    variants = [("partner's own partner count", CLASS[system][c] + (" a year" if system == "msm" else " in the last 12 months"), dict(partner_class=c)) for c in eq.st.classes]
+    variants = [("partner's own partner count", f"{CLASS[system][c]} {CLASS_UNIT[system]}", dict(partner_class=c)) for c in eq.st.classes]
     variants += [("partner's routine", BEH[b], dict(partner_behaviour=b)) for b in eq.st.behaviours[s2]]
     variants += [("partner's last negative test", f"{d} days ago", dict(days_since_test=d)) for d in DAYS]
     for group, label, kw in variants:
@@ -778,7 +799,7 @@ display(pd.DataFrame(who_rows).set_index(["you", "what varies", "all your partne
     f"Table 7.1. Risk by kind of partner, {ERA}: median (90% interval); ratios are paired on the same draws. A partner's test date changes "
     "nothing for HPV, HSV-2 and hepatitis B, which a routine test does not cover."))
 
-fig, axes = plt.subplots(1, 3, figsize=(13.5, 5.6), sharex=True)
+fig, axes = plt.subplots(1, NP, figsize=(4.5 * NP, 5.6), sharex=True)
 GROUP_COLOR = {"partner's own partner count": SLOTS[0], "partner's routine": SLOTS[1], "partner's last negative test": SLOTS[2]}
 for ax, (system, s) in zip(axes, panels):
     keys = [k for k in ratios if k[:2] == (system, s)]
@@ -817,7 +838,8 @@ def any_of(ps):
 rows, src = [], {}
 for (system, s), partner_types in [(("msm", "men"), [("p0_1", "unscreened"), ("p5_9", "unscreened"), ("p5_9", "quarterly"), ("p20_49", "unscreened"), ("p20_49", "quarterly"), ("p20_49", "quarterly_doxy")]),
                                    (("het", "women"), [("p0_1", "unscreened"), ("p2", "unscreened"), ("p2", "annual"), ("p5_9", "unscreened"), ("p5_9", "annual")]),
-                                   (("het", "men"), [("p0_1", "unscreened"), ("p2", "unscreened"), ("p2", "annual"), ("p5_9", "unscreened"), ("p5_9", "annual")])]:
+                                   (("het", "men"), [("p0_1", "unscreened"), ("p2", "unscreened"), ("p2", "annual"), ("p5_9", "unscreened"), ("p5_9", "annual")]),
+                                   (("wsw", "women"), [("p0_1", "unscreened"), ("p2", "unscreened"), ("p2", "annual"), ("p5_9", "unscreened"), ("p5_9", "annual")])]:
     eq = eqs[(system, ERA)]
     own = OWN[(system, s)]
     you = f"{SIDE[(system, s)]}, {low1(BEH[own])}"
@@ -844,10 +866,10 @@ for (system, s), partner_types in [(("msm", "men"), [("p0_1", "unscreened"), ("p
                 {name: any_of([eq.closed_group_member(k, s, own, c, b, tested) for k in ks]) for name, ks in COLS})
 display(pd.DataFrame(rows).set_index(["you", "source", "partner"]).style.set_caption(
     f"Table 8.1. New, ongoing and closed-group exposure, {ERA}: median (90% interval). Partner classes are their new partners a year (MSM) or partners in the "
-    "last 12 months (heterosexual). The vaccine columns use the era's cohort coverage for 'you'. The test on joining covers the curable infections and HIV."))
+    "last 12 months (heterosexual; WSW: female partners). The vaccine columns use the era's cohort coverage for 'you'. The test on joining covers the curable infections and HIV."))
 
 KIND = {"new": (SLOTS[0], False), "ongoing": (SLOTS[1], False), "closed": (SLOTS[2], False), "closed, tested": (SLOTS[2], True)}
-fig, axes = plt.subplots(3, 3, figsize=(15, 12.5), sharex=True, gridspec_kw={"height_ratios": [len(src[p]) for p in panels]})
+fig, axes = plt.subplots(NP, 3, figsize=(15, 4.2 * NP), sharex=True, gridspec_kw={"height_ratios": [len(src[p]) for p in panels]})
 for row_axes, (system, s) in zip(axes, panels):
     for j, (ax, (name, _)) in enumerate(zip(row_axes, COLS)):
         ci_rows(ax, [(short, v[name], *KIND[kind]) for short, kind, v in src[(system, s)]], pct=True, ref=None, fontsize=8)
@@ -864,7 +886,7 @@ dot_legend([("5 new partners a year (per year)", *KIND["new"]), ("one ongoing pa
             ("closed group member, not tested on joining (once)", *KIND["closed"]), ("… tested negative on joining", *KIND["closed, tested"])],
            fig=fig, ncol=2, loc="lower center", bbox_to_anchor=(0.5, -0.04))
 fig.suptitle(f"Figure 8.1. New partners, one ongoing partner and a closed group, {ERA}: median and 90% interval (Table 8.1)", x=0.01, ha="left")
-plt.tight_layout(); plt.show()
+plt.tight_layout(rect=(0, 0, 1, 0.985)); plt.show()
 ''')
 
 md(r'''
@@ -874,7 +896,7 @@ Rank correlation between each sampled input and six outputs, over the parameter 
 ''')
 
 code(r'''
-m = eqs[("msm", ERA)]; h = eqs[("het", ERA)]
+m = eqs[("msm", ERA)]; h = eqs[("het", ERA)]; w = eqs[("wsw", ERA)]
 outputs = {
     "MSM: expected infections except HPV at 5 partners (quarterly testing, no condoms)": m.annual_risk("men", 5, "quarterly")["infections_ex_hpv"],
     "MSM: risk at 20 partners ÷ risk at 2": m.annual_risk("men", 20, "quarterly")["infections_ex_hpv"] / m.annual_risk("men", 2, "quarterly")["infections_ex_hpv"],
@@ -882,15 +904,17 @@ outputs = {
     "MSM: QALYs lost at 5 partners (no routine testing, no PrEP)": m.annual_risk("men", 5, "unscreened")["qaly"],
     "Women: expected infections except HPV at 5 partners (no routine testing)": h.annual_risk("women", 5, "unscreened")["infections_ex_hpv"],
     "Women: QALYs lost at 5 partners (no routine testing)": h.annual_risk("women", 5, "unscreened")["qaly"],
+    "WSW: expected infections except HPV at 5 partners (no routine testing)": w.annual_risk("women", 5, "unscreened")["infections_ex_hpv"],
+    "WSW: QALYs lost at 5 partners (no routine testing)": w.annual_risk("women", 5, "unscreened")["qaly"],
 }
 tables = []
-fig, axes = plt.subplots(3, 2, figsize=(15, 11.5))
+fig, axes = plt.subplots(4, 2, figsize=(15, 15.3))
 for ax, (name, out) in zip(axes.flat, outputs.items()):
     sens = analysis.sensitivity(nw, out, top=7)
     tables.append(sens.assign(output=name)[["output", "input", "quality", "basis", "rho"]])
     plots.tornado(ax, sens, title="\n".join(textwrap.wrap(name, 60)))
     ax.set_xlim(-1, 1); ax.title.set_fontsize(10)
-fig.suptitle(f"Figure 9.1. The inputs that drive six outputs, {ERA}: rank correlation over draws; [grade] before each input (X = assumption)", x=0.01, ha="left")
+fig.suptitle(f"Figure 9.1. The inputs that drive eight outputs, {ERA}: rank correlation over draws; [grade] before each input (X = assumption)", x=0.01, ha="left")
 plt.tight_layout(); plt.show()
 display(pd.concat(tables).set_index(["output", "input"]).style.format({"rho": "{:+.2f}"}).set_caption(
     f"Table 9.1. The seven inputs with the largest rank correlation (rho) with each output, {ERA}. Quality: A–C evidence grades, X = assumption."))
@@ -994,6 +1018,7 @@ md(r'''
 - **Condom use in a partnership is the mean of the two people's**, and realistic condom use is the pool-wide survey value, which already includes people who never use them.
 - **Testing changes how long an infection lasts, and through that everyone's prevalence**, but the person's own acquisition risk in §6 does not depend on their own testing. Its benefit to the person (less time infected, earlier HIV treatment) is in the strategy notebook, not here.
 - **Body sites within a person are independent** in the solved population model, and treatment at one site does not clear the others. The simulation finds this matters little once κ is re-fitted (§10).
+- **WSW: every input that sets transmission between women is assumed.** Per-act values for fingers, vulva-to-vulva contact and shared toys are fractions of the receptive vaginal value (grade X); how often each act happens is assumed; the activity classes are assumed. Prevalence comes from surveys of women who report female partners, most of whom also have male partners. The bacterial infections, HIV and hepatitis B are imported, so their WSW risk rises with partner count only through exposure, with the calibration multiplier borrowed from the solved infections. For trichomoniasis and HSV-2 κ is about 5 (Table 4.1), as for the curable infections in the heterosexual system: with the assumed per-act values, sex between women does not sustain them unaided, and partners outside the system, or transmission the inputs understate, carry the rest. No cohort checks any WSW result.
 - **Syphilis and trichomoniasis in the heterosexual system** are calibrated to very low prevalence; the model treats them as sustained within the heterosexual classes, when in reality bridging from other networks matters.
 ''')
 
@@ -1016,7 +1041,8 @@ Coming up, roughly in order:
 10. **Age structure**, at least young and older adults, for chlamydia and for the vaccines.
 11. **Simulation follow-ups**: lasting infections and per-site multipliers in the simulation; re-fit across several draws and for chlamydia; ongoing partnerships with concurrency; whole-person treatment in the solved model if it proves to matter.
 12. **Community-level questions** the solved model can already pose: what happens to everyone's risk if more people test quarterly, use doxyPEP or take PrEP.
-13. **Fit γ and ε jointly**, with weights on the draws, once there are more gradient targets; γ may differ between the MSM and heterosexual systems.
+13. **WSW**: validation targets (STI incidence or prevalence by number of female partners), a US distribution of female partners per year, partners of both sexes (a bridge between the WSW and heterosexual systems instead of importing), and the full texts behind the assumed per-act and behaviour inputs (Xu 2010 for HSV-2 by partner sex, Schick 2012, Marrazzo 2005).
+14. **Fit γ and ε jointly**, with weights on the draws, once there are more gradient targets; γ may differ between the MSM and heterosexual systems.
 ''')
 
 

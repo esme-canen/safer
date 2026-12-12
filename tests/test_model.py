@@ -234,7 +234,7 @@ def test_hsv2_serology_correction(ds):
 
 def _bare(ds):
     """A disclosing strategy with no interventions at all."""
-    return ds.with_strategies({"bare": dict(base="ideal_1996_perfect", condoms={"vaginal": "none", "anal": "none", "oral": "none"})})
+    return ds.with_strategies({"bare": dict(base="ideal_1996_perfect", condoms={"vaginal": "none", "anal": "none", "oral": "none", "barrier": "none"})})
 
 
 def test_fractional_acts_are_per_encounter(ds):
@@ -346,7 +346,7 @@ def test_adherence_levels(ds):
     perfect for every pathogen, strictly more where condoms or PrEP matter; msm realistic condoms
     use the msm rows."""
     st = ds.config["strategies"]
-    assert st["ideal_2016_perfect"]["condoms"] == {"vaginal": "always", "anal": "always", "oral": "none"}
+    assert st["ideal_2016_perfect"]["condoms"] == {"vaginal": "always", "anal": "always", "oral": "none", "barrier": "none"}
     assert st["ideal_2016_realistic"]["condoms"]["vaginal"] == "realistic"
     assert st["ideal_2026_biomedical_perfect"]["prep"] == "oral_high_adherence"
     assert st["ideal_2026_biomedical_realistic"]["prep"] == "oral_typical"
@@ -483,6 +483,23 @@ def test_validate_rejects_bad_config(ds):
     i = bad2.match("per_act", "hiv", act="anal_receptive")
     bad2.rows[i] = dict(bad2.rows[i], sources="", basis="measured")
     assert any("needs a source" in e for e in bad2.validate())
+
+
+def test_subgroup_pool(ds):
+    """The wsw pool takes wsm's prevalence rows times its ratio row, and may not carry rows of
+    its own for an inherited parameter."""
+    import copy
+    m = Model(ds, Options(n_draws=200))
+    for k in ("chlamydia", "hpv9v", "syphilis", "hsv2"):
+        ratio = m.draws.get("subgroup_prevalence_ratio", k, "2016", "wsw")
+        np.testing.assert_allclose(m.observed_prevalence(k, "2016", "wsw"),
+                                   np.clip(m.observed_prevalence(k, "2016", "wsm") * ratio, 0, 1))
+    assert ds.match("screened_share", era="2016", population="wsw") == ds.match("screened_share", era="2016", population="wsm")
+    bad = copy.deepcopy(ds)
+    i = bad.match("prevalence", "hpv9v", "2016", "wsm")
+    bad.rows.append(dict(bad.rows[i], population="wsw"))
+    bad._by_param["prevalence"].append(len(bad.rows) - 1)
+    assert any("wsw" in e and "prevalence" in e for e in bad.validate())
 
 
 def test_overrides_replace_every_row(ds):

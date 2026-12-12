@@ -197,7 +197,7 @@ class Network:
     @staticmethod
     def _strategy(label, condoms, interval, doxypep, prep="none") -> dict:
         # vaccines: cohort = the era's coverage x efficacy, as in the strategy model's baseline
-        return dict(label=label, native_era=None, condoms={"vaginal": condoms, "anal": condoms, "oral": "none"},
+        return dict(label=label, native_era=None, condoms={"vaginal": condoms, "anal": condoms, "oral": "none", "barrier": "none"},
                     vaccines="cohort", testing_interval_days=interval, prep=prep, doxypep=doxypep)
 
     # ------------------------------------------------------------ who is in the system
@@ -331,7 +331,7 @@ class Network:
         g = self.g
         if k in CURABLE or k in HPV_TYPES:
             return self.model.partner_prevalence(k, era, pop, act=act)
-        prev = g("prevalence", k, era, pop)
+        prev = self.model.observed_prevalence(k, era, pop)
         if self.ds.match("serology_specificity", k, era, pop) is None:
             return prev
         fp = 1 - g("serology_specificity", k, era, pop)

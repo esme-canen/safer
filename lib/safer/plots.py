@@ -35,6 +35,10 @@ STRATEGY_COLORS = {
     "ideal_msm_1996": SLOTS[0],
     "ideal_msm_2006": SLOTS[1],
     "ideal_msm_2016": SLOTS[2],
+    # likewise the WSW decade ideals
+    "ideal_wsw_1996": SLOTS[0],
+    "ideal_wsw_2006": SLOTS[1],
+    "ideal_wsw_2016": SLOTS[2],
 }
 STRATEGY_LABELS = {
     "none": "No prevention",
@@ -46,6 +50,9 @@ STRATEGY_LABELS = {
     "ideal_msm_1996": "1996 MSM ideal: condoms + HBV vaccine",
     "ideal_msm_2006": "2006 MSM ideal: + 6-monthly testing",
     "ideal_msm_2016": "2016 MSM ideal: + HPV vaccine, PrEP, quarterly testing",
+    "ideal_wsw_1996": "1996 WSW ideal: a sexual-health conversation",
+    "ideal_wsw_2006": "2006 WSW ideal: + HBV vaccine, yearly testing",
+    "ideal_wsw_2016": "2016 WSW ideal: + HPV vaccine",
 }
 PATHOGEN_LABELS = {
     "hiv": "HIV", "chlamydia": "Chlamydia", "gonorrhea": "Gonorrhea", "trichomoniasis": "Trichomoniasis",
@@ -61,6 +68,7 @@ PROFILE_LABELS = {
     "receptive_anal": "Receptive anal (partners from the MSM pool)",
     "insertive_anal": "Insertive anal (partners from the MSM pool)",
     "versatile_anal": "Versatile anal (partners from the MSM pool)",
+    "wsw": "Sex between women (partners from the WSW pool)",
 }
 PROFILE_SHORT = {
     "receptive_vaginal": "Receptive vaginal (MSW pool)",
@@ -68,6 +76,7 @@ PROFILE_SHORT = {
     "receptive_anal": "Receptive anal (MSM pool)",
     "insertive_anal": "Insertive anal (MSM pool)",
     "versatile_anal": "Versatile anal (MSM pool)",
+    "wsw": "Sex between women (WSW pool)",
 }
 
 
