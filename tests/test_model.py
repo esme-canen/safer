@@ -31,6 +31,29 @@ def test_draws_are_stable_per_row(ds):
     assert np.array_equal(x, y)
 
 
+def test_cell_runs_and_shared_caches(ds):
+    """A run of a few cells equals those cells of a full run; the caches shared between models
+    separate seeds and encounter distributions; shared arrays are read-only."""
+    full = Model(ds, Options(n_draws=500)).run(eras=["2026"])
+    some = [c for c in full.results if c.strategy.startswith("ideal_2026_biomedical_condoms")]
+    part = Model(ds, Options(n_draws=500)).run(cells=some)
+    assert set(part.results) == set(some)
+    for c in some:
+        for k in ("qaly", "p_any", "untreated_days"):
+            assert np.array_equal(full.metrics(c, 5)[k], part.metrics(c, 5)[k])
+    other = Model(ds, Options(n_draws=500, seed=2)).run(cells=some[:1])
+    assert not np.array_equal(other.metrics(some[0], 5)["qaly"], full.metrics(some[0], 5)["qaly"])
+    e3 = Model(ds, Options(n_draws=500)).condom_act_effectiveness("gonorrhea", "vaginal_receptive")
+    e5 = Model(ds, Options(n_draws=500, acts_median=5)).condom_act_effectiveness("gonorrhea", "vaginal_receptive")
+    assert not np.array_equal(e3, e5)
+    with pytest.raises(ValueError):
+        e3[0] = 0
+    with pytest.raises(ValueError):
+        Draws(ds, n=500).get("per_act", "hiv", act="vaginal_receptive")[0] = 0
+    with pytest.raises(ValueError):
+        Model(ds, Options(n_draws=500)).run(cells=some, eras=["2026"])
+
+
 def test_lhs_covers_strata(ds):
     d = Draws(ds, n=1000, seed=3, lhs=True)
     u = d._uniform(0)

@@ -23,7 +23,9 @@ Supporting code and data:
 ```bash
 /opt/homebrew/bin/python3.13 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/python -m pytest
-.venv/bin/python scripts/make_strategy_notebook.py --execute   # regenerate and run the strategy notebook (~3 min)
-.venv/bin/python scripts/make_network_notebook.py --execute    # regenerate and run the network notebook (~4 min)
+.venv/bin/python scripts/make_notebooks.py --execute           # regenerate and run both notebooks in parallel (~4 min)
+.venv/bin/python scripts/make_strategy_notebook.py --execute   # regenerate and run the strategy notebook (~4 min)
+.venv/bin/python scripts/make_network_notebook.py --execute    # regenerate and run the network notebook (~2.5 min)
+# --text-only: markdown changes only, keeps outputs; --quick: a fast check into *.quick.ipynb (not committed); any of these work with make_notebooks.py
 .venv/bin/jupyter lab prevention_strategy.ipynb network.ipynb
 ```

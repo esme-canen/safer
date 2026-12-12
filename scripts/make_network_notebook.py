@@ -2,11 +2,12 @@
 
 The notebook is generated: edit this file, not the .ipynb, then regenerate and execute:
 
-    .venv/bin/python scripts/make_network_notebook.py            # write network.ipynb without outputs
-    .venv/bin/python scripts/make_network_notebook.py --execute  # ... and execute it in place (~4 min)
+    .venv/bin/python scripts/make_network_notebook.py              # write network.ipynb without outputs
+    .venv/bin/python scripts/make_network_notebook.py --execute    # ... and execute it in place (~2.5 min)
+    .venv/bin/python scripts/make_network_notebook.py --text-only  # markdown changes only: keep the outputs (seconds)
+    .venv/bin/python scripts/make_network_notebook.py --quick      # check a change: network.quick.ipynb, 300 draws (~1 min)
 
-For a quick look while editing, SAFER_NET_DRAWS=400 in the environment runs it with fewer
-parameter draws; the committed notebook uses the default (4,000).
+SAFER_NET_DRAWS sets the draw count for any run; the committed notebook uses the default (4,000).
 
 The "Findings so far" cell is hand-written from the notebook's own outputs: update it here when
 results move.
@@ -37,7 +38,7 @@ md(r'''
 ''')
 
 md(r'''
-## Findings so far (dataset v0.19, default seed)
+## Findings so far (dataset v0.20, default seed)
 
 *Every number below comes from a cell of this notebook; the table it comes from is cited.*
 
@@ -68,7 +69,7 @@ Medians with 90% intervals over parameter draws unless stated. Risk is given as 
 
 5. **Who your partners are matters at least as much as how many** (Table 7.1: expected infections except HPV relative to the usual mix of partners, for someone with 5 new partners a year).
    - *Their partner count.* MSM: 0.48 (0.32–0.66) if every partner has 0–1 new partners a year, 1.39 (1.02–1.97) if every partner has 50 or more. Women: 0.47 (0.22–0.68) to 2.16 (1.70–2.97). Men: 0.56 (0.29–0.78) to 2.28 (1.67–3.42).
-   - *Their routine.* MSM: partners with no routine testing 1.64 (1.47–1.90); partners in quarterly care 0.39 (0.30–0.50); with doxyPEP as well 0.17 (0.12–0.25). In QALYs the spread is wider, 1.92 (1.68–2.23) against 0.28 (0.21–0.39), because undiagnosed HIV sits with partners who do not test: 27% (23%–31%) of men with HIV and no routine testing are unaware of it, against 1% of those in quarterly care (Table 4.4). Heterosexual: partners who test yearly 0.63 (0.51–0.75) for women and 0.56 (0.44–0.69) for men.
+   - *Their routine.* MSM: partners with no routine testing 1.64 (1.47–1.90); partners in quarterly care 0.39 (0.30–0.50); with doxyPEP as well 0.17 (0.12–0.25). In QALYs the spread is wider, 1.92 (1.68–2.23) against 0.28 (0.20–0.39), because undiagnosed HIV sits with partners who do not test: 27% (23%–31%) of men with HIV and no routine testing are unaware of it, against 1% of those in quarterly care (Table 4.4). Heterosexual: partners who test yearly 0.63 (0.51–0.75) for women and 0.56 (0.44–0.69) for men.
    - *Their last negative test* (chlamydia, gonorrhea, syphilis, trichomoniasis, HIV). Seven days ago: 0.17 (0.14–0.21) for MSM, 0.21 (0.16–0.28) for women, 0.13 (0.09–0.17) for men. Ninety days ago: 0.60 (0.49–0.71), 0.60 (0.48–0.72), 0.41 (0.32–0.52). A year ago: 0.85 (0.72–0.93), 0.79 (0.66–0.91), 0.79 (0.67–0.89). A recent test is worth a lot and wears off within a year.
    - *What a test does not cover.* With every partner tested a week ago, the chance of at least one infection of any kind is still 49% (39%–60%) for MSM, 27% (18%–41%) for women and 29% (20%–43%) for men: HPV, and some HSV-2. For men, whose QALY loss is mostly HPV and HSV-2, partners' recent tests lower QALYs lost only to 0.78 (0.65–0.87).
 
@@ -116,13 +117,15 @@ from IPython.display import display
 
 from safer import Dataset, analysis, plots
 from safer.network import Network, NetOptions
-from safer.abm import simulate, refit, AbmOptions
+from safer.abm import simulate, refit, run_parallel, AbmOptions
 from safer.plots import PATHOGEN_LABELS, PATHOGEN_COLORS, SLOTS, MUTED, INK
 
 plots.style()
 pd.set_option("display.width", 220, "display.max_columns", 40, "display.max_colwidth", 80, "display.float_format", "{:.3g}".format)
 
-N_DRAWS = int(os.environ.get("SAFER_NET_DRAWS", 4000))
+QUICK = os.environ.get("SAFER_QUICK") == "1"              # --quick: fewer draws, smaller simulations; never committed
+N_DRAWS = int(os.environ.get("SAFER_NET_DRAWS", 300 if QUICK else 4000))
+ABM_SCALE = 0.25 if QUICK else 1.0                         # people simulated, as a share of the committed run's
 ERA = "2026"
 ds = Dataset.load()
 nw = Network(ds, NetOptions(n_draws=N_DRAWS))
@@ -238,7 +241,7 @@ def him_slope(table, col):
 GRID = np.round(np.arange(0.10, 0.5001, 0.025), 3)
 scan, hr_at = [], {}
 for gam in list(GRID) + [0.7, 1.0]:
-    n2 = Network(ds, NetOptions(n_draws=300, elasticity=float(gam)))
+    n2 = Network(ds, NetOptions(n_draws=min(N_DRAWS, 300), elasticity=float(gam)))
     prepx = n2.solve("msm", "2016").validate("prepx")
     het = n2.solve("het", "2016")
     natsal = het.validate("natsal3")
@@ -741,29 +744,35 @@ Calibrated prevalence sits close to the threshold where an infection can only ju
 
 code(r'''
 t0 = time.time()
-rows = []
+# the simulations run in parallel, one per process (abm.run_parallel); each seeds its own random
+# stream, so the results are the same as running them in turn
 far = Network(ds, NetOptions(n_draws=8, elasticity=1.0, calibrate=False))
-for system, k in [("msm", "gonorrhea"), ("het", "chlamydia")]:
-    eq = far.solve(system, ERA)
-    r = simulate(eq, k, 0, AbmOptions(population=20000, years=20, burn_in=8, dt_days=3.5))
+FAR = [("msm", "gonorrhea"), ("het", "chlamydia")]
+far_calls = [(simulate, (far.solve(system, ERA), k, 0, AbmOptions(population=int(20000 * ABM_SCALE), years=20, burn_in=8, dt_days=3.5)), {}) for system, k in FAR]
+
+eq, k = eqs_one[("msm", ERA)], "gonorrhea"      # the simulation scales partnership rates by one multiplier, so it checks the single-κ model
+d = int(np.argsort(eq.kappa[k])[len(eq.kappa[k]) // 2])          # the draw with the median κ
+base = dict(population=int(30000 * ABM_SCALE), years=40, burn_in=15)
+VARIANTS = [("as the model assumes", AbmOptions(**base)),
+            ("encounters a week apart", AbmOptions(**base, spacing_days=7)),
+            ("whole-person treatment", AbmOptions(**base, treat_all_sites=True))]
+# the re-fits go first: each is a chain of simulations, the longest path through this cell
+calls = [(refit, (eq, k, d, opt), {}) for _, opt in VARIANTS] + far_calls + [(simulate, (eq, k, d, opt), {}) for _, opt in VARIANTS]
+results = run_parallel(calls)
+refit_res, far_res, same_res = results[:len(VARIANTS)], results[len(VARIANTS):len(VARIANTS) + len(FAR)], results[len(VARIANTS) + len(FAR):]
+
+rows = []
+for (system, k_far), r in zip(FAR, far_res):
     for row in r[r.cls == "all"].itertuples():
-        rows.append({"system": net["systems"][system]["label"], "infection": PATHOGEN_LABELS[k], "who": SIDE[(system, row.side)], "site": row.site,
+        rows.append({"system": net["systems"][system]["label"], "infection": PATHOGEN_LABELS[k_far], "who": SIDE[(system, row.side)], "site": row.site,
                      "solved": f"{row.equilibrium:.2%}", "simulated": f"{row.simulated:.2%}", "simulated ÷ solved": row.simulated / row.equilibrium})
 display(pd.DataFrame(rows).set_index(["system", "infection", "who", "site"]).style.format({"simulated ÷ solved": "{:.2f}"}).set_caption(
     "Table 10.1. Verification far from threshold (γ = 1, κ = 1, one parameter draw): population prevalence, solved vs simulated "
     "(20,000 people per side, 12 years after an 8-year run-in)."))
 
-eq, k = eqs_one[("msm", ERA)], "gonorrhea"      # the simulation scales partnership rates by one multiplier, so it checks the single-κ model
-d = int(np.argsort(eq.kappa[k])[len(eq.kappa[k]) // 2])          # the draw with the median κ
-base = dict(population=30000, years=40, burn_in=15)
-VARIANTS = [("as the model assumes", AbmOptions(**base)),
-            ("encounters a week apart", AbmOptions(**base, spacing_days=7)),
-            ("whole-person treatment", AbmOptions(**base, treat_all_sites=True))]
 rows = []
-for label, opt in VARIANTS:
-    same = simulate(eq, k, d, opt)
+for (label, opt), same, (factor, r, slope) in zip(VARIANTS, same_res, refit_res):
     tot = same[same.cls == "all"]
-    factor, r, slope = refit(eq, k, d, opt)
     rtot = r[r.cls == "all"]
     pop = rtot.simulated.sum() / rtot.equilibrium.sum()
     g = r[r.cls != "all"].groupby("cls", sort=False)[["simulated", "equilibrium"]].sum()
@@ -793,7 +802,7 @@ md(r'''
 - **PrEP in the population** is oral, at typical adherence, for everyone in quarterly care and nobody else.
 - **Diagnosed partners.** A person in §6–§8 is assumed to ask, and partners who know they carry HIV, HSV-2 or hepatitis B are assumed to say so. Someone who does not ask faces more HSV-2 risk than shown.
 - **Partnerships are instantaneous** in the solved model. The simulation shows that partnership timing changes how much transmission the inputs produce by a large factor, which the calibration absorbs, and tilts the class pattern somewhat (§10).
-- **κ has no clean reading.** It is a fitted constant, about 3–9 for the curable infections, sensitive to γ and to structure (Table 4.1, §10). Per-partnership risk for one new partner is therefore several times the strategy notebook's, and the two notebooks' absolute levels should not be mixed.
+- **κ has no clean reading.** It is a fitted constant, about 4–9 for the curable infections, sensitive to γ and to structure (Table 4.1, §10). Per-partnership risk for one new partner is therefore several times the strategy notebook's, and the two notebooks' absolute levels should not be mixed.
 - **The populations sit close to the point where an infection can only just sustain itself**, as any model calibrated to prevalence of a few percent does. Prevalence then responds more than tenfold to small changes in transmission (Table 10.2), so the model would predict large community effects from modest changes in behaviour. That is untested.
 - **The MSM survey is a venue sample** and probably over-represents men with many partners, but its prevalence is applied to all MSM, including the 38% with at most one new partner a year. Absolute risk for MSM with few partners is probably too high. Weighting the model's classes the way a venue survey would sample them was tried and changes the fit little (Table 5.3); the size of the over-sampling is not known.
 - **Behaviour by activity class is mostly assumed**: screening shares, the PrEP-style quarterly share, doxyPEP uptake and the screening gradient are grade X or C.

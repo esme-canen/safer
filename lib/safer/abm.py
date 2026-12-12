@@ -24,6 +24,9 @@ the strategy model's (1 - efficacy) x P(site infected) in expectation.
 
 from __future__ import annotations
 
+import multiprocessing as mp
+import os
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -110,6 +113,14 @@ def simulate(eq: Equilibrium, k: str, draw: int, opt: AbmOptions = AbmOptions(),
         end[s] = np.where(inf[s], rng.exponential(nat[s]["dur"], (N, X)), 0.0)
         screenable[s] = ~sym
     micro = {s: _micro(eq, k, s, d) for s in sides}
+    # per-encounter log-escape tables by (recipient behaviour, partner behaviour): the pair's mean
+    # condom use and the recipient's doxyPEP pick the entry of `micro`
+    pair_L = {}
+    for s in sides:
+        s2 = st.partner[s]
+        tab = [[micro[s][((_condoms(eq.net, b) + _condoms(eq.net, b2)) / 2, eq.net["behaviours"][b]["doxypep"])][:2]
+                for b2 in st.behaviours[s2]] for b in st.behaviours[s]]
+        pair_L[s] = (np.array([[t[0] for t in row] for row in tab]), np.array([[t[1] for t in row] for row in tab]))
     members = {s: [np.flatnonzero(cls[s] == a) for a in range(A)] for s in sides}
 
     def infect(s, who, x, t):
@@ -135,16 +146,10 @@ def simulate(eq: Equilibrium, k: str, draw: int, opt: AbmOptions = AbmOptions(),
         if len(r) == 0:
             return
         X = len(eq.comps[k][sr])
-        bq_names, br_names = st.behaviours[sq], st.behaviours[sr]
-        expo = np.zeros((len(r), X))
-        for bi, b in enumerate(br_names):
-            for b2i, b2 in enumerate(bq_names):
-                sel = np.flatnonzero((beh[sr][r] == bi) & (beh[sq][qq] == b2i))
-                if len(sel) == 0:
-                    continue
-                Lm, Lg, _, _ = micro[sr][((_condoms(eq.net, b) + _condoms(eq.net, b2)) / 2, eq.net["behaviours"][b]["doxypep"])]
-                L = Lm[None] + np.einsum("mg,gxj->mxj", masks[sel].astype(float), Lg)     # (m, X, J)
-                expo[sel] = np.einsum("mxj,mj->mx", L, src_inf[sel].astype(float))
+        LM, LG = pair_L[sr]
+        br, bq = beh[sr][r], beh[sq][qq]
+        L = LM[br, bq] + np.einsum("mg,mgxj->mxj", masks.astype(float), LG[br, bq])     # (m, X, J)
+        expo = np.einsum("mxj,mj->mx", L, src_inf.astype(float))
         p = -np.expm1(n_enc[:, None] * expo)
         hit = (rng.random((len(r), X)) < p) & ~prot & ~inf[sr][r]
         for x in range(X):
@@ -277,3 +282,18 @@ def refit(eq: Equilibrium, k: str, draw: int, opt: AbmOptions = AbmOptions(), it
     root = float(np.clip(-intercept / slope, min(e[0] for e in near), max(e[0] for e in near))) if slope > 0 else (lo + hi) / 2
     final = simulate(eq, k, draw, replace(opt, seed=opt.seed + 1), float(np.exp(root)))
     return float(np.exp(root)), final, float(slope)
+
+
+def run_parallel(calls: list, workers: int | None = None) -> list:
+    """Run independent simulations in separate processes and return their results in order.
+
+    `calls` is a list of (function, args, kwargs), e.g. (simulate, (eq, k, d, opt), {}). Each
+    simulation seeds its own random stream from its options and draw, so the results are the
+    same as running the calls one after another. SAFER_ABM_WORKERS sets the number of
+    processes (1 runs everything in this process)."""
+    workers = workers or int(os.environ.get("SAFER_ABM_WORKERS", 0)) or min(len(calls), os.cpu_count() or 1)
+    if workers <= 1:
+        return [f(*a, **kw) for f, a, kw in calls]
+    with ProcessPoolExecutor(max_workers=workers, mp_context=mp.get_context("spawn")) as ex:
+        futures = [ex.submit(f, *a, **kw) for f, a, kw in calls]
+        return [fu.result() for fu in futures]

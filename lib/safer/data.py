@@ -523,6 +523,9 @@ def _stable_seed(*parts: str) -> int:
     return int.from_bytes(hashlib.sha256("\x1f".join(parts).encode()).digest()[:8], "little")
 
 
+_ROW_CACHE: dict[tuple, np.ndarray] = {}   # Draws.row results, keyed by row contents and sampling settings
+
+
 class Draws:
     """Parameter-uncertainty draws, one array of length ``n`` per dataset row.
 
@@ -558,9 +561,21 @@ class Draws:
             u = rng.random(self.n)
         return np.clip(u, 1e-12, 1 - 1e-12)
 
+    def _cache_key(self, i: int) -> tuple:
+        r = self.ds.rows[i]
+        return (self.seed, self.n, self.lhs, self.era_coupling, r["param_id"],
+                *(r[k] for k in KEY_FIELDS), r["dist"], r["low"], r["mode"], r["high"])
+
     def row(self, i: int) -> np.ndarray:
         if i not in self.used:
-            self.used[i] = _inverse_cdf(self.ds.rows[i], self._uniform(i))
+            # A row's draws depend only on its contents and the sampling settings, so they are shared
+            # by every Draws object (variant models re-use them instead of recomputing the inverse CDF).
+            k = self._cache_key(i)
+            if k not in _ROW_CACHE:
+                x = _inverse_cdf(self.ds.rows[i], self._uniform(i))
+                x.flags.writeable = False          # shared between models: never modify in place
+                _ROW_CACHE[k] = x
+            self.used[i] = _ROW_CACHE[k]
         return self.used[i]
 
     def get(self, pid, pathogen="all", era="all", population="all", host="all", act="all") -> np.ndarray:

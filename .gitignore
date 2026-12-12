@@ -228,3 +228,6 @@ __marimo__/
 safer-dataset/cache/
 safer-dataset/incoming-papers/
 .DS_Store
+
+# quick notebook runs (scripts/nbgen.py --quick): never committed
+*.quick.ipynb

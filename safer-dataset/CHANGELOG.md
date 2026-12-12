@@ -2,6 +2,13 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.20
+
+This version checks five rows against full texts the project owner supplied (Delaney 2017, Fanfair 2013, Niccolai 2005, Platt 1983), which until now had been checked against their PubMed abstracts only. Every figure quoted from them was right.
+- **HIV test window** (`hiv_test_window_days`): the paper's Table 3 gives the median for laboratory antigen/antibody tests, 17.8 days (interquartile range 13.0–23.6), which the abstract does not. The row is now a lognormal fitted to that median and range (7.5 / 17.8 / 42.4 days at the 2.5th / 50th / 97.5th percentiles), grade B; it was a PERT 10/18/44 with an assumed mode, grade C. Only the network model reads it, for partners who tested negative recently; its effect on results is small.
+- **Notes only**: HSV-2 undiagnosed fraction (Fanfair's figures are for non-Hispanic black and white people combined, with confidence intervals and the two intermediate survey periods); gonorrhea per act, male to female (Platt's 6 of 7 and 7 of 7 after two and more exposures, and the classification that biases the one-exposure figure upward); chlamydia condom effectiveness (Niccolai's counts, 4 of 30 against 42 of 122).
+- **HSV-2 prevalent years per infection**: Spicknall 2021 has no open copy, so its figures are now checked against the CDC overview of the same 2018 estimates (new source `kreisel2021_sti`, Kreisel 2021, open in PubMed Central). Its Tables 2 and 3 give 18.6 million (quartiles 18.1–19.0 million) prevalent and 572,000 (479,000–673,000) incident infections, as the row had them, for ages 15–49 (the note had said 18–49). The value is unchanged.
+
 ## v0.19
 
 This version adds the inputs the network model needs for the infections a course of treatment does not end (HPV, HSV-2, HIV, hepatitis B), so that it covers all nine. Nothing the strategy model reads has changed.

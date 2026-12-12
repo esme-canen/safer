@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.19)
+# Safer — STI risk parameter dataset (v0.20)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -14,7 +14,7 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 |---|---|
 | `CHANGELOG.md` | What each dataset version changed, newest first |
 | `data/parameters.csv` | 388 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 159 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
+| `data/sources.csv` | 160 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
 | `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `data/network.yaml` | Network model configuration: systems and sides, which infections each system has (by site, or imported), activity classes, behaviour types, validation cohorts (v0.13; all nine infections since v0.19) |
@@ -165,8 +165,8 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 | Grade | Meaning | Rows |
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 45 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 78 |
-| C | Weak, old, single-site, derived or extrapolated | 123 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 79 |
+| C | Weak, old, single-site, derived or extrapolated | 122 |
 | X | Our conjecture or a scenario choice | 142 |
 
 The `basis` column says how each value was obtained:

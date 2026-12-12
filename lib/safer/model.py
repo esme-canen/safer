@@ -46,6 +46,7 @@ sites' shares of expected infections from `per_partner_risk_by_site`.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from itertools import product
 from typing import NamedTuple
@@ -58,6 +59,10 @@ from .data import Dataset, Draws, lognormal_params
 CURABLE = ("gonorrhea", "chlamydia", "syphilis", "trichomoniasis")
 HPV = "hpv9v"                       # the vaccine-covered types; the vaccine acts on this pathogen only
 HPV_TYPES = ("hpv9v", "hpv_other")  # all HPV pathogens, excluded together from p_any_ex_hpv
+# Per-act condom effectiveness converted from per-person rows, shared by every Model whose draws and
+# encounter distribution are the same (the conversion is a bisection per draw, and variant models repeat it).
+_CONDOM_CACHE: dict[tuple, np.ndarray] = {}
+
 INTERVENTION_ERA = "2026"   # efficacy of PrEP/doxyPEP products is that of the product as it exists today
 
 
@@ -331,6 +336,14 @@ class Model:
             return e
         a = np.clip(g("per_act", pathogen, act=act), 0, 1 - 1e-12)[:, None]          # (D, 1)
         n, w = self.n_nodes, self.n_weights                                            # (1,K)|(D,1), (K,)|(1,)
+        gkey = None
+        if not {"per_act", "condom_effectiveness"} & set(self.draws.overrides):
+            digest = lambda x: hashlib.sha1(np.ascontiguousarray(x).tobytes() + str(x.shape).encode()).hexdigest()
+            gkey = (self.draws._cache_key(i), self.draws._cache_key(self.ds.match("per_act", pathogen, act=act)),
+                    digest(n), digest(w))
+            if gkey in _CONDOM_CACHE:
+                cache[key] = _CONDOM_CACHE[gkey]
+                return cache[key]
 
         def f(x):   # per-partner risk given an infected partner, with per-act multiplier x on this act alone
             return (-np.expm1(np.log1p(-np.clip(x * a, 0, 1 - 1e-12)) * n)) @ w
@@ -342,6 +355,9 @@ class Model:
             hi = np.where(too_high, mid, hi)
             lo = np.where(too_high, lo, mid)
         cache[key] = np.clip(1 - (lo + hi) / 2, 0, 1)
+        if gkey is not None:
+            cache[key].flags.writeable = False
+            _CONDOM_CACHE[gkey] = cache[key]
         return cache[key]
 
     def per_act_prob(self, pathogen, era, pool, strategy, act, mult, condom_use_scale: float = 1.0) -> np.ndarray:
@@ -620,10 +636,14 @@ class Model:
             cache[(era, host)] = np.stack([g("qaly_loss_per_infection", k, era, host=host) for k in self.pathogens])
         return cache[(era, host)]
 
-    def run(self, **kw) -> "Run":
+    def run(self, cells=None, **kw) -> "Run":
+        """Evaluate a grid of cells (`eras`, `strategies`, `scenarios`, `native_only`, as in
+        `cells()`), or exactly the `cells` given. Every cell uses the same draws, so a run of a
+        few cells is paired with a full run of the same model."""
+        if cells is not None and kw:
+            raise ValueError("give either cells or grid arguments, not both")
         results = {}
-        g = self.draws.get
-        for c in self.cells(**kw):
+        for c in (self.cells(**kw) if cells is None else cells):
             host = self.cfg["act_profiles"][c.profile]["host"]
             interval = self.cfg["strategies"][c.strategy]["testing_interval_days"]
             risks = {k: self.per_partner_risk_by_site(k, c.era, c.profile, c.pool, c.strategy) for k in self.pathogens}

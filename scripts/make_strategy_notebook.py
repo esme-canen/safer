@@ -2,10 +2,12 @@
 
 The notebook is generated: edit this file, not the .ipynb, then regenerate and execute:
 
-    .venv/bin/python scripts/make_strategy_notebook.py            # write prevention_strategy.ipynb without outputs
-    .venv/bin/python scripts/make_strategy_notebook.py --execute  # ... and execute it in place (~3 min)
+    .venv/bin/python scripts/make_strategy_notebook.py              # write prevention_strategy.ipynb without outputs
+    .venv/bin/python scripts/make_strategy_notebook.py --execute    # ... and execute it in place (~4 min)
+    .venv/bin/python scripts/make_strategy_notebook.py --text-only  # markdown changes only: keep the outputs (seconds)
+    .venv/bin/python scripts/make_strategy_notebook.py --quick      # check a change: prevention_strategy.quick.ipynb, 2,000 draws (~1 min)
 
-The network model has its own notebook and generator (make_network_notebook.py).
+The network model has its own notebook and generator (make_network_notebook.py); make_notebooks.py runs both at once.
 
 The "Findings so far" cell is hand-written from the notebook's own outputs: update it here when
 results move.
@@ -85,7 +87,7 @@ QALY losses are discounted lifetime values per infection, fixed per pathogen and
 ''')
 
 code(r'''
-import sys, pathlib, time
+import os, sys, pathlib, time
 sys.path.insert(0, str(pathlib.Path.cwd() / "lib"))
 
 import numpy as np
@@ -94,7 +96,7 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 from IPython.display import display, Markdown
 
-from safer import Dataset, Model, Options, METRIC_LABELS, SHORT_LABELS
+from safer import Dataset, Model, Options, Cell, METRIC_LABELS, SHORT_LABELS
 from safer import analysis, plots
 from safer.plots import strategy_label, PROFILE_LABELS, PROFILE_SHORT, PATHOGEN_LABELS
 
@@ -102,12 +104,18 @@ plots.style()
 pd.set_option("display.width", 200, "display.max_columns", 40, "display.float_format", "{:.4g}".format)
 
 PARTNERS = 5   # headline partner count; the grid also has 2 and 15
+QUICK = os.environ.get("SAFER_QUICK") == "1"   # --quick: fewer draws; never committed
+N_DRAWS = 2_000 if QUICK else 20_000
+
+def Opts(**kw):
+    """Model options at this notebook's draw count. Every run uses the same count and seed, so runs are paired."""
+    return Options(**{"n_draws": N_DRAWS, **kw})
 ds = Dataset.load()
 print(f"dataset: {ds.root.relative_to(pathlib.Path.cwd())}  ({len(ds.rows)} rows, {len(ds.sources)} sources) — validation passed")
 ''')
 
 md(r'''
-## Findings so far (dataset v0.19, default seed)
+## Findings so far (dataset v0.20, default seed)
 
 *Every number below comes from a cell of this notebook; the table it comes from is cited. Re-check them whenever the dataset changes.*
 
@@ -183,7 +191,7 @@ Grid: 5 scenarios × 4 eras × every strategy, at 20,000 parameter draws. All ce
 
 code(r'''
 t = time.time()
-model = Model(ds, Options(n_draws=20_000))
+model = Model(ds, Opts())
 run = model.run()
 SCENARIOS = model.scenarios()
 print(f"{len(run.results)} cells in {time.time() - t:.1f}s; {len(model.draws.used)} dataset rows sampled")
@@ -204,6 +212,14 @@ def decade_cells(prof, pool, adherence="perfect"):
 
 def native_order(d):
     return d.sort_values(["era", "strategy"], key=lambda s: s if s.name == "era" else s.map(STRATEGY_POS))
+
+def picks(*pairs, scenarios=None):
+    # The cells a variant run needs: (era, strategy) pairs in every scenario, where the strategy may be
+    # a function of the pool. A variant computes only these; the draws are the same, so it stays paired with `run`.
+    return [Cell(prof, pool, e, s(pool) if callable(s) else s)
+            for prof, pool in (scenarios or SCENARIOS) for e, s in pairs]
+
+HEADLINE = picks(("2016", lambda pool: ideal(pool, "2016")), ("2026", BIO))   # what most variant runs compare
 ''')
 
 md(r'''
@@ -427,8 +443,8 @@ Rows that are blank have no risk to share: trichomoniasis is transmitted only by
 ''')
 code(r'''
 # Re-run the 2016 and 2026 native cells without oral sex; paired with `run` (same seed, same row streams)
-no_oral = Model(ds, Options(n_draws=20_000, overrides={"p_partnership_includes_oral": 0.0})).run(
-    eras=["2016", "2026"], native_only=True)
+no_oral = Model(ds, Opts(overrides={"p_partnership_includes_oral": 0.0})).run(cells=picks(
+    ("2026", "none"), ("2016", lambda pool: ideal(pool, "2016")), ("2026", BIO), ("2026", BIOC)))
 
 def oral_shares(prof, pool, era, strategy):
     a = run.metrics(run.cell(prof, era, strategy, pool), PARTNERS)
@@ -558,7 +574,7 @@ display(cmp[["profile", "comparison", "metric", "ratio_median", "ratio_p05", "ra
 
 # Interval width: between-partner variability vs the reference model's shared act count (the "Both" claim)
 widths = []
-alt_acts = Model(ds, Options(acts="uncertainty", min_acts=0)).run(eras=["2016", "2026"], native_only=True)
+alt_acts = Model(ds, Opts(acts="uncertainty", min_acts=0)).run(cells=HEADLINE)
 for prof, pool in SCENARIOS:
     for e, st in [("2016", ideal(pool, "2016")), ("2026", BIO)]:
         for m in ("qaly", "p_any_ex_hpv"):
@@ -694,7 +710,7 @@ vaccine_variants = {
 }
 rows_ = []
 for name, kw in vaccine_variants.items():
-    r = run if not kw else Model(ds, Options(**kw)).run(eras=["2016", "2026"], native_only=True)   # same draw count and seed: paired with `run`
+    r = run if not kw else Model(ds, Opts(**kw)).run(cells=HEADLINE)   # same draw count and seed: paired with `run`
     for prof, pool in SCENARIOS:
         for e, s in [("2016", ideal(pool, "2016")), ("2026", BIO)]:
             m = r.metrics(r.cell(prof, e, s, pool), PARTNERS)
@@ -721,10 +737,10 @@ variants = {
     "2026_bio_no_doxypep": dict(base=BIO, doxypep=False),
     "2026_bio_realistic_lenacapavir": dict(base="ideal_2026_biomedical_realistic", prep="lenacapavir"),
 }
-mv = Model(ds.with_strategies(variants), Options())
-rv = mv.run(eras=["2016", "2026"], native_only=True)
+mv = Model(ds.with_strategies(variants), Opts())
 bases = {"msm_2016_no_prep": ("2016", "ideal_msm_2016_perfect"), "2026_bio_lenacapavir": ("2026", BIO),
          "2026_bio_no_doxypep": ("2026", BIO), "2026_bio_realistic_lenacapavir": ("2026", "ideal_2026_biomedical_realistic")}
+rv = mv.run(cells=[c for c in picks(*((e, v) for v, (e, _) in bases.items())) if mv.native(c.strategy, c.era, c.pool)])
 rows_ = []
 for prof, pool in SCENARIOS:
     for v, (e, base) in bases.items():
@@ -752,10 +768,10 @@ code(r'''
 structural = {
     "default": run,
     "acts as uncertainty": alt_acts,
-    "acts median 2": Model(ds, Options(acts_median=2)).run(eras=["2016", "2026"], native_only=True),
-    "acts median 5": Model(ds, Options(acts_median=5)).run(eras=["2016", "2026"], native_only=True),
-    "independent eras": Model(ds, Options(era_coupling="independent")).run(eras=["2016", "2026"], native_only=True),
-    "known-positive excluded everywhere": Model(ds, Options(status_disclosure="always")).run(eras=["2016", "2026"], native_only=True),
+    "acts median 2": Model(ds, Opts(acts_median=2)).run(cells=HEADLINE),
+    "acts median 5": Model(ds, Opts(acts_median=5)).run(cells=HEADLINE),
+    "independent eras": Model(ds, Opts(era_coupling="independent")).run(cells=HEADLINE),
+    "known-positive excluded everywhere": Model(ds, Opts(status_disclosure="always")).run(cells=HEADLINE + picks(("2026", "none"))),
 }
 rows_ = []
 def compare(name, r, prof, pool, m_in, m_out=None):
@@ -798,7 +814,7 @@ if ref_path.exists():
     ref = pd.read_csv(ref_path, dtype={"era": str})
     hetero = [sc for sc in SCENARIOS if sc[1] in ("msw", "wsm")]
     ref_pathogens = ("hiv", "hsv2", "gonorrhea", "chlamydia", "syphilis", "trichomoniasis", "hpv9v", "hbv")  # the reference model's list
-    s_ref = Model(ds, Options(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True,
+    s_ref = Model(ds, Opts(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True,
                               pathogens=ref_pathogens, status_disclosure="always")).run(scenarios=hetero).summary(
         metrics=("p_any", "p_any_ex_hpv", "qaly"))
     mm = s_ref.merge(ref, on=["profile", "era", "strategy", "partners"], suffixes=("", "_ref"))
@@ -809,7 +825,7 @@ if ref_path.exists():
 ''')
 
 code(r'''
-alt = Model(ds, Options(seed=7)).run(eras=["2016", "2026"], native_only=True)
+alt = Model(ds, Opts(seed=7)).run(cells=HEADLINE)
 rows_ = []
 for prof, pool in SCENARIOS:
     for e, s in [("2016", ideal(pool, "2016")), ("2026", BIO)]:
@@ -834,7 +850,7 @@ The strategy chosen for each cohort is the closest available one at *realistic* 
 
 code(r'''
 val_ds = ds.with_strategies({"prep_quarterly_realistic": dict(base="ideal_2026_biomedical_realistic", doxypep=False)})
-vm = Model(val_ds, Options())
+vm = Model(val_ds, Opts())
 targets = [
     dict(cohort="PrEPX 2016-18: MSM on PrEP, quarterly testing", profile="versatile_anal", pool="msm", era="2016",
          strategy="ideal_msm_2016_realistic", interval=91, rows=[("observed_incidence", k) for k in ("chlamydia", "gonorrhea", "syphilis")]),

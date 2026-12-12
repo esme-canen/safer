@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.19).
+"""Build the Safer STI risk parameter dataset (v0.20).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -218,16 +218,17 @@ P("prevalence", G, "hsv2", "2016", "msw", "all", "pert", 0.07, 0.082, 0.095, "pr
 P("prevalence", G, "hsv2", "2026", "msw", "all", "pert", 0.05, 0.065, 0.085, "proportion", "X",
   "mmwr_2018_hsv_quickstats", "Male partners. Extrapolated continued decline.")
 P("undiagnosed_fraction", G, "hsv2", "1996", "all", "all", "pert", 0.85, 0.9, 0.95, "proportion", "C",
-  "fleming1997;fanfair2013", "NHANES III (1988-94): 9.2% of seropositives reported a history of genital herpes (Fleming 1997); 90.7% had never been told "
-  "they had it (Fanfair 2013, abstract).")
+  "fleming1997;fanfair2013", "NHANES III (1988-94): 9.2% of seropositives reported a history of genital herpes (Fleming 1997); 90.7% (88.1-92.8%) had never been told "
+  "they had it (Fanfair 2013, Table 2: non-Hispanic black and white people aged 14-49 combined; other groups were not analysed).")
 P("undiagnosed_fraction", G, "hsv2", "2006", "all", "all", "pert", 0.78, 0.811, 0.84, "proportion", "B",
   "xu_mmwr_2010", "81.1% of HSV-2 seropositives had not received a diagnosis (2005-08).")
 P("undiagnosed_fraction", G, "hsv2", "2016", "all", "all", "pert", 0.82, 0.87, 0.9, "proportion", "C",
   "fanfair2013", basis="extrapolated", notes="Extrapolated from NHANES 2007-2010: 87.4% of seropositives aged 14-49 had never been told by a health professional "
-  "that they had genital herpes (90.7% in 1988-94; Fanfair 2013, abstract only). No estimate for 2015-16 was found: the NCHS data brief for those years "
+  "that they had genital herpes (95% CI 83.7-90.3%; 90.7% in 1988-94, and 84.6% and 82.3% in 1999-2002 and 2003-06; Fanfair 2013, Table 2, "
+  "non-Hispanic black and white people combined). No estimate for 2015-16 was found: the NCHS data brief for those years "
   "(cited here until v0.16) reports prevalence only.")
 P("undiagnosed_fraction", G, "hsv2", "2026", "all", "all", "pert", 0.8, 0.87, 0.92, "proportion", "X",
-  "fanfair2013", "Extrapolated: carried forward unchanged from the NHANES 2007-2010 estimate (87.4% never diagnosed; Fanfair 2013, abstract only); widened.")
+  "fanfair2013", "Extrapolated: carried forward unchanged from the NHANES 2007-2010 estimate (87.4% never diagnosed; Fanfair 2013, Table 2); widened.")
 
 # HSV-2 measurement and infectiousness (v0.8) -------------------------------------------------
 # Prevalence rows are seroprevalence. True prevalence = (observed - (1 - spec)) / (sens - (1 - spec));
@@ -511,7 +512,9 @@ P("per_act", G, "hsv2", "all", "all", "fellatio_receiving;cunnilingus_receiving"
 
 # Gonorrhea -------------------------------------------------------------------
 P("per_act", G, "gonorrhea", "all", "all", "vaginal_receptive", "pert", 0.21, 0.5, 0.79, U, "C", "platt1983;kirkcaldy2019+",
-  "Penile->vaginal: 6 of 12 women were infected after one exposure and 13 of 14 after more than one (Platt 1983, abstract only). Mode 6/12; the range "
+  "Penile->vaginal: 6 of 12 women were infected after one exposure, 6 of 7 after two and 7 of 7 after more than two (Platt 1983; women "
+  "named as contacts of men with gonorrhea, cultured a median of about 9-13 days after first exposure). Women who could not definitely recall "
+  "more than one exposure were counted as having one, which biases the one-exposure figure upward. Mode 6/12; the range "
   "is the binomial 95% CI for 6 of 12 (v0.18; it was 0.4-0.73). Kirkcaldy 2019's review gives 50-73% from this and older studies, not checked. Over the model's ~5 encounters per partnership this gives ~90% transmission from an infected partner, "
   "above the 50-70% partner studies report, so the per-act value may be high or encounters with new partners fewer; flagged for review.")
 P("per_act", G, "gonorrhea", "all", "all", "vaginal_insertive", "pert", 0.15, 0.2, 0.53, U, "C", "hooper1978;kirkcaldy2019+",
@@ -617,7 +620,8 @@ P("condom_effectiveness", G, "gonorrhea", "all", "all", "all", "pert", 0.05, 0.4
   _WARNER + " Mode: Warner's adjusted risk reduction.", basis="derived")
 P("condom_effectiveness", G, "chlamydia", "all", "all", "all", "pert", 0.05, 0.5, 0.9, "relative reduction (per person: consistent use vs none)", "C", "warner2004;niccolai2005;warner2008",
   _WARNER + " Niccolai 2005, for chlamydia alone in clinic patients named as contacts of an infected partner: 13.3% of consistent users infected vs "
-  "34.4% of inconsistent users, a crude risk reduction of 0.61 (adjusted odds ratio 0.10, 0.01-0.83; abstract only). Mode 0.5: between Warner's adjusted 0.44 and Niccolai's crude 0.61.",
+  "34.4% of inconsistent users (4 of 30 against 42 of 122), a crude risk reduction of 0.61 (adjusted odds ratio 0.10, 0.01-0.83; Table 1). "
+  "Among clients with no known exposure, condom use made no difference (10.3% against 8.7%). Mode 0.5: between Warner's adjusted 0.44 and Niccolai's crude 0.61.",
   basis="derived")
 P("condom_effectiveness", G, "syphilis", "all", "all", "all", "pert", 0.2, 0.5, 0.8, "relative reduction (per person: consistent use vs none)", "X", "koss2009;holmes2004",
   "Systematic review found reduced risk in most studies, but no pooled estimate was retrieved. Lesions outside the condom are not covered.")
@@ -1050,9 +1054,10 @@ for _k in ("hpv9v", "hpv_other"):
       "infections last a median 7.5 months (any type) to 12.2 months (HPV-16) in men (Giuliano 2011, HIM cohort), a mean of 0.9-1.5 years if "
       "clearance is exponential. The model's 'infection' is carrying any type of the group, so it sits between. Genital data; applied to anal "
       "and oral infection too. Treatment and testing do not shorten it.", basis="derived")
-P("prevalent_years_per_infection", G, "hsv2", "all", "all", "all", "pert", 27, 32.5, 39, _PY, "C", "spicknall2021_hsv",
-  "DERIVED from Spicknall 2021: 18.6 million prevalent and 572,000 (quartiles 479,000-673,000) incident HSV-2 infections among US adults 18-49 "
-  "in 2018, i.e. 32.5 (27.6-38.8) years. The incidence estimate is itself modelled from NHANES seroprevalence by age, so this is close to the "
+P("prevalent_years_per_infection", G, "hsv2", "all", "all", "all", "pert", 27, 32.5, 39, _PY, "C", "spicknall2021_hsv;kreisel2021_sti",
+  "DERIVED from Spicknall 2021's estimates, as tabulated in the CDC overview of the 2018 estimates (Kreisel 2021, Tables 2 and 3; Spicknall 2021 "
+  "itself has no open copy): 18.6 million (quartiles 18.1-19.0 million) prevalent and 572,000 (479,000-673,000) incident HSV-2 infections "
+  "among people aged 15-49 in 2018, i.e. 32.5 (27.6-38.8) years. The incidence estimate is itself modelled from NHANES seroprevalence by age, so this is close to the "
   "length of the surveyed age range. HSV-2 is lifelong; an infection leaves the surveyed population when the person ages out.", basis="derived")
 for _era, _lo, _mo, _hi, _src, _txt in [
         ("2006", 16, 20, 24, "hall2008_hiv_incidence;cdc_hiv_2006_npr",
@@ -1084,9 +1089,11 @@ P("hiv_years_to_diagnosis_unscreened", G, "hiv", "all", "all", "all", "pert", 3.
   "0.7-7.8), a mean of 4.3 years if delays are exponential. That is across everyone diagnosed, including people who test often, so the lower "
   "bound is the median itself and the range leans upward. Used only relative to the testing intervals of people who screen: it spreads each "
   "draw's undiagnosed fraction across the model's testing behaviours.", basis="derived")
-P("hiv_test_window_days", G, "hiv", "all", "all", "all", "pert", 10, 18, 44, "days after infection before a laboratory antigen/antibody test turns positive", "C", "delaney2017_hiv_window",
-  "Delaney 2017: the 99th percentile of the window period is 44 days for laboratory antigen/antibody tests (abstract). The mode, about 18 days, "
-  "is assumed (the abstract gives only the upper percentile). Used for the risk from a partner who tested negative some days ago.", basis="derived")
+P("hiv_test_window_days", G, "hiv", "all", "all", "all", "lognormal", 7.5, 17.8, 42.4, "days after infection before a laboratory antigen/antibody test turns positive", "B", "delaney2017_hiv_window",
+  "Delaney 2017, Table 3: window period for laboratory antigen/antibody tests, median 17.8 days (interquartile range 13.0-23.6), 99th percentile "
+  "44.3, estimated from seroconversion panels plus a simulated eclipse period. A lognormal fitted to the median and interquartile range "
+  "(sigma 0.44) gives 7.5 and 42.4 days at the 2.5th and 97.5th percentiles and 50 at the 99th, a little above the paper's. Until v0.20 this "
+  "was a PERT 10/18/44 with an assumed mode. Used for the risk from a partner who tested negative some days ago.", basis="derived")
 
 # ---------------------------------------------------------------------------
 # 9. Network validation targets (v0.13): data/validation_targets.csv. Cohort and survey results
@@ -1220,7 +1227,8 @@ SOURCES = [
     ("chesson2014_hpv", "Chesson HW, et al. The estimated lifetime probability of acquiring HPV in the United States. Sex Transm Dis 2014;41:660-4.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6745688"),
     ("datta2007", "Datta SD, et al. Gonorrhea and chlamydia in the United States among persons 14 to 39 years of age, 1999 to 2002. Ann Intern Med 2007;147:89-96.", ""),
     ("torrone_ng_1999_2008", "Torrone EA, et al. Prevalence of Neisseria gonorrhoeae among persons 14 to 39 years of age, United States, 1999 to 2008. Sex Transm Dis 2013.", "https://stacks.cdc.gov/view/cdc/83372"),
-    ("kreisel2021_ctng", "Kreisel KM, et al. Estimates of the prevalence and incidence of chlamydia and gonorrhea among US men and women, 2018. Sex Transm Dis 2021;48:222-31.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC10153658"),
+    ("kreisel2021_sti", "Kreisel KM, Spicknall IH, Gargano JW, Lewis FMT, Lewis RM, Markowitz LE, Roberts H, Johnson AS, Song R, St. Cyr SB, Weston EJ, Torrone EA, Weinstock HS. Sexually transmitted infections among US women and men: prevalence and incidence estimates, 2018. Sex Transm Dis 2021;48:208-14.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC10245608"),
+    ("kreisel2021_ctng","Kreisel KM, et al. Estimates of the prevalence and incidence of chlamydia and gonorrhea among US men and women, 2018. Sex Transm Dis 2021;48:222-31.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC10153658"),
     ("flagg2019", "Flagg EW, et al. Prevalence of Trichomonas vaginalis among civilian, noninstitutionalized male and female population aged 14 to 59 years: United States, 2013 to 2016. Am J Public Health 2019.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6924265"),
     ("cdc_trich_stats", "CDC. Trichomoniasis statistics (NHANES 2013-2016: women 2.1%, men 0.5%).", "https://www.cdc.gov/std/trichomonas/stats.htm"),
     ("fleming1997", "Fleming DT, et al. Herpes simplex virus type 2 in the United States, 1976 to 1994. N Engl J Med 1997;337:1105-11.", ""),
