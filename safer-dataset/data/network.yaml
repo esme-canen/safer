@@ -28,28 +28,35 @@ population_ages: [15, 49]
 # is in days (null = care only when symptomatic). `prep` is the HIV PrEP row the type's
 # own protection uses (none | oral_typical | oral_high_adherence | lenacapavir); types
 # with PrEP form the behaviour group that NetOptions.sorting pairs with itself.
+# `swabs` names the dataset row (swab_share_<swabs>) giving the share of people with this
+# behaviour whose tests include rectal and throat swabs, in a system that lists
+# `partial_swab_sites`; null where there is no routine testing.
 behaviours:
   unscreened:
     label: "No routine testing"
     testing_interval_days: null
+    swabs: null
     condoms: realistic
     doxypep: false
     prep: none
   annual:
     label: "Yearly testing"
     testing_interval_days: 365
+    swabs: routine
     condoms: realistic
     doxypep: false
     prep: none
   quarterly:
     label: "Quarterly testing (PrEP-style care)"
     testing_interval_days: 91
+    swabs: prep_care
     condoms: none
     doxypep: false
     prep: oral_typical
   quarterly_doxy:
     label: "Quarterly testing + doxyPEP"
     testing_interval_days: 91
+    swabs: prep_care
     condoms: none
     doxypep: true
     prep: oral_typical
@@ -70,6 +77,10 @@ systems:
     # infections whose survey prevalence comes from a venue sample (NHBS): used only by
     # NetOptions.survey_elasticity, which weights classes the way such a survey samples them
     venue_surveyed: [chlamydia, gonorrhea, hiv]
+    # sites that only some people's routine tests sample (v0.23): the population's testing shortens infections
+    # there only for the share given by the behaviour's swab_share row. The other systems assume every test
+    # covers every site (they have no survey value at those sites to be wrong about).
+    partial_swab_sites: [rectal, pharyngeal]
     sides:
       men: {label: "MSM", population: msm, partner_side: men, partner_pool: msm, profile: versatile_anal}
     classes:
@@ -153,6 +164,10 @@ cohorts:
     testing_interval_days: 91
   nhbs_2014:
     label: "NHBS 2014, 20 US cities: venue-recruited MSM, diagnoses in the past year (self-reported)"
+    system: msm
+    era: "2016"
+  nhbs_2017:
+    label: "NHBS 2017, 5 US cities: venue-recruited MSM, prevalence by whether tested in the past year"
     system: msm
     era: "2016"
   cdc_2018:

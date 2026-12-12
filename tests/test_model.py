@@ -439,10 +439,12 @@ def test_regression_against_pre_refactor_fixture(ds):
     in the MSM realistic-adherence cells), and at v0.22 (syphilis prevalence from incidence, with
     NHBS diagnoses for MSM; measured durations for genital gonorrhea, men's chlamydia and rectal
     chlamydia; measured MSM urethral prevalence; gonorrhea prevalence by sex for heterosexual
-    partners: these move syphilis, chlamydia and gonorrhea risk and untreated days, nothing else). Regenerate it only for a deliberate model or data change,
-    and say so in the commit."""
+    partners: these move syphilis, chlamydia and gonorrhea risk and untreated days, nothing else),
+    and at v0.23 (the share of rectal chlamydia and gonorrhea, and of urethral chlamydia among MSM,
+    that is symptomatic: untreated days for those two infections move, per-partner risk does not).
+    Regenerate it only for a deliberate model or data change, and say so in the commit."""
     import json, pathlib
-    fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.22.json"))
+    fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.23.json"))
     run = Model(ds, Options(n_draws=fx["n_draws"], seed=fx["seed"])).run(eras=["2016", "2026"], native_only=True)
     assert run.pathogens == fx["pathogens"]
     for key, vals in fx["cells"].items():

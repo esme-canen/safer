@@ -103,6 +103,8 @@ class NetOptions:
     incidence_targets: bool = True         # calibrate syphilis to new infections a year (v0.22); False: to the prevalence derived from them
     local_calibration: bool = True         # compare a cohort that reports its own setting's prevalence with a model calibrated
                                            # to it (v0.22); False: with the survey-calibrated model
+    partial_swabs: bool = True             # only a share of people's routine tests sample the sites a system lists under
+                                           # partial_swab_sites (v0.23); False: every test covers every site
     max_iter: int = 3000
     tol: float = 1e-8
     overrides: dict = field(default_factory=dict)
@@ -293,7 +295,29 @@ class Network:
 
     def natural_history(self, k, system, side, comp, era):
         """(duration days, P(symptomatic), days to treatment, test sensitivity) at a compartment."""
-        return self.model._natural_history_at(k, era, self.host(system, side), self._site(system, side, comp))
+        return self.model._natural_history_at(k, era, self.host(system, side), self._site(system, side, comp),
+                                              self.net["systems"][system]["sides"][side]["partner_pool"])
+
+    def swab_share(self, system, side, comp, era, behaviour) -> np.ndarray | None:
+        """(D,) share of people with `behaviour` whose routine tests sample compartment `comp`, or None
+        when every test does (the system lists no `partial_swab_sites`, the site is not one of them,
+        or the behaviour has no routine testing)."""
+        sysm, b = self.net["systems"][system], self.net["behaviours"][behaviour]
+        if not self.opt.partial_swabs or comp not in sysm.get("partial_swab_sites", []) or not b["swabs"]:
+            return None
+        return self.g(f"swab_share_{b['swabs']}", era=era, population=sysm["sides"][side]["partner_pool"])
+
+    def behaviour_parts(self, k, system, side, comp, era, behaviour) -> list:
+        """A population type with `behaviour`, as seen at compartment `comp`: a list of
+        (share (D,), duration in years (D,), P(an infection is diagnosed) (D,)). One part, unless
+        only a share c of the type's routine tests sample the site (`swab_share`): then the type is
+        c people tested there on the behaviour's schedule and 1 - c people never tested there."""
+        interval = self.net["behaviours"][behaviour]["testing_interval_days"]
+        tested = (self.duration_years(k, system, side, comp, era, interval), self.detection(k, system, side, comp, era, interval))
+        c = self.swab_share(system, side, comp, era, behaviour) if k in CURABLE else None
+        if c is None:
+            return [(np.ones(self.D), *tested)]
+        return [(c, *tested), (1 - c, self.duration_years(k, system, side, comp, era, None), self.detection(k, system, side, comp, era, None))]
 
     def duration_years(self, k, system, side, comp, era, interval) -> np.ndarray:
         """(D,) years an infection stays counted in prevalence: untreated duration under the
@@ -493,14 +517,36 @@ class Equilibrium:
             self._L[key] = self.network.log_escape(k, self.system, side, self.era, strat, scale, any_site=any_site)
         return self._L[key]
 
-    def _durations(self, k, side) -> np.ndarray:
-        """(B, X, D) years an infection stays in prevalence, by behaviour and compartment."""
+    def _parts(self, k, side) -> tuple:
+        """(share, duration in years, P(diagnosed)), each (P, B, X, D): every behaviour and compartment
+        as one or two parts (`Network.behaviour_parts`; a missing second part has share 0)."""
         if (k, side) not in self._dur:
             nw = self.network
-            self._dur[(k, side)] = np.stack([
-                np.stack([nw.duration_years(k, self.system, side, x, self.era, self.net["behaviours"][b]["testing_interval_days"])
-                          for x in self.comps[k][side]]) for b in self.st.behaviours[side]])
+            cells = [[nw.behaviour_parts(k, self.system, side, x, self.era, b) for x in self.comps[k][side]]
+                     for b in self.st.behaviours[side]]
+            zero = np.zeros(nw.D)
+            part = lambda p, i: np.stack([np.stack([(c[p][i] if p < len(c) else (zero if i == 0 else c[0][i])) for c in row]) for row in cells])
+            n = max(len(c) for row in cells for c in row)
+            self._dur[(k, side)] = tuple(np.stack([part(p, i) for p in range(n)]) for i in range(3))
         return self._dur[(k, side)]
+
+    def _durations(self, k, side) -> np.ndarray:
+        """(B, X, D) mean years an infection stays in prevalence, by behaviour and compartment."""
+        w, dur, _ = self._parts(k, side)
+        return (w * dur).sum(0)
+
+    def _prevalence(self, k, side, lam) -> np.ndarray:
+        """(A, B, X, D) prevalence among the unprotected at acquisition rates `lam`: lam D / (1 + lam D),
+        averaged over each type's parts."""
+        w, dur, _ = self._parts(k, side)
+        x = lam[None] * dur[:, None]
+        return (w[:, None] * x / (1 + x)).sum(0)
+
+    def _diagnosis_rate(self, k, side) -> np.ndarray:
+        """(A, B, X, D) diagnoses per person a year at each compartment, at the solved rates."""
+        w, dur, det = self._parts(k, side)
+        x = self.lam[k][side][None] * dur[:, None]
+        return (w[:, None] * self.lam[k][side][None] / (1 + x) * det[:, None]).sum(0)
 
     def _pair_T(self, k, side, b, b2) -> np.ndarray:
         key = ("T", k, side, b, b2)
@@ -601,7 +647,6 @@ class Equilibrium:
         t_sum = np.maximum(sum(sum(target[s].values()) for s in st.sides), 1e-12)
         n_targets = sum(len(v) for v in t_idx.values())
         pi = {s: np.broadcast_to(t_sum / n_targets, shape(s)).copy() for s in st.sides}
-        dur = {s: self._durations(k, s) for s in st.sides}
         sw = {s: self._survey_weight(k, s) for s in st.sides}
         logk = {s: np.zeros((len(self.comps[k][s]), D)) for s in st.sides}
         for it in range(opt.max_iter):
@@ -613,8 +658,7 @@ class Equilibrium:
                 pi2 = new.get(s2, pi[s2])
                 wu, wa = self._weights(k, s2, pi2)
                 lam[s], Q[s] = self._rates(k, s, pi2 * (wu + wa), np.exp(logk[s]))
-                x = lam[s] * dur[s][None]
-                new[s] = (1 - imm[s]) * x / (1 + x)
+                new[s] = (1 - imm[s]) * self._prevalence(k, s, lam[s])
             if mode == "total":
                 # Normalised power iteration: rescale prevalence to the survey total and move kappa
                 # by the same factor. At the fixed point the factor is 1 and pi = F(kappa, pi).
@@ -972,9 +1016,7 @@ class Equilibrium:
             found at one visit counts twice, so this is slightly high)."""
             share = 0.0
             for s in st.sides:
-                det = np.stack([np.stack([nw.detection(k, self.system, s, x, self.era, self.net["behaviours"][b]["testing_interval_days"])
-                                          for x in self.comps[k][s]]) for b in st.behaviours[s]])            # (B, X, D)
-                rate = (self.lam[k][s] * (1 - self.prev[k][s]) * det[None]).sum(2)                         # (A, B, D)
+                rate = self._diagnosis_rate(k, s).sum(2)                                                   # (A, B, D)
                 share = share + (st.weight(s) * -np.expm1(-rate)).sum((0, 1)) / len(st.sides)
             return share
 
@@ -1003,6 +1045,18 @@ class Equilibrium:
                 draws = 100 * sum(w * diagnosed(ks[0], t["site"], nb, "incidence") for nb, w in bands)
             elif t["measure"] == "diagnosed_past_year_pct":
                 draws = 100 * population_diagnosed(ks[0])
+            elif t["measure"] == "enrolment_prevalence_pct":
+                # prevalence the cohort's members would have under the cohort's own testing schedule; they were
+                # tested less often before enrolling, so the observed figure should be above this
+                draws = 100 * sum(w * self.person(ks[0], c["side"], nb, c["behaviour"], interval=c["testing_interval_days"],
+                                                  conversation=False)["prev"][self.comps[ks[0]][c["side"]].index(t["site"])] for nb, w in bands)
+            elif t["measure"] == "tested_prevalence_ratio":
+                # prevalence among people with routine testing / among people without, as a survey samples them
+                s = st.sides[0]
+                w, x = self._survey_weight(ks[0], s), self._comp_index(ks[0], s, t["site"])
+                routine = np.array([self.net["behaviours"][b]["testing_interval_days"] is not None for b in st.behaviours[s]])
+                mean = lambda m: (w[:, m] * self.prev[ks[0]][s][:, m, x]).sum((0, 1)) / w[:, m].sum((0, 1))
+                draws = mean(routine) / mean(~routine)
             elif t["measure"] == "population_infections_per_100py":
                 # new infections per 100 people a year over a whole side (a national estimate, not a cohort)
                 draws = 100 * self.population_incidence(ks[0], {"f": "women", "m": "men"}[t["sex"]], t["site"])

@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.22)
+# Safer — STI risk parameter dataset (v0.23)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -13,12 +13,12 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 | File | Contents |
 |---|---|
 | `CHANGELOG.md` | What each dataset version changed, newest first |
-| `data/parameters.csv` | 439 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 175 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
+| `data/parameters.csv` | 445 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 177 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
 | `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
-| `data/network.yaml` | Network model configuration: systems and sides, which infections each system has (by site, or imported), activity classes, behaviour types, validation cohorts (v0.13; all nine infections since v0.19) |
-| `data/validation_targets.csv` | 78 rows: cohort and survey results, most by number of partners, for the network model's validation (v0.13). Since v0.22 they include a cohort's own baseline prevalence (`local_prevalence_pct`: the model calibrates to it for that cohort), incidence counting every infection (`infections_per_100py`) the share of a survey diagnosed in the past year (`diagnosed_past_year_pct`) and CDC's modelled national incidence (`population_infections_per_100py`: a consistency check, not a test). Columns: `cohort, measure, pathogen, site, sex, partners_low, partners_high, recall_months, value, low, high, source, notes`. |
+| `data/network.yaml` | Network model configuration: systems and sides, which infections each system has (by site, or imported), activity classes, behaviour types, validation cohorts (v0.13; all nine infections since v0.19). Since v0.23 each behaviour names the row giving the share of its tests that include rectal and throat swabs (`swabs`), and a system lists the sites this applies to (`partial_swab_sites`: MSM only) |
+| `data/validation_targets.csv` | 88 rows: cohort and survey results, most by number of partners, for the network model's validation (v0.13). Since v0.22 they include a cohort's own baseline prevalence (`local_prevalence_pct`: the model calibrates to it for that cohort), incidence counting every infection (`infections_per_100py`) the share of a survey diagnosed in the past year (`diagnosed_past_year_pct`) and CDC's modelled national incidence (`population_infections_per_100py`: a consistency check, not a test); since v0.23 also prevalence among a cohort's members when they enrolled (`enrolment_prevalence_pct`: context, not a test) and the ratio of prevalence between people tested in the past year and people not (`tested_prevalence_ratio`). Columns: `cohort, measure, pathogen, site, sex, partners_low, partners_high, recall_months, value, low, high, source, notes`. |
 | `scripts/build_dataset.py` | Source of truth: regenerates the three CSVs. Edit values here, not in the CSVs. |
 | `scripts/fetch_sources.py` | Finds each source's identifiers and an open full text (PubMed Central via NCBI and Europe PMC, open copies listed by OpenAlex or Unpaywall, or the source's own URL for reports and web pages), downloads it to `cache/fulltext/<source_id>.<pdf|xml|html>` (or to `mirror/` for a web-only source) and extracts `cache/fulltext/<source_id>.txt`. `status` reports coverage, `missing` lists what still needs a copy and where to save it, and `path ID` prints a source's text. Open routes only. |
 | `mirror/` | Copies of the web-only sources (no DOI, PMID or PMCID): agency pages, reports and news items, which change or disappear. **Committed**, so a cited page can still be checked later (v0.16). |
@@ -121,7 +121,7 @@ days = min( natural clearance ~ Exp(untreated_duration),
 
 Test sensitivity varies by era: culture/EIA in 1996, NAAT from 2006. Trichomoniasis moves from wet mount to NAAT by 2016.
 
-Natural history and test sensitivity are keyed by exposure site (v0.9): the full model weights each infection's untreated days by the share of expected site infections (rectal and pharyngeal infections are mostly asymptomatic and, before NAAT, poorly detected); `reference_model.py` uses the host's genital site for every infection. Partner notification is ignored, and HIV testing has no modelled effect on acquisition.
+Natural history and test sensitivity are keyed by exposure site (v0.9): the full model weights each infection's untreated days by the share of expected site infections (rectal and pharyngeal infections are mostly asymptomatic and, before NAAT, poorly detected); `reference_model.py` uses the host's genital site for every infection. The share symptomatic is also keyed by pool where a pool has its own row (v0.23: urethral chlamydia among MSM). Rows taken from clinic data give the symptomatic share of *diagnoses*; the dataset converts that to a share of new infections, because symptomless infections are diagnosed only if a screen finds them before they clear (`_incident_symptomatic` in `build_dataset.py`). Partner notification is ignored, and HIV testing has no modelled effect on acquisition.
 
 ### Outputs (per scenario)
 
@@ -173,17 +173,17 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 45 |
 | B | Surveillance, large cohort, meta-analysis, good model fit | 79 |
-| C | Weak, old, single-site, derived or extrapolated | 132 |
-| X | Our conjecture or a scenario choice | 183 |
+| C | Weak, old, single-site, derived or extrapolated | 135 |
+| X | Our conjecture or a scenario choice | 186 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 122 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 68 |
-| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 95 |
-| assumed | No usable source; our judgment (the note says why) | 115 |
+| measured | Taken directly from a source, possibly with a range we set | 121 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 72 |
+| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 97 |
+| assumed | No usable source; our judgment (the note says why) | 116 |
 | scenario | Project choices (age at vaccination, HIV disclosure) | 2 |
 | definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections, undiagnosed fraction of curable STIs) | 37 |
 
@@ -213,8 +213,10 @@ The `basis` column says how each value was obtained:
    - Like-with-like mixing has no data.
    - Heterosexual surveys stop at "five or more" partners, and there is no validation target for heterosexual people with many partners.
    - ARTnet is an online convenience sample and reports quartiles and a mean, not the upper tail.
-   - Three of the seven validation sources are Australian or British. Health in Men is compared with a model calibrated to its own baseline prevalence (v0.22); for the surveys from another period or country the test is the ratio between partner bands, not the level.
-   - Urethral chlamydia among MSM is the one group of targets the model still misses, at a fifth to a third of observed (v0.22). Health in Men's own prevalence and incidence imply a duration of at most six weeks, against the 361 days to natural clearance used for CDC's estimates.
+   - Three of the nine validation sources are Australian or British. Health in Men is compared with a model calibrated to its own baseline prevalence (v0.22); for the surveys from another period or country the test is the ratio between partner bands, not the level.
+   - Health in Men is the cohort the model still misses (v0.23): urethral chlamydia at about a third of observed, and two of five rectal gonorrhea bands. Its own prevalence and incidence imply that urethral chlamydia lasts at most six weeks, against the 361 days to natural clearance used for CDC's estimates; most of its diagnoses were reported by the men between study visits, and the model has no route to diagnosis except symptoms and the scheduled test.
+   - The share of infections with symptoms (v0.23) is derived from the symptomatic share of clinic diagnoses in one city (Kent 2005), with an assumed screening interval for clinic attendees; the MSM value for urethral chlamydia (0.44) is nearly three times the general-population one.
+   - Swab coverage of routine tests (v0.23) has one measurement, an internet survey of 2017; the 2006 and 2026 values are assumed. It applies to MSM only. With it the model reproduces self-reported diagnoses in NHBS and gives men who test more rectal and throat infection than men who do not, where NHBS 2017 found slightly less: who tests, by partner count, is assumed.
    - Lasting infections (v0.19): the years an infection stays in prevalence are ratios of national prevalence and incidence estimates, and for HSV-2 the incidence estimate is itself modelled from the same survey. The share of diagnosed HIV that is unsuppressed in 2006 is assumed. HIV among heterosexual people and hepatitis B everywhere are not solved: every type gets the survey prevalence. Population vaccine protection is averaged over birth cohorts from rows that describe a 25-year-old.
    - There are no validation targets yet for HIV, HSV-2 or hepatitis B incidence by number of partners; HPV has one prevalence gradient (Natsal-3).
 

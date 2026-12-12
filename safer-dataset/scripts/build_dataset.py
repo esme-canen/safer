@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.22).
+"""Build the Safer STI risk parameter dataset (v0.23).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -379,8 +379,11 @@ P("syphilis_diagnosis_rate_per_100k", G, "syphilis", "1996", "msm", "all", "pert
 P("syphilis_diagnosis_rate_per_100k", G, "syphilis", "2006", "msm", "all", "pert", 1800.0, 2400.0, 3100.0, "per 100k per yr", "C",
   "nhbs_msm_2008", "NHBS 2008 (21 cities): 197 of 8,175 men (2.4%). " + _NHBS_SYPH)
 P("syphilis_diagnosis_rate_per_100k", G, "syphilis", "2016", "msm", "all", "pert", 4300.0, 5200.0, 6200.0, "per 100k per yr", "C",
-  "nhbs_msm_2014", "NHBS 2014 (20 cities, Table 9): 503 of 9,640 men (5.2%); 3.2% of HIV-negative men, 8.8% of HIV-positive men unaware of it, "
-  "14.3% of those aware. " + _NHBS_SYPH)
+  "nhbs_msm_2014;cunningham2017_selfreport", "NHBS 2014 (20 cities, Table 9): 503 of 9,640 men (5.2%); 3.2% of HIV-negative men, 8.8% of HIV-positive men unaware of it, "
+  "14.3% of those aware. " + _NHBS_SYPH + " Self-report was compared with laboratory records at one Los Angeles clinic (Cunningham "
+  "2017, 2011-15): of 125 men with syphilis in the past year, 56% reported it as in the past year; of 164 whose syphilis was older, 16% "
+  "did; of 10,240 with no positive result there, 3% did (some diagnosed elsewhere). The errors run both ways and the net is not known, "
+  "so the figure is not adjusted.")
 P("syphilis_diagnosis_rate_per_100k", G, "syphilis", "2026", "msm", "all", "pert", 3000.0, 5000.0, 7500.0, "per 100k per yr", "X",
   "nhbs_msm_2014;cdc_sti_2023_msm;cdc_sti_2024", basis="extrapolated", notes=
   "Extrapolated from NHBS 2014 (5.2%): reported MSM P&S cases in 2023 were near their 2015 level and fell in 2024 as doxyPEP spread. " + _NHBS_SYPH)
@@ -936,12 +939,42 @@ P("untreated_duration_years", G, "trichomoniasis", "all", "f", "all", "pert", 0.
   notes="Assumed: untreated infection in women can persist for months to years; no clearance-rate synthesis comparable to chlamydia was found.")
 P("untreated_duration_years", G, "trichomoniasis", "all", "m", "all", "pert", 0.03, 0.1, 0.5, "years", "X", "", "Assumed: trichomoniasis in men often clears within days to weeks, though some infections persist for months.")
 P("p_symptomatic", G, "chlamydia", "all", "m", _URE, "pert", 0.082, 0.158, 0.262, "probability", "C", "chesson2021_cost+", "Urethral. Chesson 2021's model input (Table 1), taken from the models behind CDC's 2018 incidence and prevalence estimates; the studies behind those were not checked.")
+
+
+def _incident_symptomatic(s, duration_days, interval_days, sensitivity=0.9):
+    """Share of NEW infections that become symptomatic, from the share s of clinic DIAGNOSES that were symptomatic.
+    Every symptomatic infection is diagnosed; a symptomless one only if a screen finds it before it clears, with
+    probability q = sensitivity x (D/I)(1 - exp(-I/D)) for exponential duration D and a test every I days (the model's
+    own detection formula). Then s = p / (p + (1 - p) q), so p = s q / (1 - s + s q)."""
+    q = sensitivity * duration_days / interval_days * (1 - math.exp(-interval_days / duration_days))
+    return s * q / (1 - s + s * q)
+
+
+_KENT_URE = 181 / (181 + 133)        # Kent 2005: urethral chlamydia in men with / without urethral symptoms
+P("p_symptomatic", G, "chlamydia", "all", "msm", _URE, "pert", round(_incident_symptomatic(_KENT_URE, 361, 730), 2),
+  round(_incident_symptomatic(_KENT_URE, 361, 365), 2), round(_KENT_URE, 2), "probability", "C", "kent2005_msm_sites", basis="derived", notes=
+  "Urethral, among MSM (v0.23). San Francisco STD clinic and gay men's health centre, 2003: 181 of the 314 urethral chlamydial infections "
+  "were in men with urethral symptoms or signs (58%). That is a share of diagnoses, and a symptomless infection is diagnosed only if a "
+  "screen finds it before it clears, so the share of new infections with symptoms is lower. DERIVED with the model's own duration "
+  "(361 days) and test sensitivity (0.9): 0.44 if those men were screened yearly (mode), 0.34 if every two years (low); the clinic share "
+  "itself is the upper end. For MSM this replaces the 16% of CDC's incidence model for the general population (its source, a "
+  "population screening study, was not checked). Health in Men points the same way: fewer than one in ten urethral chlamydia diagnoses "
+  "were made at the yearly study test. With 16% the model gave 0.37 of the urethral chlamydia diagnoses in PrEPX and under 0.2 of those in "
+  "Health in Men. The same derivation for urethral gonorrhea (325 of 362 with symptoms) gives 0.50-0.66, inside the general row's "
+  "range, so no MSM row is added for it.")
+rows[-1]["host"] = "m"
 P("p_symptomatic", G, "chlamydia", "all", "f", _CVX, "pert", 0.177, 0.254, 0.344, "probability", "C", "chesson2021_cost+", "Cervicovaginal. Chesson 2021's model input (Table 1), taken from the models behind CDC's 2018 incidence and prevalence estimates; the studies behind those were not checked.")
 P("p_symptomatic", G, "gonorrhea", "all", "m", _URE, "pert", 0.314, 0.589, 0.830, "probability", "C", "chesson2021_cost+", "Urethral. Chesson 2021's model input (Table 1), taken from the models behind CDC's 2018 incidence and prevalence estimates; the studies behind those were not checked.")
 P("p_symptomatic", G, "gonorrhea", "all", "f", _CVX, "pert", 0.155, 0.314, 0.510, "probability", "C", "chesson2021_cost+", "Cervicovaginal. Chesson 2021's model input (Table 1), taken from the models behind CDC's 2018 incidence and prevalence estimates; the studies behind those were not checked.")
-P("p_symptomatic", G, "chlamydia;gonorrhea", "all", "all", _REC, "pert", 0.08, 0.15, 0.25, "probability", "C", "kent2005_msm_sites",
-  "Rectal. ~85% of rectal chlamydia and gonorrhea infections were asymptomatic in San Francisco MSM clinics (2003). One city, and a share of the "
-  "infections found at clinic visits, where long-lasting symptomless infections are over-represented compared with new infections.")
+_KENT_REC = (44 + 42) / (316 + 264)   # Kent 2005: rectal chlamydia (44 of 316) and gonorrhea (42 of 264) in men with rectal symptoms
+P("p_symptomatic", G, "chlamydia;gonorrhea", "all", "all", _REC, "pert", round(_incident_symptomatic(_KENT_REC, 110, 730), 2),
+  round(_incident_symptomatic(_KENT_REC, 110, 365), 2), round(_KENT_REC, 2), "probability", "C", "kent2005_msm_sites", basis="derived", notes=
+  "Rectal. San Francisco MSM clinics, 2003: 86 of 580 rectal chlamydial and gonococcal infections were in men with rectal symptoms (15%). "
+  "That is a share of diagnoses; symptomless infections are diagnosed only if a screen finds them before they clear, so the share of new "
+  "infections with symptoms is lower. DERIVED with the model's own durations (about 110 days, between the gonorrhea and chlamydia rows) "
+  "and test sensitivity 0.9: 0.04 with yearly screening (mode), 0.02 with two-yearly (low); the clinic share is the upper end. "
+  "v0.23 replaces PERT 0.08 / 0.15 / 0.25, which used the clinic share as the mode on the argument that clinic samples "
+  "over-represent symptomless infections; for diagnoses, as opposed to a cross-section, the bias runs the other way. One city.")
 P("p_symptomatic", G, "chlamydia;gonorrhea", "all", "all", _PHX, "pert", 0.02, 0.07, 0.15, "probability", "C", "kent2005_msm_sites;review2016_extragenital",
   "Pharyngeal. Pharyngeal infections are rarely symptomatic (>90% asymptomatic in screening studies).")
 P("p_symptomatic", G, "trichomoniasis", "all", "m", "all", "pert", 0.051, 0.081, 0.224, "probability", "C", "chesson2021_cost+", "Chesson 2021's model input (Table 1), taken from the models behind CDC's 2018 incidence and prevalence estimates; the studies behind those were not checked.")
@@ -1241,6 +1274,25 @@ TARGET_COLS = ["cohort", "measure", "pathogen", "site", "sex", "partners_low", "
 TARGETS = []
 
 
+# Share of men who test for STIs whose tests include a rectal or a throat swab (v0.23). The network model's population testing
+# shortens rectal and pharyngeal infections only for this share; a cohort's own protocol (PrEPX, the DoxyPEP trial, Health in
+# Men) is applied in full.
+_AMIS = ("DERIVED from the American Men's Internet Survey 2017 (10,049 sexually active MSM; Table 1): {who}. Of men who "
+         "reported an extragenital test, 82% gave a rectal swab and 87% a throat swab, so each site is taken as 0.85 of that. "
+         "An internet sample; specimen type is self-reported, and a man tested several times counts if any test included a swab.")
+for pid, v06, v16, v26, who in [
+        ("swab_share_routine", (0.02, 0.10, 0.25), (0.20, 0.30, 0.40), (0.25, 0.40, 0.60),
+         "among HIV-negative men not on PrEP, 41.5% reported an STI test in the past 12 months and 14.7% an extragenital one, 0.35 of those tested"),
+        ("swab_share_prep_care", None, (0.45, 0.57, 0.70), (0.50, 0.70, 0.90),
+         "among men who used PrEP in the past 12 months, 86.5% reported an STI test and 58.1% an extragenital one, 0.67 of those tested")]:
+    if v06:      # nobody was in PrEP-style care in 2006 (quarterly_share is 0), so that row would never be read
+        P(pid, G, "all", "2006", "msm", "all", "pert", *v06, "share of men who test", "X", "", basis="assumed", notes=
+          "Assumed: rectal and throat swabs were uncommon outside specialist clinics before the late 2000s. No measurement was found for this era.")
+    P(pid, G, "all", "2016", "msm", "all", "pert", *v16, "share of men who test", "C", "devoux2019_amis", basis="derived", notes=_AMIS.format(who=who))
+    P(pid, G, "all", "2026", "msm", "all", "pert", *v26, "share of men who test", "X", "devoux2019_amis", basis="extrapolated", notes=
+      "Extrapolated upwards from the 2017 survey value: three-site testing has spread with PrEP care. No later measurement was looked for.")
+
+
 def T(cohort, measure, pathogen, site, value, low="", high="", band=("", ""), recall="", sex="", source="", notes=""):
     TARGETS.append(dict(cohort=cohort, measure=measure, pathogen=pathogen, site=site, sex=sex, partners_low=band[0],
                         partners_high=band[1], recall_months=recall, value=value, low=low, high=high, source=source, notes=notes))
@@ -1258,6 +1310,16 @@ for band, v in [((1, 5), 45.3), ((6, 10), 25.3), ((11, 20), 17.6), ((21, 50), 9.
 for band, v, lo, hi in [((6, 10), 1.54, 1.31, 1.82), ((11, 20), 2.19, 1.85, 2.58), ((21, 50), 2.32, 1.88, 2.86), ((51, ""), 2.47, 1.72, 3.55)]:
     T("prepx", "hazard_ratio", "chlamydia;gonorrhea;syphilis", "any", v, lo, hi, band=band, recall=6, source=_S,
       notes="Unadjusted hazard ratio for any STI vs 1-5 casual anal partners in the last 6 months (Table 3).")
+
+# PrEPX: infections diagnosed at the enrolment visit (Table 1, n = 2,981). Not a test: most men were tested less often before enrolling
+# than the cohort's quarterly schedule, so prevalence at enrolment is above what the model gives for that schedule. Prevalence divided
+# by the diagnosis rate bounds how long an infection lasted (network notebook Table 5.5).
+for k, site, n in [("chlamydia", "rectal", 185), ("chlamydia", "urethral", 65), ("chlamydia", "pharyngeal", 16),
+                   ("gonorrhea", "rectal", 100), ("gonorrhea", "urethral", 17), ("gonorrhea", "pharyngeal", 111)]:
+    v = n / 2981
+    half = 1.96 * (v * (1 - v) / 2981) ** 0.5
+    T("prepx", "enrolment_prevalence_pct", k, site, round(100 * v, 2), round(100 * (v - half), 2), round(100 * (v + half), 2), source=_S,
+      notes=f"{n} of 2,981 diagnosed at the enrolment visit (Table 1). Context, not a test: see the comment in build_dataset.py.")
 
 # Health in Men (Sydney, 2001-07): 1,427 HIV-negative gay men; yearly NAAT screening plus self-reported diagnoses between visits.
 _S = "jin2007_him"
@@ -1292,7 +1354,21 @@ for k, n in [("chlamydia", 512), ("gonorrhea", 689)]:
     v = 100 * n / 9640
     half = 196 * (v / 100 * (1 - v / 100) / 9640) ** 0.5
     T("nhbs_2014", "diagnosed_past_year_pct", k, "any", round(v, 1), round(v - half, 1), round(v + half, 1), source="nhbs_msm_2014",
-      notes=f"{n} of 9,640 men reported a diagnosis in the past 12 months (Table 9). Self-reported; rectal and throat testing was uncommon in 2014.")
+      notes=f"{n} of 9,640 men reported a diagnosis in the past 12 months (Table 9). Self-reported: at one Los Angeles clinic, 51% of men "
+            "with chlamydia and 56% of men with gonorrhea in the past year reported it as such, and 16% of men whose infection was older "
+            "did (Cunningham 2017).")
+
+# NHBS 2017 (5 cities, 2,075 venue-recruited MSM swabbed): rectal and pharyngeal prevalence by whether the man reported an STD test in
+# the previous 12 months (1,371 tested, 698 not). The overall prevalence is what the 2016 MSM rows are calibrated to; the split by
+# testing is not used anywhere, so the ratio tests how much the model lets testing lower prevalence.
+for k, site, (a, alo, ahi), (b, blo, bhi) in [("chlamydia", "rectal", (7.1, 5.7, 8.5), (7.8, 5.8, 9.8)), ("gonorrhea", "rectal", (4.2, 3.1, 5.3), (5.0, 3.4, 6.6)),
+                                              ("chlamydia", "pharyngeal", (1.2, 0.6, 1.7), (1.7, 0.8, 2.7)), ("gonorrhea", "pharyngeal", (4.5, 3.4, 5.6), (4.7, 3.2, 6.3))]:
+    se = math.hypot((ahi - alo) / 3.92 / a, (bhi - blo) / 3.92 / b)      # of the log ratio, from the two reported intervals
+    r = a / b
+    T("nhbs_2017", "tested_prevalence_ratio", k, site, round(r, 2), round(r * math.exp(-1.96 * se), 2), round(r * math.exp(1.96 * se), 2),
+      source="mmwr2019_extragenital_nhbs",
+      notes=f"Prevalence among men tested for an STD in the previous 12 months, {a}% ({alo}-{ahi}), divided by that among men not tested, "
+            f"{b}% ({blo}-{bhi}) (Table). Interval derived from the two reported intervals.")
 
 # DoxyPEP trial (San Francisco and Seattle, 2020-22), standard-care arm of the PrEP cohort: 107 people, 257 quarterly visits.
 _S = "luetkemeyer2023"
@@ -1478,6 +1554,8 @@ SOURCES = [
     ("herpevac_control_2013", "Epidemiology, clinical presentation, and antibody response to primary infection with HSV-1 and HSV-2 in young women (Herpevac Trial for Women control arm). Clin Infect Dis 2013;56:344-51 (HSV-2 1.1 per 100 PY).", "https://pmc.ncbi.nlm.nih.gov/articles/PMC3540038"),
     ("popi_chlamydia_cohort", "Incidence of Chlamydia trachomatis infection in a community-based cohort of sexually active young women (POPI trial), England. Sex Transm Infect (3.4 per 100 PY; 6.6 in teenagers).", "https://openaccess.sgul.ac.uk/107366/"),
     ("kent2005_msm_sites", "Kent CK, et al. Prevalence of rectal, urethral, and pharyngeal chlamydia and gonorrhea detected in 2 clinical settings among men who have sex with men: San Francisco, 2003. Clin Infect Dis 2005;41:67-74 (~85% of rectal infections asymptomatic).", "https://pubmed.ncbi.nlm.nih.gov/15937765/"),
+    ("devoux2019_amis", "de Voux A, Bernstein KT, Kirkcaldy RD, Zlotorzynska M, Sanchez T. Self-reported extragenital chlamydia and gonorrhea testing in the past 12 months among men who have sex with men in the United States - American Men's Internet Survey, 2017. Sex Transm Dis 2019;46:563-70.", "https://doi.org/10.1097/OLQ.0000000000001032"),
+    ("cunningham2017_selfreport", "Cunningham NJ, Beymer MR, Javanbakht M, Shover CL, Bolan RK. Concordance between self-reported STI history and biomedical results among men who have sex with men in Los Angeles, California. Sex Transm Infect 2017;93:514-9.", "https://doi.org/10.1136/sextrans-2016-052933"),
     ("barbee2022_rectal_exgen", "Barbee LA, et al. The natural history of rectal gonococcal and chlamydial infections: the ExGen study. Clin Infect Dis 2022;74:1549-56 (rectal gonorrhea median 9 weeks; rectal chlamydia 13 weeks).", "https://doi.org/10.1093/cid/ciab680"),
     ("chow2016_extragenital_duration", "Chow EPF, et al. Duration of gonorrhoea and chlamydia infection at the pharynx and rectum among men who have sex with men: a systematic review. Sex Health 2016;13:199-204.", "https://doi.org/10.1071/SH15175"),
     ("barbee2021_pharyngeal_gc", "Barbee LA, et al. The duration of pharyngeal gonorrhea: a natural history study. Clin Infect Dis 2021;73:575-82 (median 16.3 weeks).", "https://pubmed.ncbi.nlm.nih.gov/33513222/"),

@@ -300,9 +300,11 @@ def test_network_config_errors_are_reported(ds):
     cfg = copy.deepcopy(ds.config)
     cfg["network"]["systems"]["msm"]["classes"]["p99"] = {"label": "x", "upper": None}
     cfg["network"]["behaviours"]["annual"]["condoms"] = "sometimes"
+    cfg["network"]["behaviours"]["unscreened"]["swabs"] = "routine"
     bad = Dataset(ds.root, ds.rows, ds.sources, cfg, ds._by_param, ds.targets + [dict(ds.targets[0], cohort="nope")])
     errors = "\n".join(bad._validate_network())
     assert "no row activity_share_p99" in errors and "condoms must be" in errors and "cohort is not in network.yaml" in errors
+    assert "swabs must be null exactly when there is no routine testing" in errors
     assert "class `upper` bounds" in errors
 
 
@@ -322,3 +324,65 @@ def test_cohort_calibrated_to_its_own_prevalence(ds, nw):
     v = base.validate("him")                               # delegates to the locally calibrated solution
     row = v[(v.measure == "local_prevalence_pct") & (v.pathogen == "gonorrhea") & (v.site == "rectal")].iloc[0]
     assert abs(row.model / row.observed - 1) < 0.15
+
+
+def test_swab_coverage(ds, nw):
+    """Only a share of MSM's routine tests sample the rectum and throat (v0.23): at those sites a
+    testing type is a mix of people tested there and people who are not. Urethral infections, the
+    heterosexual system and a cohort's own protocol are unaffected."""
+    full = Network(ds, NetOptions(n_draws=200, partial_swabs=False))
+    eq, eq_full = nw.solve("msm", "2016"), full.solve("msm", "2016")
+    k, xs, bs = "chlamydia", eq.comps["chlamydia"]["men"], eq.st.behaviours["men"]
+    w, dur, det = eq._parts(k, "men")                                   # (P, B, X, D)
+    assert np.allclose(w.sum(0), 1) and w.shape[0] == 2
+    for b in bs:
+        for x in xs:
+            c = nw.swab_share("msm", "men", x, "2016", b)
+            partial = x in ("rectal", "pharyngeal") and b != "unscreened"
+            assert (c is not None) == partial
+            if partial:
+                assert ((0 < c) & (c < 1)).all()
+            bi, xi = bs.index(b), xs.index(x)
+            tested, never = (nw.duration_years(k, "msm", "men", x, "2016", i) for i in (nw.net["behaviours"][b]["testing_interval_days"], None))
+            mean = eq._durations(k, "men")[bi, xi]
+            assert np.allclose(mean, c * tested + (1 - c) * never if partial else tested)
+            assert np.allclose(eq_full._durations(k, "men")[bi, xi], tested)
+    assert nw.swab_share("het", "women", "genital", "2016", "annual") is None
+    # prevalence is the mix of the two parts, not the prevalence at the mean duration
+    lam = eq.lam[k]["men"]
+    by_part = lam[None] * dur[:, None]
+    assert np.allclose(eq._prevalence(k, "men", lam), (w[:, None] * by_part / (1 + by_part)).sum(0))
+    assert np.allclose(eq.prev[k]["men"], (1 - eq.immune[k]["men"]) * eq._prevalence(k, "men", lam), rtol=1e-5, atol=1e-9)
+    # fewer infections are found, and people who test carry more of what their tests miss
+    v, v_full = eq.validate("nhbs_2014"), eq_full.validate("nhbs_2014")
+    assert (v.model < v_full.model).all()
+    r, r_full = eq.validate("nhbs_2017"), eq_full.validate("nhbs_2017")
+    assert set(r.measure) == {"tested_prevalence_ratio"} and (r.model > r_full.model).all()
+    # a cohort's own protocol swabs every site: at the same acquisition rates its members' diagnoses would not change
+    p = eq.person(k, "men", 10, "quarterly", interval=91)
+    d = np.stack([nw.detection(k, "msm", "men", x, "2016", 91) for x in xs])
+    assert np.allclose(p["diagnosed"], p["incidence"] * d)
+
+
+def test_simulation_with_swab_coverage(ds):
+    """The agent-based check gives each agent the trait (swabbed at a site or not) and agrees with
+    the solved mix. Durations are lengthened so that the infection is far above threshold."""
+    opts = dict(n_draws=8, elasticity=1.0, calibrate=False, overrides={"untreated_duration_years": 4.0})
+    eq = Network(ds, NetOptions(**opts)).solve("msm", "2026")
+    eq_full = Network(ds, NetOptions(partial_swabs=False, **opts)).solve("msm", "2026")
+    sim = lambda e: simulate(e, "gonorrhea", 0, AbmOptions(population=5000, years=12, burn_in=4, seed=3)).query("cls == 'all'").set_index("site")
+    r, r_full = sim(eq), sim(eq_full)
+    assert np.allclose(r.simulated, r.equilibrium, rtol=0.05) and np.allclose(r_full.simulated, r_full.equilibrium, rtol=0.05)
+    assert r.equilibrium["rectal"] > 1.08 * r_full.equilibrium["rectal"] and r.simulated["rectal"] > 1.05 * r_full.simulated["rectal"]
+
+
+def test_symptomatic_share_by_pool(ds, nw):
+    """Urethral chlamydia among MSM has its own share symptomatic (v0.23); other men keep the general value."""
+    m = nw.model
+    msm, other = (m._natural_history_at("chlamydia", "2016", "m", "urethral", pool)[1] for pool in ("msm", "wsm"))
+    assert np.median(msm) > 2 * np.median(other)
+    assert np.allclose(other, m._natural_history_at("chlamydia", "2016", "m", "urethral")[1])
+    assert np.allclose(nw.natural_history("chlamydia", "msm", "men", "urethral", "2016")[1], msm)
+    assert np.allclose(nw.natural_history("chlamydia", "het", "men", "genital", "2016")[1], other)
+    # a higher share with symptoms means fewer untreated days, at any testing interval
+    assert (m.untreated_days("chlamydia", "2016", "m", 365, pool="msm") < m.untreated_days("chlamydia", "2016", "m", 365)).all()

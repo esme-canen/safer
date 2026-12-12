@@ -557,10 +557,11 @@ class Model:
                    for p_inc, acts in groups]
         return main_l, group_l, self.doxypep_by_site(pathogen, strategy), list(dict.fromkeys(src_of(a) for a in all_acts))
 
-    def untreated_days(self, pathogen, era, host, interval, site_share=None):
+    def untreated_days(self, pathogen, era, host, interval, site_share=None, pool="all"):
         """Expected untreated days per infection, averaged over the exposure sites the infection
         may be at (weights `site_share`; default: the host's genital site). Natural history and
-        test sensitivity are looked up by site through the `act` key (the site's first act)."""
+        test sensitivity are looked up by site through the `act` key (the site's first act);
+        `pool` is the scenario's pool, for the share symptomatic (see `_natural_history_at`)."""
         if pathogen not in CURABLE:
             return np.zeros(self.opt.n_draws)
         if not site_share:
@@ -569,11 +570,13 @@ class Model:
         for site, share in site_share.items():
             if not np.any(share):
                 continue
-            out = out + share * self._untreated_days_at(pathogen, era, host, interval, site)
+            out = out + share * self._untreated_days_at(pathogen, era, host, interval, site, pool)
         return out
 
-    def _natural_history_at(self, pathogen, era, host, site):
-        """(duration days, p_symptomatic, days to treatment, test sensitivity) at an exposure site."""
+    def _natural_history_at(self, pathogen, era, host, site, pool="all"):
+        """(duration days, p_symptomatic, days to treatment, test sensitivity) at an exposure site.
+        The share symptomatic may be keyed by pool (v0.23: urethral chlamydia among MSM, measured
+        in MSM clinics, is far more often symptomatic than the general-population value)."""
         g = self.draws.get
         act = self.cfg["exposure_sites"][site][0]
         if pathogen in ("chlamydia", "gonorrhea"):
@@ -583,12 +586,12 @@ class Model:
         else:
             sens = g("trich_test_sensitivity", pathogen, era)
         return (g("untreated_duration_years", pathogen, host=host, act=act) * 365.0,
-                g("p_symptomatic", pathogen, host=host, act=act), g("days_to_treatment_if_symptomatic"), sens)
+                g("p_symptomatic", pathogen, population=pool, host=host, act=act), g("days_to_treatment_if_symptomatic"), sens)
 
-    def _untreated_days_at(self, pathogen, era, host, interval, site):
-        return expected_untreated_days(*self._natural_history_at(pathogen, era, host, site), interval)
+    def _untreated_days_at(self, pathogen, era, host, interval, site, pool="all"):
+        return expected_untreated_days(*self._natural_history_at(pathogen, era, host, site, pool), interval)
 
-    def detection_probability(self, pathogen, era, host, interval, site_share=None) -> np.ndarray:
+    def detection_probability(self, pathogen, era, host, interval, site_share=None, pool="all") -> np.ndarray:
         """P(an acquired infection is diagnosed before it clears) under this testing interval,
         site-weighted like `untreated_days`. Chronic infections (HIV, HSV-2, HBV, HPV) are taken
         as always detectable by the serology or typing a cohort uses, so they return 1."""
@@ -600,7 +603,7 @@ class Model:
         for site, share in site_share.items():
             if not np.any(share):
                 continue
-            out = out + share * detection_probability(*self._natural_history_at(pathogen, era, host, site), interval)
+            out = out + share * detection_probability(*self._natural_history_at(pathogen, era, host, site, pool), interval)
         return out
 
     @staticmethod
@@ -678,8 +681,8 @@ class Model:
             results[c] = CellResult(
                 p_partner=np.stack([risks[k][0] for k in self.pathogens]),
                 qaly=self.qaly_per_infection(c.era, host),
-                days=np.stack([self.untreated_days(k, c.era, host, interval, shares[k]) for k in self.pathogens]),
-                days_unscreened=np.stack([self.untreated_days(k, c.era, host, None, shares[k]) for k in self.pathogens]),
+                days=np.stack([self.untreated_days(k, c.era, host, interval, shares[k], c.pool) for k in self.pathogens]),
+                days_unscreened=np.stack([self.untreated_days(k, c.era, host, None, shares[k], c.pool) for k in self.pathogens]),
                 site_share=shares, host=host,
                 immune=np.stack([self.vaccine_effect(k, c.era, host, c.strategy) if self.opt.vaccines == "per_person"
                                  else np.zeros(self.opt.n_draws) for k in self.pathogens]),

@@ -141,6 +141,8 @@ traeger2019_prepx,10.1001/jama.2019.2947,30964528,PMC6459111,https://jamanetwork
 herpevac_control_2013,10.1093/cid/cis891,23087395,PMC3540038,,,manual,2026-12-11,PDF added by hand (library copy),
 popi_chlamydia_cohort,10.1136/sextrans-2014-051607,25100744,PMC4215355,https://openaccess.sgul.ac.uk/107366/,,manual,2026-12-11,identifiers added by hand,
 kent2005_msm_sites,10.1086/430704,15937765,,,,manual,2026-12-11,PDF added by hand (library copy),
+devoux2019_amis,10.1097/olq.0000000000001032,31415039,PMC6702959,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=6702959&tool=safer-dataset,xml,open,2026-12-12,,
+cunningham2017_selfreport,10.1136/sextrans-2016-052933,28554893,PMC5815859,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=5815859&tool=safer-dataset,xml,open,2026-12-12,,
 barbee2022_rectal_exgen,10.1093/cid/ciab680,34355734,PMC9070839,,,manual,2026-12-11,PDF added by hand,
 chow2016_extragenital_duration,10.1071/sh15175,26886136,,,,manual,2026-12-11,PDF added by hand (library copy),
 barbee2021_pharyngeal_gc,10.1093/cid/ciab071,33513222,PMC8366826,,,manual,2026-12-11,PDF added by hand,

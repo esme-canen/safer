@@ -94,7 +94,7 @@ def simulate(eq: Equilibrium, k: str, draw: int, opt: AbmOptions = AbmOptions(),
     n_w = nw.model.n_weights / nw.model.n_weights.sum()
 
     # ---- people
-    cls, beh, inf, end, screenable, next_test, interval, nat = {}, {}, {}, {}, {}, {}, {}, {}
+    cls, beh, inf, end, screenable, swabbed, next_test, interval, nat = {}, {}, {}, {}, {}, {}, {}, {}, {}
     for s in sides:
         X = len(eq.comps[k][s])
         cls[s] = rng.choice(A, size=N, p=st.share[s][:, d])
@@ -112,6 +112,10 @@ def simulate(eq: Equilibrium, k: str, draw: int, opt: AbmOptions = AbmOptions(),
         sym = rng.random((N, X)) < nat[s]["p_sym"]
         end[s] = np.where(inf[s], rng.exponential(nat[s]["dur"], (N, X)), 0.0)
         screenable[s] = ~sym
+        # sites that only some people's routine tests sample: a fixed trait of the agent, per site
+        cov = np.array([[1.0 if (c := nw.swab_share(eq.system, s, x, eq.era, b)) is None else c[d] for x in eq.comps[k][s]]
+                        for b in st.behaviours[s]])
+        swabbed[s] = rng.random((N, X)) < cov[beh[s]]
     micro = {s: _micro(eq, k, s, d) for s in sides}
     # per-encounter log-escape tables by (recipient behaviour, partner behaviour): the pair's mean
     # condom use and the recipient's doxyPEP pick the entry of `micro`
@@ -192,7 +196,7 @@ def simulate(eq: Equilibrium, k: str, draw: int, opt: AbmOptions = AbmOptions(),
             inf[s] &= end[s] > t                                           # natural clearance and symptomatic care
             due = np.flatnonzero(next_test[s] <= t)
             if len(due):
-                found = inf[s][due] & screenable[s][due] & (rng.random(inf[s][due].shape) < nat[s]["sens"])
+                found = inf[s][due] & screenable[s][due] & swabbed[s][due] & (rng.random(inf[s][due].shape) < nat[s]["sens"])
                 if opt.treat_all_sites:
                     found = np.where(found.any(1)[:, None], inf[s][due], found)
                 inf[s][due] = inf[s][due] & ~found

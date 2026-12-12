@@ -299,8 +299,10 @@ class Dataset:
         errors = []
         acts_profiles = self.config["act_profiles"]
         for name, b in net["behaviours"].items():
-            if set(b) != {"label", "testing_interval_days", "condoms", "doxypep", "prep"}:
-                errors.append(f"network behaviour {name}: needs exactly label, testing_interval_days, condoms, doxypep, prep")
+            if set(b) != {"label", "testing_interval_days", "swabs", "condoms", "doxypep", "prep"}:
+                errors.append(f"network behaviour {name}: needs exactly label, testing_interval_days, swabs, condoms, doxypep, prep")
+            elif (b["swabs"] is None) != (b["testing_interval_days"] is None):
+                errors.append(f"network behaviour {name}: swabs must be null exactly when there is no routine testing")
             elif b["condoms"] not in ("realistic", "none") or not isinstance(b["doxypep"], bool):
                 errors.append(f"network behaviour {name}: condoms must be realistic|none and doxypep true|false")
             elif b["prep"] != "none" and self.match(f"prep_efficacy_{b['prep']}", "hiv", "2026") is None:
@@ -345,7 +347,7 @@ class Dataset:
                 errors.append(f"network cohort {cname}: unknown behaviour or side")
         measures = {"incidence_per_100py", "prevalence_pct", "hazard_ratio", "quarterly_share", "cohort_share",
                     "infections_per_100py", "diagnosed_past_year_pct", "local_prevalence_pct",
-                    "population_infections_per_100py"}
+                    "population_infections_per_100py", "enrolment_prevalence_pct", "tested_prevalence_ratio"}
         for i, t in enumerate(self.targets):
             tag = f"validation target {i} ({t['cohort']})"
             if t["cohort"] not in net["cohorts"]:
