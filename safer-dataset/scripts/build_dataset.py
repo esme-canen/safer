@@ -1313,7 +1313,7 @@ for band, v, lo, hi in [((6, 10), 1.54, 1.31, 1.82), ((11, 20), 2.19, 1.85, 2.58
 
 # PrEPX: infections diagnosed at the enrolment visit (Table 1, n = 2,981). Not a test: most men were tested less often before enrolling
 # than the cohort's quarterly schedule, so prevalence at enrolment is above what the model gives for that schedule. Prevalence divided
-# by the diagnosis rate bounds how long an infection lasted (network notebook Table 5.5).
+# by the diagnosis rate bounds how long an infection lasted (network appendix, Table A5.3).
 for k, site, n in [("chlamydia", "rectal", 185), ("chlamydia", "urethral", 65), ("chlamydia", "pharyngeal", 16),
                    ("gonorrhea", "rectal", 100), ("gonorrhea", "urethral", 17), ("gonorrhea", "pharyngeal", 111)]:
     v = n / 2981

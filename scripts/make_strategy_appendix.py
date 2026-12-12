@@ -1,0 +1,466 @@
+"""Generate prevention_strategy_appendix.ipynb, the analysis behind prevention_strategy.ipynb.
+
+    .venv/bin/python scripts/make_strategy_appendix.py              # write the notebook without outputs
+    .venv/bin/python scripts/make_strategy_appendix.py --execute    # ... and execute it in place (~5 min)
+    .venv/bin/python scripts/make_strategy_appendix.py --text-only  # markdown changes only: keep the outputs (seconds)
+    .venv/bin/python scripts/make_strategy_appendix.py --quick      # check a change: prevention_strategy_appendix.quick.ipynb, 2,000 draws
+
+It runs the same model on the same draws as the main notebook (the SETUP, RUN, RISK and DECOMPOSE
+cells are imported from make_strategy_notebook.py), so a number here and the same number there are
+identical. Sections, tables and figures are numbered A1, A2, …; the main notebook's are 1, 2, ….
+"""
+
+from __future__ import annotations
+
+from make_strategy_notebook import DECOMPOSE, RISK, RUN, SETUP
+from nbgen import Notebook
+
+nb = Notebook("prevention_strategy_appendix.ipynb")
+md, code = nb.md, nb.code
+
+
+md(r'''
+# The prevention strategy model: appendix
+
+*The analysis behind [prevention_strategy.ipynb](prevention_strategy.ipynb): the dataset, each infection in detail, every paired comparison, every strategy in every era, which inputs drive the answers, what changes under other assumptions, and the checks on the code.*
+
+This notebook runs the same model on the same parameter draws as the main notebook, so the numbers match. Its sections, tables and figures are numbered A1, A2, …; references without an A are to the main notebook. The model itself is described in [docs/strategy_model.md](docs/strategy_model.md), with the full limitations and the open questions.
+
+| Section | What it establishes |
+|---|---|
+| A1 | The dataset: how many inputs, of what quality |
+| A2 | Each infection's risk under every decade's ideal, and each strategy's effect against no prevention |
+| A3 | Every paired comparison: how often one strategy beats another, and by how much |
+| A4 | Every strategy in every era's partner pool |
+| A5 | Which inputs drive the answers |
+| A6 | Other assumptions: how vaccines are modelled, strategy variants, structural choices |
+| A7 | Checks on the code: the reference model, and Monte Carlo error |
+''')
+
+code(SETUP)
+
+code(RUN)
+
+md(r'''
+## A1. The dataset at a glance
+
+Every input is a row of the dataset with a distribution, an evidence grade and a source. Grades: **A** randomised trial, national survey or regulatory fact; **B** surveillance, cohort or meta-analysis; **C** weak, old or extrapolated; **X** this project's assumption or a scenario choice.
+''')
+
+code(r'''
+rows = pd.DataFrame(ds.rows)
+display(pd.crosstab(rows["group"], rows["quality"], margins=True).style.set_caption("Table A1.1. Dataset rows by group and evidence grade."))
+display(pd.crosstab([rows["group"]], rows["population"], margins=True).rename(columns={"all": "all pools"}).style.set_caption(
+    "Table A1.2. Dataset rows by group and the partner pool they apply to."))
+''')
+
+md(r'''
+## A2. Each infection in detail
+
+Figures A2.1–A2.6 give the chance of acquiring each infection in a year at 5 new partners, for each scenario. The strategies are each pool's decade ideals in their own era, next to the 2026 no-prevention baseline, at perfect adherence (filled dots) and realistic adherence (open dots, directly below). Dots are medians and lines are 90% intervals.
+
+The axis is logarithmic and the same in all six figures, because the risks span about seven orders of magnitude: from below one in a million (heterosexual HIV under PrEP) to tens of percent (HPV). Trichomoniasis is transmitted only by genital contact in the model, so it is zero in the anal scenarios.
+
+These are chances of acquiring an infection. They do not weigh how serious it is; §3 of the main notebook does that with QALYs. Figure 4.1 and Table 4.1 there summarise these figures.
+''')
+
+code(RISK)
+
+code(r'''
+# One x-range for every scenario, so the charts can be compared by eye
+floor = 10 ** np.floor(np.log10(all_risk.p05[all_risk.p05 > 0].min()))
+for i, (prof, pool) in enumerate(SCENARIOS, 1):
+    fig, ax = plt.subplots(figsize=(11, 17))
+    plots.pathogen_risk(ax, risk[prof], plotted[prof], pathogen_order, floor=floor)
+    ax.set_xlim(floor, 1)
+    ax.set_xlabel(f"Probability of acquiring the pathogen in a year with {PARTNERS} new partners (log scale)")
+    plots.legend_below(fig, ax, ncol=3)
+    fig.suptitle(f"Figure A2.{i}. {PROFILE_LABELS[prof]}: annual risk by infection", x=0.01, ha="left", fontsize=12, fontweight="bold")
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
+    plt.show()
+''')
+
+md(r'''
+The log axis hides how much each strategy does: a fivefold cut is a short hop. Figures A2.7–A2.12 show the same strategies as **remaining risk**: each strategy's risk as a share of no prevention in the same era and pool (paired ratio, median and 90% interval), on a linear axis. 0% means the infection is eliminated, 100% (the vertical line) means no effect, and values above 100% mean the strategy carries more risk than the baseline, which has age-cohort vaccination. Both sides of each ratio are in the same era, so changes in the partner pool do not enter.
+
+Against no prevention in the same era, perfect condom use alone (the 1996 ideal) cuts HIV risk by 64–72%, HSV-2 by about 90% for receptive partners and about 50% for insertive ones, hepatitis B by about 70% (heterosexual pools), trichomoniasis by about 50%, chlamydia and HPV by about 35–50%, and gonorrhea and syphilis by only 5–26%, because most of their risk comes through oral sex. DoxyPEP does the most against chlamydia and syphilis, PrEP against HIV, and the vaccines against hepatitis B and the vaccine types of HPV.
+''')
+
+code(r'''
+# Remaining risk vs no prevention in the same era and pool, per pathogen (paired risk ratio over draws)
+def risk_ratio_table(prof, pool, strategies):
+    rows_ = []
+    for s, e in strategies:
+        m = run.metrics(run.cell(prof, e, s, pool), PARTNERS)
+        b = run.metrics(run.cell(prof, e, "none", pool), PARTNERS)
+        for k in run.pathogens:
+            x, y = m[f"annual_{k}"], b[f"annual_{k}"]
+            ok = y > 0
+            if not ok.any():
+                continue
+            rr = x[ok] / y[ok]
+            rows_.append(dict(strategy=s, era=e, pathogen=k, label=strategy_label(s, adherence=False),
+                              median=np.median(rr), p05=np.quantile(rr, 0.05), p95=np.quantile(rr, 0.95)))
+    return pd.DataFrame(rows_)
+
+for i, (prof, pool) in enumerate(SCENARIOS, 7):
+    strategies = [(s, e) for s, e in sorted(((s, e) for s, e in model.native_strategies(pool).items()),
+                                            key=lambda x: (x[1], plots.strategy_base(x[0]), plots.is_realistic(x[0])))]
+    rr = risk_ratio_table(prof, pool, strategies)
+    fig, ax = plt.subplots(figsize=(11, 16))
+    plots.pathogen_risk_ratio(ax, rr, [s for s, _ in strategies], pathogen_order)
+    ax.set_xlabel(f"Risk as % of no prevention in the same era ({PARTNERS} new partners/yr; paired risk ratio; higher is worse)")
+    plots.legend_below(fig, ax, ncol=3)
+    fig.suptitle(f"Figure A2.{i}. {PROFILE_LABELS[prof]}: risk remaining, as a share of no prevention", x=0.01, ha="left", fontsize=12, fontweight="bold")
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
+    plt.show()
+''')
+
+md(r'''
+## A3. Paired comparisons: how often does one strategy beat another?
+
+Every strategy uses the same parameter draws, so for each draw we can ask which strategy did better. Each cell shows the share of draws in which the **row** strategy had a *lower* value than the **column** strategy, each in its own era. Near 50% means the dataset cannot tell them apart. Near 0% or 100% means the ranking holds across the whole uncertainty range.
+''')
+
+code(r'''
+for i, (prof, pool) in enumerate(SCENARIOS, 1):
+    cells = {s: run.cell(prof, e, s, pool) for s, e in model.native_strategies(pool).items()}
+    fig, axes = plt.subplots(1, 2, figsize=(20, 7.5))
+    for ax, m in zip(axes, ("qaly", "p_any_ex_hpv")):
+        plots.p_better(ax, analysis.p_better_matrix(run, cells, m, PARTNERS), title=SHORT_LABELS[m])
+    fig.suptitle(f"Figure A3.{i}. P(row beats column): {PROFILE_LABELS[prof]}, {PARTNERS} new partners a year", x=0.01, ha="left",
+                 fontsize=12, fontweight="bold")
+    fig.tight_layout()
+    plt.show()
+''')
+
+code(r'''
+out = []
+for prof, pool in SCENARIOS:
+    i16r, bio_r = ideal(pool, "2016", "realistic"), "ideal_2026_biomedical_realistic"
+    pairs = [(BIO, "2026", ideal(pool, "2016"), "2016", "2026 bio vs 2016 ideal (perfect)"),
+             (bio_r, "2026", i16r, "2016", "2026 bio vs 2016 ideal (realistic)"),
+             (BIO, "2026", ideal(pool, "1996"), "1996", "2026 bio vs 1996 ideal (perfect)"),
+             (bio_r, "2026", ideal(pool, "1996", "realistic"), "1996", "2026 bio vs 1996 ideal (realistic)"),
+             (BIOC, "2026", BIO, "2026", "2026 + condoms vs 2026 bio (perfect)"),
+             ("ideal_2026_biomedical_condoms_realistic", "2026", bio_r, "2026", "2026 + condoms vs 2026 bio (realistic)"),
+             (ideal(pool, "2016"), "2016", ideal(pool, "2006"), "2006", "2016 ideal vs 2006 ideal (perfect)"),
+             (i16r, "2016", ideal(pool, "2016"), "2016", "2016 ideal: realistic vs perfect"),
+             (bio_r, "2026", BIO, "2026", "2026 bio: realistic vs perfect")]
+    if not has_condoms_2026(pool):
+        pairs = [p for p in pairs if "condoms" not in p[4]]
+    for a, ea, b, eb, name in pairs:
+        for m in ("p_any_ex_hpv", "qaly", "untreated_days"):
+            r = analysis.paired(run, run.cell(prof, ea, a, pool), run.cell(prof, eb, b, pool), m, PARTNERS)
+            out.append(dict(profile=prof, comparison=name, **r))
+cmp = pd.DataFrame(out)
+display(cmp[["profile", "comparison", "metric", "ratio_median", "ratio_p05", "ratio_p95", "p_a_better", "tie_share"]]
+        .set_index(["profile", "comparison", "metric"]).style.format({"ratio_median": "{:.2f}", "ratio_p05": "{:.2f}", "ratio_p95": "{:.2f}",
+                                                                      "p_a_better": "{:.0%}", "tie_share": "{:.0%}"})
+        .set_caption("Table A3.1. Paired ratios (row ÷ column strategy), 90% intervals and P(first strategy lower). Table 1.1 of the main notebook is a subset of this table."))
+
+# Interval width: between-partner variability vs the reference model's shared act count (the "Both" claim)
+widths = []
+alt_acts = Model(ds, Opts(acts="uncertainty", min_acts=0)).run(cells=HEADLINE)
+for prof, pool in SCENARIOS:
+    for e, st in [("2016", ideal(pool, "2016")), ("2026", BIO)]:
+        for m in ("qaly", "p_any_ex_hpv"):
+            x = run.metrics(run.cell(prof, e, st, pool), PARTNERS)[m]
+            y = alt_acts.metrics(alt_acts.cell(prof, e, st, pool), PARTNERS)[m]
+            w = lambda v: np.log(np.quantile(v, .95) / np.quantile(v, .05))
+            widths.append(dict(profile=prof, strategy=st, metric=m, log_width_ratio=w(y) / w(x)))
+widths = pd.DataFrame(widths)
+display(Markdown(f"Table A3.2. 90% interval width (in log units) with acts as shared uncertainty ÷ default (between-partner variability): "
+                 f"median ratio **{widths.log_width_ratio.median():.1f}×** (range {widths.log_width_ratio.min():.1f}–{widths.log_width_ratio.max():.1f}×) over "
+                 f"{len(widths)} cell × metric pairs."))
+''')
+
+md(r'''
+## A4. Every strategy in every era's partner pool
+
+The cross grid runs every strategy in every era and pool. Strategies used before they existed are counterfactual. Moving along a row changes the era: the partner pool **and** the era-keyed harm rows (QALYs lost per HIV infection fall from 13 in 1996 to 5 in 2026, grade X; test sensitivity rises). Moving down a column changes only the strategy. Each pool's own decade ideals are listed; the other pool's are left out for readability.
+
+The decomposition in the main notebook (Figure 7.1, Table 7.1) separates the three: partner pool era, harm-row era, and strategy. Each factor's effect is averaged over all orderings of switching the factors (a Shapley split of the paired log-ratio), with 90% intervals; the factors multiply to the total. Table A4.1 gives each factor's share of the change.
+''')
+
+code(r'''
+s5 = summary[summary.partners == PARTNERS]
+for i, (prof, pool) in enumerate(SCENARIOS, 1):
+    strategies = ["none", *model.native_strategies(pool)]
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6.2))
+    for ax, (m, fmt) in zip(axes, [("qaly", "{:.2g}"), ("p_any_ex_hpv", "{:.3f}")]):
+        t = s5[s5.profile == prof].pivot(index="strategy", columns="era", values=f"{m}_median").loc[strategies]
+        t.index = t.index.map(strategy_label)
+        plots.heatmap(ax, t, fmt=fmt, title=f"Median {SHORT_LABELS[m]}")
+        ax.set_xticks(range(t.shape[1]), t.columns, rotation=0, ha="center")
+    fig.suptitle(f"Figure A4.{i}. {PROFILE_LABELS[prof]}: every strategy in every era's pool, {PARTNERS} new partners a year",
+                 x=0.01, ha="left", fontsize=12, fontweight="bold")
+    fig.tight_layout()
+    plt.show()
+''')
+
+code(DECOMPOSE)
+
+code(r'''
+decomp_shares = decomp[decomp.factor != "total"].pivot_table(index=["profile", "from", "metric"], columns="factor", values="share_of_log_change", sort=False)
+display(decomp_shares[["partner pool era", "harm rows era", "strategy"]].style.format("{:.0%}")
+        .set_caption("Table A4.1. Median share of the total log-change attributed to each factor (the effects themselves are in Table 7.1 of the main notebook). "
+                     "Shares can exceed 100% or go negative when factors pull in opposite directions (e.g. a rising MSM bacterial-STI pool against a falling strategy effect)."))
+''')
+
+md(r'''
+## A5. What drives the answer: global sensitivity
+
+The Spearman rank correlation between each sampled dataset row and an output, across all draws. Each row is labelled with what it is (parameter: pathogen, act or site, era, pool, host, where the row is keyed by them; no era means the row covers every era) and prefixed with its evidence grade. A high-|ρ| row graded **C** or **X** is where better research would most change the conclusions.
+
+Two outputs per scenario:
+1. the absolute QALY burden of the 2026 biomedical strategy;
+2. the ratio of 2026 biomedical to the pool's 2016 ideal (each in its own era, both at perfect adherence). This identifies which inputs decide *which strategy wins*.
+
+Spearman ρ is rank-based, so it captures monotone main effects only; interactions (PrEP efficacy × condom effectiveness) are not separated, and ρ² is a screening measure rather than a variance decomposition. Rows that differ only by era share a draw (comonotonic coupling) and are shown once. `acts_per_partnership` does not appear: it is treated as between-partner variability, not as an uncertain parameter; §A6c varies its median instead.
+''')
+
+code(r'''
+for i, (prof, pool) in enumerate(SCENARIOS, 1):
+    bio = run.metrics(run.cell(prof, "2026", BIO, pool), PARTNERS)
+    i16 = run.metrics(run.cell(prof, "2016", ideal(pool, "2016"), pool), PARTNERS)
+    fig, axes = plt.subplots(1, 2, figsize=(17, 6.2))
+    plots.tornado(axes[0], analysis.sensitivity(run, bio["qaly"], top=14), title="QALYs lost: 2026 biomedical")
+    plots.tornado(axes[1], analysis.sensitivity(run, bio["qaly"] / i16["qaly"], top=14),
+                  title="QALY ratio: 2026 biomedical ÷ 2016 ideal")
+    fig.suptitle(f"Figure A5.{i}. {PROFILE_LABELS[prof]}: the inputs that drive the result, {PARTNERS} new partners a year", x=0.01, ha="left", fontsize=12, fontweight="bold")
+    fig.tight_layout()
+    plt.show()
+''')
+
+code(r'''
+# Top drivers of the HPV-excluded infection-probability comparison, per scenario
+for i, (prof, pool) in enumerate(SCENARIOS, 1):
+    bio = run.metrics(run.cell(prof, "2026", BIO, pool), PARTNERS)
+    i16 = run.metrics(run.cell(prof, "2016", ideal(pool, "2016"), pool), PARTNERS)
+    display(analysis.sensitivity(run, bio["p_any_ex_hpv"] / i16["p_any_ex_hpv"], top=8)
+            [["input", "quality", "basis", "rho"]].style.format({"rho": "{:+.2f}"}).hide(axis="index").set_caption(
+        f"Table A5.{i}. {PROFILE_LABELS[prof]}: the eight inputs with the largest rank correlation (rho) with the ratio of the chance of any infection "
+        "except HPV, 2026 biomedical ÷ 2016 ideal, at perfect adherence."))
+''')
+
+md(r'''
+## A6. Other assumptions
+
+Each subsection changes one assumption and re-runs only the cells it affects.
+''')
+
+md(r'''
+### A6a. How the vaccines are modelled
+
+By default, vaccines protect **per person**: a share VE of vaccinees cannot be infected and the rest face the unvaccinated risk. This matches how trial efficacy is measured, as a per-person reduction in incidence. HPV VE is the efficacy in type-naive recipients (~89%) times the share of 9v-type risk the product covers. The outcome is a **new** vaccine-type infection, so risk acquired before vaccination is not counted.
+
+Two alternatives, which together are the reference model's treatment:
+
+- **Per act**: VE multiplies each act's transmission probability, like a condom. HPV's per-act risk is high, so several encounters with an infected partner wear this protection down and it protects much less.
+- **Prior-exposure discount**: VE is multiplied by (1 − the share of 9v-type risk already acquired at vaccination age). This answers a different question: the protection of someone vaccinated at that age, counting types they may already have had. The prior-exposure fractions are grade X; the dataset's default age is 25.
+
+**Infections the person already has (not modelled).** Results are for someone susceptible: new HPV infections are not discounted for types the person already carries, or has cleared with some natural immunity. A rough bound, from the literature rather than this notebook:
+
+- About 10–15% of adults carry at least one 9v type at a time, usually one or two of the nine.
+- Natural immunity after clearance is partial in women and weak or absent in men.
+- Together these would block perhaps 10–20% of 9v-type risk in women, less in men, and more in people with many past partners.
+
+The discount scales every strategy's HPV risk by about the same factor. Someone carrying a type can't newly acquire it, vaccinated or not. The vaccine still protects against types a person has cleared: trial efficacy in women seropositive but DNA-negative for a type was high. So the discount lowers absolute HPV risk and P(any), but moves strategy comparisons only by HPV's share of the burden times that factor (§3 of the main notebook). HPV is about half of the insertive-vaginal QALYs and under 5% of the MSM QALYs, so comparisons move by at most a few percent.
+
+Other pathogens need no discount:
+
+- **HPV reinfection after clearance** barely matters within one year, since infections take one to two years to clear.
+- **Curable STIs:** expected infections already count repeat infections. The model doesn't block a new infection while one is untreated, which overcounts by about the share of the year spent infected: a few percent.
+- **HIV, HSV-2 and hepatitis B:** results are for someone not already infected.
+''')
+
+code(r'''
+# HPV annual risk and P(any) under each vaccine treatment: 2016 ideal and 2026 biomedical
+vaccine_variants = {
+    "per person, new infections (default)": {},
+    "per act": dict(vaccines="per_act"),
+    **{f"per person, prior-exposure discount, age {a}": dict(
+        hpv_prior_exposure=True, overrides={"focal_age_at_hpv_vaccination": a}) for a in (15, 25, 35)},
+    "per act + prior-exposure discount, age 25 (reference model)": dict(vaccines="per_act", hpv_prior_exposure=True),
+}
+rows_ = []
+for name, kw in vaccine_variants.items():
+    r = run if not kw else Model(ds, Opts(**kw)).run(cells=HEADLINE)   # same draw count and seed: paired with `run`
+    for prof, pool in SCENARIOS:
+        for e, s in [("2016", ideal(pool, "2016")), ("2026", BIO)]:
+            m = r.metrics(r.cell(prof, e, s, pool), PARTNERS)
+            rows_.append(dict(variant=name, scenario=PROFILE_SHORT[prof],
+                              strategy="2016 ideal" if e == "2016" else "2026 bio",
+                              hpv=np.median(m["annual_hpv9v"]), p_any=np.median(m["p_any"])))
+hpv = pd.DataFrame(rows_)
+for no, (col, title) in enumerate([("hpv", "Median annual risk of a vaccine-type (9v) HPV infection"), ("p_any", "Median chance of any infection")], 1):
+    display(hpv.pivot_table(index="variant", columns=["scenario", "strategy"], values=col, sort=False)
+            .style.format(plots.pct).set_caption(f"Table A6.{no}. {title} under each way of modelling the vaccines, {PARTNERS} new partners a year."))
+''')
+
+md(r'''
+### A6b. Strategy variants
+
+These are what-if strategies added in memory; the dataset files are unchanged. Each inherits its base strategy's era and pool. Adherence is not a variant: every ideal runs at both levels (§1 and §2 of the main notebook, §A3 here). Table A6.3 has the numbers and Figure A6.1 draws them.
+''')
+
+code(r'''
+variants = {
+    "msm_2016_no_prep": dict(base="ideal_msm_2016_perfect", prep="none"),
+    "2026_bio_lenacapavir": dict(base=BIO, prep="lenacapavir"),
+    "2026_bio_no_doxypep": dict(base=BIO, doxypep=False),
+    "2026_bio_realistic_lenacapavir": dict(base="ideal_2026_biomedical_realistic", prep="lenacapavir"),
+}
+mv = Model(ds.with_strategies(variants), Opts())
+bases = {"msm_2016_no_prep": ("2016", "ideal_msm_2016_perfect"), "2026_bio_lenacapavir": ("2026", BIO),
+         "2026_bio_no_doxypep": ("2026", BIO), "2026_bio_realistic_lenacapavir": ("2026", "ideal_2026_biomedical_realistic")}
+rv = mv.run(cells=[c for c in picks(*((e, v) for v, (e, _) in bases.items())) if mv.native(c.strategy, c.era, c.pool)])
+rows_ = []
+for prof, pool in SCENARIOS:
+    for v, (e, base) in bases.items():
+        if not mv.native(v, e, pool):
+            continue
+        for m in ("qaly", "p_any_ex_hpv", "annual_hiv"):
+            r = analysis.paired(rv, rv.cell(prof, e, v, pool), run.cell(prof, e, base, pool), m, PARTNERS, run_b=run)
+            rows_.append(dict(profile=prof, variant=v, vs=strategy_label(base), metric=m,
+                              ratio=f"{r['ratio_median']:.2f} ({r['ratio_p05']:.2f}–{r['ratio_p95']:.2f})", p_variant_lower=r["p_a_better"]))
+display(pd.DataFrame(rows_).set_index(["profile", "variant", "vs", "metric"]).style.format({"p_variant_lower": "{:.0%}"})
+        .set_caption("Table A6.3. Variant ÷ its base strategy, paired (same draws): median ratio, 90% interval, P(variant lower)."))
+''')
+
+code(r'''
+# Figure A6.1: each variant against its base strategy (Table A6.3)
+VARIANT_LABEL = {"msm_2016_no_prep": "2016 MSM ideal without PrEP", "2026_bio_lenacapavir": "2026 biomedical with lenacapavir",
+                 "2026_bio_no_doxypep": "2026 biomedical without doxyPEP", "2026_bio_realistic_lenacapavir": "2026 biomedical, realistic, with lenacapavir"}
+fig, axes = plt.subplots(1, 2, figsize=(14.5, 7.4), sharey=True)
+for ax, (m, name) in zip(axes, [("qaly", "QALYs lost"), ("p_any_ex_hpv", "Any infection except HPV")]):
+    items = []
+    for v, color in zip(bases, SLOTS):
+        for prof, pool in SCENARIOS:
+            if mv.native(v, bases[v][0], pool):
+                r = analysis.paired(rv, rv.cell(prof, bases[v][0], v, pool), run.cell(prof, bases[v][0], bases[v][1], pool), m, PARTNERS, run_b=run)
+                items.append((PROFILE_SHORT[prof] + " " * list(bases).index(v), Interval(r["ratio_p05"], r["ratio_median"], r["ratio_p95"]), color, False))
+    ci_rows(ax, items)
+    ax.set_title(name, fontsize=10); ax.set_xlabel("variant ÷ its base strategy (log scale)")
+dot_legend([(VARIANT_LABEL[v], color, False) for v, color in zip(bases, SLOTS)], fig=fig, ncol=2, loc="lower center", bbox_to_anchor=(0.5, -0.07))
+fig.suptitle(f"Figure A6.1. Strategy variants against their base strategy, {PARTNERS} new partners a year: median and 90% interval",
+             x=0.01, ha="left", fontsize=12, fontweight="bold")
+fig.tight_layout()
+plt.show()
+''')
+
+md(r'''
+### A6c. Structural choices
+
+Table A6.4 gives 2026 biomedical under each choice, and Figure A6.2 the headline QALY comparison.
+
+- **Acts as uncertainty**: the reference model's treatment of `acts_per_partnership`. All partners in a draw share one act count, and there is no one-act floor.
+- **Acts median 2 / 5**: the between-partner distribution of encounters with its median moved from the assumed 3 (grade X) to 2 or 5.
+- **Independent eras**: the default couples rows that differ only by era (they share a quantile, as if era estimates share their systematic error, e.g. one survey method); this variant draws each era independently, which widens cross-era intervals and pulls P(beats) toward 50%.
+- **Known-positive partners excluded everywhere**: the reference model's treatment, where even the baseline excludes diagnosed HSV-2/HBV partners (Table A6.5 shows what they add). HPV partners are never excluded, by default or here. Most people don't know their HPV status, and knowing it rarely changes who people have sex with, so the HPV undiagnosed fraction is 1. Some people avoid partners with visible genital warts (HPV 6 and 11); that is not modelled.
+- **Testing-linked QALYs** (*conjecture*): the burden of curable infections scales with expected time untreated, relative to symptom-driven care alone. This credits screening in health terms. Li et al. QALYs already reflect typical US care, so treat it as an upper bound on testing's health value.
+''')
+
+code(r'''
+structural = {
+    "default": run,
+    "acts as uncertainty": alt_acts,
+    "acts median 2": Model(ds, Opts(acts_median=2)).run(cells=HEADLINE),
+    "acts median 5": Model(ds, Opts(acts_median=5)).run(cells=HEADLINE),
+    "independent eras": Model(ds, Opts(era_coupling="independent")).run(cells=HEADLINE),
+    "known-positive excluded everywhere": Model(ds, Opts(status_disclosure="always")).run(cells=HEADLINE + picks(("2026", "none"))),
+}
+rows_ = []
+def compare(name, r, prof, pool, m_in, m_out=None):
+    bio = r.metrics(r.cell(prof, "2026", BIO, pool), PARTNERS)[m_in]
+    i16 = r.metrics(r.cell(prof, "2016", ideal(pool, "2016"), pool), PARTNERS)[m_in]
+    rows_.append(dict(variant=name, profile=prof, metric=m_out or m_in,
+                      bio_median=np.median(bio), bio_p05=np.quantile(bio, .05), bio_p95=np.quantile(bio, .95),
+                      ratio_vs_2016=np.median(bio / i16), p_bio_better=analysis.p_lower(bio, i16)))
+for name, r in structural.items():
+    for prof, pool in SCENARIOS:
+        for m in ("qaly", "p_any_ex_hpv"):
+            compare(name, r, prof, pool, m)
+for prof, pool in SCENARIOS:
+    compare("testing-linked QALYs", run, prof, pool, "qaly_duration_scaled", "qaly")
+display(pd.DataFrame(rows_).set_index(["profile", "metric", "variant"]).sort_index()
+        .style.format({"bio_median": "{:.3g}", "bio_p05": "{:.3g}", "bio_p95": "{:.3g}", "ratio_vs_2016": "{:.2f}", "p_bio_better": "{:.0%}"})
+        .set_caption("Table A6.4. 2026 biomedical (perfect) under each structural variant, and its paired ratio to the 2016 ideal."))
+
+# What the baseline's known-positive partners add: default baseline ÷ baseline with them excluded
+excl = structural["known-positive excluded everywhere"]
+rows_ = []
+for prof, pool in SCENARIOS:
+    for k in ("annual_hsv2", "annual_hbv", "qaly", "p_any_ex_hpv"):
+        r = analysis.paired(run, run.cell(prof, "2026", "none", pool), excl.cell(prof, "2026", "none", pool), k, PARTNERS, run_b=excl)
+        rows_.append(dict(profile=prof, metric=k, ratio=f"{r['ratio_median']:.2f} ({r['ratio_p05']:.2f}–{r['ratio_p95']:.2f})"))
+display(pd.DataFrame(rows_).pivot(index="profile", columns="metric", values="ratio")
+        .style.set_caption("Table A6.5. 2026 baseline with known-positive HSV-2/HBV partners in the pool ÷ without them (paired)."))
+''')
+
+code(r'''
+# Figure A6.2: the headline QALY ratio under each structural variant (Table A6.4)
+fig, axes = plt.subplots(2, 3, figsize=(15.5, 7.2), sharex=True, sharey=True)
+for ax, (prof, pool) in zip(axes.flat, SCENARIOS):
+    items = []
+    for name, r in list(structural.items()) + [("testing-linked QALYs", run)]:
+        metric = "qaly_duration_scaled" if name == "testing-linked QALYs" else "qaly"
+        ratio = r.metrics(r.cell(prof, "2026", BIO, pool), PARTNERS)[metric] / r.metrics(r.cell(prof, "2016", ideal(pool, "2016"), pool), PARTNERS)[metric]
+        items.append((name, ratio, INK if name == "default" else SLOTS[0], False))
+    ci_rows(ax, items)
+    ax.set_title(PROFILE_SHORT[prof], loc="left", fontsize=10)
+for ax in axes[-1]:
+    ax.set_xlabel("QALYs lost: 2026 biomedical ÷ 2016 ideal (log scale)")
+dot_legend([("the model as used", INK, False), ("one assumption changed", SLOTS[0], False)], fig=fig, ncol=2, loc="lower center", bbox_to_anchor=(0.5, -0.04))
+fig.suptitle(f"Figure A6.2. The headline comparison at perfect adherence under each structural variant, {PARTNERS} new partners a year: median and 90% interval",
+             x=0.01, ha="left", fontsize=12, fontweight="bold")
+fig.tight_layout()
+plt.show()
+''')
+
+md(r'''
+## A7. Model checks
+
+1. **Reference reproduction.** In reference mode (acts as uncertainty with no floor, vaccines per act, HPV prior-exposure discount, only the reference model's eight pathogens, so without the non-vaccine HPV types, and known-positive partners excluded in every strategy, including the baseline), this code should match `safer-dataset/scripts/reference_output.csv` for the heterosexual scenarios, up to Monte Carlo noise. The draws differ, so the match is not exact. Two HSV-2 adjustments made after the reference model was written (assay correction, lower infectiousness of unaware partners) stay on in reference mode, which adds a small HSV-2 difference.
+2. **Monte Carlo error.** Bootstrap standard error of the headline medians at 20,000 draws, plus the medians under a different seed.
+''')
+
+code(r'''
+ref_path = ds.root / "scripts" / "reference_output.csv"
+if ref_path.exists():
+    ref = pd.read_csv(ref_path, dtype={"era": str})
+    hetero = [sc for sc in SCENARIOS if sc[1] in ("msw", "wsm")]
+    ref_pathogens = ("hiv", "hsv2", "gonorrhea", "chlamydia", "syphilis", "trichomoniasis", "hpv9v", "hbv")  # the reference model's list
+    s_ref = Model(ds, Opts(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True,
+                              pathogens=ref_pathogens, status_disclosure="always")).run(scenarios=hetero).summary(
+        metrics=("p_any", "p_any_ex_hpv", "qaly"))
+    mm = s_ref.merge(ref, on=["profile", "era", "strategy", "partners"], suffixes=("", "_ref"))
+    print(f"matched {len(mm)} of {len(ref)} reference rows")
+    for col in ("p_any_median", "p_any_ex_hpv_median", "qaly_median"):
+        rel = (mm[col] / mm[col + "_ref"] - 1).abs()
+        print(f"  {col:<22} max |rel diff| {rel.max():.3%}   median {rel.median():.3%}")
+''')
+
+code(r'''
+alt = Model(ds, Opts(seed=7)).run(cells=HEADLINE)
+rows_ = []
+for prof, pool in SCENARIOS:
+    for e, s in [("2016", ideal(pool, "2016")), ("2026", BIO)]:
+        for m in ("qaly", "p_any_ex_hpv"):
+            x = run.metrics(run.cell(prof, e, s, pool), PARTNERS)[m]
+            y = alt.metrics(alt.cell(prof, e, s, pool), PARTNERS)[m]
+            se = analysis.mc_error(x)
+            rows_.append(dict(profile=prof, strategy=s, metric=m, median=np.median(x), mc_se=se,
+                              rel_se=se / np.median(x), median_seed7=np.median(y)))
+display(pd.DataFrame(rows_).set_index(["profile", "strategy", "metric"]).style.format("{:.4g}").set_caption(
+    f"Table A7.1. Monte Carlo error at {N_DRAWS:,} draws: each headline median, its bootstrap standard error (absolute and relative), and the median under another seed."))
+''')
+
+
+def main():
+    nb.main(__doc__, timeout=1800)
+
+
+if __name__ == "__main__":
+    main()

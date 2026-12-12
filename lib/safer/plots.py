@@ -390,3 +390,69 @@ def tornado(ax, sens: pd.DataFrame, title=None):
 def legend_below(fig, ax, ncol=4):
     h, l = ax.get_legend_handles_labels()
     fig.legend(h, l, loc="lower center", ncol=ncol, bbox_to_anchor=(0.5, -0.02), fontsize=9)
+
+
+class Interval(tuple):
+    """A (5th percentile, median, 95th percentile) triple already worked out, for `ci_rows`
+    where the draws themselves are not at hand (e.g. the output of `analysis.paired`)."""
+
+    def __new__(cls, lo, med, hi):
+        return super().__new__(cls, (float(lo), float(med), float(hi)))
+
+
+def _summary(d):
+    if isinstance(d, Interval):
+        return d
+    return np.quantile(d, 0.05), np.median(d), np.quantile(d, 0.95)
+
+
+def ci_rows(ax, items, log=True, ref=1.0, pct=False, band=None, fontsize=8.5):
+    """One row per item, top to bottom: the median (dot) and 90% interval (line) of an array of draws.
+    An item is (label, draws, colour, hollow) or (label, [(draws, colour, hollow), ...]) for several
+    dots on one row; `draws` may be an `Interval`. On a log axis a value at or below zero is drawn
+    as an open '<' at a floor."""
+    rows = [(it[0], [tuple(it[1:])]) if len(it) == 4 else it for it in items]
+    vals = np.concatenate([np.ravel(d) for _, ser in rows for d, _, _ in ser])
+    floor = vals[vals > 0].min() / 3 if log and (vals > 0).any() else None
+    y = np.arange(len(rows))[::-1]
+    for yi, (_, ser) in zip(y, rows):
+        for j, (d, color, hollow) in enumerate(ser):
+            off = (j - (len(ser) - 1) / 2) * 0.22
+            lo, med, hi = _summary(d)
+            if log and lo <= 0:
+                ax.plot(floor, yi + off, "<", ms=5, color=color, alpha=0.7); lo = floor
+            ax.plot([lo, max(hi, floor or hi)], [yi + off] * 2, color=color, lw=2, alpha=0.55, solid_capstyle="butt")
+            if log and med <= 0:
+                ax.plot(floor, yi + off, "<", ms=8, color=color, mec=SURFACE)
+            else:
+                ax.plot(med, yi + off, "o", ms=7 if hollow else 8, color=SURFACE if hollow else color, mec=color if hollow else SURFACE,
+                        mew=1.8 if hollow else 1.0, zorder=3)
+    ax.set_yticks(y, [r[0] for r in rows], fontsize=fontsize)
+    ax.grid(axis="y", visible=False); ax.tick_params(axis="y", length=0)
+    if band:
+        ax.axvspan(*band, color=MUTED, alpha=0.12, lw=0)
+    if ref is not None:
+        ax.axvline(ref, color=MUTED, lw=1, zorder=1)
+    if log:
+        ax.set_xscale("log")
+        pos = vals[vals > 0]
+        decades = np.log10(pos.max() / pos.min()) if len(pos) else 0   # many decades: label only powers of ten, fewer of them
+        ax.xaxis.set_major_locator(mpl.ticker.LogLocator(base=10, subs=(1,) if decades > 2.5 else (1, 2, 5), numticks=4 if decades > 4 else 12))
+        ax.xaxis.set_minor_formatter(mpl.ticker.NullFormatter())
+        ax.xaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: f"{100 * v:g}%" if pct else f"{v:g}"))
+    elif pct:
+        ax.xaxis.set_major_formatter(mpl.ticker.PercentFormatter(1.0))
+
+
+def dot_legend(handles_spec, ax=None, fig=None, **kw):
+    """Legend from (label, colour, hollow) triples: dots like ci_rows'."""
+    h = [plt.Line2D([], [], color=c, marker="o", ms=7, lw=2, alpha=1, mfc=SURFACE if hol else c, mec=c, mew=1.8, label=l) for l, c, hol in handles_spec]
+    return (fig or ax).legend(handles=h, frameon=False, **kw)
+
+
+def mi(x, pct=False, digits=2):
+    """median (5th–95th percentile) of an array of draws, as text"""
+    m, lo, hi = np.median(x), np.quantile(x, 0.05), np.quantile(x, 0.95)
+    if pct:
+        return f"{m:.{digits}%} ({lo:.{digits}%}–{hi:.{digits}%})"
+    return f"{m:.{digits + 1}g} ({lo:.{digits + 1}g}–{hi:.{digits + 1}g})"

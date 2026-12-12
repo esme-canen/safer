@@ -592,6 +592,30 @@ def test_mc_error_and_plots_smoke(ds):
     plt.close("all")
 
 
+def test_interval_rows_plot():
+    """`plots.ci_rows` draws a median and 90% interval per row from draws or from a ready-made
+    `Interval`, several dots to a row, and marks a zero on a log axis; `plots.mi` formats the same summary."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from safer import plots
+
+    draws = np.linspace(0.5, 2.0, 101)
+    assert plots.mi(draws) == "1.25 (0.575–1.93)"
+    assert plots.mi(draws / 10, pct=True, digits=0) == "12% (6%–19%)"
+    assert tuple(plots.Interval(1, 2, 3)) == (1.0, 2.0, 3.0)
+    fig, ax = plt.subplots()
+    plots.ci_rows(ax, [("from draws", draws, plots.SLOTS[0], False),
+                       ("two dots", [(plots.Interval(0.4, 0.8, 1.6), plots.SLOTS[1], True), (draws, plots.SLOTS[1], False)]),
+                       ("zero", np.zeros(5), plots.SLOTS[2], False)], band=(0.5, 2))
+    assert [t.get_text() for t in ax.get_yticklabels()] == ["from draws", "two dots", "zero"]   # first item on the top row
+    assert list(ax.get_yticks()) == [2, 1, 0]
+    assert ax.get_xscale() == "log"
+    legend = plots.dot_legend([("a", plots.SLOTS[0], False), ("b", plots.SLOTS[0], True)], ax=ax)
+    assert [t.get_text() for t in legend.get_texts()] == ["a", "b"]
+    plt.close("all")
+
+
 def test_condom_effectiveness_conversion(ds):
     """Per-person condom effectiveness is converted to the per-act value that reproduces the measured
     per-partner reduction over the encounter distribution; per-act rows (HSV-2) are unchanged; for a
@@ -613,7 +637,7 @@ def test_condom_effectiveness_conversion(ds):
 
 
 def test_row_descriptions_are_short_and_readable(ds):
-    """Plain-language labels used on the §10 tornado charts fit without truncation and carry
+    """Plain-language labels used on the sensitivity (tornado) charts fit without truncation and carry
     no raw identifiers."""
     for r in ds.rows:
         text = ds.describe(r)

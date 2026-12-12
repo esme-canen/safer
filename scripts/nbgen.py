@@ -1,4 +1,5 @@
-"""Shared helper for the notebook generators (make_strategy_notebook.py, make_network_notebook.py).
+"""Shared helper for the notebook generators (make_strategy_notebook.py, make_strategy_appendix.py,
+make_network_notebook.py, make_network_appendix.py).
 
 A notebook is generated from cell sources kept in its script: edit the script, not the .ipynb,
 then regenerate it. Each generator takes:
