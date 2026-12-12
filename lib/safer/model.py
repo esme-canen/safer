@@ -2,7 +2,7 @@
 
 For pathogen k, a new partner from pool `pool` in era `e`:
 
-    pi_k        = prevalence x undiagnosed_fraction          (syphilis: P&S rate/1e5 x under-ascertainment x untreated duration)
+    pi_k        = prevalence x undiagnosed_fraction          (syphilis: diagnosis rate/1e5 x infections per diagnosis x untreated time)
     a_k,act     = per_act x (1 - u_group x condom_eff_act) x (1 - PrEP) x HIV multiplier
                   (condom_eff_act: per-person effectiveness rows converted to the per-act value that
                    reproduces them over a partnership; see Model.condom_act_effectiveness)
@@ -241,17 +241,33 @@ class Model:
             return np.zeros(self.opt.n_draws)
         return self.observed_prevalence(pathogen, era, pool) * (1 - g("undiagnosed_fraction", pathogen, era, pool)) * rel
 
+    def syphilis_incidence(self, era, pool, act="all") -> np.ndarray:
+        """New syphilis infections per person a year in a pool: counted diagnoses (reported primary and
+        secondary cases; for MSM, diagnoses of any stage reported by the men) x infections per counted
+        diagnosis. A subgroup pool takes its parent's value times its prevalence ratio."""
+        g = self.draws.get
+        inc = (g("syphilis_diagnosis_rate_per_100k", "syphilis", era, pool, act=act) / 1e5
+               * g("syphilis_infections_per_diagnosis", "syphilis", era, pool))
+        sub = self.cfg.get("subgroup_pools", {}).get(pool)
+        return inc * g(sub["prevalence_ratio"], "syphilis", era, pool) if sub else inc
+
+    def syphilis_untreated_years(self) -> np.ndarray:
+        """Expected time an infection stays infectious and untreated when care is prompted by symptoms
+        only (the same natural history that sets untreated days)."""
+        g = self.draws.get
+        return expected_untreated_days(g("untreated_duration_years", "syphilis") * 365.0, g("p_symptomatic", "syphilis"),
+                                       g("days_to_treatment_if_symptomatic"), 1.0, None) / 365.0
+
     def observed_prevalence(self, pathogen, era, pool, act="all") -> np.ndarray:
         """Prevalence as a survey measures it (seroprevalence for HSV-2, before assay correction).
-        Syphilis: reported cases x under-ascertainment x untreated infectious duration (the same draw
-        that sets untreated days). A subgroup pool (`subgroup_pools`, v0.21) takes its parent's value
-        times its `prevalence_ratio` row."""
+        Syphilis has no prevalence survey: infectious untreated prevalence = incidence
+        (`syphilis_incidence`) x the expected untreated time of an infection (v0.22; before, reported
+        cases x 1.3 x the whole untreated duration). A subgroup pool (`subgroup_pools`, v0.21) takes
+        its parent's value times its `prevalence_ratio` row."""
         g = self.draws.get
         if pathogen == "syphilis":
-            prev = (g("ps_rate_per_100k", pathogen, era, pool, act=act) / 1e5 * g("syphilis_underascertainment", pathogen)
-                    * g("untreated_duration_years", pathogen))
-        else:
-            prev = g("prevalence", pathogen, era, pool, act=act)
+            return np.clip(self.syphilis_incidence(era, pool, act) * self.syphilis_untreated_years(), 0, 1)
+        prev = g("prevalence", pathogen, era, pool, act=act)
         sub = self.cfg.get("subgroup_pools", {}).get(pool)
         if sub:
             prev = np.clip(prev * g(sub["prevalence_ratio"], pathogen, era, pool), 0, 1)
@@ -287,7 +303,7 @@ class Model:
     def source_sites(self, pathogen, era, pool, acts) -> dict[str, np.ndarray] | None:
         """Site-specific partner prevalence {source site: pi} if the pool has act-keyed
         prevalence rows for this pathogen, else None (one any-site infection per partner)."""
-        pid = "ps_rate_per_100k" if pathogen == "syphilis" else "prevalence"
+        pid = "syphilis_diagnosis_rate_per_100k" if pathogen == "syphilis" else "prevalence"
         rows = {a: self.ds.match(pid, pathogen, era, pool, act=a) for a in acts}
         specific = {a for a, i in rows.items() if i is not None and self.ds.rows[i]["act"] != "all"}
         if not specific:

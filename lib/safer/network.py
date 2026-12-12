@@ -72,7 +72,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from .data import Dataset
+from .data import Dataset, _inverse_cdf, _stable_seed
 from .model import CURABLE, HPV_TYPES, Model, Options, detection_probability, expected_untreated_days
 
 
@@ -98,6 +98,11 @@ class NetOptions:
                                            # quarterly care vs everyone else); 0 = behaviour does not affect whom you meet
     survey_elasticity: float = 0.0         # venue surveys over-sample active people: survey prevalence is matched with
                                            # classes weighted by share x (new partners)^this (MSM system only); 0 = everyone equally
+    saturation: float | None = None        # alternative exposure curve, tried in v0.22 and left off: N / (N + this) instead of
+                                           # N^gamma (proportional for few partners, levelling off beyond this many a year)
+    incidence_targets: bool = True         # calibrate syphilis to new infections a year (v0.22); False: to the prevalence derived from them
+    local_calibration: bool = True         # compare a cohort that reports its own setting's prevalence with a model calibrated
+                                           # to it (v0.22); False: with the survey-calibrated model
     max_iter: int = 3000
     tol: float = 1e-8
     overrides: dict = field(default_factory=dict)
@@ -120,6 +125,12 @@ class Structure:
     mix: dict            # side -> (A, A', D) P(partner's class | own class)
     joint: np.ndarray    # (A, A', D) share of partnerships between class a of sides[0] and a' of its partner side
     eps: np.ndarray      # (D,)
+    half: float | None = None   # NetOptions.saturation
+
+    def curve(self, partners):
+        """Exposure, in standard partnerships a year, of someone with this many new partners a year
+        (before balancing between sides): N^gamma, or N / (N + half) with `NetOptions.saturation`."""
+        return partners ** self.gamma if self.half is None else partners / (partners + self.half)
 
     def weight(self, side) -> np.ndarray:
         """(A, B, D) population share of each type within its side."""
@@ -220,7 +231,8 @@ class Network:
         # Exposure rises less than proportionally with partner count: someone with N new partners a
         # year has the exposure of N^gamma standard partnerships (see partner_exposure_elasticity).
         gamma = g("partner_exposure_elasticity") if self.opt.elasticity is None else np.full(D, float(self.opt.elasticity))
-        rate = {s: rate[s] ** gamma for s in sides}
+        half = self.opt.saturation
+        rate = {s: (rate[s] ** gamma if half is None else rate[s] / (rate[s] + half)) for s in sides}
         if len(sides) == 2:
             # Men report more partners than women. Scale both sides to the geometric mean so that
             # every partnership has one person on each side (equal numbers of men and women).
@@ -246,7 +258,7 @@ class Network:
                      "quarterly": quarterly * (1 - doxy), "quarterly_doxy": quarterly * doxy}
             names[s] = [n for n in self.net["behaviours"] if np.any(parts[n] > 0)]
             beh[s] = np.stack([parts[n] for n in names[s]], axis=1)
-        st = Structure(system, era, sides, partner, classes, names, share, rate, partners, gamma, beh, mix, joint, eps)
+        st = Structure(system, era, sides, partner, classes, names, share, rate, partners, gamma, beh, mix, joint, eps, half)
         self._structures[key] = st
         return st
 
@@ -392,13 +404,43 @@ class Network:
                 out[side] = {comp: self.total_prevalence(k, era, pop)}
         return out
 
+    def survey_incidence(self, k, system, era) -> dict | None:
+        """{side: {"any": (D,) new infections per person a year}} where the data to calibrate to are
+        an incidence, not a prevalence: syphilis (v0.22), which has case counts and no prevalence
+        survey. None otherwise. Used by `calibrate="targets"`; the single-multiplier mode still uses
+        the prevalence that `survey_prevalence` derives from it."""
+        if k != "syphilis" or self.imported(k, system):
+            return None
+        return {side: {"any": self.model.syphilis_incidence(era, self.side_cfg(system, side)["population"])}
+                for side in self.net["systems"][system]["sides"]}
+
+    def local_targets(self, cohort: str) -> dict:
+        """{(pathogen, site, sex): (D,) prevalence} measured in a cohort's own setting (rows of
+        validation_targets.csv with measure `local_prevalence_pct`): PERT draws over the reported
+        interval, with their own seeded stream."""
+        out = {}
+        for t in self.ds.targets:
+            if t["cohort"] != cohort or t["measure"] != "local_prevalence_pct":
+                continue
+            rng = np.random.default_rng([self.opt.seed, _stable_seed("local", cohort, t["pathogen"], t["site"], t["sex"])])
+            u = np.clip((rng.permutation(self.D) + rng.random(self.D)) / self.D, 1e-12, 1 - 1e-12)
+            row = dict(dist="pert", low=t["low"], mode=t["value"], high=t["high"])
+            out[(t["pathogen"], t["site"], t["sex"])] = _inverse_cdf(row, u) / 100.0
+        return out
+
     # ------------------------------------------------------------ solve
-    def solve(self, system: str, era: str = "2026") -> "Equilibrium":
-        key = (system, era)
+    def solve(self, system: str, era: str = "2026", local: str | None = None) -> "Equilibrium":
+        """The equilibrium of a system and era. `local` names a validation cohort that reports its
+        own setting's prevalence: the infections it reports are then calibrated to those values
+        instead of the dataset's survey rows (only those infections are solved)."""
+        key = (system, era, local)
         if key not in self._solutions:
             st = self.structure(system, era)
             eq = Equilibrium(self, st)
             ks = self.net["systems"][system]["pathogens"]
+            if local is not None:
+                eq.local, eq.local_cohort = self.local_targets(local), local
+                ks = [k for k in ks if any(key[0] == k for key in eq.local)]
             for k in sorted(ks, key=lambda k: self.imported(k, system)):      # imported ones borrow the fitted multipliers
                 eq._solve(k)
             self._solutions[key] = eq
@@ -429,6 +471,7 @@ class Equilibrium:
         self._L, self._dur, self._Q = {}, {}, {}
         self._cache = {}
         self.converged = True
+        self.local, self.local_cohort = {}, None      # prevalence measured in a cohort's own setting (Network.solve(local=))
 
     @property
     def pathogens(self) -> list:
@@ -548,7 +591,8 @@ class Equilibrium:
         if mode not in (None, "total", "targets"):
             raise ValueError(f"NetOptions.calibrate: {opt.calibrate!r}")
         self.comps[k] = {s: nw.compartments(k, self.system, s) for s in st.sides}
-        target = nw.survey_prevalence(k, self.system, self.era)
+        target = self._localise(k, nw.survey_prevalence(k, self.system, self.era))
+        inc_target = nw.survey_incidence(k, self.system, self.era) if (mode == "targets" and opt.incidence_targets) else None
         t_idx = {s: [self.comps[k][s].index(c) for c in target[s]] for s in st.sides}
         self.immune[k] = imm = {s: nw.population_immune_share(k, self.system, s, self.era) for s in st.sides}
         shape = lambda s: (len(st.classes), len(st.behaviours[s]), len(self.comps[k][s]), D)
@@ -585,8 +629,13 @@ class Equilibrium:
                 step, fitted = 0.0, []
                 for s in st.sides:
                     for xi, c in zip(t_idx[s], target[s]):
-                        level = (sw[s] * new[s][:, :, xi]).sum((0, 1))
-                        lf = np.log(np.maximum(target[s][c], 1e-12) / np.maximum(level, 1e-300))
+                        if inc_target is not None:
+                            # calibrate to incidence: new infections per person a year, lam x (1 - prevalence)
+                            level = (sw[s] * lam[s][:, :, xi] * (1 - new[s][:, :, xi])).sum((0, 1))
+                            goal = inc_target[s][c]
+                        else:
+                            level, goal = (sw[s] * new[s][:, :, xi]).sum((0, 1)), target[s][c]
+                        lf = np.log(np.maximum(goal, 1e-12) / np.maximum(level, 1e-300))
                         logk[s][xi] = np.clip(logk[s][xi] + 0.7 * lf, -30, 30)
                         new[s][:, :, xi] = np.clip(new[s][:, :, xi] * np.exp(lf), 0, 0.999)
                         step = max(step, np.abs(lf).max())
@@ -607,6 +656,25 @@ class Equilibrium:
         self.kappa[k] = np.exp(np.mean(fitted, axis=0))
         self.w[k] = {s: self._weights(k, s, pi[s]) for s in st.sides}
         self.converged = self.converged and change < opt.tol * 100
+
+    def _localise(self, k, target: dict) -> dict:
+        """Replace survey targets by the cohort's own where it reports them (`self.local`). A site
+        the cohort did not measure is scaled by the geometric mean of local / survey over the
+        sites it did measure, for the same infection and side."""
+        if not self.local:
+            return target
+        sex_of = {"f": "women", "m": "men"}
+        out = {}
+        for s, comps in target.items():
+            mine = {site: v for (kk, site, sex), v in self.local.items() if kk == k and sex_of.get(sex, s) == s}
+            names = {c: ("genital" if c == self.network._site(self.system, s, "genital") and "genital" in mine else c) for c in comps}
+            measured = [c for c in comps if names[c] in mine]
+            if not measured:
+                out[s] = comps
+                continue
+            scale = np.exp(np.mean([np.log(mine[names[c]] / np.maximum(comps[c], 1e-12)) for c in measured], axis=0))
+            out[s] = {c: (mine[names[c]] if c in measured else np.clip(comps[c] * scale, 0, 1)) for c in comps}
+        return out
 
     def _solve_imported(self, k, target, shape):
         """An infection not sustained within the system: every type has the survey prevalence,
@@ -646,6 +714,13 @@ class Equilibrium:
         idx = list(range(len(self.st.classes))) if classes is None else [self.st.classes.index(c) for c in classes]
         w = (self._survey_weight(k, side).sum(1) if surveyed else self.st.share[side])[idx]
         return (w * self.class_prevalence(k, side, comp)[idx]).sum(0) / w.sum(0)
+
+    def population_incidence(self, k, side, comp=None) -> np.ndarray:
+        """(D,) new infections per person a year over the whole side at one compartment (default:
+        the first), counting the people who can be infected: acquisition rate x (1 - prevalence).
+        This is what syphilis is calibrated to (`Network.survey_incidence`)."""
+        xi = 0 if comp is None else self._comp_index(k, side, comp)
+        return (self._survey_weight(k, side) * self.lam[k][side][:, :, xi] * (1 - self.prev[k][side][:, :, xi])).sum((0, 1))
 
     def partner_prevalence(self, k, side, comp=None) -> np.ndarray:
         """(A, D) prevalence among the *partners* of people in each class of `side` (drawn in
@@ -738,18 +813,19 @@ class Equilibrium:
         """(D,) exposure rate of someone with `partners` new partners a year, in standard
         partnerships a year: partners^gamma, times the side's balancing factor."""
         st = self.st
-        balance = st.rate[side][0] / st.partners[side][0] ** st.gamma
-        return partners ** st.gamma * balance
+        balance = st.rate[side][0] / st.curve(st.partners[side][0])
+        return st.curve(partners) * balance
 
-    def person(self, k, side, partners: float, own, interval="own", **who) -> dict:
+    def person(self, k, side, partners: float, own, interval="own", test_era=None, **who) -> dict:
         """Someone with `partners` new partners a year who does not have the infection: acquisition
         rate `lam` (X, D) by site, `lam_any` (D,) the rate of acquiring it at one site or more
         (less than the sum over sites, because one partnership can infect several sites at once),
         `immune` the share protected by their vaccination, and for curable infections own
         prevalence `prev`, new infections per year `incidence` = lam (1 - prev) and `diagnosed` =
         incidence x P(diagnosed before clearing) under their testing interval (`interval` overrides
-        it, e.g. a cohort's schedule). Whom they meet is interpolated between the activity classes
-        that bracket their partner count."""
+        it, e.g. a cohort's schedule; `test_era` takes the tests' sensitivity from another era, for
+        a cohort whose assays were ahead of their time). Whom they meet is interpolated between the
+        activity classes that bracket their partner count."""
         nw = self.network
         _, own_interval = self._own(k, side, own)
         interval = own_interval if interval == "own" else interval
@@ -766,8 +842,8 @@ class Equilibrium:
         out = dict(lam=lam, lam_any=lam_any, sites=xs,
                    immune=nw.immune_share(k, self.system, side, self.era, self._strategy_of(own)))
         if k in CURABLE:
-            dur = np.stack([nw.duration_years(k, self.system, side, x, self.era, interval) for x in xs])
-            det = np.stack([nw.detection(k, self.system, side, x, self.era, interval) for x in xs])
+            dur = np.stack([nw.duration_years(k, self.system, side, x, test_era or self.era, interval) for x in xs])
+            det = np.stack([nw.detection(k, self.system, side, x, test_era or self.era, interval) for x in xs])
             prev = lam * dur / (1 + lam * dur)
             out.update(prev=prev, incidence=lam * (1 - prev), diagnosed=lam * (1 - prev) * det)
         else:
@@ -874,22 +950,39 @@ class Equilibrium:
         if (c["system"], c["era"]) != (self.system, self.era):
             raise ValueError(f"cohort {cohort} is {c['system']}/{c['era']}, not {self.system}/{self.era}")
         targets = [t for t in nw.ds.targets if t["cohort"] == cohort]
+        has_local = nw.opt.local_calibration and any(t["measure"] == "local_prevalence_pct" for t in targets)
+        if self.local_cohort != (cohort if has_local else None):
+            # a cohort that reports its own setting's prevalence is compared with a model calibrated to it
+            return nw.solve(self.system, self.era, local=cohort if has_local else None).validate(cohort)
         bands = [(self._band_partners(t), float(t["value"]) / 100) for t in targets if t["measure"] == "cohort_share"]
 
-        def diagnosed(k, site, partners):
+        def diagnosed(k, site, partners, what="diagnosed"):
             """(D,) diagnoses per year at one site, or at any site. Sites infected by the same
             partnership are found at the same visit and count once, so the any-site rate is
             the sum over sites scaled by (rate of infection at any site) / (sum of site rates)."""
-            p = self.person(k, c["side"], partners, c["behaviour"], interval=c["testing_interval_days"], conversation=False)
+            p = self.person(k, c["side"], partners, c["behaviour"], interval=c["testing_interval_days"], conversation=False,
+                            test_era=c.get("test_era"))
             if site != "any":
-                return p["diagnosed"][p["sites"].index(site)]
-            return p["diagnosed"].sum(0) * p["lam_any"] / p["lam"].sum(0)
+                return p[what][p["sites"].index(site)]
+            return p[what].sum(0) * p["lam_any"] / p["lam"].sum(0)
+
+        def population_diagnosed(k):
+            """(D,) share of the whole population diagnosed at least once in a year, each type under
+            its own testing: 1 - exp(-diagnoses a year), summed over sites (an infection at two sites
+            found at one visit counts twice, so this is slightly high)."""
+            share = 0.0
+            for s in st.sides:
+                det = np.stack([np.stack([nw.detection(k, self.system, s, x, self.era, self.net["behaviours"][b]["testing_interval_days"])
+                                          for x in self.comps[k][s]]) for b in st.behaviours[s]])            # (B, X, D)
+                rate = (self.lam[k][s] * (1 - self.prev[k][s]) * det[None]).sum(2)                         # (A, B, D)
+                share = share + (st.weight(s) * -np.expm1(-rate)).sum((0, 1)) / len(st.sides)
+            return share
 
         rows = []
         for t in targets:
             if t["measure"] == "cohort_share":
                 continue
-            band = bool(t["partners_low"])
+            band = t["partners_low"] != ""
             n = self._band_partners(t) if band else None
             ks = t["pathogen"].split(";")
             draws = None
@@ -905,6 +998,17 @@ class Equilibrium:
                     draws = 100 * diagnosed(ks[0], t["site"], n)
                 elif bands:
                     draws = 100 * sum(w * diagnosed(ks[0], t["site"], nb) for nb, w in bands)
+            elif t["measure"] == "infections_per_100py":
+                # every infection counted (frequent swabs tested afterwards), not only the diagnosed ones
+                draws = 100 * sum(w * diagnosed(ks[0], t["site"], nb, "incidence") for nb, w in bands)
+            elif t["measure"] == "diagnosed_past_year_pct":
+                draws = 100 * population_diagnosed(ks[0])
+            elif t["measure"] == "population_infections_per_100py":
+                # new infections per 100 people a year over a whole side (a national estimate, not a cohort)
+                draws = 100 * self.population_incidence(ks[0], {"f": "women", "m": "men"}[t["sex"]], t["site"])
+            elif t["measure"] == "local_prevalence_pct":
+                sides = {"f": ["women"], "m": ["men"]}.get(t["sex"], list(st.sides))
+                draws = 100 * np.mean([self.population_prevalence(ks[0], s, t["site"], surveyed=True) for s in sides], axis=0)
             elif t["measure"] == "quarterly_share":
                 draws = 100 * sum(w * -np.expm1(-diagnosed(ks[0], "any", nb) / 4) for nb, w in bands)
             elif t["measure"] == "hazard_ratio":
@@ -919,6 +1023,22 @@ class Equilibrium:
                 model=np.nan if draws is None else float(np.median(draws)),
                 model_p05=np.nan if draws is None else float(np.quantile(draws, 0.05)),
                 model_p95=np.nan if draws is None else float(np.quantile(draws, 0.95)), draws=draws))
+        # Prevalence surveys from another country or period: the level depends on that setting's overall
+        # prevalence, so the test is the ratio of each partner band to the lowest one.
+        ref = {}
+        for r in list(rows):
+            if r["measure"] != "prevalence_pct":
+                continue
+            key = (r["pathogen"], r["sex"])
+            if key not in ref:
+                ref[key] = r
+                continue
+            r0 = ref[key]
+            se = np.hypot(*[(np.log(x["obs_high"]) - np.log(x["obs_low"])) / 3.92 for x in (r, r0)])
+            obs, d = r["observed"] / r0["observed"], r["draws"] / r0["draws"]
+            rows.append(dict(r, measure="prevalence_ratio", band=f"{r['band']} vs {r0['band']}", observed=obs, obs_low=obs * np.exp(-1.96 * se),
+                             obs_high=obs * np.exp(1.96 * se), model=float(np.median(d)), model_p05=float(np.quantile(d, 0.05)),
+                             model_p95=float(np.quantile(d, 0.95)), draws=d))
         return pd.DataFrame(rows)
 
 

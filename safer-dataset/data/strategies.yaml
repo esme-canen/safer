@@ -280,7 +280,7 @@ condom_act_groups:
 subgroup_pools:
   wsw:
     parent: wsm
-    inherits: [prevalence, ps_rate_per_100k, serology_sensitivity, serology_specificity, screened_share]
+    inherits: [prevalence, syphilis_diagnosis_rate_per_100k, serology_sensitivity, serology_specificity, screened_share]
     prevalence_ratio: subgroup_prevalence_ratio
 
 # Scenario grid. The partner pool (population) is the only place a population

@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.21).
+"""Build the Safer STI risk parameter dataset (v0.22).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -147,10 +147,16 @@ P("prevalence", G, "gonorrhea", "1996", "all", "all", "pert", 0.001, 0.0025, 0.0
   "cdc_nnds_1996;datta2007", "Proxy: reported rate in 1996 (122.8/100k; Summary of Notifiable Diseases 1996) similar to early-2000s; NHANES 1999-2002 0.24%.")
 P("prevalence", G, "gonorrhea", "2006", "all", "all", "pert", 0.0013, 0.0025, 0.0047, "proportion", "B",
   "datta2007;torrone_ng_1999_2008", "NHANES 14-39: 0.24% (1999-2002); 0.27% (0.13-0.47%) over 1999-2008.")
-P("prevalence", G, "gonorrhea", "2026", "all", "all", "pert", 0.001, 0.002, 0.004, "proportion", "X",
-  "kreisel2021_ctng;cdc_sti_2024", "Carried from 2016; reported cases rose to 2021 then fell to 543k in 2024.")
-P("prevalence", G, "gonorrhea", "2016", "all", "all", "pert", 0.001, 0.002, 0.004, "proportion", "C",
-  "kreisel2021_ctng", "Derived: 209,000 prevalent urogenital infections ages 15-39 (2018) / ~108M. Extragenital infections not included.")
+# By sex since v0.22: the durations are now by sex (same source), and a man's infection lasts about a third as long as a woman's,
+# so one prevalence for both gave men about 3 infections per 100 a year, several times their reported cases.
+_GC_SEX = "CDC's estimate of prevalent urogenital infections at ages 15-39 in 2018, per 100,000 (Kreisel 2021 Table 2): women 286 " \
+          "(25th-75th percentile 242-339), men 90 (72-113); both sexes 190. Modelled by CDC from case reports, symptoms and clearance " \
+          "(there has been no national gonorrhea survey since 2008). Extragenital infections not included."
+for pool, who, lo, mode, hi in [("wsm", "Women", 0.0019, 0.0029, 0.0042), ("msw", "Men", 0.0005, 0.0009, 0.0015)]:
+    P("prevalence", G, "gonorrhea", "2016", pool, "all", "pert", lo, mode, hi, "proportion", "C", "kreisel2021_ctng", basis="derived",
+      notes=f"{who}. {_GC_SEX} Range widened to about a 95% interval. v0.22 replaces one row for both sexes (0.2%).")
+    P("prevalence", G, "gonorrhea", "2026", pool, "all", "pert", lo, mode, hi, "proportion", "X", "kreisel2021_ctng;cdc_sti_2024", basis="extrapolated",
+      notes=f"{who}. Carried from 2016; reported cases rose to 2021 then fell to 543k in 2024. {_GC_SEX}")
 for e in ERAS:
     P("undiagnosed_fraction", G, "gonorrhea", e, "all", "all", "point", "", 1.0, "", "proportion", "A", "definition",
       "Point 1.0 (v0.9). Survey prevalence counts current, mostly asymptomatic infections; a diagnosed infection is treated within days and the model already excludes symptomatic partners, so no further discount applies. The earlier 0.85-0.95 double-counted treatment; in the msm pool the urethral site row is already lowered for symptomatic urethritis.")
@@ -178,31 +184,37 @@ for e in ERAS:
 
 # Syphilis -------------------------------------------------------------------
 # Infectious-syphilis prevalence = reported P&S rate (ages ~15-44) x factor k.
-P("ps_rate_per_100k", G, "syphilis", "1996", "all", "all", "pert", 3.0, 5.5, 9.0, "per 100k per yr", "C",
+P("syphilis_diagnosis_rate_per_100k", G, "syphilis", "1996", "all", "all", "pert", 3.0, 5.5, 9.0, "per 100k per yr", "C",
   "cdc_nnds_1996",
   "Overall P&S 1996 = 4.3/100k (11,387 cases; men 4.7, women 4.0), a mostly heterosexual epidemic. Scaled up for concentration in ages 15-44.")
-P("ps_rate_per_100k", G, "syphilis", "2006", "wsm", "all", "pert", 0.5, 1.0, 2.0, "per 100k per yr", "X",
+P("syphilis_diagnosis_rate_per_100k", G, "syphilis", "2006", "wsm", "all", "pert", 0.5, 1.0, 2.0, "per 100k per yr", "X",
   "cdc_std_2006+",
   "Female partners. Overall P&S 2006 = 3.3/100k, mostly among MSM, so the female rate was far lower. Female-specific 2006 rate not retrieved.")
-P("ps_rate_per_100k", G, "syphilis", "2006", "msw", "all", "pert", 0.5, 1.2, 2.5, "per 100k per yr", "X",
+P("syphilis_diagnosis_rate_per_100k", G, "syphilis", "2006", "msw", "all", "pert", 0.5, 1.2, 2.5, "per 100k per yr", "X",
   "cdc_std_2006+", "Male heterosexual partners: assumed similar to the female rate.")
-P("ps_rate_per_100k", G, "syphilis", "2016", "wsm", "all", "pert", 2.5, 4.0, 5.5, "per 100k per yr", "B",
+P("syphilis_diagnosis_rate_per_100k", G, "syphilis", "2016", "wsm", "all", "pert", 2.5, 4.0, 5.5, "per 100k per yr", "B",
   "trivedi2019_syph_women;odphp_syph_women",
   "Female partners. P&S rate among all women 1.9/100k (2016); women 15-44 5.1/100k (2017 Healthy People baseline).")
-P("ps_rate_per_100k", G, "syphilis", "2016", "msw", "all", "pert", 2.5, 5.0, 8.0, "per 100k per yr", "C",
+P("syphilis_diagnosis_rate_per_100k", G, "syphilis", "2016", "msw", "all", "pert", 2.5, 5.0, 8.0, "per 100k per yr", "C",
   "deSouza2017_syph_msw",
   "Male heterosexual partners. 2015: P&S among men who have sex with women only = 309/106 = 2.9/100k adult men (44 states); scaled up for ages 15-44.")
-P("ps_rate_per_100k", G, "syphilis", "2026", "wsm", "all", "pert", 10.0, 15.0, 18.0, "per 100k per yr", "B",
+P("syphilis_diagnosis_rate_per_100k", G, "syphilis", "2026", "wsm", "all", "pert", 10.0, 15.0, 18.0, "per 100k per yr", "B",
   "odphp_syph_women;cdc_sti_2024",
   "Female partners. Women 15-44: 17.7/100k (2023). Female P&S cases -13.8% in 2024 -> ~15.")
-P("ps_rate_per_100k", G, "syphilis", "2026", "msw", "all", "pert", 8.0, 14.0, 20.0, "per 100k per yr", "X",
+P("syphilis_diagnosis_rate_per_100k", G, "syphilis", "2026", "msw", "all", "pert", 8.0, 14.0, 20.0, "per 100k per yr", "X",
   "cdc_sti_2024", "Male heterosexual partners: assumed near the female rate. Male P&S totals include MSM.")
-P("syphilis_underascertainment", G, "syphilis", "all", "all", "all", "pert", 1.0, 1.3, 2.0, "multiplier on reported P&S cases", "X",
-  "", basis="assumed", notes="Assumed ratio of true to reported primary and secondary syphilis cases (missed and unreported cases). Point prevalence of "
-  "infectious untreated syphilis = reported P&S rate x this x untreated_duration_years (shared draw; v0.10 replaces the composite "
-  "infectious_prevalence_factor, which sampled the duration independently of the untreated-days duration).")
+P("syphilis_infections_per_diagnosis", G, "syphilis", "all", "all", "all", "pert", 3.0, 4.2, 5.5, "infections per counted diagnosis", "C",
+  "kreisel2021_sti;cdc_std_2018", basis="derived", notes="New infections per reported primary and secondary (P&S) case. CDC estimates 146,000 new syphilis "
+  "infections at ages 14-49 in 2018 (121,000 men, 25,000 women; Kreisel 2021, which tabulates Spicknall 2021), against 35,063 reported P&S cases "
+  "(30,034 men, 4,995 women; STD Surveillance 2018, Tables 27-29): 4.2 overall, 4.0 for men, 5.0 for women. Most "
+  "infections are found at a later stage or not reported as P&S. Infectious untreated prevalence = diagnosis rate x this x the expected untreated "
+  "time of an infection under symptom-driven care (model.observed_prevalence). v0.22 replaces an assumed 1.3 and a formula that multiplied by the "
+  "whole untreated duration.")
+P("syphilis_infections_per_diagnosis", G, "syphilis", "all", "msm", "all", "pert", 0.7, 1.0, 1.5, "infections per counted diagnosis", "X",
+  "", basis="assumed", notes="Assumed. The MSM diagnosis rate counts diagnoses of any stage as reported by the men themselves (NHBS), so most "
+  "infections are already in it: below 1 if men over-report (an old treated infection counted again), above 1 for infections never diagnosed.")
 P("undiagnosed_fraction", G, "syphilis", "all", "all", "all", "point", "", 1.0, "", "proportion", "A", "definition",
-  "Prevalence is already of untreated infectious syphilis (reported cases x under-ascertainment x untreated duration).")
+  "Prevalence is already of untreated infectious syphilis (incidence x expected untreated time).")
 
 # HSV-2 ----------------------------------------------------------------------
 P("prevalence", G, "hsv2", "1996", "wsm", "all", "pert", 0.22, 0.26, 0.30, "proportion", "C",
@@ -355,41 +367,46 @@ P("undiagnosed_fraction", G, "hiv", "2016", "msm", "all", "pert", 0.14, 0.16, 0.
 P("undiagnosed_fraction", G, "hiv", "2026", "msm", "all", "pert", 0.12, 0.14, 0.16, "proportion", "B",
   "cdc_msm_fastfacts;cdc_hiv_surv_2021_msm", "CDC: 86 of every 100 gay and bisexual men with HIV knew their status (2022); 85.8% diagnosed in 2021.")
 
-# Syphilis (P&S rate per 100k MSM) -------------------------------------------
-P("ps_rate_per_100k", G, "syphilis", "1996", "msm", "all", "pert", 3.0, 10.0, 30.0, "per 100k per yr", "X",
-  "heffelfinger2007;cdc_nnds_1996", basis="derived", notes=
-  "Derived, very uncertain: 1996 P&S 11,387 cases, mostly heterosexual; CDC's method assumed the 1998 M:F ratio (1.26) meant ~0 MSM cases. Assumed MSM ~2-15% of male cases (~150-900) over ~4M MSM.")
-P("ps_rate_per_100k", G, "syphilis", "2006", "msm", "all", "pert", 90.0, 140.0, 200.0, "per 100k per yr", "C",
-  "heffelfinger2007;cdc_std_2006+", basis="derived", notes=
-  "Derived: ~9,750 P&S cases in 2006, ~64% among MSM (CDC estimate for 2004) = ~6,200 over ~4.4M MSM.")
-P("ps_rate_per_100k", G, "syphilis", "2016", "msm", "all", "pert", 250.0, 330.0, 420.0, "per 100k per yr", "B",
-  "deSouza2017_syph_msw", "309.0 per 100,000 MSM in 2015 (44 states); cases rose further in 2016.")
-P("ps_rate_per_100k", G, "syphilis", "2026", "msm", "all", "pert", 200.0, 320.0, 450.0, "per 100k per yr", "C",
-  "cdc_sti_2023_msm;cdc_sti_2024", basis="derived", notes=
-  "Derived: 2023 MSM = 32.7% of ~53,000 P&S cases (~17,300) over ~4.5-5.5M MSM = ~310-380; MSM cases fell 13.4% 2022-23 and further in 2024 (doxyPEP roll-out).")
+# Syphilis (diagnoses per 100k MSM per year) -------------------------------------
+# v0.22: self-reported diagnoses in NHBS, the venue-recruited population the chlamydia, gonorrhea and HIV rows describe. Earlier
+# versions used reported P&S cases over an estimate of all MSM (309 per 100,000 in 2015, de Voux 2017), a far less active population:
+# the network model then gave a fifth of the syphilis incidence seen in PrEP cohorts.
+_NHBS_SYPH = ("Syphilis diagnosis (any stage) in the past 12 months, self-reported, NHBS venue-recruited MSM. For scale: reported P&S "
+              "cases per 100,000 of all MSM were about 140 in 2006 and 309 in 2015 (de Voux 2017); all stages together are about three times that.")
+P("syphilis_diagnosis_rate_per_100k", G, "syphilis", "1996", "msm", "all", "pert", 50.0, 170.0, 600.0, "per 100k per yr", "X",
+  "nhbs_msm_2008;heffelfinger2007;cdc_nnds_1996", basis="extrapolated", notes=
+  "Extrapolated, very uncertain: the 2006 value x 0.07, the ratio of estimated MSM P&S rates in 1996 (~10 per 100,000) and 2006 (~140).")
+P("syphilis_diagnosis_rate_per_100k", G, "syphilis", "2006", "msm", "all", "pert", 1800.0, 2400.0, 3100.0, "per 100k per yr", "C",
+  "nhbs_msm_2008", "NHBS 2008 (21 cities): 197 of 8,175 men (2.4%). " + _NHBS_SYPH)
+P("syphilis_diagnosis_rate_per_100k", G, "syphilis", "2016", "msm", "all", "pert", 4300.0, 5200.0, 6200.0, "per 100k per yr", "C",
+  "nhbs_msm_2014", "NHBS 2014 (20 cities, Table 9): 503 of 9,640 men (5.2%); 3.2% of HIV-negative men, 8.8% of HIV-positive men unaware of it, "
+  "14.3% of those aware. " + _NHBS_SYPH)
+P("syphilis_diagnosis_rate_per_100k", G, "syphilis", "2026", "msm", "all", "pert", 3000.0, 5000.0, 7500.0, "per 100k per yr", "X",
+  "nhbs_msm_2014;cdc_sti_2023_msm;cdc_sti_2024", basis="extrapolated", notes=
+  "Extrapolated from NHBS 2014 (5.2%): reported MSM P&S cases in 2023 were near their 2015 level and fell in 2024 as doxyPEP spread. " + _NHBS_SYPH)
 
 # Chlamydia and gonorrhea, by partner site ------------------------------------
 # Anchor: NHBS 2017, community-venue MSM in 5 cities (rectal CT 7.3%, rectal GC 4.5%,
-# pharyngeal GC 4.6%, pharyngeal CT 1.4%; urethra not tested). Other eras scaled.
+# pharyngeal GC 4.6%, pharyngeal CT 1.4%; urethra not tested: v0.22 takes it from Health in Men and Kent 2005). Other eras scaled.
 _SITE_CTGC = {
     # (pathogen, site acts): 2016 (low, mode, high), grade, note
     ("chlamydia", _RECT): ((0.055, 0.073, 0.09), "B", "Rectal chlamydia 7.3% (NHBS 2017 community-venue MSM, 5 cities)."),
     ("chlamydia", _PHAR): ((0.008, 0.014, 0.022), "B", "Pharyngeal chlamydia 1.4% (NHBS 2017)."),
-    ("chlamydia", _URETH): ((0.01, 0.025, 0.05), "X", "Assumed: urethral not tested in NHBS 2017. Urethral infections are the least common site in US PrEP cohorts (rectal > pharyngeal > urethral); 16-43% of diagnoses in SPARK. STD-clinic urethral CT 5.2% is symptom-enriched (upper bound)."),
+    ("chlamydia", _URETH): ((0.009, 0.018, 0.027), "C", "Urethral chlamydia. Between two measurements, neither of the NHBS population: 0.92% (95% CI 0.46-1.64) at the first test of a community cohort (Health in Men, Sydney 2003, n=1,210) and 2.7% (133 of 4,891) of men without urethral symptoms screened at a San Francisco STD clinic and gay men's health centre in 2003 (Kent 2005). v0.22 replaces an assumed 2.5%.", "jin2007_him;kent2005_msm_sites"),
     ("gonorrhea", _RECT): ((0.03, 0.045, 0.06), "B", "Rectal gonorrhea 4.5% (NHBS 2017)."),
     ("gonorrhea", _PHAR): ((0.03, 0.046, 0.06), "B", "Pharyngeal gonorrhea 4.6% (NHBS 2017)."),
-    ("gonorrhea", _URETH): ((0.005, 0.015, 0.04), "X", "Assumed: urethral not tested in NHBS 2017; urethral gonorrhea in men is usually symptomatic and treated quickly, so prevalent urethral infection is rarer than rectal/pharyngeal. STD-clinic urethral GC 7.5% is symptom-enriched."),
+    ("gonorrhea", _URETH): ((0.003, 0.005, 0.008), "C", "Urethral gonorrhea. Between two measurements, neither of the NHBS population: 0.33% (95% CI 0.09-0.85) at the first test of a community cohort (Health in Men, Sydney 2003) and 0.8% (37 of 4,857) of men without urethral symptoms screened in San Francisco in 2003 (Kent 2005). Urethral gonorrhea is mostly symptomatic and treated quickly. v0.22 replaces an assumed 1.5%.", "jin2007_him;kent2005_msm_sites"),
 }
 _ERA_SCALE = {"1996": 0.6, "2006": 0.75, "2016": 1.0, "2026": 0.9}
-for (path, acts), ((lo, mo, hi), q, note) in _SITE_CTGC.items():
+for (path, acts), ((lo, mo, hi), q, note, *src) in _SITE_CTGC.items():
     for e, k in _ERA_SCALE.items():
         if e == "2016":
             P("prevalence", G, path, e, "msm", acts, "pert", lo, mo, hi, "proportion", q,
-              "mmwr2019_extragenital_nhbs;review2016_extragenital;prep_demo_sites", note)
+              src[0] if src else "mmwr2019_extragenital_nhbs;review2016_extragenital;prep_demo_sites", note, basis="extrapolated" if src else None)
         else:
             # widen the extrapolated eras
             P("prevalence", G, path, e, "msm", acts, "pert", round(lo * k * 0.6, 5), round(mo * k, 5), round(hi * k * 1.4, 5),
-              "proportion", "X", "mmwr2019_extragenital_nhbs;cdc_sti_2024", basis="extrapolated", notes=
+              "proportion", "X", (src[0] + ";" if src else "") + "mmwr2019_extragenital_nhbs;cdc_sti_2024", basis="extrapolated", notes=
               f"Extrapolated: 2016 value x{k} ({'MSM gonorrhea/chlamydia reports rose through the 2000s-2010s' if e != '2026' else 'reported cases fell 2022-2024 as doxyPEP spread'}); range widened. 2016 basis: {note}")
 
 # Trichomoniasis --------------------------------------------------------------
@@ -882,13 +899,22 @@ G = "natural_history"
 # host-specific genital values; rectal and pharyngeal rows are site-specific and host-independent.
 P("untreated_duration_years", G, "chlamydia", "all", "f", _CVX, "pert", 1.13, 1.35, 1.63, "years", "B", "lewis2017_ct_clear+", "Cervicovaginal. Slow-clearing infections (77% of incident): mean 1.35 years (95% CrI 1.13-1.63). This is Price 2013's "
   "estimate for women as quoted by Lewis 2017, whose own estimate is the one for men; Price 2013 was not checked.")
-P("untreated_duration_years", G, "chlamydia", "all", "m", _URE, "inverse_gamma", 0.87, 2.84, 18.79, "years", "B", "lewis2017_ct_clear",
-  "Urethral. Mean duration of slow-clearing infections (68% of incident; the rest clear in ~7 days and, like the per-act and QALY rows, "
-  "are not counted as infections here; the authors note prevalent infections are overwhelmingly slow-clearing). The paper estimates the "
-  "clearance RATE, 0.35/y (95% CrI 0.05-1.15), so the duration is drawn as 1/rate with the rate Gamma (shape 2.07), which reproduces "
-  "the reported 2.84 (0.87-18.79) y. v0.14 replaces a lognormal whose 2.5th percentile (0.43) was below the paper's. Rests on up to 6 "
-  "months' follow-up; the long tail assumes clearance stays constant beyond that.")
-P("untreated_duration_years", G, "gonorrhea", "all", "all", _URE + ";" + _CVX, "pert", 0.17, 0.5, 1.0, "years", "X", "", "Genital. Assumed: published transmission models commonly use 1-6 months for untreated gonorrhea; no clearance synthesis comparable to chlamydia found.")
+P("untreated_duration_years", G, "chlamydia", "all", "m", _URE, "pert", 0.85, 1.0, 2.84, "years", "C", "kreisel2021_ctng;lewis2017_ct_clear",
+  basis="measured", notes="Urethral. Mode: the time to natural clearance CDC used for its 2018 incidence estimates, 361 days (25th-75th percentile 314-423; "
+  "Kreisel 2021 Table 1, bootstrapped from empirical studies that were not checked here). Upper end: Lewis 2017's mean for slow-clearing "
+  "infections, 2.84 y (95% CrI 0.87-18.79), which rests on up to 6 months' follow-up. v0.22 replaces Lewis 2017 alone (inverse gamma, mean 5.5 y): "
+  "with it the model gave a quarter of the urethral chlamydia incidence seen in two MSM cohorts, and CDC's own estimates imply about 0.65 y "
+  "infected per infection in men (1.05 million prevalent, 1.62 million incident).")
+P("untreated_duration_years", G, "gonorrhea", "all", "all", _URE, "pert", 0.08, 0.125, 0.25, "years", "X", "kreisel2021_ctng", basis="extrapolated",
+  notes="Urethral. Extrapolated from women: the time to natural clearance in men used for CDC's 2018 estimates, 45.5 days (25th-75th percentile "
+  "38.6-54.4; Kreisel 2021 Table 1), is CDC's assumption that men clear twice as fast as women (the studies in men are decades old and used culture). "
+  "Supported by one cohort: in Health in Men 0.33% of men had urethral gonorrhea at the first test and 3.49 per 100 were diagnosed each year, so an "
+  "infection lasted at most 34 days on average, symptomatic ones included (network notebook Table 5.5). Range widened. v0.22 replaces an assumed "
+  "0.5 y for both sexes.")
+P("untreated_duration_years", G, "gonorrhea", "all", "all", _CVX, "pert", 0.17, 0.25, 0.4, "years", "C", "kreisel2021_ctng", basis="measured",
+  notes="Cervicovaginal. Time to natural clearance in women used for CDC's 2018 estimates: 91.3 days (25th-75th percentile 77.3-108.6; Kreisel 2021 "
+  "Table 1), bootstrapped from a single study of 16 women tested by NAAT (its reference 16, not checked here); range widened. v0.22 replaces an "
+  "assumed 0.5 y for both sexes.")
 P("untreated_duration_years", G, "gonorrhea", "all", "all", _PHX, "pert", 0.14, 0.4, 0.57, "years", "B", "barbee2021_pharyngeal_gc", basis="derived",
   notes="Pharyngeal. Natural-history study of 140 MSM, weekly NAAT: Kaplan-Meier median 16.3 weeks (95% CI 5.1-19.7); ~10 weeks if "
   "single-positive blips count as infections. The model treats durations as exponential, so mean = median / ln 2: 0.45 y (0.14-0.55), "
@@ -898,12 +924,12 @@ P("untreated_duration_years", G, "gonorrhea", "all", "all", _REC, "pert", 0.08, 
   "median 9 weeks (95% CI 3-12), 30% censored for treatment, longest 23 weeks. Exponential mean = median / ln 2 = 0.25 y (0.08-0.33); "
   "upper end widened for the censoring. v0.14 replaces an assumption (mode 0.5 y). Chow 2016's prevalence/incidence ratio (346 days) is "
   "longer but counts incidence only at test visits, which misses short infections.")
-P("untreated_duration_years", G, "chlamydia", "all", "all", _REC + ";" + _PHX, "pert", 0.3, 1.0, 2.0, "years", "C", "barbee2022_rectal_exgen;chow2016_extragenital_duration", basis="derived",
-  notes="Rectal and pharyngeal. The two direct estimates disagree. ExGen (140 MSM, weekly rectal swabs): 32 rectal chlamydial infections, "
-  "Kaplan-Meier median 13 weeks (95% CI 6 weeks-undefined), 60% censored, some lasting 42 weeks; exponential mean 0.36 y, a lower bound "
-  "given the censoring and a slow-clearing class (Lewis 2017). Chow 2016 (prevalence/incidence ratio, 4 cohorts): rectal 579 days "
-  "(1.6 y), pharyngeal 667 days (1.8 y), which overstates duration because incidence is counted only at test visits. Range 0.3-2.0 y "
-  "spans both; mode 1.0 y between them. v0.14 replaces an extrapolation from the female genital estimate (mode 1.35 y).")
+P("untreated_duration_years", G, "chlamydia", "all", "all", _REC + ";" + _PHX, "pert", 0.17, 0.36, 1.2, "years", "C", "barbee2022_rectal_exgen;chow2016_extragenital_duration", basis="derived",
+  notes="Rectal and pharyngeal. Mode: ExGen (140 MSM, weekly rectal swabs), 32 rectal chlamydial infections, Kaplan-Meier median 13 weeks (95% CI "
+  "6 weeks-undefined), 60% censored, some lasting 42 weeks; exponential mean = median / ln 2 = 0.36 y (lower end 0.17 y from the interval). Upper "
+  "end 1.2 y allows for a slow-clearing class and leans towards Chow 2016 (prevalence/incidence ratio, 4 cohorts: rectal 1.6 y, pharyngeal 1.8 y), "
+  "which overstates duration because it counts incidence only at test visits. v0.22 moves the mode from 1.0 y, halfway between the two, to the "
+  "direct observation (the rule: observed before derived); with 1.0 y the model gave about 0.6 of the rectal chlamydia incidence in PrEP cohorts.")
 P("untreated_duration_years", G, "syphilis", "all", "all", "all", "pert", 0.25, 0.5, 1.0, "years", "X", "", basis="assumed",
   notes="Assumed: duration of the infectious stages (primary, secondary, early latent with relapse) if untreated, from the natural history of syphilis; no synthesis retrieved. Shared with the prevalence derivation.")
 P("untreated_duration_years", G, "trichomoniasis", "all", "f", "all", "pert", 0.5, 1.0, 3.0, "years", "X", "", basis="assumed",
@@ -1245,6 +1271,29 @@ for k, site, overall, bands in [
         T("him", "incidence_per_100py", k, site, v, band=band, recall=6, source=_S,
           notes="By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.")
 
+# Health in Men, first test (2003, n=1,210): the cohort's own prevalence. The network model is re-calibrated to these for the comparison
+# with this cohort (measure local_prevalence_pct), so that a Sydney cohort of 2001-07 is not judged against US prevalence of 2017.
+for k, site, v, lo, hi in [("gonorrhea", "urethral", 0.33, 0.09, 0.85), ("gonorrhea", "rectal", 0.91, 0.46, 1.63),
+                           ("chlamydia", "urethral", 0.92, 0.46, 1.64), ("chlamydia", "rectal", 4.36, 3.27, 5.68)]:
+    T("him", "local_prevalence_pct", k, site, v, lo, hi, source=_S, notes="Prevalence at the first study test (Baseline findings). Used to calibrate the model for this cohort, not as a test.")
+
+# ExGen (Seattle, 2016-18): 140 MSM at high risk, weekly self-collected swabs for up to 48 weeks, tested at the end: every infection is
+# counted, whether or not it would have been diagnosed. Entry required an STI in the past year, drug use or many partners.
+for k, site, v, lo, hi, _S in [("gonorrhea", "rectal", 30.3, 19.6, 47.0, "barbee2022_rectal_exgen"), ("chlamydia", "rectal", 46.8, 32.8, 66.3, "barbee2022_rectal_exgen"),
+                               ("gonorrhea", "pharyngeal", 31.7, 20.7, 48.6, "barbee2021_pharyngeal_gc")]:
+    T("exgen", "infections_per_100py", k, site, v, lo, hi, source=_S, notes="New infections per 100 person-years (two or more consecutive positive weekly swabs).")
+for band in [(1, 4), (4, 6), (6, 12), (12, "")]:
+    T("exgen", "cohort_share", "", "", 25.0, band=band, recall=2, source="barbee2022_rectal_exgen",
+      notes="Quartile bands built from the reported median 6 (IQR 4-12) sexual partners in the past 2 months (Table 1).")
+
+# NHBS 2014 (20 US cities, venue-recruited MSM, n=9,640): diagnoses in the past 12 months as the men reported them (Table 9). The same
+# population as the model's chlamydia and gonorrhea prevalence targets, so this checks the step from prevalence to incidence.
+for k, n in [("chlamydia", 512), ("gonorrhea", 689)]:
+    v = 100 * n / 9640
+    half = 196 * (v / 100 * (1 - v / 100) / 9640) ** 0.5
+    T("nhbs_2014", "diagnosed_past_year_pct", k, "any", round(v, 1), round(v - half, 1), round(v + half, 1), source="nhbs_msm_2014",
+      notes=f"{n} of 9,640 men reported a diagnosis in the past 12 months (Table 9). Self-reported; rectal and throat testing was uncommon in 2014.")
+
 # DoxyPEP trial (San Francisco and Seattle, 2020-22), standard-care arm of the PrEP cohort: 107 people, 257 quarterly visits.
 _S = "luetkemeyer2023"
 for k, v, lo, hi, n in [("gonorrhea", 20.2, 15.8, 25.6, 52), ("chlamydia", 12.1, 8.6, 16.6, 31), ("syphilis", 2.7, 1.3, 5.5, 7)]:
@@ -1253,6 +1302,15 @@ for k, v, lo, hi, n in [("gonorrhea", 20.2, 15.8, 25.6, 52), ("chlamydia", 12.1,
 for band in [(1, 5), (5, 10), (10, 16.5), (16.5, "")]:
     T("doxypep_soc", "cohort_share", "", "", 25.0, band=band, recall=3, source=_S,
       notes="Quartile bands built from the reported median 10 (IQR 5-16.5) sexual partners in the past 3 months, standard-care PrEP arm (Table 1).")
+
+# CDC's estimates of new infections in 2018, ages 15-39, per 100 people a year (Kreisel 2021 Table 3). A model's output, not an observation,
+# and it shares the clearance times this dataset uses: a check that the heterosexual system's level is consistent with it, not a test.
+for k, sex, v, q25, q75 in [("chlamydia", "f", 4343, 4126, 4570), ("chlamydia", "m", 2903, 2584, 3260),
+                            ("gonorrhea", "f", 1574, 1397, 1775), ("gonorrhea", "m", 1248, 1107, 1426)]:
+    half = 1.96 * (q75 - q25) / 1.349                    # 95% half-width from the quartiles, as if normal
+    T("cdc_2018", "population_infections_per_100py", k, "genital", round(v / 1000, 2), round((v - half) / 1000, 2), round((v + half) / 1000, 2), sex=sex,
+      source="kreisel2021_ctng", notes=f"CDC's modelled estimate: {v:,} new infections per 100,000 (25th-75th percentile {q25:,}-{q75:,}); the interval "
+      "here is the 95% range those quartiles imply. Everyone aged 15-39, sexually active or not, men who have sex with men included.")
 
 # NHANES 2007-2012 (US, ages 14-39, urine NAAT), both sexes, among people who have ever had sex.
 _S = "torrone2014_ct_nhanes"
@@ -1279,6 +1337,8 @@ for sex, vals in [("f", [((0, 1), 12.1, 10.6, 13.7), ((2, 2), 26.1, 20.3, 32.9),
 
 SOURCES = [
     ("giuliano2011_him", "Giuliano AR, Lee JH, Fulp W, et al. Incidence and clearance of genital human papillomavirus infection in men (HIM): a cohort study. Lancet 2011;377:932-40.", "https://pubmed.ncbi.nlm.nih.gov/21367446/"),
+    ("cdc_std_2018", "CDC. Sexually Transmitted Disease Surveillance 2018. Atlanta: US Department of Health and Human Services; 2019 (35,063 primary and secondary syphilis cases: 30,034 men, 4,995 women).", "https://stacks.cdc.gov/view/cdc/79370"),
+    ("spicknall2021_syph", "Spicknall IH, Kreisel KM, Weinstock HS. Estimates of the prevalence and incidence of syphilis in the United States, 2018. Sex Transm Dis 2021;48:247-52.", "https://doi.org/10.1097/OLQ.0000000000001364"),
     ("spicknall2021_hsv", "Spicknall IH, Flagg EW, Torrone EA. Estimates of the prevalence and incidence of genital herpes, United States, 2018. Sex Transm Dis 2021;48:260-5.", "https://pubmed.ncbi.nlm.nih.gov/33492103/"),
     ("hall2008_hiv_incidence", "Hall HI, Song R, Rhodes P, et al. Estimation of HIV incidence in the United States. JAMA 2008;300:520-9.", "https://pubmed.ncbi.nlm.nih.gov/18677024/"),
     ("dailey2017_hiv_delay", "Dailey AF, Hoots BE, Hall HI, et al. Vital Signs: human immunodeficiency virus testing and diagnosis delays - United States. MMWR 2017;66:1300-6.", "https://pubmed.ncbi.nlm.nih.gov/29190267/"),

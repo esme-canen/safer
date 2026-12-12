@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.21)
+# Safer — STI risk parameter dataset (v0.22)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -13,12 +13,12 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 | File | Contents |
 |---|---|
 | `CHANGELOG.md` | What each dataset version changed, newest first |
-| `data/parameters.csv` | 435 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 173 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
+| `data/parameters.csv` | 439 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 175 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
 | `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `data/network.yaml` | Network model configuration: systems and sides, which infections each system has (by site, or imported), activity classes, behaviour types, validation cohorts (v0.13; all nine infections since v0.19) |
-| `data/validation_targets.csv` | 61 rows: cohort and survey results by number of partners, for the network model's validation (v0.13). Columns: `cohort, measure, pathogen, site, sex, partners_low, partners_high, recall_months, value, low, high, source, notes`. |
+| `data/validation_targets.csv` | 78 rows: cohort and survey results, most by number of partners, for the network model's validation (v0.13). Since v0.22 they include a cohort's own baseline prevalence (`local_prevalence_pct`: the model calibrates to it for that cohort), incidence counting every infection (`infections_per_100py`) the share of a survey diagnosed in the past year (`diagnosed_past_year_pct`) and CDC's modelled national incidence (`population_infections_per_100py`: a consistency check, not a test). Columns: `cohort, measure, pathogen, site, sex, partners_low, partners_high, recall_months, value, low, high, source, notes`. |
 | `scripts/build_dataset.py` | Source of truth: regenerates the three CSVs. Edit values here, not in the CSVs. |
 | `scripts/fetch_sources.py` | Finds each source's identifiers and an open full text (PubMed Central via NCBI and Europe PMC, open copies listed by OpenAlex or Unpaywall, or the source's own URL for reports and web pages), downloads it to `cache/fulltext/<source_id>.<pdf|xml|html>` (or to `mirror/` for a web-only source) and extracts `cache/fulltext/<source_id>.txt`. `status` reports coverage, `missing` lists what still needs a copy and where to save it, and `path ID` prints a source's text. Open routes only. |
 | `mirror/` | Copies of the web-only sources (no DOI, PMID or PMCID): agency pages, reports and news items, which change or disappear. **Committed**, so a cited page can still be checked later (v0.16). |
@@ -85,7 +85,8 @@ Per-act values were measured in particular populations (heterosexual couples, MS
 
 ```
 pi_k      = prevalence_k(era, partner pool) × undiagnosed_fraction_k(era, partner pool)
-            (syphilis: ps_rate_per_100k / 1e5 × syphilis_underascertainment × untreated_duration_years)
+            (syphilis, v0.22: syphilis_diagnosis_rate_per_100k / 1e5 × syphilis_infections_per_diagnosis
+                              × expected untreated time when symptoms bring people to care)
 a_k,act   = per_act_k(act) × (1 − u_group · condom_effectiveness_k(act))
             × (1 − PrEP_eff)                       [HIV only]
             × (1 − vaccine_eff_k)                  [HBV, HPV; the full model applies vaccines per person instead]
@@ -171,23 +172,23 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 | Grade | Meaning | Rows |
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 45 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 81 |
-| C | Weak, old, single-site, derived or extrapolated | 126 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 79 |
+| C | Weak, old, single-site, derived or extrapolated | 132 |
 | X | Our conjecture or a scenario choice | 183 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 120 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 69 |
-| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 89 |
-| assumed | No usable source; our judgment (the note says why) | 118 |
+| measured | Taken directly from a source, possibly with a range we set | 122 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 68 |
+| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 95 |
+| assumed | No usable source; our judgment (the note says why) | 115 |
 | scenario | Project choices (age at vaccination, HIV disclosure) | 2 |
 | definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections, undiagnosed fraction of curable STIs) | 37 |
 
 - Every derived, extrapolated and assumed row has an explanatory note. `reference_model.py` fails validation if one doesn't.
-- 47 rows carry a source ID ending in `+`. These figures came from the earlier research report, or (v0.21, the WSW rows) from an abstract, and were not checked against the full text; verify them before publishing.
+- 46 rows carry a source ID ending in `+`. These figures came from the earlier research report, or (v0.21, the WSW rows) from an abstract, and were not checked against the full text; verify them before publishing.
 - There are no remaining placeholders. HPV and HBV QALYs are now derived (see their notes).
 
 ## Biggest gaps
@@ -196,9 +197,10 @@ The `basis` column says how each value was obtained:
 2. **Acts per new partnership.** Assumed lognormal, median 3.
 3. **QALYs per infection are fixed.** They don't respond to time untreated. HPV and HBV values are derived (grade C), not directly estimated.
 4. **The 1996 partner pool** (no NHANES STI testing before 1999–2001) and **the 2026 partner pool** (no national STI surveys retrieved after 2018).
-5. **HIV and syphilis prevalence in the `msw` pool.** National male figures include MSM, so these values are derived.
+5. **HIV and syphilis prevalence in the `msw` pool.** National male figures include MSM, so these values are derived. Gonorrhea prevalence is by sex for 2016 and 2026 (v0.22), from CDC's modelled estimates; the last national survey ended in 2008, and the earlier eras use its both-sexes figure. Chlamydia prevalence is still one figure for both sexes (CDC: 2.4% of women, 1.9% of men).
 6. **The `msm` pool.**
-   - Chlamydia and gonorrhea site prevalence rests on one community-venue survey (NHBS 2017, 5 cities). That survey did not test urethral sites, so urethral prevalence is assumed (grade X). Earlier eras are scaled from 2016.
+   - Chlamydia and gonorrhea site prevalence rests on one community-venue survey (NHBS 2017, 5 cities). That survey did not test urethral sites; since v0.22 urethral prevalence lies between two measurements from other populations (Health in Men's first test, and men without symptoms screened in San Francisco; grade C). Earlier eras are scaled from 2016.
+   - Syphilis (v0.22) is the share of NHBS men who reported a diagnosis in the past year (2008 and 2014), with an assumed 1.0 infections per reported diagnosis. Self-report can err either way, and the 1996 and 2026 values are extrapolated.
    - Anal 9v-HPV prevalence is measured in one two-city sample of men aged 18–26 (Meites 2016); anal non-vaccine high-risk HPV and chronic HBV prevalence are assumed.
    - 1996 HIV and syphilis values are extrapolated: from the 1997–98 Urban Men's Health Study, and from CDC's estimate that MSM had near-zero syphilis cases in 1998.
    - The pool is MSM in general, not specifically men seeking new partners.
@@ -211,7 +213,8 @@ The `basis` column says how each value was obtained:
    - Like-with-like mixing has no data.
    - Heterosexual surveys stop at "five or more" partners, and there is no validation target for heterosexual people with many partners.
    - ARTnet is an online convenience sample and reports quartiles and a mean, not the upper tail.
-   - Three of the five validation sources are Australian or British.
+   - Three of the seven validation sources are Australian or British. Health in Men is compared with a model calibrated to its own baseline prevalence (v0.22); for the surveys from another period or country the test is the ratio between partner bands, not the level.
+   - Urethral chlamydia among MSM is the one group of targets the model still misses, at a fifth to a third of observed (v0.22). Health in Men's own prevalence and incidence imply a duration of at most six weeks, against the 361 days to natural clearance used for CDC's estimates.
    - Lasting infections (v0.19): the years an infection stays in prevalence are ratios of national prevalence and incidence estimates, and for HSV-2 the incidence estimate is itself modelled from the same survey. The share of diagnosed HIV that is unsuppressed in 2006 is assumed. HIV among heterosexual people and hepatitis B everywhere are not solved: every type gets the survey prevalence. Population vaccine protection is averaged over birth cohorts from rows that describe a 25-year-old.
    - There are no validation targets yet for HIV, HSV-2 or hepatitis B incidence by number of partners; HPV has one prevalence gradient (Natsal-3).
 

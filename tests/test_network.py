@@ -93,9 +93,15 @@ def test_calibration_reproduces_survey_prevalence(nw, system, era):
     assert set(eq.pathogens) == set(nw.net["systems"][system]["pathogens"])
     for k in eq.pathogens:
         target = nw.survey_prevalence(k, system, era)
+        incidence = nw.survey_incidence(k, system, era)
         for s, v in target.items():                     # every surveyed site and sex is reproduced
             for c, want in v.items():
-                assert np.allclose(eq.population_prevalence(k, s, c), want, rtol=1e-4, atol=1e-9), (k, s, c)
+                if incidence is None:
+                    assert np.allclose(eq.population_prevalence(k, s, c), want, rtol=1e-4, atol=1e-9), (k, s, c)
+                else:                                   # syphilis: calibrated to new infections a year
+                    got = (eq.st.weight(s) * eq.lam[k][s][:, :, 0] * (1 - eq.prev[k][s][:, :, 0])).sum((0, 1))
+                    assert np.allclose(got, incidence[s][c], rtol=1e-4, atol=1e-12), (k, s, c)
+                    assert np.allclose(eq.population_incidence(k, s), got)
         assert (eq.kappa[k] > 0).all()
         # No monotonicity check by class: the more active classes screen more (and in 2026 use doxyPEP
         # more), and with like-with-like mixing their partners do too, so neither prevalence nor
@@ -264,7 +270,10 @@ def test_validation_tables_cover_every_target(ds, nw):
     for cohort, c in nw.net["cohorts"].items():
         v = nw.solve(c["system"], c["era"]).validate(cohort)
         n = sum(1 for t in ds.targets if t["cohort"] == cohort and t["measure"] != "cohort_share")
-        assert len(v) == n
+        assert (v.measure != "prevalence_ratio").sum() == n
+        # each prevalence band after the first also gives a ratio to the first
+        prev = v[v.measure == "prevalence_pct"]
+        assert (v.measure == "prevalence_ratio").sum() == len(prev) - prev.groupby(["pathogen", "sex"]).ngroups
         modelled = v[v.draws.notna()]
         assert all(np.isfinite(d).all() and (d >= 0).all() for d in modelled.draws)
     w, ess = gradient_weights(nw.solve("msm", "2016").validate("prepx"))
@@ -272,16 +281,17 @@ def test_validation_tables_cover_every_target(ds, nw):
 
 
 def test_simulation_matches_equilibrium_far_from_threshold(ds):
-    """Agent-based check: with gamma = 1 and no calibration, gonorrhea in the MSM system is far
-    above threshold (several times its calibrated prevalence), where the comparison is well conditioned."""
+    """Agent-based check: with gamma = 1 and no calibration, syphilis in the MSM system is far
+    above threshold (a quarter of men infected), where the comparison is well conditioned. (Gonorrhea
+    was used before v0.22; with its measured, shorter durations it is no longer far from threshold.)"""
     net = Network(ds, NetOptions(n_draws=8, elasticity=1.0, calibrate=False))
     eq = net.solve("msm", "2026")
-    r = simulate(eq, "gonorrhea", 0, AbmOptions(population=5000, years=12, burn_in=4, seed=3))
+    r = simulate(eq, "syphilis", 0, AbmOptions(population=5000, years=12, burn_in=4, seed=3))
     total = r[r.cls == "all"]
     assert (total.equilibrium > 0.05).all()
     assert np.allclose(total.simulated, total.equilibrium, rtol=0.2)
     # re-fitting kappa in the simulation should find a factor near 1 here
-    factor, final, slope = refit(eq, "gonorrhea", 0, AbmOptions(population=5000, years=12, burn_in=4, seed=3), iterations=5, low=0.5, high=2.0)
+    factor, final, slope = refit(eq, "syphilis", 0, AbmOptions(population=5000, years=12, burn_in=4, seed=3), iterations=5, low=0.5, high=2.0)
     assert 0.8 < factor < 1.25 and slope > 0
     assert set(final.columns) >= {"side", "site", "cls", "simulated", "equilibrium"}
 
@@ -294,3 +304,21 @@ def test_network_config_errors_are_reported(ds):
     errors = "\n".join(bad._validate_network())
     assert "no row activity_share_p99" in errors and "condoms must be" in errors and "cohort is not in network.yaml" in errors
     assert "class `upper` bounds" in errors
+
+
+def test_cohort_calibrated_to_its_own_prevalence(ds, nw):
+    """Health in Men reports its own prevalence: the model compared with it is calibrated to those
+    values (and solves only the infections it reports), and the default solution is untouched."""
+    eq = nw.solve("msm", "2006", local="him")
+    assert eq.converged and set(eq.pathogens) == {"chlamydia", "gonorrhea"}
+    local = nw.local_targets("him")
+    for (k, site, _), want in local.items():
+        assert np.allclose(eq.population_prevalence(k, "men", site), want, rtol=1e-4)
+    base = nw.solve("msm", "2006")
+    assert not np.allclose(base.population_prevalence("gonorrhea", "men", "rectal"), eq.population_prevalence("gonorrhea", "men", "rectal"), rtol=0.05)
+    # a site the cohort did not measure moves by the mean factor of those it did
+    f = lambda site: np.median(eq.population_prevalence("gonorrhea", "men", site) / base.population_prevalence("gonorrhea", "men", site))
+    assert min(f("urethral"), f("rectal")) < f("pharyngeal") < max(f("urethral"), f("rectal"))
+    v = base.validate("him")                               # delegates to the locally calibrated solution
+    row = v[(v.measure == "local_prevalence_pct") & (v.pathogen == "gonorrhea") & (v.site == "rectal")].iloc[0]
+    assert abs(row.model / row.observed - 1) < 0.15

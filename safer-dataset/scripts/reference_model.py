@@ -198,8 +198,12 @@ def partner_risk(pathogen, era, scenario, strat):
     prof = cfg["act_profiles"][scenario["profile"]]
     pool, host = scenario["partner_pool"], prof["host"]
     if pathogen == "syphilis":
-        pi = (get("ps_rate_per_100k", pathogen, era, pool) / 1e5 * get("syphilis_underascertainment", pathogen)
-              * get("untreated_duration_years", pathogen))
+        # v0.22: incidence (counted diagnoses x infections per counted diagnosis) x expected untreated time under
+        # symptom-driven care: symptomatic infections are treated after t_sym unless they clear first (exponential clearance).
+        d = get("untreated_duration_years", pathogen) * 365.0
+        untreated = d * (1 - get("p_symptomatic", pathogen) * np.exp(-get("days_to_treatment_if_symptomatic") / d)) / 365.0
+        pi = (get("syphilis_diagnosis_rate_per_100k", pathogen, era, pool) / 1e5
+              * get("syphilis_infections_per_diagnosis", pathogen, era, pool) * untreated)
     else:
         pi = get("prevalence", pathogen, era, pool) * get("undiagnosed_fraction", pathogen, era, pool)
 

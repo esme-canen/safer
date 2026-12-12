@@ -114,7 +114,9 @@ systems:
 
 # How each validation cohort is modelled. `behaviour` is the type its members are
 # treated as; `testing_interval_days` the cohort's own screening schedule, which sets
-# how many infections are diagnosed. Partner bands in validation_targets.csv are
+# how many infections are diagnosed; `test_era` takes test sensitivity from another era. A
+# cohort with `local_prevalence_pct` rows in validation_targets.csv is compared with a model
+# calibrated to that prevalence (its own setting) instead of the US survey rows. Partner bands in validation_targets.csv are
 # annualised (x 12 / recall months); a closed band is represented by its geometric
 # mean and an open-ended one by `open_band_factor` x its lower bound.
 open_band_factor: 1.5
@@ -133,6 +135,8 @@ cohorts:
     era: "2006"
     behaviour: annual
     testing_interval_days: 365
+    # urine and anal swabs were tested by NAAT, ahead of routine practice in 2001-07: use the 2016 sensitivity rows
+    test_era: "2016"
   doxypep_soc:
     label: "DoxyPEP trial 2020–22, standard-care arm: MSM/TGW on PrEP, tested quarterly"
     system: msm
@@ -140,6 +144,21 @@ cohorts:
     era: "2026"
     behaviour: quarterly
     testing_interval_days: 91
+  exgen:
+    label: "ExGen, Seattle 2016–18: MSM at high risk, weekly swabs (every infection counted)"
+    system: msm
+    side: men
+    era: "2016"
+    behaviour: quarterly
+    testing_interval_days: 91
+  nhbs_2014:
+    label: "NHBS 2014, 20 US cities: venue-recruited MSM, diagnoses in the past year (self-reported)"
+    system: msm
+    era: "2016"
+  cdc_2018:
+    label: "CDC estimates for 2018, US ages 15–39: new infections a year (a model's estimate)"
+    system: het
+    era: "2016"
   nhanes_2007_2012:
     label: "NHANES 2007–2012, US ages 14–39: chlamydia prevalence"
     system: het

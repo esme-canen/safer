@@ -305,14 +305,16 @@ def test_inverse_gamma_rows(ds):
     2.5th and 97.5th percentiles), and an inconsistent `low` is rejected."""
     import copy
     from safer.data import _inverse_cdf
-    rows = [r for r in ds.rows if r["dist"] == "inverse_gamma"]
-    assert rows
-    for r in rows:
-        q = _inverse_cdf(r, np.array([0.025, 0.5, 0.975]))
-        assert np.allclose(q, [float(r["low"]), float(r["mode"]), float(r["high"])], rtol=0.1)
-    bad = copy.deepcopy(ds)
-    i = next(j for j, r in enumerate(bad.rows) if r["dist"] == "inverse_gamma")
-    bad.rows[i] = dict(bad.rows[i], low=str(float(bad.rows[i]["low"]) / 3))
+    # No dataset row uses the distribution since v0.22 (men's chlamydia duration moved to CDC's value),
+    # so test it on Lewis 2017's estimate, the row that used to: median 2.84 y (95% CrI 0.87-18.79).
+    i = next(j for j, r in enumerate(ds.rows) if r["param_id"] == "untreated_duration_years" and r["pathogen"] == "chlamydia" and r["host"] == "m")
+    row = dict(ds.rows[i], dist="inverse_gamma", low="0.87", mode="2.84", high="18.79")
+    q = _inverse_cdf(row, np.array([0.025, 0.5, 0.975]))
+    assert np.allclose(q, [0.87, 2.84, 18.79], rtol=0.1)
+    good, bad = copy.deepcopy(ds), copy.deepcopy(ds)
+    good.rows[i] = row
+    bad.rows[i] = dict(row, low=str(0.87 / 3))
+    assert not any("inverse_gamma low" in e for e in good.validate())
     assert any("inverse_gamma low" in e for e in bad.validate())
 
 
@@ -375,13 +377,18 @@ def test_cohort_vaccination_in_baseline(ds):
     assert np.all(m.vaccine_effect("hbv", "2006", "f", "ideal_2006_perfect") > 0)
 
 
-def test_syphilis_duration_is_shared(ds):
-    """Prevalence and untreated days use the same untreated-duration draw."""
+def test_syphilis_prevalence_is_incidence_times_untreated_time(ds):
+    """Infectious prevalence = diagnoses x infections per diagnosis x expected untreated time, with the
+    untreated-duration draw that also sets untreated days; MSM use their own rows."""
     m = Model(ds, Options(n_draws=300))
     g = m.draws.get
-    d = g("untreated_duration_years", "syphilis")
-    expected = g("ps_rate_per_100k", "syphilis", "2026", "msm") / 1e5 * g("syphilis_underascertainment", "syphilis") * d
-    np.testing.assert_allclose(m.partner_prevalence("syphilis", "2026", "msm"), expected)
+    d, p, t = g("untreated_duration_years", "syphilis") * 365, g("p_symptomatic", "syphilis"), g("days_to_treatment_if_symptomatic")
+    untreated = d * (1 - p * np.exp(-t / d)) / 365
+    for pool in ("msm", "wsm"):
+        inc = g("syphilis_diagnosis_rate_per_100k", "syphilis", "2026", pool) / 1e5 * g("syphilis_infections_per_diagnosis", "syphilis", "2026", pool)
+        np.testing.assert_allclose(m.syphilis_incidence("2026", pool), inc)
+        np.testing.assert_allclose(m.partner_prevalence("syphilis", "2026", pool), inc * untreated)
+    assert np.median(g("syphilis_infections_per_diagnosis", "syphilis", "2026", "msm")) < np.median(g("syphilis_infections_per_diagnosis", "syphilis", "2026", "wsm"))
 
 
 def test_decompose_factors_multiply_to_total(ds):
@@ -429,10 +436,13 @@ def test_regression_against_pre_refactor_fixture(ds):
     moved those two pathogens' per-partner risk; nothing else), and at v0.18 (HSV-2 per-act
     transmission, the gonorrhea male-to-female range, condom effectiveness against chlamydia and
     gonorrhea, MSM anal 9v HPV prevalence and MSM realistic condom use, which moves every pathogen
-    in the MSM realistic-adherence cells). Regenerate it only for a deliberate model or data
-    change, and say so in the commit."""
+    in the MSM realistic-adherence cells), and at v0.22 (syphilis prevalence from incidence, with
+    NHBS diagnoses for MSM; measured durations for genital gonorrhea, men's chlamydia and rectal
+    chlamydia; measured MSM urethral prevalence; gonorrhea prevalence by sex for heterosexual
+    partners: these move syphilis, chlamydia and gonorrhea risk and untreated days, nothing else). Regenerate it only for a deliberate model or data change,
+    and say so in the commit."""
     import json, pathlib
-    fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.18.json"))
+    fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.22.json"))
     run = Model(ds, Options(n_draws=fx["n_draws"], seed=fx["seed"])).run(eras=["2016", "2026"], native_only=True)
     assert run.pathogens == fx["pathogens"]
     for key, vals in fx["cells"].items():
@@ -458,8 +468,10 @@ def test_match_specificity_and_ties(ds):
     """The most specific row wins; a query that two equally specific rows cover raises."""
     i = ds.match("prevalence", "gonorrhea", "2026", "msm", act="anal_insertive")
     assert ds.rows[i]["population"] == "msm" and "anal_insertive" in ds.rows[i]["act"]
-    j = ds.match("prevalence", "gonorrhea", "2026", "msw")
+    j = ds.match("prevalence", "chlamydia", "2026", "msw")
     assert ds.rows[j]["population"] == "all"
+    j = ds.match("prevalence", "gonorrhea", "2026", "msw")           # by sex since v0.22
+    assert ds.rows[j]["population"] == "msw"
     import copy
     bad = copy.deepcopy(ds)
     k = bad.match("condom_effectiveness", "hiv", act="anal_receptive")

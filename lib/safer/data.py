@@ -82,6 +82,20 @@ class Dataset:
         cfg["strategies"] = expand_strategies(cfg)
         return Dataset(self.root, self.rows, self.sources, cfg, self._by_param, self.targets)
 
+    def with_rows(self, edits: list[tuple[dict, dict]]) -> "Dataset":
+        """A copy with some parameter rows changed, for what-if runs that should not touch the
+        dataset files. Each edit is (fields a row must match, fields to set); it must match at
+        least one row. Changed rows get their own draws (a row's stream is seeded by its key, and
+        cached by its contents)."""
+        rows = copy.deepcopy(self.rows)
+        for match, change in edits:
+            hit = [r for r in rows if all(r[k] == v for k, v in match.items())]
+            if not hit:
+                raise LookupError(f"with_rows: no row matches {match}")
+            for r in hit:
+                r.update({k: str(v) for k, v in change.items()})
+        return Dataset(self.root, rows, self.sources, self.config, self._by_param, self.targets)
+
     # ------------------------------------------------------------ vocabulary
     @property
     def eras(self) -> list[str]:
@@ -130,9 +144,9 @@ class Dataset:
         "p_symptomatic": "Share symptomatic", "per_act": "Per-act transmission",
         "prep_efficacy_lenacapavir": "Lenacapavir efficacy", "prep_efficacy_oral_high_adherence": "PrEP efficacy (high adherence)",
         "prep_efficacy_oral_typical": "PrEP efficacy (typical)", "prevalence": "Partner prevalence",
-        "ps_rate_per_100k": "Reported P&S rate", "qaly_loss_per_infection": "QALYs lost per infection",
+        "syphilis_diagnosis_rate_per_100k": "Syphilis diagnoses a year", "qaly_loss_per_infection": "QALYs lost per infection",
         "serology_sensitivity": "Serology sensitivity", "serology_specificity": "Serology specificity",
-        "syphilis_underascertainment": "Under-ascertainment", "undiagnosed_fraction": "Share undiagnosed",
+        "syphilis_infections_per_diagnosis": "Syphilis infections per counted diagnosis", "undiagnosed_fraction": "Share undiagnosed",
         "undiagnosed_infectivity_multiplier": "Infectiousness if undiagnosed",
         "untreated_duration_years": "Untreated duration", "vaccination_coverage": "Cohort vaccine coverage",
         "vaccine_efficacy": "Vaccine efficacy",
@@ -168,7 +182,7 @@ class Dataset:
         if v in groups:
             return f"{v} sex"
         acts = set(v.split(";"))
-        if param_id in ("prevalence", "ps_rate_per_100k"):
+        if param_id in ("prevalence", "syphilis_diagnosis_rate_per_100k"):
             for site, a in self.config.get("partner_source_sites", {}).items():
                 if set(a) == acts:
                     return f"partner {site}"
@@ -329,7 +343,9 @@ class Dataset:
                 errors.append(f"network cohort {cname}: unknown system or era")
             elif "behaviour" in c and (c["behaviour"] not in net["behaviours"] or c.get("side") not in net["systems"][c["system"]]["sides"]):
                 errors.append(f"network cohort {cname}: unknown behaviour or side")
-        measures = {"incidence_per_100py", "prevalence_pct", "hazard_ratio", "quarterly_share", "cohort_share"}
+        measures = {"incidence_per_100py", "prevalence_pct", "hazard_ratio", "quarterly_share", "cohort_share",
+                    "infections_per_100py", "diagnosed_past_year_pct", "local_prevalence_pct",
+                    "population_infections_per_100py"}
         for i, t in enumerate(self.targets):
             tag = f"validation target {i} ({t['cohort']})"
             if t["cohort"] not in net["cohorts"]:
