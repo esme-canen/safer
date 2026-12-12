@@ -31,7 +31,7 @@ md(r'''
 > **Read this first.**
 > - **All nine infections of the strategy notebook are here** (since dataset v0.19): chlamydia, gonorrhea, syphilis, trichomoniasis, HPV (vaccine types and other high-risk types), HSV-2, HIV and hepatitis B. Results are given three ways: any infection, any infection except HPV, and any curable infection. HPV is common and usually harmless, and it dominates "any infection".
 > - **For infections that last** (HPV, HSV-2, HIV, hepatitis B) the figures are the chance of *acquiring* the infection, for someone who does not already carry it. HIV among heterosexual people and hepatitis B are not spread mainly by sex within these populations, so the model does not solve for them: every kind of partner gets the survey prevalence.
-> - **Risk does not rise in proportion to partner count.** The model has one parameter for this, fitted to a cohort and checked against three other data sets (§3). It describes how people with many partners differ from people with few. It is not a promise about what happens if *you* add partners and change nothing else.
+> - **How fast risk rises with partner count** is set by one parameter, fitted to a cohort and checked against three other data sets (§3). It describes how people with many partners differ from people with few. It is not a promise about what happens if *you* add partners and change nothing else.
 > - **Levels are checked against cohorts, and they do not all fit** (§5). Gonorrhea is within about 2× in most comparisons; in PrEP cohorts syphilis comes out about 5× too low and urethral chlamydia about 4×. Nothing yet checks HIV, HSV-2 or hepatitis B against a cohort. Comparisons between kinds of partner are more reliable than absolute percentages.
 
 **Approach.** The strategy model gives every new partner the survey prevalence of an average *person*. But partners are not average people: someone with twenty partners a year is far more likely to be your partner than someone with one, and more likely to be infected. Here, people are grouped into **types**: side (MSM; or women and men) × number of partners × behaviour (screening, condoms, doxyPEP). For each infection the model solves for the prevalence in every type that is consistent with that type's own acquisition rate, and calibrates the level at every surveyed body site, and for each sex, to the same survey prevalence the strategy model uses. A person's risk is then read off from who their partners are. Transmission per partnership, natural history and screening come from the strategy model's library and dataset, so both notebooks share their inputs.
@@ -44,81 +44,70 @@ md(r'''
 
 Medians with 90% intervals over parameter draws unless stated. Risk is given as any infection, any infection except HPV (both HPV groups), and any curable infection. For HPV, HSV-2, HIV and hepatitis B it is the chance of acquiring the infection, for someone who does not carry it and who asks partners about their status. Ratios between kinds of partner are more trustworthy than the percentages: see finding 7.
 
-1. **Risk rises far more slowly than partner count.**
-   - In PrEPX, men with more than 50 casual anal partners in six months had 2.47 times the STI rate of men with 1–5. A model in which every partner adds equal exposure gives 36.5 (Table 3.1).
-   - Exposure that rises as (partners)^γ fits with γ = 0.30 (95% range 0.25–0.35). Data sets not used in the fit prefer 0.30 (NHANES chlamydia), 0.38 (Natsal-3 chlamydia), 0.24 (Health in Men) and, for the one lasting infection with data, 0.34 (95% range 0.25–0.45; Natsal-3 HPV among women) (Table 3.2).
-   - People with 20 new partners a year have 1.61 (1.42–1.91) times the risk of any infection except HPV of people with 2, among MSM who test quarterly and use no condoms; 2.21 (1.77–3.36) times among women and 2.34 (1.79–4.04) times among men with no routine testing. With HPV counted the ratios are smaller, because risk is already high at 2 partners: 1.38 (1.25–1.57), 1.92 (1.66–2.32) and 2.00 (1.67–2.56) (Table 6.1).
+1. **Risk rises far more slowly than partner count** (§3: Figure 3.1, Tables 3.1, 3.2; Table 6.1).
+   - Exposure that rises as (partners)^γ fits the PrEPX gradient with γ = 0.30 (95% range 0.25–0.35). Data sets not used in the fit prefer 0.24–0.38, including 0.34 for the one lasting infection with data (Natsal-3 HPV among women).
+   - Twenty new partners a year carry 1.61 (1.42–1.91) times the risk of any infection except HPV of two, for MSM in quarterly care; 2.21 (1.77–3.36) for women and 2.34 (1.79–4.04) for men with no routine testing.
    - This describes how people with many partners differ from people with few. It is not what happens to one person who adds partners and changes nothing else.
 
-2. **Absolute levels** (Tables 6.1, 6.2), to be read with finding 7.
-   - MSM, quarterly testing, oral PrEP, no condoms. Any infection: 54% (44%–64%) a year at 1 new partner, 73% (64%–81%) at 5, 93% (86%–98%) at 50. Except HPV: 35% (26%–45%), 53% (42%–64%), 79% (66%–91%). With doxyPEP, at 5 partners: 58% (48%–69%) and 27% (19%–38%).
-   - Women, no routine testing. Any infection: 23% (18%–30%) at 1, 38% (27%–55%) at 5, 65% (45%–88%) at 50. Except HPV: 11% (8%–14%), 19% (13%–31%), 37% (22%–68%).
-   - Men, no routine testing. Any infection: 23% (17%–32%), 41% (28%–58%), 69% (47%–91%). Except HPV: 9% (5%–18%), 18% (10%–35%), 37% (18%–72%).
-   - Nearly all of the risk outside HPV is curable infection: at 5 partners, 52% of the 53% for MSM and 18% of the 19% for women. By infection at 5 partners, for MSM: gonorrhea 38.6%, HPV 25.2% (vaccine types) and 21.4% (other types), chlamydia 20.4%, syphilis 1.3%, HSV-2 0.6%, HIV 0.1% (on PrEP, with partners who know their status saying so). For women: HPV of other types 17.5%, trichomoniasis 7.8%, chlamydia 7.7%, HPV vaccine types 7.1%, gonorrhea 2.9%, HSV-2 1.3%.
+2. **Absolute levels** (Figures 6.1, 6.2; Tables 6.1, 6.2), to be read with finding 7. At 5 new partners a year:
+   - Any infection except HPV: 53% (42%–64%) for MSM in quarterly care with PrEP, 27% (19%–38%) with doxyPEP as well; 19% (13%–31%) for women and 18% (10%–35%) for men with no routine testing. Nearly all of it is curable.
+   - The commonest infections are gonorrhea (38.6%) and HPV for MSM, and non-vaccine HPV, trichomoniasis and chlamydia for heterosexual people (Figure 6.2).
    - The one-partner levels are high because the calibration loads everything that goes with being sexually active onto each reported new partner (§6).
 
-3. **Harm ranks the infections differently** (Table 6.3: QALYs lost per 1,000 people a year, at 5 partners).
-   - MSM: 14.7 (10.8–20.1) with no routine testing and no PrEP, 10.8 (7.8–14.8) in quarterly care with PrEP, 9.1 (6.4–12.9) with doxyPEP as well. HIV is 64–75% of the total in all three, although it is the rarest infection in finding 2.
-   - Women with no routine testing: 6.0 (3.4–11.3), 69% of it chlamydia. Men: 0.88 (0.57–1.45), mostly vaccine-type HPV (36%) and HSV-2 (30%).
+3. **Harm ranks the infections differently** (Figure 6.3, Table 6.3: QALYs lost per 1,000 people a year at 5 partners). MSM: 14.7 (10.8–20.1) with no routine testing and no PrEP, 9.1 (6.4–12.9) in quarterly care with PrEP and doxyPEP; HIV is 64–75% of it, though it is one of the rarest infections. Women: 6.0 (3.4–11.3), 69% of it chlamydia. Men: 0.88 (0.57–1.45), mostly HPV and HSV-2.
 
-4. **The strategy notebook's strategies, run through this model** (Table 6.4: 5 new partners a year, 2026 population; ratios are 2026 biomedical ÷ the 2016 ideal, paired).
-   - MSM. Biomedical has fewer infections except HPV at either adherence level: 0.54 (0.43–0.67) realistic, 0.66 (0.52–0.86) perfect. Counting HPV: 0.75 (0.66–0.85) and 1.00 (0.83–1.21). QALYs are level: 0.96 (0.84–1.06) realistic, 0.95 (0.66–1.34) perfect. Adding condoms to biomedical roughly halves its QALY loss at perfect adherence (1.04 against 2.28 per 1,000).
-   - Women. At realistic adherence biomedical is level on infections (1.02, 0.95–1.09; except HPV 0.91, 0.76–1.05) and ahead on QALYs (0.71, 0.48–0.97). At perfect adherence the 2016 ideal has fewer infections (1.45, 1.24–1.74; except HPV 1.35, 1.05–1.81) and QALYs are level (1.12, 0.69–1.84).
-   - Men. Realistic: 1.03 (0.93–1.10), except HPV 0.91 (0.68–1.08), QALYs 0.90 (0.74–1.05). Perfect: 1.45 (1.21–1.77), 1.31 (0.92–1.88), QALYs 1.28 (0.99–1.67).
-   - For heterosexual people this is the strategy notebook's result (its finding 1). For MSM at perfect adherence it is not: the strategy notebook has the 2016 ideal ahead on QALYs for receptive and versatile anal sex (its finding 6), and here the two are level. The likely reason is the calibration. It multiplies acquisition of the curable infections, which doxyPEP prevents, several-fold, and leaves HIV and HSV-2, which condoms prevent, almost unchanged (Table 4.1). Which notebook is nearer the truth depends on whether those multipliers are real.
+4. **The strategy notebook's strategies, run through this model** (Figure 6.4, Table 6.4: 2026 biomedical ÷ the 2016 ideal, paired, at 5 new partners a year).
+   - Heterosexual people: as in the strategy notebook. At realistic adherence the two are level on infections and biomedical is ahead or level on QALYs (women 0.71, 0.48–0.97; men 0.90, 0.74–1.05). At perfect adherence the 2016 ideal has fewer infections (1.45 for both).
+   - MSM: biomedical has fewer infections except HPV at both levels (0.54, 0.43–0.67 realistic; 0.66, 0.52–0.86 perfect) and the two are level on QALYs (0.96 and 0.95). The strategy notebook instead has the 2016 ideal ahead on QALYs at perfect adherence for receptive and versatile anal sex. The likely reason is the calibration: it multiplies acquisition of the curable infections, which doxyPEP prevents, several-fold, and leaves HIV and HSV-2, which condoms prevent, almost unchanged (Figure 4.2).
+   - Adding condoms to biomedical roughly halves its QALY loss at perfect adherence (MSM: 1.04 against 2.28 per 1,000).
 
-5. **Who your partners are matters at least as much as how many** (Table 7.1: expected infections except HPV relative to the usual mix of partners, for someone with 5 new partners a year).
-   - *Their partner count.* MSM: 0.48 (0.32–0.66) if every partner has 0–1 new partners a year, 1.39 (1.02–1.97) if every partner has 50 or more. Women: 0.47 (0.22–0.68) to 2.16 (1.70–2.97). Men: 0.56 (0.29–0.78) to 2.28 (1.67–3.42).
-   - *Their routine.* MSM: partners with no routine testing 1.64 (1.47–1.90); partners in quarterly care 0.39 (0.30–0.50); with doxyPEP as well 0.17 (0.12–0.25). In QALYs the spread is wider, 1.92 (1.68–2.23) against 0.28 (0.20–0.39), because undiagnosed HIV sits with partners who do not test: 27% (23%–31%) of men with HIV and no routine testing are unaware of it, against 1% of those in quarterly care (Table 4.4). Heterosexual: partners who test yearly 0.63 (0.51–0.75) for women and 0.56 (0.44–0.69) for men.
-   - *Their last negative test* (chlamydia, gonorrhea, syphilis, trichomoniasis, HIV). Seven days ago: 0.17 (0.14–0.21) for MSM, 0.21 (0.16–0.28) for women, 0.13 (0.09–0.17) for men. Ninety days ago: 0.60 (0.49–0.71), 0.60 (0.48–0.72), 0.41 (0.32–0.52). A year ago: 0.85 (0.72–0.93), 0.79 (0.66–0.91), 0.79 (0.67–0.89). A recent test is worth a lot and wears off within a year.
-   - *What a test does not cover.* With every partner tested a week ago, the chance of at least one infection of any kind is still 49% (39%–60%) for MSM, 27% (18%–41%) for women and 29% (20%–43%) for men: HPV, and some HSV-2. For men, whose QALY loss is mostly HPV and HSV-2, partners' recent tests lower QALYs lost only to 0.78 (0.65–0.87).
+5. **Who your partners are matters at least as much as how many** (Figure 7.1, Table 7.1: expected infections except HPV when every partner is of one kind, relative to the usual mix, for someone with 5 new partners a year).
+   - *Their partner count*: about half the usual risk if every partner has 0–1 new partners a year (0.47–0.56), 1.4–2.3 times if every partner has 50 or more.
+   - *Their routine* (MSM): partners in quarterly care 0.39 (0.30–0.50), with doxyPEP as well 0.17 (0.12–0.25), with no routine testing 1.64 (1.47–1.90). In QALYs the spread is wider (0.28 to 1.92), because undiagnosed HIV sits with partners who do not test: 27% of men with HIV and no routine testing are unaware of it, against 1% in quarterly care (Table 4.4).
+   - *Their last negative test*: a week ago 0.13–0.21, ninety days 0.41–0.60, a year 0.79–0.85. A recent test is worth a lot and wears off within a year.
+   - *What a test does not cover*: with every partner tested a week ago, the chance of any infection is still 49% (39%–60%) for MSM, 27% for women and 29% for men: HPV, and some HSV-2.
 
-6. **Ongoing partners and closed groups** (Table 8.1).
-   - *Curable infections.* MSM in quarterly care: five new partners a year 52.5% (41.9%–63.8%); one ongoing partner who has 5–9 new partners a year and no routine testing 33.1% (23.1%–45.1%) a year; one ongoing partner with 0–1, 13.3% (8.1%–20.3%). Women with no routine testing: 17.8% (11.6%–29.6%) from five new partners, 11.6% (6.7%–20.9%) a year from one ongoing partner with 5–9 partners. A member of a closed group: 3.3% (1.9%–5.4%) once if not tested on joining and 0.3% (0.1%–0.6%) if tested negative (MSM; they had 20–49 partners a year before); for women 7.5% (5.0%–11.8%) and 0.6% (0.4%–1.1%). The ongoing-partner figures are lower than in earlier versions of this notebook, which applied the calibration multiplier inside the partnership (§8).
-   - *Lasting infections.* One ongoing partner carries more of this risk in the first year than five new partners do, because repeated sex with someone who carries an infection passes it on far more surely than one partnership's few encounters. MSM, HSV-2, HIV or hepatitis B: 0.8% (0.6%–1.0%) from five new partners, 4.2% (2.0%–10.3%) from one ongoing partner with 5–9 partners and no routine testing. Women: 1.3% (0.9%–2.1%) against 2.3% (0.7%–7.7%). HPV: 42.0% (31.1%–54.1%) against 83.0% (73.3%–90.1%) for MSM, 23.6% (15.1%–37.2%) against 61.6% (50.0%–74.7%) for women.
-   - *A test on joining a closed group* removes nearly all the curable risk and almost none of the rest (MSM: HSV-2, HIV or hepatitis B 4.5% untested, 4.4% tested; HPV 84.5% either way), because the routine panel has no test for HPV or HSV-2.
+6. **Ongoing partners and closed groups** (Figure 8.1, Table 8.1).
+   - *Curable infections*: for MSM in quarterly care, one ongoing partner who has 5–9 new partners a year and no routine testing gives 33.1% (23.1%–45.1%) a year, against 52.5% from five new partners; one with 0–1 partners, 13.3%. Joining a closed group: 3.3% once if untested, 0.3% if tested negative on joining.
+   - *Lasting infections*: one ongoing partner carries more risk in the first year than five new partners, because repeated sex with someone who carries an infection passes it on far more surely. MSM, HSV-2, HIV or hepatitis B: 4.2% (2.0%–10.3%) against 0.8%; HPV 83.0% against 42.0%.
+   - *A test on joining a closed group* removes nearly all the curable risk and almost none of the rest: the routine panel has no test for HPV or HSV-2.
+   - The ongoing-partner figures are lower than before dataset v0.19, when the calibration multiplier was applied inside the partnership (§8).
 
-7. **Validation is mixed: gradients fit, levels often do not** (Tables 5.1, 5.2).
-   - *Gradients.* PrEPX hazard ratios 1.49 / 1.83 / 2.39 / 3.06 modelled against 1.54 / 2.19 / 2.32 / 2.47 observed (these set γ). Not fitted: NHANES chlamydia prevalence at one and at two or more partners 1.77% / 4.14% against 1.4% / 3.2%; Natsal-3 women, chlamydia 1.84% / 3.91% / 4.71% against 1.1% / 3.2% / 3.7%, and high-risk HPV 17.0% / 33.4% / 43.8% against 12.1% / 26.1% / 41.2%.
-   - *Levels that fit.* PrEPX gonorrhea: rectal 26.7 against 22.6 diagnoses per 100 person-years, pharyngeal 18.1 against 19.7. Health in Men rectal chlamydia: 0.86–1.24 of observed in every partner band.
-   - *Levels that do not.* PrEPX: syphilis 1.52 against 8.0, urethral chlamydia 3.34 against 12.0, rectal chlamydia 20.2 against 34.3, urethral gonorrhea 13.7 against 7.3. DoxyPEP standard-care arm, share of quarterly visits with a diagnosis: gonorrhea 14.8% against 20.2%, chlamydia 8.0% against 12.1%, syphilis 0.55% against 2.7%. Health in Men: urethral gonorrhea 1.8–3.3 times too high, urethral chlamydia at 0.20–0.25 of observed, rectal gonorrhea 1.1–4.2 times observed. Natsal-3 men: chlamydia 2.9–4.7 times too high up to two partners, and HPV 2.6–4.5 times the urine-based figures, which do not rise with partner count as the model's do.
-   - Of the 43 level targets, 25 are within a factor of two.
+7. **Validation: gradients fit, levels often do not** (Figure 5.1, Tables 5.1, 5.2).
+   - *Gradients* not used in the fit match: NHANES and Natsal-3 chlamydia prevalence by partner band, and Natsal-3 HPV among women (17.0% / 33.4% / 43.8% against 12.1% / 26.1% / 41.2%).
+   - *Levels*: 25 of 43 targets are within a factor of two. PrEPX gonorrhea fits (rectal 26.7 against 22.6 diagnoses per 100 person-years), as does Health in Men rectal chlamydia (0.86–1.24 of observed). In PrEP cohorts syphilis is about a fifth of observed (PrEPX 1.52 against 8.0) and urethral chlamydia about a quarter (3.34 against 12.0); Health in Men urethral gonorrhea is 1.8–3.3 times too high, and Natsal-3 men's chlamydia 2.9–4.7 times too high up to two partners.
    - No cohort here measures HIV, HSV-2 or hepatitis B, so those levels rest on the calibration alone.
 
-8. **Extra parameters to match prevalence: one adopted, two tried and left off** (Tables 4.2, 5.3).
-   - *With a single multiplier per infection*, the split between sites among MSM fails in one direction. Model ÷ survey: rectal chlamydia 0.61 (0.38–0.90) and urethral 1.92 (1.03–4.34); rectal gonorrhea 0.74 (0.47–1.21); vaccine-type HPV 0.53 (0.38–0.67) rectal and 3.4 (1.6–7.1) oral; other HPV types 4.5 (1.8–10.9) oral. The split between women and men mostly holds: HSV-2 1.06 (0.83–1.28) for women and 0.88 (0.49–1.37) for men, chlamydia 0.83 and 1.17, vaccine-type HPV 1.31 and 0.82.
-   - *One multiplier per surveyed site and sex* (adopted) reproduces every survey value by construction. The multipliers it needs among MSM: chlamydia 2.1 urethral, 21.7 rectal, 10.3 pharyngeal; gonorrhea 5.0, 13.7, 8.8; vaccine-type HPV 0.58, 9.9, 0.75. Against the cohorts, which it was not fitted to, 25 of 43 targets are within 2× instead of 23. Model ÷ observed moves from 0.32 to 0.59 for PrEPX rectal chlamydia, 0.78 to 1.17 for rectal gonorrhea, 2.87 to 1.91 for urethral gonorrhea and 0.57 to 0.98 for Health in Men rectal chlamydia. It gets worse for urethral chlamydia (0.54 to 0.28 in PrEPX, 0.41 to 0.22 in Health in Men), whose survey value is an assumption, and for Health in Men rectal gonorrhea (1.17 to 1.88).
-   - *Sorting by behaviour* (half of partnerships formed within one's own group, PrEP-style care or not) was the leading candidate for the shortfall in PrEP cohorts. It makes the fit worse: 22 of 43, PrEPX rectal chlamydia 0.31, syphilis 0.12. People in PrEP care test quarterly, so partners drawn from among them carry less infection, not more.
-   - *Weighting the MSM survey the way a venue sample is drawn* (towards men with more partners): 26 of 43, with small changes in both directions.
-   - *Syphilis* in PrEP cohorts stays at 0.19–0.21 of observed in every version without sorting. None of these parameters reaches it.
+8. **Extra parameters to match prevalence: one adopted, two tried and left off** (Figures 4.2, 4.3, 5.2; Tables 4.2, 5.3).
+   - *A single multiplier per infection* splits MSM infection between sites wrongly, in one direction: too little rectal, too much urethral and oral (rectal chlamydia 0.61 of the survey, urethral 1.92; oral HPV 3.4 for vaccine types and 4.5 for the others). The split between women and men mostly holds.
+   - *One multiplier per surveyed site and sex* (adopted) reproduces every survey value, but the multipliers differ several-fold between sites (MSM chlamydia: 2.1 urethral, 21.7 rectal), which points at the per-site acquisition inputs. Against the cohorts, 25 of 43 targets are within 2× instead of 23.
+   - *Sorting by behaviour* makes the fit worse (22 of 43): people in PrEP care test quarterly, so partners drawn from among them carry less infection. *Venue-survey weighting* changes little (26 of 43). Syphilis in PrEP cohorts stays at 0.19–0.21 of observed in every version without sorting.
 
-9. **Partners are only modestly riskier than average people** (Tables 4.3, 4.1). The partners of the most active MSM have 1.13 (0.95–1.43) times the average prevalence for chlamydia, 1.38 (1.16–1.96) for gonorrhea, 1.44 (1.21–1.90) for HIV and 1.58 (1.28–2.15) for HSV-2; for heterosexual people in the top class the figures are 1.5–2.1. So a riskier partner pool does not by itself explain why the strategy notebook's risks are too low for people with many partners. Here the gap is closed by the calibration multiplier κ, which is about 4–9 for the curable infections and has no clean interpretation. For HIV among MSM it is 1.21 (0.77–1.95): those inputs nearly reproduce HIV prevalence unaided. For HPV it is 0.7–2.0, and for HSV-2 1.6 among MSM and 7.3 among heterosexual people.
+9. **Partners are only modestly riskier than average people** (Figure 4.4, Tables 4.3, 4.1). The partners of the most active MSM have 1.13–1.58 times the average prevalence, depending on the infection; for heterosexual people in the top class, 1.5–2.1. So a riskier partner pool does not by itself explain why the strategy notebook's risks are too low for people with many partners. Here the gap is closed by the calibration multiplier κ, about 4–9 for the curable infections, with no clean interpretation. For HIV among MSM it is 1.21 (0.77–1.95), for HPV 0.7–2.0, and for HSV-2 1.6 among MSM and 7.3 among heterosexual people.
 
-10. **What drives the answers** (Table 9.1).
-    - The partner-count gradient depends on γ (rank correlation +0.86) and on like-with-like mixing (+0.39), which is an assumption. The comparison between partners with many and few partners depends on γ (+0.64), the screening gradient (−0.46) and mixing (+0.42).
-    - The MSM level of infections depends most on gonorrhea prevalence at the rectum and throat (+0.46, +0.37) and on how long rectal and pharyngeal chlamydia lasts (−0.33). Women's depends most on mixing (+0.58), γ (+0.47) and the assumed duration of trichomoniasis (−0.43).
-    - MSM QALYs depend most on the assumed QALYs lost per HIV infection (+0.62), HIV prevalence (+0.43), how infectious diagnosed, unsuppressed people are (−0.30) and how long an HIV infection stays in prevalence (−0.27). The last two work through the calibration: the more of HIV prevalence the population model explains through diagnosed people, the less risk is left for someone whose partners disclose. Women's QALYs depend most on QALYs lost per chlamydia infection (+0.66).
+10. **What drives the answers** (Figure 9.1, Table 9.1). The partner-count gradient depends on γ (rank correlation +0.86) and on like-with-like mixing (+0.39), which is an assumption. MSM infection levels depend most on gonorrhea prevalence at the rectum and throat; women's on mixing, γ and the assumed duration of trichomoniasis. QALYs depend most on QALYs lost per infection: HIV for MSM (+0.62), chlamydia for women (+0.66).
 
-11. **The agent-based check supports the pattern, and shows how fragile the level is** (Tables 10.1, 10.2). It covers curable infections and the single-multiplier version of the model.
+11. **The agent-based check supports the pattern, and shows how fragile the level is** (Figure 10.1, Tables 10.1, 10.2; curable infections, single-multiplier model).
     - Far from the epidemic threshold, simulated prevalence is 0.94–0.99 of the solved value.
-    - At calibrated values, prevalence changes by 13–15% for each 1% change in transmission. Run with the model's own assumptions, the simulation gives 0.35 of the model's prevalence, and a 4% rise in κ restores it.
-    - Spreading a partnership's encounters a week apart multiplies prevalence by 8.0 at fixed inputs (κ would need to be 0.70 of its value). Whole-person treatment gives 0.21 (κ × 1.07).
-    - After re-fitting κ, prevalence by activity class stays within 0.90–1.11 of the model's pattern in all three variants. Spacing encounters out tilts it towards the most active men (0.95 in the lowest class, 1.11 in the highest). Structure the model leaves out mostly changes κ, not the pattern across partner counts.
+    - At calibrated values, prevalence changes by 13–15% for each 1% change in transmission. With the model's own assumptions the simulation gives 0.35 of the model's prevalence, and a 4% rise in κ restores it. Spacing a partnership's encounters a week apart multiplies prevalence by 8.0 at fixed inputs; whole-person treatment gives 0.21.
+    - After re-fitting κ, prevalence by activity class stays within 0.90–1.11 of the model's pattern in all three variants. Structure the model leaves out mostly changes κ, not the pattern across partner counts.
 ''')
 
 code(r'''
 import os, sys, pathlib, time
 sys.path.insert(0, str(pathlib.Path.cwd() / "lib"))
 
+import textwrap
 import numpy as np
 import pandas as pd
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 from IPython.display import display
 
 from safer import Dataset, analysis, plots
 from safer.network import Network, NetOptions
 from safer.abm import simulate, refit, run_parallel, AbmOptions
-from safer.plots import PATHOGEN_LABELS, PATHOGEN_COLORS, SLOTS, MUTED, INK
+from safer.plots import PATHOGEN_LABELS, PATHOGEN_COLORS, STRATEGY_COLORS, SLOTS, MUTED, INK, INK_2, SURFACE
 
 plots.style()
 pd.set_option("display.width", 220, "display.max_columns", 40, "display.max_colwidth", 80, "display.float_format", "{:.3g}".format)
@@ -149,6 +138,49 @@ OWN = {("msm", "men"): "quarterly", ("het", "women"): "unscreened", ("het", "men
 def low1(text):
     """lower-case the first letter only (keeps PrEP, doxyPEP)"""
     return text[0].lower() + text[1:]
+
+
+def ci_rows(ax, items, log=True, ref=1.0, pct=False, band=None, fontsize=8.5):
+    """One row per item, top to bottom: the median (dot) and 90% interval (line) of an array of draws.
+    An item is (label, draws, colour, hollow) or (label, [(draws, colour, hollow), ...]) for several
+    dots on one row. On a log axis a value at or below zero is drawn as an open '<' at a floor."""
+    rows = [(it[0], [tuple(it[1:])]) if len(it) == 4 else it for it in items]
+    vals = np.concatenate([np.ravel(d) for _, ser in rows for d, _, _ in ser])
+    floor = vals[vals > 0].min() / 3 if log and (vals > 0).any() else None
+    y = np.arange(len(rows))[::-1]
+    for yi, (_, ser) in zip(y, rows):
+        for j, (d, color, hollow) in enumerate(ser):
+            off = (j - (len(ser) - 1) / 2) * 0.22
+            lo, med, hi = np.quantile(d, 0.05), np.median(d), np.quantile(d, 0.95)
+            if log and lo <= 0:
+                ax.plot(floor, yi + off, "<", ms=5, color=color, alpha=0.7); lo = floor
+            ax.plot([lo, max(hi, floor or hi)], [yi + off] * 2, color=color, lw=2, alpha=0.55, solid_capstyle="butt")
+            if log and med <= 0:
+                ax.plot(floor, yi + off, "<", ms=8, color=color, mec=SURFACE)
+            else:
+                ax.plot(med, yi + off, "o", ms=7 if hollow else 8, color=SURFACE if hollow else color, mec=color if hollow else SURFACE,
+                        mew=1.8 if hollow else 1.0, zorder=3)
+    ax.set_yticks(y, [r[0] for r in rows], fontsize=fontsize)
+    ax.grid(axis="y", visible=False); ax.tick_params(axis="y", length=0)
+    if band:
+        ax.axvspan(*band, color=MUTED, alpha=0.12, lw=0)
+    if ref is not None:
+        ax.axvline(ref, color=MUTED, lw=1, zorder=1)
+    if log:
+        ax.set_xscale("log")
+        pos = vals[vals > 0]
+        decades = np.log10(pos.max() / pos.min()) if len(pos) else 0   # many decades: label only powers of ten, fewer of them
+        ax.xaxis.set_major_locator(mpl.ticker.LogLocator(base=10, subs=(1,) if decades > 2.5 else (1, 2, 5), numticks=4 if decades > 4 else 12))
+        ax.xaxis.set_minor_formatter(mpl.ticker.NullFormatter())
+        ax.xaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: f"{100 * v:g}%" if pct else f"{v:g}"))
+    elif pct:
+        ax.xaxis.set_major_formatter(mpl.ticker.PercentFormatter(1.0))
+
+
+def dot_legend(handles_spec, ax=None, fig=None, **kw):
+    """Legend from (label, colour, hollow) triples: dots like ci_rows'."""
+    h = [plt.Line2D([], [], color=c, marker="o", ms=7, lw=2, alpha=1, mfc=SURFACE if hol else c, mec=c, mew=1.8, label=l) for l, c, hol in handles_spec]
+    return (fig or ax).legend(handles=h, frameon=False, **kw)
 
 
 def mi(x, pct=False, digits=2):
@@ -299,13 +331,13 @@ plt.show()
 md(r'''
 ## 4. Calibration: what the population looks like once the model is solved
 
-**The multiplier κ** (Table 4.1; where an infection has several, their geometric mean) is whatever it takes to reproduce survey prevalence. For the curable infections it is between about 4 and 9: with γ well below 1, the inputs alone produce too little transmission to sustain the prevalence the surveys find. Do not read its size as a measurement. A man with 80 partners a year counts as fewer than four standard partnerships, so κ has to scale that back up; it also stands in for everything the model leaves out (ongoing partners, partnerships that take time). And §10 shows that near these prevalence levels a 1% change in transmission moves prevalence by more than 10%, so κ is pinned down tightly by the surveys while saying little about any one input. For HIV and HSV-2 among MSM and for HPV, κ is between about 0.7 and 2: those inputs come near to reproducing prevalence unaided. HSV-2 among heterosexual people needs about 7. The rows for HIV among heterosexual people and for hepatitis B are not fitted: those infections are imported (§2), and the row shows the average of the system's other multipliers, which is what a person's risk calculation uses.
+**The multiplier κ** (Table 4.1, and by site in Figure 4.2; where an infection has several, Table 4.1 gives their geometric mean) is whatever it takes to reproduce survey prevalence. For the curable infections it is between about 4 and 9: with γ well below 1, the inputs alone produce too little transmission to sustain the prevalence the surveys find. Do not read its size as a measurement. A man with 80 partners a year counts as fewer than four standard partnerships, so κ has to scale that back up; it also stands in for everything the model leaves out (ongoing partners, partnerships that take time). And §10 shows that near these prevalence levels a 1% change in transmission moves prevalence by more than 10%, so κ is pinned down tightly by the surveys while saying little about any one input. For HIV and HSV-2 among MSM and for HPV, κ is between about 0.7 and 2: those inputs come near to reproducing prevalence unaided. HSV-2 among heterosexual people needs about 7. The rows for HIV among heterosexual people and for hepatitis B are not fitted: those infections are imported (§2), and the row shows the average of the system's other multipliers, which is what a person's risk calculation uses.
 
-**One κ per site and sex** (Table 4.2). With a single κ per infection, only the total was fitted, and how it divided between sites and sexes was a check. That check failed in one consistent direction among MSM: too little rectal infection and too much urethral, for chlamydia, gonorrhea and both HPV groups, and far too much oral HPV. The last two columns of Table 4.2 keep that comparison. The model now gives each surveyed site its own κ, so it reproduces every survey value. The price is that the κ values differ widely between sites, which says the inputs for acquiring infection at each site (per-act transmission by act and role, how long infection lasts at each site) are off by different amounts. Urethral prevalence among MSM was not surveyed: those rows are assumptions, and the model now reproduces the assumptions.
+**One κ per site and sex** (Table 4.2, Figure 4.3). With a single κ per infection, only the total was fitted, and how it divided between sites and sexes was a check. That check failed in one consistent direction among MSM: too little rectal infection and too much urethral, for chlamydia, gonorrhea and both HPV groups, and far too much oral HPV. The last two columns of Table 4.2 keep that comparison. The model now gives each surveyed site its own κ, so it reproduces every survey value. The price is that the κ values differ widely between sites, which says the inputs for acquiring infection at each site (per-act transmission by act and role, how long infection lasts at each site) are off by different amounts. Urethral prevalence among MSM was not surveyed: those rows are assumptions, and the model now reproduces the assumptions.
 
 **Lasting infections** (Table 4.4) lists the three additions for HPV, HSV-2, HIV and hepatitis B: the share protected by vaccination, the share of carriers who do not know, and the years an infection stays in prevalence.
 
-**Average person against average partner** (Table 4.3) is the point the strategy model missed. With γ near 0.28 the gap is modest: the strategy model's too-low risks for people with many partners were not mainly a partner-prevalence problem.
+**Average person against average partner** (Table 4.3, Figure 4.4) is the point the strategy model missed. With γ near 0.28 the gap is modest: the strategy model's too-low risks for people with many partners were not mainly a partner-prevalence problem.
 ''')
 
 code(r'''
@@ -393,6 +425,53 @@ fig.suptitle(f"Figure 4.1. Prevalence by activity class, {ERA}: median and 90% i
 plt.tight_layout(); plt.show()
 ''')
 
+code(r'''
+# Figures 4.2 and 4.3: the multiplier for every surveyed site and sex, and what a single multiplier per infection got wrong
+surveyed = {}
+for system in net["systems"]:
+    eq = eqs[(system, ERA)]
+    surveyed[system] = []
+    for k in eq.pathogens:
+        if nw.imported(k, system):
+            continue
+        survey = nw.survey_prevalence(k, system, ERA)
+        for s in eq.st.sides:
+            for xi, x in enumerate(eq.comps[k][s]):
+                if x in survey[s]:
+                    where = x if system == "msm" else s if len(survey[s]) == 1 else f"{s}, {x}"
+                    surveyed[system].append((k, s, xi, x, f"{PATHOGEN_LABELS[k]}: {where}", survey[s][x]))
+for fig_no, title, xlabel, value, band in [
+        ("4.2", "the multiplier κ for each surveyed site and sex", "κ (log scale; 1 = the inputs reproduce the survey unaided)",
+         lambda system, k, s, xi, x, sv: eqs[(system, ERA)].kap[k][s][xi], None),
+        ("4.3", "with a single multiplier per infection, how far the split between sites and sexes misses the survey",
+         "model ÷ survey (log scale; grey band: within 2×)",
+         lambda system, k, s, xi, x, sv: eqs_one[(system, ERA)].population_prevalence(k, s, x) / sv, (0.5, 2))]:
+    fig, axes = plt.subplots(1, 2, figsize=(13.5, 6.2))
+    for ax, system in zip(axes, net["systems"]):
+        items = [(label, value(system, k, s, xi, x, sv), PATHOGEN_COLORS[k], False) for k, s, xi, x, label, sv in surveyed[system]]
+        ci_rows(ax, items, band=band)
+        ax.set_title(net["systems"][system]["label"]); ax.set_xlabel(xlabel)
+    fig.suptitle(f"Figure {fig_no}. {title[0].upper() + title[1:]}, {ERA}: median and 90% interval", x=0.01, ha="left")
+    plt.tight_layout(); plt.show()
+''')
+
+code(r'''
+# Figure 4.4: prevalence among the actual partners of the least and most active, relative to an average person
+fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.8), sharex=True)
+for ax, (system, s) in zip(axes, panels):
+    eq = eqs[(system, ERA)]
+    person = lambda k: eq.population_prevalence(k, eq.st.partner[s])
+    items = [(PATHOGEN_LABELS[k], [(eq.partner_prevalence(k, s)[0] / person(k), PATHOGEN_COLORS[k], True),
+                                   (eq.partner_prevalence(k, s)[-1] / person(k), PATHOGEN_COLORS[k], False)])
+             for k in eq.pathogens if not nw.imported(k, system)]
+    ci_rows(ax, items)
+    ax.set_title(SIDE[(system, s)]); ax.set_xlabel("partners' prevalence ÷ an average person's (log scale)")
+dot_legend([("partners of people in the lowest activity class", INK_2, True), ("partners of people in the highest class", INK_2, False)],
+    fig=fig, ncol=2, loc="lower center", bbox_to_anchor=(0.5, -0.06))
+fig.suptitle(f"Figure 4.4. How much riskier partners are than average people, {ERA}: median and 90% interval (Table 4.3)", x=0.01, ha="left")
+plt.tight_layout(); plt.show()
+''')
+
 md(r'''
 ## 5. Validation against cohorts and surveys
 
@@ -463,10 +542,19 @@ vv["group"] = vv.cohort.map(lambda c: net["cohorts"][c]["label"].split(":")[0].s
     + np.where(vv.site.isin(["any", "genital"]), "", ", " + vv.site)
 t53 = vv.groupby(["group", "variant"], sort=False).ratio.median().unstack("variant")[list(VARIANTS)]
 total = vv.groupby("variant").ratio.agg(lambda r: f"{int(((r > 0.5) & (r < 2)).sum())} of {len(r)}")[list(VARIANTS)]
+t53_num = t53.copy()
 t53 = pd.concat([t53.map(lambda x: f"{x:.2f}"), pd.DataFrame([total.values], index=["targets within 2× of observed"], columns=list(VARIANTS))])
 display(t53.style.set_caption(
     f"Table 5.3. Median model ÷ observed for each group of level targets under four versions of the model ({V_DRAWS} draws each). "
     "1 is a perfect match. The hazard ratios, which set γ, are left out."))
+
+fig, ax = plt.subplots(figsize=(10, 0.32 * len(t53_num) + 1.6))
+VCOL = dict(zip(VARIANTS, SLOTS))
+ci_rows(ax, [(g, [([t53_num.loc[g, v]], VCOL[v], False) for v in VARIANTS]) for g in t53_num.index], band=(0.5, 2))
+ax.set_xlabel("median model ÷ observed for the group (log scale; grey band: within 2×)")
+dot_legend([(f"{v} ({total[v]} within 2×)", VCOL[v], False) for v in VARIANTS], ax=ax, loc="upper left", bbox_to_anchor=(1.01, 1), fontsize=8.5)
+ax.set_title("Figure 5.2. The four versions of the model against the level targets (Table 5.3)", loc="left")
+plt.tight_layout(); plt.show()
 ''')
 
 code(r'''
@@ -499,11 +587,9 @@ The chart shows the chance of acquiring at least one infection in a year for som
 - **Quarterly testing, no condoms**: PrEP-style care, with oral PrEP at typical adherence.
 - **Quarterly testing + doxyPEP**, no condoms. DoxyPEP's effect on vaginal exposure is extrapolated from trials in men and transgender women (see the strategy notebook). It does nothing against the viral infections.
 
-The dashed line is what proportional risk would look like, starting from the one-partner level: the gap between it and the curves is §3's finding.
-
 **How to read the left end.** These curves describe *people who report N new partners a year*. The level at one partner is several times what the strategy notebook gives for a single new partnership, because the calibration (κ) loads onto each reported new partner everything else that goes with being sexually active: ongoing partners, repeat encounters, uncounted partners. Read the curves as "people like this get infected this often", not as the cost of one extra partner.
 
-**QALYs** (Table 6.3) weight each infection by the strategy notebook's quality-adjusted life years lost per infection. **Table 6.4** runs the strategy notebook's own strategies through this model, for a person with 5 new partners a year in the 2026 population, so the two notebooks can be compared.
+**Which infections** (Figure 6.2, Table 6.2) at 5 new partners a year, for each side's usual routine. **QALYs** (Figure 6.3, Table 6.3) weight each infection by the strategy notebook's quality-adjusted life years lost per infection. **Figure 6.4 and Table 6.4** run the strategy notebook's own strategies through this model, for a person with 5 new partners a year in the 2026 population, so the two notebooks can be compared.
 ''')
 
 code(r'''
@@ -522,8 +608,6 @@ for row_axes, (key, name) in zip(axes, MEASURES[:2]):
             r = np.stack([c[key] for c in curve[(system, s, own)]])
             ax.fill_between(NS, 100 * np.quantile(r, 0.05, axis=1), 100 * np.quantile(r, 0.95, axis=1), color=color, alpha=0.13, lw=0)
             ax.plot(NS, 100 * np.median(r, axis=1), color=color, lw=2, label=label)
-        p1 = np.median(curve[(system, s, "unscreened")][0][key])
-        ax.plot(NS, 100 * (1 - (1 - p1) ** NS), color=MUTED, lw=1.2, ls="--", label="if risk were proportional to partners")
         ax.set_xscale("log"); ax.set_xticks([1, 3, 10, 30, 100], ["1", "3", "10", "30", "100"])
         ax.set_title(f"{SIDE[(system, s)]}: {name}", loc="left", fontsize=10); ax.set_ylim(0, 100)
     row_axes[0].set_ylabel("chance in a year, %")
@@ -596,6 +680,64 @@ for (system, s) in panels:
 display(pd.DataFrame(rows).set_index(["who", "strategy"]).style.set_caption(
     f"Table 6.4. The strategy notebook's strategies in this model: 5 new partners a year, {ERA} population, median (90% interval). "
     "The person's own condom use applies to every partnership; known-positive partners are excluded except under no prevention."))
+''')
+
+code(r'''
+# Figure 6.2: annual risk by infection at 5 new partners a year (Table 6.2)
+fig, axes = plt.subplots(1, 3, figsize=(13.5, 5.2))
+for ax, (system, s) in zip(axes, panels):
+    eq = eqs[(system, ERA)]
+    r = at(system, s, OWN[(system, s)], 5)
+    order = sorted(eq.pathogens, key=lambda k: -np.median(r[k]))
+    items = [(PATHOGEN_LABELS[k], r[k], PATHOGEN_COLORS[k], False) for k in order]
+    items += [(name[0].upper() + name[1:], r[key], INK_2, True) for key, name in MEASURES]
+    ci_rows(ax, items, pct=True, ref=None)
+    ax.set_title(f"{SIDE[(system, s)]}, {low1(BEH[OWN[(system, s)]])}", fontsize=10)
+    ax.set_xlabel("chance of acquiring it in a year (log scale)")
+fig.suptitle(f"Figure 6.2. Annual risk by infection at 5 new partners a year, {ERA}: median and 90% interval. Hollow: combined measures", x=0.01, ha="left")
+plt.tight_layout(); plt.show()
+''')
+
+code(r'''
+# Figure 6.3: QALYs lost by infection (Table 6.3). Bars are the mean split by infection, since means add and medians don't; the median total is printed
+fig, axes = plt.subplots(3, 1, figsize=(11, 7.4))
+for ax, (system, s) in zip(axes, panels):
+    eq = eqs[(system, ERA)]
+    tab, med = {}, []
+    for own, _, label in LINES:
+        r = at(system, s, own, 5)
+        tab[label] = {k: 1000 * float(np.mean(r[f"qaly_{k}"])) for k in eq.pathogens}
+        med.append(1000 * float(np.median(r["qaly"])))
+    t = pd.DataFrame(tab).T
+    t = t[sorted(t.columns, key=lambda k: -t[k].sum())]
+    plots.stacked_by_pathogen(ax, t, title=SIDE[(system, s)])
+    for yi, (tot, m) in enumerate(zip(t.sum(axis=1)[::-1], med[::-1])):
+        ax.text(tot, yi, f"  median {m:.2g}", va="center", fontsize=8.5, color=INK_2)
+    ax.set_xlim(0, t.sum(axis=1).max() * 1.22)
+axes[-1].set_xlabel("QALYs lost per 1,000 people a year at 5 new partners (mean, split by infection)")
+handles = [plt.Rectangle((0, 0), 1, 1, color=PATHOGEN_COLORS[k]) for k in PATHOGEN_LABELS]
+fig.legend(handles, [PATHOGEN_LABELS[k] for k in PATHOGEN_LABELS], ncol=5, loc="lower center", bbox_to_anchor=(0.5, -0.07), fontsize=8.5)
+fig.suptitle(f"Figure 6.3. Lifetime harm from a year's infections, by infection, {ERA}", x=0.01, ha="left")
+plt.tight_layout(); plt.show()
+''')
+
+code(r'''
+# Figure 6.4: the strategy notebook's comparisons in this model (Table 6.4), paired ratios
+BIO_C, BIOC_C = STRATEGY_COLORS["ideal_2026_biomedical"], STRATEGY_COLORS["ideal_2026_biomedical_condoms"]
+fig, axes = plt.subplots(1, 3, figsize=(13.5, 5.0), sharey=True)
+for ax, (key_, name) in zip(axes, MEASURES[:2] + [("qaly", "QALYs lost")]):
+    items = []
+    for (system, s) in panels:
+        g = lambda st: strat[(system, s, st)][key_]
+        items += [(f"{SIDE[(system, s)]}: 2026 bio ÷ 2016 ideal", [(g("ideal_2026_biomedical_realistic") / g(STRATS[system][1][0]), BIO_C, True),
+                                                                   (g("ideal_2026_biomedical_perfect") / g(STRATS[system][2][0]), BIO_C, False)]),
+                  (f"{SIDE[(system, s)]}: + condoms ÷ 2026 bio", g("ideal_2026_biomedical_condoms_perfect") / g("ideal_2026_biomedical_perfect"), BIOC_C, False)]
+    ci_rows(ax, items)
+    ax.set_title(name[0].upper() + name[1:], fontsize=10); ax.set_xlabel("paired ratio (log scale; < 1: first strategy lower)")
+dot_legend([("2026 biomedical ÷ 2016 ideal, realistic adherence", BIO_C, True), ("… perfect adherence", BIO_C, False),
+     ("2026 biomedical + condoms ÷ 2026 biomedical, perfect", BIOC_C, False)], fig=fig, ncol=3, loc="lower center", bbox_to_anchor=(0.5, -0.06))
+fig.suptitle(f"Figure 6.4. The strategy notebook's strategies run through this model: 5 new partners a year, {ERA}, median and 90% interval", x=0.01, ha="left")
+plt.tight_layout(); plt.show()
 ''')
 
 md(r'''
@@ -672,7 +814,7 @@ code(r'''
 def any_of(ps):
     return 1 - np.prod([1 - p for p in ps], axis=0)
 
-rows = []
+rows, src = [], {}
 for (system, s), partner_types in [(("msm", "men"), [("p0_1", "unscreened"), ("p5_9", "unscreened"), ("p5_9", "quarterly"), ("p20_49", "unscreened"), ("p20_49", "quarterly"), ("p20_49", "quarterly_doxy")]),
                                    (("het", "women"), [("p0_1", "unscreened"), ("p2", "unscreened"), ("p2", "annual"), ("p5_9", "unscreened"), ("p5_9", "annual")]),
                                    (("het", "men"), [("p0_1", "unscreened"), ("p2", "unscreened"), ("p2", "annual"), ("p5_9", "unscreened"), ("p5_9", "annual")])]:
@@ -683,23 +825,46 @@ for (system, s), partner_types in [(("msm", "men"), [("p0_1", "unscreened"), ("p
     rest = [k for k in eq.pathogens if k not in CURABLE and "hpv" not in k]
     hpv = [k for k in eq.pathogens if "hpv" in k]
     COLS = [("≥1 curable infection", cur), ("≥1 of HSV-2, HIV, hepatitis B", rest), ("≥1 HPV infection", hpv)]
+    out = src[(system, s)] = []
+    def add(source, partner, kind, period, short, values):
+        rows.append({"you": you, "source": source, "partner": partner, **{name: mi(v, pct=True, digits=1) for name, v in values.items()}, "period": period})
+        out.append((short, kind, values))
     base = eq.annual_risk(s, 5, own)
-    rows.append({"you": you, "source": "5 new partners a year, usual mix", "partner": "–",
-                 **{name: mi(any_of([base[k] for k in ks]), pct=True, digits=1) for name, ks in COLS}, "period": "per year"})
+    add("5 new partners a year, usual mix", "–", "new", "per year", "5 new partners a year", {name: any_of([base[k] for k in ks]) for name, ks in COLS})
     for c, b in partner_types:
         label = f"{CLASS[system][c]} partners, {low1(BEH[b])}"
-        rows.append({"you": you, "source": "1 ongoing partner who has other partners", "partner": label,
-                     **{name: mi(any_of([eq.ongoing_partner(k, s, own, c, b) for k in ks]), pct=True, digits=1) for name, ks in COLS},
-                     "period": "per year (lasting infections: the first year)"})
+        add("1 ongoing partner who has other partners", label, "ongoing", "per year (lasting infections: the first year)", f"ongoing partner: {label}",
+            {name: any_of([eq.ongoing_partner(k, s, own, c, b) for k in ks]) for name, ks in COLS})
     for c, b in partner_types[-2:-1]:
         label = f"{CLASS[system][c]} partners before joining, {low1(BEH[b])}"
         for tested in (False, True):
-            rows.append({"you": you, "source": "1 member of a closed group, " + ("tested negative on joining" if tested else "not tested on joining"), "partner": label,
-                         **{name: mi(any_of([eq.closed_group_member(k, s, own, c, b, tested) for k in ks]), pct=True, digits=1) for name, ks in COLS},
-                         "period": "once (lasting infections: the first year)"})
+            add("1 member of a closed group, " + ("tested negative on joining" if tested else "not tested on joining"), label,
+                "closed, tested" if tested else "closed", "once (lasting infections: the first year)",
+                "closed group member, " + ("tested on joining" if tested else "untested") + f" ({CLASS[system][c]} partners before)",
+                {name: any_of([eq.closed_group_member(k, s, own, c, b, tested) for k in ks]) for name, ks in COLS})
 display(pd.DataFrame(rows).set_index(["you", "source", "partner"]).style.set_caption(
     f"Table 8.1. New, ongoing and closed-group exposure, {ERA}: median (90% interval). Partner classes are their new partners a year (MSM) or partners in the "
     "last 12 months (heterosexual). The vaccine columns use the era's cohort coverage for 'you'. The test on joining covers the curable infections and HIV."))
+
+KIND = {"new": (SLOTS[0], False), "ongoing": (SLOTS[1], False), "closed": (SLOTS[2], False), "closed, tested": (SLOTS[2], True)}
+fig, axes = plt.subplots(3, 3, figsize=(15, 12.5), sharex=True, gridspec_kw={"height_ratios": [len(src[p]) for p in panels]})
+for row_axes, (system, s) in zip(axes, panels):
+    for j, (ax, (name, _)) in enumerate(zip(row_axes, COLS)):
+        ci_rows(ax, [(short, v[name], *KIND[kind]) for short, kind, v in src[(system, s)]], pct=True, ref=None, fontsize=8)
+        if j:
+            ax.set_yticklabels([])
+        else:
+            ax.set_ylabel(f"{SIDE[(system, s)]}, {low1(BEH[OWN[(system, s)]])}", fontsize=10)
+        if (system, s) == panels[0]:
+            ax.set_title(name, fontsize=10)
+        ax.set_xticks([1e-3, 1e-2, 0.1, 1], ["0.1%", "1%", "10%", "100%"])
+for ax in axes[-1]:
+    ax.set_xlabel("chance (log scale)")
+dot_legend([("5 new partners a year (per year)", *KIND["new"]), ("one ongoing partner (per year; lasting infections: first year)", *KIND["ongoing"]),
+            ("closed group member, not tested on joining (once)", *KIND["closed"]), ("… tested negative on joining", *KIND["closed, tested"])],
+           fig=fig, ncol=2, loc="lower center", bbox_to_anchor=(0.5, -0.04))
+fig.suptitle(f"Figure 8.1. New partners, one ongoing partner and a closed group, {ERA}: median and 90% interval (Table 8.1)", x=0.01, ha="left")
+plt.tight_layout(); plt.show()
 ''')
 
 md(r'''
@@ -719,9 +884,14 @@ outputs = {
     "Women: QALYs lost at 5 partners (no routine testing)": h.annual_risk("women", 5, "unscreened")["qaly"],
 }
 tables = []
-for name, out in outputs.items():
+fig, axes = plt.subplots(3, 2, figsize=(15, 11.5))
+for ax, (name, out) in zip(axes.flat, outputs.items()):
     sens = analysis.sensitivity(nw, out, top=7)
     tables.append(sens.assign(output=name)[["output", "input", "quality", "basis", "rho"]])
+    plots.tornado(ax, sens, title="\n".join(textwrap.wrap(name, 60)))
+    ax.set_xlim(-1, 1); ax.title.set_fontsize(10)
+fig.suptitle(f"Figure 9.1. The inputs that drive six outputs, {ERA}: rank correlation over draws; [grade] before each input (X = assumption)", x=0.01, ha="left")
+plt.tight_layout(); plt.show()
 display(pd.concat(tables).set_index(["output", "input"]).style.format({"rho": "{:+.2f}"}).set_caption(
     f"Table 9.1. The seven inputs with the largest rank correlation (rho) with each output, {ERA}. Quality: A–C evidence grades, X = assumption."))
 ''')
@@ -785,6 +955,17 @@ display(t102.style.format({c: "{:.0f}" if c.startswith("%") else "{:.2f}" for c 
     "Column 1: simulated ÷ solved population prevalence with the model's inputs unchanged. Column 2: the factor on κ that brings the simulation "
     "back to the model's prevalence. Column 3: how steeply simulated prevalence responds to κ. Class columns: after that re-fit, each class's "
     "prevalence relative to the model's, divided by the same ratio for the whole population. Values near 1 mean the pattern across partner counts survives."))
+
+fig, ax = plt.subplots(figsize=(8, 4.2))
+cls_cols = [c for c in t102.columns if c.startswith("class ")]
+for (label, row), color in zip(t102.iterrows(), SLOTS):
+    ax.plot(range(len(cls_cols)), row[cls_cols].values, marker="o", ms=7, color=color, label=label)
+ax.axhline(1, color=MUTED, lw=1, zorder=1)
+ax.set_xticks(range(len(cls_cols)), [c.removeprefix("class ") for c in cls_cols])
+ax.set_xlabel("activity class (new partners a year)"); ax.set_ylabel("simulated ÷ model, relative to the population")
+lo_, hi_ = ax.get_ylim(); ax.set_ylim(min(lo_, 0.8), max(hi_, 1.2)); ax.legend(frameon=False, fontsize=8.5, loc="upper left")
+ax.set_title("Figure 10.1. Prevalence by activity class after re-fitting κ,\nrelative to the model's pattern (Table 10.2, class columns)", loc="left")
+plt.tight_layout(); plt.show()
 print(f"simulations: {time.time() - t0:.0f} s")
 ''')
 
