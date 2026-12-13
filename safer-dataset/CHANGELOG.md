@@ -2,6 +2,10 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.24
+
+No value changes. Each analysis is now a results notebook, an appendix notebook and a document in `docs/`, and their tables were renumbered, so two notes that pointed at the old network notebook now point at the network appendix: genital gonorrhea's duration in men (Health in Men's prevalence ÷ diagnoses, now appendix Table A5.3) and `partner_exposure_elasticity` (the fit is in appendix §A2). Notes do not enter any row's draws, so no result moves.
+
 ## v0.23
 
 This version follows up the comparisons the network model still failed after v0.22. The project owner asked whether more references or unchecked assumptions could fix them, and for the rest to be documented. Two inputs changed, each from a published measurement; ten validation rows were added; the remaining misfits are documented in the network notebook (§5b, §11). Like the v0.22 corrections, these were chosen after seeing where the model failed.

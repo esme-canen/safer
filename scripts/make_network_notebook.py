@@ -51,7 +51,7 @@ The companion notebook, [prevention_strategy.ipynb](prevention_strategy.ipynb), 
 
 **Reading the numbers.** Values are medians with 90% intervals over 4,000 draws of the uncertain inputs. Risk is given three ways: any infection, any infection except HPV (which is common and usually harmless, and swamps the rest), and any curable infection. For HPV, HSV-2, HIV and hepatitis B it is the chance of *acquiring* the infection, for someone who does not carry it and who asks partners about their status. Ratios between kinds of partner are more reliable than the percentages.
 
-## Summary (dataset v0.23, default seed)
+## Summary (dataset v0.24, default seed)
 
 1. **Risk rises far more slowly than partner count.** People with 20 new partners a year have about 1.6 times (MSM) to 2.3 times (heterosexual) the risk of people with 2, not ten times (Figure 1.1, Table 1.1).
 2. **Who your partners are matters as much as how many.** If every partner has at most one new partner a year, risk is about half the usual; if every partner is in the most active group, about double (Figure 2.1).

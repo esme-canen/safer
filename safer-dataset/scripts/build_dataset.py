@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.23).
+"""Build the Safer STI risk parameter dataset (v0.24).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -912,7 +912,7 @@ P("untreated_duration_years", G, "gonorrhea", "all", "all", _URE, "pert", 0.08, 
   notes="Urethral. Extrapolated from women: the time to natural clearance in men used for CDC's 2018 estimates, 45.5 days (25th-75th percentile "
   "38.6-54.4; Kreisel 2021 Table 1), is CDC's assumption that men clear twice as fast as women (the studies in men are decades old and used culture). "
   "Supported by one cohort: in Health in Men 0.33% of men had urethral gonorrhea at the first test and 3.49 per 100 were diagnosed each year, so an "
-  "infection lasted at most 34 days on average, symptomatic ones included (network notebook Table 5.5). Range widened. v0.22 replaces an assumed "
+  "infection lasted at most 34 days on average, symptomatic ones included (network appendix, Table A5.3). Range widened. v0.22 replaces an assumed "
   "0.5 y for both sexes.")
 P("untreated_duration_years", G, "gonorrhea", "all", "all", _CVX, "pert", 0.17, 0.25, 0.4, "years", "C", "kreisel2021_ctng", basis="measured",
   notes="Cervicovaginal. Time to natural clearance in women used for CDC's 2018 estimates: 91.3 days (25th-75th percentile 77.3-108.6; Kreisel 2021 "
@@ -1178,7 +1178,7 @@ P("partner_exposure_elasticity", G, "all", "all", "all", "all", "pert", 0.2, 0.2
   "6 months; PrEPX observed 2.47. The four hazard ratios give gamma 0.30 (95% 0.225-0.35, uniform prior on 0.10-0.50). Not fitted, but "
   "consistent: NHANES chlamydia prevalence by partners 0.30 (0.15-0.475), the Health in Men incidence gradient 0.23, Natsal-3 0.36 (0.225-0.50). The range "
   "here is widened to cover them. It is a cross-sectional pattern between people (fewer acts per partner, different acts, misreported "
-  "counts), not the effect of one person adding partners. The network notebook repeats the fit.", basis="derived")
+  "counts), not the effect of one person adding partners. The network appendix repeats the fit (§A2).", basis="derived")
 
 # Behaviour by activity class. Shares are population averages; screening_class_or tilts them towards the more active classes.
 P("screened_share", G, "all", "2026", "msm", "all", "pert", 0.38, 0.475, 0.57, "share screening at least yearly", "C", "amis2019",

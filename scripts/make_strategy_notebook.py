@@ -53,13 +53,13 @@ The companion notebook, [network.ipynb](network.ipynb), asks how risk depends on
 
 **Reading the numbers.** Everything is at 5 new partners a year unless stated. Values are medians with 90% intervals over 20,000 draws of the uncertain inputs. Every strategy uses the same draws, so comparisons are paired ratios, and "ahead in 85% of draws" means lower in that share of them. Harm is quality-adjusted life years (QALYs) lost. The chance of any infection is given with and without HPV, which is common, usually harmless and swamps the rest.
 
-## Summary (dataset v0.23, default seed)
+## Summary (dataset v0.24, default seed)
 
 1. **For heterosexual people, adherence decides the ranking.** At realistic adherence 2026 biomedical loses fewer QALYs than the 2016 ideal (0.65 times as many for receptive vaginal sex, 0.85 for insertive). At perfect adherence the two are level or the condom-based ideal is ahead (1.02 and 1.26) (Figure 1.1).
 2. **For MSM, biomedical has about half the infections at either adherence level**, and is level or ahead on harm: 0.4–0.9 times the QALYs of the 2016 MSM ideal, depending on role (Figure 1.1).
 3. **Adding condoms to biomedical** cuts its QALYs lost by 32–60% at perfect adherence and by 10–19% at realistic adherence (Figure 1.1).
 4. **Biomedical trades some infections for others.** It lowers chlamydia and syphilis, and gonorrhea for MSM. Without condoms it raises HSV-2 about tenfold for receptive partners, and HPV, trichomoniasis and, for receptive anal sex, HIV (Table 4.1).
-5. **For MSM, HIV dominates harm wherever PrEP is missing or adherence slips; with both in hand, syphilis does** (§3). Realistic PrEP adherence multiplies biomedical's QALYs lost more than fivefold for receptive anal sex, so PrEP adherence is the largest lever (Table 1.1).
+5. **For receptive and versatile MSM, HIV is most of the harm wherever PrEP is missing or adherence slips; with PrEP taken as prescribed, syphilis is most of it in every role** (77–88% of the 2016 MSM ideal's QALYs lost; Table 3.1). Realistic PrEP adherence multiplies biomedical's QALYs lost more than fivefold for receptive anal sex, so PrEP adherence is the largest lever (Table 1.1).
 6. **Oral sex carries much of what is left**, because no strategy uses barriers for it: about half of infections other than HPV under biomedical for MSM (Figure 4.2).
 7. **For heterosexual people, most of the gain since 1996 is the partner pool, not the strategy**: lower prevalence among partners accounts for nearly all of the fall in QALYs lost (Figure 7.1).
 ''')
@@ -260,9 +260,14 @@ md(r'''
 
 Figures 3.1–3.6 split each strategy's burden by infection. Bars are each infection's share of the *mean* (shares add to 100%); the number at the end of a bar is the *median* total, as in §2.
 
-- **MSM.** HIV is 79–89% of QALYs lost with no prevention for receptive and versatile partners. Once PrEP is taken as prescribed, syphilis is most of what is left: 77–88% of the 2016 MSM ideal's QALYs at perfect adherence. At realistic PrEP adherence HIV is again most of the harm.
-- **Heterosexual pools.** Chlamydia dominates, through pelvic inflammatory disease in women, along with HPV where there is no vaccine.
-- **Non-vaccine HPV** is the commonest infection under the 2026 strategies and a small part of the harm.
+Table 3.1 gives the left-hand panels as numbers for the strategies discussed here.
+
+- **MSM, receptive and versatile.** HIV is 79–87% of QALYs lost with no prevention. Once PrEP is taken as prescribed, syphilis is most of what is left: 77–82% of the 2016 MSM ideal's QALYs at perfect adherence. At realistic PrEP adherence HIV is again most of the harm (71–81% under the 2016 ideal, 86–91% under biomedical).
+- **MSM, insertive.** HIV and syphilis are level with no prevention (43% each). Syphilis is 88% of the 2016 ideal's harm at perfect adherence and still 60% at realistic adherence; under biomedical at realistic adherence HIV is 61%.
+- **Women with male partners.** Chlamydia is 50–79% of the harm, through pelvic inflammatory disease, and HSV-2 is next once condoms are dropped (25% under biomedical).
+- **Men with female partners.** HPV is over half the harm with no prevention (55%, both kinds) and HSV-2 a fifth to a third; chlamydia matters little, because its serious consequences are in women.
+- **Sex between women.** Chlamydia (28–52%) and HSV-2 (19–30%).
+- **Non-vaccine HPV** is the commonest infection under the 2026 strategies in every scenario (Table 4.1). Its share of the harm is small for MSM (at most 7%) and larger without condoms in the heterosexual and WSW scenarios (10–30% under biomedical).
 ''')
 
 code(r'''
@@ -289,6 +294,21 @@ for i, (prof, pool) in enumerate(SCENARIOS, 1):
     fig.suptitle(f"Figure 3.{i}. {PROFILE_LABELS[prof]}: where the burden comes from, {PARTNERS} new partners a year", x=0.01, ha="left", fontsize=12, fontweight="bold")
     fig.tight_layout(rect=(0, 0.05, 1, 1))
     plt.show()
+''')
+
+code(r'''
+# Table 3.1: the left-hand panels of Figures 3.1-3.6 as numbers, for the strategies the text discusses
+harm_rows = []
+for prof, pool in SCENARIOS:
+    d = ps[ps.profile == prof]
+    for era, s in [("2026", "none"), ("2016", ideal(pool, "2016")), ("2016", ideal(pool, "2016", "realistic")),
+                   ("2026", BIO), ("2026", "ideal_2026_biomedical_realistic")]:
+        q = d[(d.era == era) & (d.strategy == s)].set_index("pathogen").qaly
+        harm_rows.append({"scenario": PROFILE_SHORT[prof], "strategy": f"{era} · {strategy_label(s)}",
+                          **{PATHOGEN_LABELS[k]: 100 * q[k] / q.sum() for k in run.pathogens}})
+display(pd.DataFrame(harm_rows).set_index(["scenario", "strategy"]).style.format("{:.0f}").set_caption(
+     f"Table 3.1. Share of mean QALYs lost per year by infection (%), {PARTNERS} new partners a year: no prevention, "
+     "the 2016 ideal and 2026 biomedical at both adherence levels, each in its own decade. Rows may not add to exactly 100 because of rounding."))
 ''')
 
 md(r'''
