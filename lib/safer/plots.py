@@ -458,35 +458,26 @@ def _log_label(x, unit=""):
     return f"{x:g}{unit}"
 
 
-def dumbbell(ax, rows, log=True, pct=False, fontsize=8.5):
-    """Two values per row, joined by a line, top to bottom: e.g. one strategy's median and another's.
-    A row is (label, a, a_colour, b, b_colour, hollow, note); `note` (or None) is written at the
-    right edge of the panel. On a log axis a value at or below zero is drawn as an open '<' at a floor."""
-    vals = np.array([v for r in rows for v in (r[1], r[3])], float)
-    floor = vals[vals > 0].min() / 3 if log and (vals > 0).any() else None
-    y = np.arange(len(rows))[::-1]
-    for yi, (_, a, ca, b, cb, hollow, note) in zip(y, rows):
-        xa, xb = (max(a, floor) if log else a), (max(b, floor) if log else b)
-        ax.plot([xa, xb], [yi, yi], color=AXIS, lw=2.5, solid_capstyle="butt", zorder=1)
-        for v, x, c in ((a, xa, ca), (b, xb, cb)):
-            if log and v <= 0:
-                ax.plot(x, yi, "<", ms=8, color=c, mec=SURFACE, zorder=3)
-            else:
-                ax.plot(x, yi, "o", ms=7 if hollow else 8, color=SURFACE if hollow else c, mec=c if hollow else SURFACE,
-                        mew=1.8 if hollow else 1.0, zorder=3)
-        if note is not None:
-            ax.text(1.07, yi, note, transform=mpl.transforms.blended_transform_factory(ax.transAxes, ax.transData),
-                    va="center", ha="left", fontsize=fontsize, color=INK_2, clip_on=False)
-    ax.set_yticks(y, [r[0] for r in rows], fontsize=fontsize)
-    ax.set_ylim(-0.6, len(rows) - 0.4)
+def ratio_axis(ax, lo, hi, n_rows, low_color, low_label, high_color, high_label, fontsize=8):
+    """Log axis for paired ratios from `lo` to `hi` (which should bracket 1): the part below 1 is
+    tinted `low_color` and headed `low_label` (the first strategy lower), the part above `high_color`
+    and `high_label`. Ticks read as ÷10, ÷3, same, ×3, ×10."""
+    ax.set_xscale("log"); ax.set_xlim(lo, hi)
+    ax.axvspan(lo, 1, color=low_color, alpha=0.10, lw=0, zorder=0)
+    ax.axvspan(1, hi, color=high_color, alpha=0.10, lw=0, zorder=0)
+    steps = [100, 30, 10, 3]
+    ticks = [1 / v for v in steps if 1 / v >= lo] + [1.0] + [v for v in steps[::-1] if v <= hi]
+    labels = [f"÷{v:g}" for v in steps if 1 / v >= lo] + ["same"] + [f"×{v:g}" for v in steps[::-1] if v <= hi]
+    ax.xaxis.set_major_locator(mpl.ticker.FixedLocator(ticks))
+    ax.xaxis.set_major_formatter(mpl.ticker.FixedFormatter(labels))
+    ax.xaxis.set_minor_locator(mpl.ticker.NullLocator())
     ax.tick_params(axis="x", labelsize=fontsize)
-    ax.grid(axis="y", visible=False); ax.tick_params(axis="y", length=0)
-    if log:
-        lo, hi = (floor if (vals <= 0).any() else vals[vals > 0].min()), vals.max()
-        ax.set_xlim(lo / 1.6, hi * 1.6)
-        log_axis(ax, ax.get_xlim(), pct=pct)     # call again with the final limits if they change
-    elif pct:
-        ax.xaxis.set_major_formatter(mpl.ticker.PercentFormatter(1.0))
+    top = n_rows - 0.4
+    ax.set_ylim(-0.6, top + 0.62)
+    ax.text(0.03, top + 0.56, low_label, transform=mpl.transforms.blended_transform_factory(ax.transAxes, ax.transData),
+            ha="left", va="top", fontsize=fontsize, color=INK_2)
+    ax.text(0.97, top + 0.56, high_label, transform=mpl.transforms.blended_transform_factory(ax.transAxes, ax.transData),
+            ha="right", va="top", fontsize=fontsize, color=INK_2)
 
 
 def dot_legend(handles_spec, ax=None, fig=None, **kw):

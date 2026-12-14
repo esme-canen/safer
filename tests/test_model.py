@@ -630,11 +630,10 @@ def test_interval_rows_plot():
     legend = plots.dot_legend([("a", plots.SLOTS[0], False), ("b", plots.SLOTS[0], True)], ax=ax)
     assert [t.get_text() for t in legend.get_texts()] == ["a", "b"]
     fig, ax = plt.subplots()
-    plots.dumbbell(ax, [("first", 0.2, plots.SLOTS[0], 0.1, plots.SLOTS[1], False, "90%"),
-                        ("zero", 0.05, plots.SLOTS[0], 0.0, plots.SLOTS[1], True, None)], pct=True)
-    assert [t.get_text() for t in ax.get_yticklabels()] == ["first", "zero"]
-    assert ax.get_xscale() == "log" and ax.get_xlim()[0] > 0
-    assert [t.get_text() for t in ax.texts] == ["90%"]
+    plots.ratio_axis(ax, 10 ** -1.2, 10 ** 1.2, 3, plots.SLOTS[3], "new\nlower", plots.SLOTS[2], "old\nlower")
+    assert np.allclose(ax.get_xlim(), (10 ** -1.2, 10 ** 1.2))
+    assert [t.get_text() for t in ax.get_xticklabels()] == ["÷10", "÷3", "same", "×3", "×10"]
+    assert [t.get_text() for t in ax.texts] == ["new\nlower", "old\nlower"]
     plt.close("all")
 
 

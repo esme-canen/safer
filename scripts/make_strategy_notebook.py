@@ -143,7 +143,7 @@ code(RUN)
 md(r'''
 ## 1. The headline: 2026 biomedical against the 2016 ideal
 
-Figure 1.1 sets 2026 biomedical beside each pool's 2016 ideal, each in its own decade. Each row joins the two strategies' medians: the dot further left is lower, and a longer line is a bigger difference (the scales are logarithmic). The number at the right of each panel is the share of paired draws in which biomedical is lower. The top panels are perfect adherence and the bottom ones realistic. Table 1.1 has the paired ratios.
+Figure 1.1 shows how many times higher or lower 2026 biomedical's risk is than each pool's 2016 ideal's, each in its own decade: "÷3" means a third of the risk and "×3" three times it. A dot in the orange half means biomedical is lower; in the green half, the 2016 ideal is. Each ratio is taken within one draw of the uncertain inputs, so its line (the 90% interval) shows how settled the answer is: a line that crosses "same" is not. Filled dots are perfect adherence and hollow dots realistic. Every panel has the same scale. Table 1.1 has the numbers, with the share of draws in which biomedical is lower.
 
 **Biomedical trades herpes, HPV and hepatitis B for curable infections and, for heterosexual people, HIV.** It lowers curable infections for MSM at both adherence levels (0.34–0.42 times the 2016 ideal's) and for heterosexual people at realistic adherence (0.67–0.75). The heterosexual 2016 ideal had no PrEP, so biomedical cuts HIV to about a quarter at perfect adherence (0.24–0.25) and a third at realistic (0.31–0.39). The MSM 2016 ideal already had PrEP as well as condoms, so for MSM dropping condoms raises HIV (2.0–2.8 times at perfect adherence). At perfect adherence dropping condoms also raises herpes, HPV and hepatitis B in every pool except WSW: herpes about ninefold for receptive partners, hepatitis B 1.8–3.1 times, because PrEP does not act on hepatitis B in the model (an open question: see [docs/strategy_model.md](docs/strategy_model.md)). At realistic adherence, against a 2016 ideal whose condoms were often skipped anyway, those increases are small (HPV 1.10–1.18 times; herpes 0.99–1.44).
 
@@ -186,40 +186,31 @@ for prof, pool in SCENARIOS:
         for m, _ in TABLE_METRICS:
             head[(prof, ADHERENCE, label, m)] = analysis.paired(run, run.cell(prof, e, s, pool), run.cell(prof, e, s.replace("_realistic", "_perfect"), pool), m, PARTNERS)
 
-med5 = summary[summary.partners == PARTNERS].set_index(["profile", "pool", "era", "strategy"])
-
-def comparison_figure(fig_no, comp, new_name, new_c, old_name, old_c, title):
-    # One row of panels per adherence level, one column per measure. Each row of a panel joins the old
-    # strategy's median (left dot colour) to the new one's; the figure at the right is the share of paired
-    # draws in which the new strategy is lower.
+def comparison_figure(fig_no, comp, new_label, new_c, old_label, old_c, title):
+    # One panel per measure, one row per scenario. Each dot is the new strategy's value divided by the old one's,
+    # in the same parameter draw (median and 90% interval of the paired ratios); filled dots perfect adherence,
+    # hollow realistic. The shaded half says which strategy is lower. Every panel has the same scale.
     scen = [(prof, pool) for prof, pool in SCENARIOS if pair_cells(comp, prof, pool, "perfect")]
-    fig, axes = plt.subplots(2, len(FIG_METRICS), figsize=(19, 2.0 + 1.0 * len(scen)), sharey=True)
-    for c, (m, name) in enumerate(FIG_METRICS):
-        for r, adh in enumerate(("perfect", "realistic")):
-            rows = []
-            for prof, pool in scen:
-                (ea, a), (eb, b) = pair_cells(comp, prof, pool, adh)
-                va, vb = med5.loc[(prof, pool, ea, a), f"{m}_median"], med5.loc[(prof, pool, eb, b), f"{m}_median"]
-                rows.append((PROFILE_SHORT[prof], vb, old_c, va, new_c, adh == "realistic", f"{head[(prof, comp, adh, m)]['p_a_better']:.0%}"))
-            plots.dumbbell(axes[r, c], rows, log=True, pct=m != "qaly")
-            if r == 0:
-                axes[r, c].set_title(name, fontsize=10.5, loc="left")
-                axes[r, c].text(1.07, len(rows) - 0.45, f"{new_name}\nlower in", transform=mpl.transforms.blended_transform_factory(axes[r, c].transAxes, axes[r, c].transData),
-                                fontsize=7.5, color=plots.INK_2, va="bottom", ha="left")
-        lo = min(ax.get_xlim()[0] for ax in axes[:, c]); hi = max(ax.get_xlim()[1] for ax in axes[:, c])
-        for ax in axes[:, c]:
-            ax.set_xlim(lo, hi)      # the same scale for both adherence levels
-            plots.log_axis(ax, (lo, hi), pct=m != "qaly")
-    dot_legend([(old_name, old_c, False), (new_name, new_c, False), ("… realistic adherence (lower row)", MUTED, True)],
-               fig=fig, ncol=3, loc="lower center", bbox_to_anchor=(0.5, -0.01))
-    fig.suptitle(f"Figure {fig_no}. {title}: {PARTNERS} new partners a year, medians (log scales)", x=0.01, ha="left", fontsize=12, fontweight="bold")
-    fig.tight_layout(rect=(0, 0.05, 1, 0.97), w_pad=3.2, h_pad=2.5)
-    for r, adh in enumerate(("Perfect adherence", "Realistic adherence")):
-        fig.text(0.01, axes[r, 0].get_position().y1 + 0.012, adh, fontsize=10.5, fontweight="bold", color=INK)
+    ratio = lambda prof, adh, m: head[(prof, comp, adh, m)]
+    ends = [ratio(prof, adh, m)[q] for prof, _ in scen for adh in ("perfect", "realistic") for m, _ in FIG_METRICS for q in ("ratio_p05", "ratio_p95")]
+    lo, hi = min(min(ends), 0.25) / 1.15, max(max(ends), 4.0) * 1.15     # always show some of both sides
+    fig, axes = plt.subplots(1, len(FIG_METRICS), figsize=(19, 1.9 + 0.66 * len(scen)), sharey=True)
+    for ax, (m, name) in zip(axes, FIG_METRICS):
+        items = [(PROFILE_SHORT[prof], [(Interval(*(ratio(prof, adh, m)[q] for q in ("ratio_p05", "ratio_median", "ratio_p95"))), INK, adh == "realistic")
+                                        for adh in ("realistic", "perfect")])          # perfect drawn above realistic
+                 for prof, _ in scen]
+        ci_rows(ax, items, ref=1.0)
+        plots.ratio_axis(ax, lo, hi, len(items), new_c, f"{new_label}\nlower", old_c, f"{old_label}\nlower")
+        ax.set_title(name, fontsize=10.5, loc="left")
+    dot_legend([("perfect adherence", INK, False), ("realistic adherence", INK, True)],
+               fig=fig, ncol=2, loc="lower center", bbox_to_anchor=(0.5, -0.01))
+    fig.suptitle(f"Figure {fig_no}. {title}: {PARTNERS} new partners a year, paired ratio (median and 90% interval)",
+                 x=0.01, ha="left", fontsize=12, fontweight="bold")
+    fig.tight_layout(rect=(0, 0.06, 1, 1), w_pad=1.2)
     plt.show()
 
-comparison_figure("1.1", BIO_VS_2016, "2026 biomedical", BIO_C, "2016 ideal", IDEAL_C,
-                  "2026 biomedical against each pool's 2016 ideal, each in its own decade")
+comparison_figure("1.1", BIO_VS_2016, "biomedical", BIO_C, "2016 ideal", IDEAL_C,
+                  "How many times higher or lower 2026 biomedical is than each pool's 2016 ideal, each in its own decade")
 ''')
 
 code(r'''
@@ -237,11 +228,12 @@ display(ratio_table(BIO_VS_2016, ("perfect", "realistic"), "adherence", lower="b
 ''')
 
 md(r'''
-**What condoms add to biomedical** (Figure 1.2, Table 1.2). They lower QALYs lost in every draw: by 32–60% at perfect adherence and 10–19% at realistic adherence. They cut herpes most (to 0.09–0.52 times biomedical's at perfect adherence), then HIV and hepatitis B (0.28–0.43) and HPV (0.50–0.62): the infections doxyPEP does not prevent. Against curable infections they nearly halve the risk for heterosexual people (0.54–0.57) and do little for MSM (0.82–0.87), for whom oral sex, which condoms do not cover, carries about half of what is left (§4a). The WSW scenario has no condom strategy.
+**What condoms add to biomedical** (Figure 1.2, Table 1.2: the same layout, with condoms against without). They lower QALYs lost in every draw: by 32–60% at perfect adherence and 10–19% at realistic adherence. They cut herpes most (to 0.09–0.52 times biomedical's at perfect adherence), then HIV and hepatitis B (0.28–0.43) and HPV (0.50–0.62): the infections doxyPEP does not prevent. Against curable infections they nearly halve the risk for heterosexual people (0.54–0.57) and do little for MSM (0.82–0.87), for whom oral sex, which condoms do not cover, carries about half of what is left (§4a). The WSW scenario has no condom strategy.
 ''')
 
 code(r'''
-comparison_figure("1.2", CONDOMS_VS_BIO, "+ condoms", BIOC_C, "2026 biomedical", BIO_C, "What adding condoms to 2026 biomedical changes")
+comparison_figure("1.2", CONDOMS_VS_BIO, "with condoms", BIOC_C, "without", BIO_C,
+                  "How many times higher or lower 2026 biomedical is with condoms than without")
 display(ratio_table(CONDOMS_VS_BIO, ("perfect", "realistic"), "adherence", lower="+ condoms lower").style.set_caption(
     f"Table 1.2. 2026 biomedical with condoms ÷ without, at {PARTNERS} new partners a year: paired ratio, median (90% interval), "
     "and the share of draws in which the version with condoms is lower. Both at the same adherence level."))
