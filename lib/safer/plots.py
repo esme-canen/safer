@@ -150,11 +150,8 @@ def forest(ax, df: pd.DataFrame, metric: str, label_col: str = "label", color_co
     ax.grid(axis="y", visible=False)
     ax.tick_params(axis="y", length=0)
     if log:
-        ax.set_xscale("log")
-        ax.xaxis.set_major_locator(mpl.ticker.LogLocator(base=10, subs=(1, 2, 5)))
-        ax.xaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
-        ax.xaxis.set_minor_formatter(mpl.ticker.NullFormatter())
-    if percent:
+        log_axis(ax, df[[f"{metric}_p05", f"{metric}_median", f"{metric}_p95"]].to_numpy(), pct=percent)
+    elif percent:
         ax.xaxis.set_major_formatter(mpl.ticker.PercentFormatter(1.0, decimals=None))
     if title:
         ax.set_title(title)
@@ -434,12 +431,60 @@ def ci_rows(ax, items, log=True, ref=1.0, pct=False, band=None, fontsize=8.5):
     if ref is not None:
         ax.axvline(ref, color=MUTED, lw=1, zorder=1)
     if log:
-        ax.set_xscale("log")
-        pos = vals[vals > 0]
-        decades = np.log10(pos.max() / pos.min()) if len(pos) else 0   # many decades: label only powers of ten, fewer of them
-        ax.xaxis.set_major_locator(mpl.ticker.LogLocator(base=10, subs=(1,) if decades > 2.5 else (1, 2, 5), numticks=4 if decades > 4 else 12))
-        ax.xaxis.set_minor_formatter(mpl.ticker.NullFormatter())
-        ax.xaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: f"{100 * v:g}%" if pct else f"{v:g}"))
+        log_axis(ax, vals, pct=pct)
+    elif pct:
+        ax.xaxis.set_major_formatter(mpl.ticker.PercentFormatter(1.0))
+
+
+def log_axis(ax, vals, pct=False):
+    """Log x axis whose ticks stay legible: over many decades only powers of ten are labelled,
+    and fewer of them. `pct` labels proportions as percentages."""
+    ax.set_xscale("log")
+    vals = np.ravel(np.asarray(vals, float))
+    pos = vals[vals > 0]
+    decades = np.log10(pos.max() / pos.min()) if len(pos) else 0
+    subs = (1, 2, 5) if decades <= 1.5 else (1, 3) if decades <= 2.5 else (1,)
+    ax.xaxis.set_major_locator(mpl.ticker.LogLocator(base=10, subs=subs, numticks=4 if decades > 4 else 12))
+    ax.xaxis.set_minor_formatter(mpl.ticker.NullFormatter())
+    ax.xaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: _log_label(100 * v, "%") if pct else _log_label(v)))
+
+
+def _log_label(x, unit=""):
+    """Tick label: plain digits, or a power of ten in compact form below 0.001 (e.g. 10⁻⁶%)."""
+    if 0 < x < 1e-3:
+        e = np.log10(x)
+        if abs(e - round(e)) < 1e-6:
+            return f"$10^{{{int(round(e))}}}${unit}"
+    return f"{x:g}{unit}"
+
+
+def dumbbell(ax, rows, log=True, pct=False, fontsize=8.5):
+    """Two values per row, joined by a line, top to bottom: e.g. one strategy's median and another's.
+    A row is (label, a, a_colour, b, b_colour, hollow, note); `note` (or None) is written at the
+    right edge of the panel. On a log axis a value at or below zero is drawn as an open '<' at a floor."""
+    vals = np.array([v for r in rows for v in (r[1], r[3])], float)
+    floor = vals[vals > 0].min() / 3 if log and (vals > 0).any() else None
+    y = np.arange(len(rows))[::-1]
+    for yi, (_, a, ca, b, cb, hollow, note) in zip(y, rows):
+        xa, xb = (max(a, floor) if log else a), (max(b, floor) if log else b)
+        ax.plot([xa, xb], [yi, yi], color=AXIS, lw=2.5, solid_capstyle="butt", zorder=1)
+        for v, x, c in ((a, xa, ca), (b, xb, cb)):
+            if log and v <= 0:
+                ax.plot(x, yi, "<", ms=8, color=c, mec=SURFACE, zorder=3)
+            else:
+                ax.plot(x, yi, "o", ms=7 if hollow else 8, color=SURFACE if hollow else c, mec=c if hollow else SURFACE,
+                        mew=1.8 if hollow else 1.0, zorder=3)
+        if note is not None:
+            ax.text(1.07, yi, note, transform=mpl.transforms.blended_transform_factory(ax.transAxes, ax.transData),
+                    va="center", ha="left", fontsize=fontsize, color=INK_2, clip_on=False)
+    ax.set_yticks(y, [r[0] for r in rows], fontsize=fontsize)
+    ax.set_ylim(-0.6, len(rows) - 0.4)
+    ax.tick_params(axis="x", labelsize=fontsize)
+    ax.grid(axis="y", visible=False); ax.tick_params(axis="y", length=0)
+    if log:
+        lo, hi = (floor if (vals <= 0).any() else vals[vals > 0].min()), vals.max()
+        ax.set_xlim(lo / 1.6, hi * 1.6)
+        log_axis(ax, ax.get_xlim(), pct=pct)     # call again with the final limits if they change
     elif pct:
         ax.xaxis.set_major_formatter(mpl.ticker.PercentFormatter(1.0))
 

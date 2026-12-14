@@ -196,6 +196,22 @@ def test_other_hpv_types(ds):
     np.testing.assert_allclose(bio["p_any_ex_hpv"], -np.expm1(sum(np.log1p(-bio[f"annual_{k}"]) for k in ex)))
 
 
+def test_pathogen_groups_partition_the_infections(ds):
+    """The groups (curable, herpes, HIV, hepatitis B, HPV) cover every pathogen once; P(any) and
+    P(any except HPV) are the groups combined, with infections independent as elsewhere."""
+    from safer import PATHOGEN_GROUPS
+    run = Model(ds, Options(n_draws=500)).run(eras=["2026"], scenarios=[("receptive_anal", "msm")],
+                                              strategies=["none", "ideal_2026_biomedical_realistic"])
+    members = [k for g in PATHOGEN_GROUPS.values() for k in g]
+    assert sorted(members) == sorted(run.pathogens)
+    for s in ("none", "ideal_2026_biomedical_realistic"):
+        m = run.metrics(Cell("receptive_anal", "msm", "2026", s), 5)
+        escape = {g: 1 - m[g] for g in PATHOGEN_GROUPS}
+        np.testing.assert_allclose(1 - m["p_any"], np.prod([escape[g] for g in PATHOGEN_GROUPS], axis=0))
+        np.testing.assert_allclose(1 - m["p_any_ex_hpv"], np.prod([escape[g] for g in PATHOGEN_GROUPS if g != "p_hpv"], axis=0))
+        np.testing.assert_allclose(m["p_herpes"], m["annual_hsv2"])
+
+
 def test_baseline_includes_known_positive_partners(ds):
     """The no-prevention baseline has no status conversation, so diagnosed partners with HSV-2 or
     HBV count: HSV-2 risk is higher than under 2026 bio (which only drops condoms, absent in both).
@@ -613,6 +629,12 @@ def test_interval_rows_plot():
     assert ax.get_xscale() == "log"
     legend = plots.dot_legend([("a", plots.SLOTS[0], False), ("b", plots.SLOTS[0], True)], ax=ax)
     assert [t.get_text() for t in legend.get_texts()] == ["a", "b"]
+    fig, ax = plt.subplots()
+    plots.dumbbell(ax, [("first", 0.2, plots.SLOTS[0], 0.1, plots.SLOTS[1], False, "90%"),
+                        ("zero", 0.05, plots.SLOTS[0], 0.0, plots.SLOTS[1], True, None)], pct=True)
+    assert [t.get_text() for t in ax.get_yticklabels()] == ["first", "zero"]
+    assert ax.get_xscale() == "log" and ax.get_xlim()[0] > 0
+    assert [t.get_text() for t in ax.texts] == ["90%"]
     plt.close("all")
 
 

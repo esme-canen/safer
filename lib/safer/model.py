@@ -59,6 +59,19 @@ from .data import Dataset, Draws, lognormal_params
 CURABLE = ("gonorrhea", "chlamydia", "syphilis", "trichomoniasis")
 HPV = "hpv9v"                       # the vaccine-covered types; the vaccine acts on this pathogen only
 HPV_TYPES = ("hpv9v", "hpv_other")  # all HPV pathogens, excluded together from p_any_ex_hpv
+# How people tend to think of the infections: curable; lifelong and usually mild (herpes); serious
+# (HIV, and hepatitis B, which most adults clear but some carry for life); usually clears on its own,
+# with cervical screening for what matters (HPV). HIV and hepatitis B are kept apart: hepatitis B is
+# the commoner and far less harmful of the two, and PrEP acts on HIV only, so a combined chance would
+# hide what PrEP does. Each group's metric is the chance of acquiring at least one of its infections
+# in the year. The groups partition the nine pathogens; all but HPV together are p_any_ex_hpv.
+PATHOGEN_GROUPS = {
+    "p_curable": CURABLE,
+    "p_herpes": ("hsv2",),
+    "p_hiv": ("hiv",),
+    "p_hbv": ("hbv",),
+    "p_hpv": HPV_TYPES,
+}
 # Per-act condom effectiveness converted from per-person rows, shared by every Model whose draws and
 # encounter distribution are the same (the conversion is a bisection per draw, and variant models repeat it).
 _CONDOM_CACHE: dict[tuple, np.ndarray] = {}
@@ -691,10 +704,15 @@ class Model:
 
 
 # ---------------------------------------------------------------- outputs
-METRICS = ("p_any", "p_any_ex_hpv", "infections", "qaly", "qaly_duration_scaled", "untreated_days")
+METRICS = ("p_any", "p_any_ex_hpv", *PATHOGEN_GROUPS, "infections", "qaly", "qaly_duration_scaled", "untreated_days")
 SHORT_LABELS = {
     "p_any": "P(any infection)",
     "p_any_ex_hpv": "P(any infection), excl. HPV",
+    "p_curable": "P(curable infection)",
+    "p_herpes": "P(herpes, HSV-2)",
+    "p_hiv": "P(HIV)",
+    "p_hbv": "P(hepatitis B)",
+    "p_hpv": "P(HPV)",
     "infections": "Expected infections",
     "qaly": "QALYs lost",
     "qaly_duration_scaled": "QALYs lost (testing-linked)",
@@ -703,6 +721,11 @@ SHORT_LABELS = {
 METRIC_LABELS = {
     "p_any": "P(≥1 infection in the year)",
     "p_any_ex_hpv": "P(≥1 infection), excluding HPV",
+    "p_curable": "P(≥1 curable infection: chlamydia, gonorrhea, syphilis, trichomoniasis)",
+    "p_herpes": "P(genital herpes, HSV-2)",
+    "p_hiv": "P(HIV)",
+    "p_hbv": "P(hepatitis B)",
+    "p_hpv": "P(≥1 HPV infection, vaccine or other high-risk types)",
     "infections": "Expected infections per year",
     "qaly": "QALYs lost per year",
     "qaly_duration_scaled": "QALYs lost per year (curable burden scaled by time untreated)",
@@ -758,6 +781,9 @@ class Run:
             "qaly_duration_scaled": (expected * qaly_pi * scale).sum(0),
             "untreated_days": (expected * r.days).sum(0),
         }
+        for name, group in PATHOGEN_GROUPS.items():
+            member = np.array([k in group for k in self.pathogens])
+            out[name] = -np.expm1(np.log1p(-annual[member]).sum(0))
         for i, k in enumerate(self.pathogens):
             out[f"annual_{k}"] = annual[i]
             out[f"infections_{k}"] = expected[i]

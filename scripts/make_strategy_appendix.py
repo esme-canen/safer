@@ -52,6 +52,17 @@ rows = pd.DataFrame(ds.rows)
 display(pd.crosstab(rows["group"], rows["quality"], margins=True).style.set_caption("Table A1.1. Dataset rows by group and evidence grade."))
 display(pd.crosstab([rows["group"]], rows["population"], margins=True).rename(columns={"all": "all pools"}).style.set_caption(
     "Table A1.2. Dataset rows by group and the partner pool they apply to."))
+
+# Harm per infection, by the groups the main notebook uses
+from safer import PATHOGEN_GROUPS
+GROUP_NAMES = {"p_curable": "curable", "p_herpes": "herpes", "p_hiv": "HIV and hepatitis B", "p_hbv": "HIV and hepatitis B", "p_hpv": "HPV"}
+qpi = pd.DataFrame([{"group": GROUP_NAMES[g], "infection": PATHOGEN_LABELS[k],
+                     **{f"{who}": plots.mi(model.qaly_per_infection("2026", h)[list(model.pathogens).index(k)], digits=1) for who, h in (("women", "f"), ("men", "m"))}}
+                    for g, ks in PATHOGEN_GROUPS.items() for k in ks]).set_index(["group", "infection"])
+display(qpi.style.set_caption(
+    "Table A1.3. Lifetime QALYs lost per infection, 2026 inputs: median (90% interval) over the draws. For HIV this is the 2026 value; "
+    "earlier eras' are higher. For hepatitis B it is per adult infection, most of which clear. "
+    "For chlamydia and gonorrhea the harm in women is mostly pelvic inflammatory disease."))
 ''')
 
 md(r'''
