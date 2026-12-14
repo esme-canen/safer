@@ -544,8 +544,20 @@ class Model:
                     by_site[k] = by_site.get(k, 0) + v
         return risk, by_site
 
+    def encounter_nodes(self, median) -> tuple[np.ndarray, np.ndarray]:
+        """Quadrature nodes (D, K) and weights (K,) for an encounter-count distribution with its own
+        median per draw (`median`, (D,) or a number) and the spread of the `acts_per_partnership`
+        row, with the same one-encounter floor. For the network model's sex-act budget, where the
+        number of encounters with a new partner depends on how many partners the two people have."""
+        if self.opt.acts != "between_partner":
+            raise ValueError("encounter_nodes needs Options(acts='between_partner')")
+        _, sigma = lognormal_params(self.ds.rows[self.ds.match("acts_per_partnership")])
+        x, w = np.polynomial.hermite.hermgauss(self.opt.quad_nodes)
+        med = np.broadcast_to(np.asarray(median, float), (self.opt.n_draws,))
+        return np.maximum(med[:, None] * np.exp(np.sqrt(2) * sigma * x)[None, :], self.opt.min_acts), w / np.sqrt(np.pi)
+
     def partnership_transmission(self, pathogen, era, profile, pool, strategy, by_site: bool,
-                                 condom_use_scale: float = 1.0, encounters: float | None = None) -> dict:
+                                 condom_use_scale: float = 1.0, encounters: float | None = None, median=None) -> dict:
         """Transmission over one partnership given that the partner is infected, for the network
         model: {partner source site: (P(you are infected at any site), {your exposure site: P})}.
 
@@ -554,10 +566,15 @@ class Model:
         one entry, "any" (a single infection every act can transmit). Same engine as
         `per_partner_risk` (acts, optional act groups, the encounter-count distribution,
         condoms, doxyPEP per exposure site), with partner prevalence set to 1.
-        `encounters` fixes the number of encounters (e.g. 1 for a per-encounter probability)."""
+        `encounters` fixes the number of encounters (e.g. 1 for a per-encounter probability);
+        `median` ((D,) or a number) keeps the encounter-count distribution and moves its median."""
         D = self.opt.n_draws
         main_l, group_l, doxy, names = self.partnership_micro(pathogen, era, profile, pool, strategy, by_site, condom_use_scale)
+        if encounters is not None and median is not None:
+            raise ValueError("give encounters or median, not both")
         nodes, weights = (None, None) if encounters is None else (np.full((1, 1), float(encounters)), np.ones(1))
+        if median is not None:
+            nodes, weights = self.encounter_nodes(median)
         out = {}
         for src in names:
             sources = {s: (np.ones(D) if s == src else np.zeros(D)) for s in names}

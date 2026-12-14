@@ -2,6 +2,36 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.28
+
+The network model gains its two structural additions as part of the model as used (the project owner's decision): how many encounters a new partnership has, and ongoing partners among MSM. Seventeen new parameter rows, one revised row and four new sources. The strategy model and its notebooks are unaffected. The ARTnet microdata needs a data agreement, so the MSM rows are derived from published tables.
+
+- Sources: `jenness2022_partner_services` (Jenness 2022, Sex Transm Dis) and `goodreau2017_disparities` (Goodreau 2017, Lancet HIV), with their supplementary appendices as `jenness2022_partner_services_app` and `goodreau2017_disparities_app` (kept in the cache; `source_links.csv` gives the parent DOI).
+- `ongoing_partners_main_<class>` and `ongoing_partners_casual_<class>` (MSM, one per activity class, derived, grade C): ongoing partners held by men with that many one-time partners a year. From ARTnet's degree table (Weiss 2020, Table 3) and its one-time contact rates by degree (Jenness 2022, Supplemental Table 4), by Bayes' rule with a Gamma spread of rates within each degree group fitted to the class shares. Main partners hardly change with class (0.42 to 0.56); casual ones rise from 0.50 to 2.35. Population means 0.45 and 0.70 (ARTnet 0.45 and 0.74). Range ±25%, assumed.
+- `main_partnership_encounters_per_year` (79, 60–117) and `casual_partnership_encounters_per_year` (28, 22–59), MSM: anal acts a year from ARTnet's act-rate model (Jenness 2022, Supplemental Table 5), with the Atlanta studies (Goodreau 2017) setting the range.
+- `encounter_budget_per_year` (86.6) and `encounters_per_new_partner` (2.2), all pools: the Natsal-2 linear model (Althaus 2015), used by the heterosexual and WSW systems.
+- `network.yaml`: the MSM system says that a one-time partner is one encounter (`new_partner_encounters: 1`; ARTnet's classes count one-time partners) and lists its ongoing kinds (`ongoing: [main, casual]`). The heterosexual system spreads the budget over its partners (`new_partner_encounters: budget`; NSFG's classes count every partner in the year), and so does the WSW system, by assumption.
+- `partner_exposure_elasticity` is now one row per population, each fitted with these structures in the model (network appendix §A2). MSM: 0.22 (0.1–0.4), from the PrEPX hazard ratios; it was 0.28 (0.2–0.4) for everyone. Heterosexual people and WSW (the `all` row): 0.42 (0.3–0.55), from the ratio of chlamydia prevalence between partner bands in NHANES 2007–2012 and Natsal-3. Those five survey ratios were tests of the model before and now set a parameter; high-risk HPV among women in Natsal-3, not fitted, prefers the same value.
+- `NetOptions(budget=False, ongoing=False)` with a fixed `elasticity` gives the model as it was.
+
+What it changes (network notebook and its appendix, which have the numbers): risk for a typical person moves little, MSM risk can now be split between one-time and ongoing partners, the calibration multipliers come nearer 1 for heterosexual people and for most MSM infections but not at the rectum, and the model passes slightly fewer of its tests than the earlier version does.
+
+## v0.27
+
+No value changes and no new parameter rows. Seven sources are added: the literature on why risk rises slowly with the number of partners, and on how published transmission models reach observed prevalence. The project owner supplied the full texts.
+
+- `althaus2015_sex_acts` (Althaus, Choisy, Alizon 2015, preprint): in Natsal-2, heterosexual sex acts in the last four weeks were 6.64 (6.20–7.09) + 0.17 (0.01–0.33) × new partners in the last year. A model in which acts per partner fall with partner count fits chlamydia prevalence by partner number; one with a fixed number of acts per partner does not.
+- `nordvik2006_encounters` (Nordvik and Liljeros 2006): the same pattern in a Swedish survey.
+- `jenness2017_sti_prep` (Jenness 2017): a network model of gonorrhea and chlamydia among MSM with main, casual and one-time partnerships, whose transmission probabilities are fitted to incidence.
+- `althaus2012_ct_models`, `johnson2016_frameworks`, `spicknall2019_ng_sites`, `whittles2017_ng`: how model structure, site-specific routes and fitted natural history change what a model needs to reach observed prevalence.
+
+The network appendix (§A2, Table A2.4) uses two figures from this literature as optional structures, set through `NetOptions` and not through dataset rows, because neither is switched on in the model as used:
+
+- A sex-act budget from Althaus 2015: 87 encounters a year whatever the partner count, plus 2.2 for each new partner.
+- Ongoing partners among MSM from ARTnet (`weiss2020_artnet`, already a source): 1.19 per man.
+
+Should either become part of the model, it gets parameter rows then.
+
 ## v0.26
 
 No value changes. The project owner supplied the full texts of three studies behind oral PrEP's protection against hepatitis B (v0.25), which had been read as abstracts: Gatanaga 2013, Heuft 2014 and Shilaih 2016. The note on `prep_efficacy_oral_high_adherence` (hbv) now gives the tenofovir-specific results from them.

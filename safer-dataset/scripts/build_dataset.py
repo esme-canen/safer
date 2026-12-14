@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.26).
+"""Build the Safer STI risk parameter dataset (v0.28).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -1167,6 +1167,65 @@ for cls, lo, mo, hi, q in [("p0_1", 0.1, 0.3, 0.6, "X"), ("p2_4", 2.2, 3, 3.8, "
       "DERIVED: mean new partners a year within the class, taken near the middle of its range; the lowest class (mostly men with a steady "
       "partner or none) and the open-ended top class are assumptions.", basis="derived")
 
+# Ongoing partnerships among MSM (v0.28). The activity classes count one-time partners (ARTnet), each of whom is
+# one encounter (network.yaml: new_partner_encounters: 1); repeat sex is with ongoing main and casual partners,
+# held alongside. How many a man holds in each class is derived below from ARTnet's degree table (Weiss 2020,
+# Table 3) and ARTnet's one-time contact rates by degree (Jenness 2022 appendix, Supplemental Table 4).
+def _ongoing_by_class():
+    """E[main | class] and E[casual | class] for the MSM activity classes. Assumes a man's one-time partner
+    rate is (his degree group's mean rate) x U, with U the same Gamma distribution in every degree group,
+    its shape chosen so that the mixture reproduces the classes' shares (modes) and the ARTnet mean of 8.5."""
+    from scipy import optimize, stats
+    T = np.array([[1432, 719, 320, 338], [1463, 271, 136, 130], [48, 19, 21, 7]], float)   # main 0-2 x casual 0, 1, 2, 3+
+    n, main, cas = np.zeros(4), np.zeros(4), np.zeros(4)
+    for m in range(3):
+        for c in range(4):
+            d = min(m + c, 3)
+            n[d] += T[m, c]; main[d] += T[m, c] * m; cas[d] += T[m, c] * c
+    P = n / n.sum()
+    rate = np.array([0.049, 0.057, 0.121, 0.284])               # one-time contacts a week at total degree 0, 1, 2, 3+
+    c = rate / (P * rate).sum()
+    upper = np.array([1.5, 4.5, 9.5, 19.5, 49.5, np.inf]); lower = np.r_[0, upper[:-1]]
+    target = np.array([0.38, 0.22, 0.17, 0.11, 0.09, 0.03]); target = target / target.sum()
+    def within(k):
+        return np.stack([stats.gamma.cdf(upper / c[d], k, scale=8.5 / k) - stats.gamma.cdf(lower / c[d], k, scale=8.5 / k) for d in range(4)])
+    k = np.exp(optimize.minimize_scalar(lambda lk: ((np.log((P[:, None] * within(np.exp(lk))).sum(0) + 1e-9) - np.log(target)) ** 2).sum(),
+                                        bounds=(np.log(0.05), np.log(5)), method="bounded").x)
+    post = P[:, None] * within(k)
+    post = post / post.sum(0)
+    return (post * (main / n)[:, None]).sum(0), (post * (cas / n)[:, None]).sum(0), k
+
+_MAIN, _CAS, _K = _ongoing_by_class()
+_ONG = ("DERIVED: ongoing {kind} partners of men in this class. ARTnet (Weiss 2020, Table 3, 4,904 men) gives the number of men by main "
+        "and casual degree; ARTnet's one-time contact rate rises with total degree (0.049, 0.057, 0.121 and 0.284 a week at degree 0, 1, "
+        "2 and 3+; Jenness 2022 appendix, Supplemental Table 4). Assuming a man's one-time rate is his degree group's mean times a factor "
+        f"with the same Gamma distribution in every group (shape {_K:.2f}, fitted to the class shares), Bayes' rule gives each class's "
+        "degree mix. Population means: main 0.45, casual 0.70 (ARTnet: 0.45 and 0.74). Range: +-25%, assumed.")
+for i, cls in enumerate(["p0_1", "p2_4", "p5_9", "p10_19", "p20_49", "p50plus"]):
+    for kind, v in (("main", _MAIN[i]), ("casual", _CAS[i])):
+        P(f"ongoing_partners_{kind}_{cls}", G, "all", "all", "msm", "all", "pert", round(0.75 * v, 3), round(v, 3), round(1.25 * v, 3),
+          "ongoing partners per man", "C", "weiss2020_artnet;jenness2022_partner_services_app", _ONG.format(kind=kind), basis="derived")
+P("main_partnership_encounters_per_year", G, "all", "all", "msm", "all", "pert", 60, 79, 117, "anal-sex encounters per year", "B",
+  "jenness2022_partner_services_app;goodreau2017_disparities_app",
+  "DERIVED from ARTnet's Poisson model of anal acts a year in ongoing partnerships (Jenness 2022 appendix, Supplemental Table 5): "
+  "White-White partnership, combined age 74, outside Atlanta, averaged over partnership ages with ARTnet's mean of 272.5 weeks "
+  "(exponential): 79. Black-Black: 66; Black with Hispanic or White partner: 111. Atlanta studies (Goodreau 2017 appendix, "
+  "Section 4.2): 1.19-1.79 a week (62-93 a year). In the MSM act profile every encounter includes anal sex, so acts = encounters; "
+  "partnerships with oral sex only are not separated.", basis="derived")
+P("casual_partnership_encounters_per_year", G, "all", "all", "msm", "all", "pert", 22, 28, 59, "anal-sex encounters per year", "B",
+  "jenness2022_partner_services_app;goodreau2017_disparities_app",
+  "DERIVED as the main row, for casual (repeat, non-main) partnerships, mean age 133 weeks: 28 (Black-Black 23, Black with Hispanic "
+  "or White 39). Atlanta studies: 0.75-1.13 a week (39-59 a year), which sets the upper end of the range.", basis="derived")
+# Heterosexual partner counts (NSFG) count every partner, ongoing ones included, so a year's encounters are spread over them.
+P("encounter_budget_per_year", G, "all", "all", "all", "all", "pert", 80.9, 86.6, 92.5, "sexual encounters per year", "B",
+  "althaus2015_sex_acts",
+  "Natsal-2 (Britain 2000, n = 2,824 heterosexual adults): sex acts in the last 4 weeks = 6.64 (6.20-7.09) + 0.17 (0.01-0.33) x new "
+  "partners in the last year (Althaus 2015, linear model); 6.64 x 365.25 / 28 = 86.6 a year. Used by the heterosexual system: "
+  "encounters with each new partner = this / (partners a year) + encounters_per_new_partner. Same encounter definition as "
+  "acts_per_partnership (each encounter includes the profile's main act).")
+P("encounters_per_new_partner", G, "all", "all", "all", "all", "pert", 0.13, 2.2, 4.3, "sexual encounters per new partner", "B",
+  "althaus2015_sex_acts", "Natsal-2: 0.17 (0.01-0.33) more acts in 4 weeks per new partner in the year, x 365.25 / 28 (Althaus 2015).")
+
 _NSFG = ("DERIVED from NSFG 2006-2008, ages 15-44, opposite-sex partners in the last 12 months, renormalised to people who have ever had sex "
          "(women: none 6.1%, one 69.0%, two 7.6%, three 2.5%, four or more 2.9%; men: 6.6%, 62.5%, 8.6%, 3.9%, 6.0%). ")
 _TAIL = ("The split of four-or-more into 4, 5-9 and 10+ uses NSFG 2015-2019 (five or more: women 2.0%, men 2.9%, ages 15-49) and, "
@@ -1201,13 +1260,23 @@ P("mixing_assortativity", G, "all", "all", "all", "all", "pert", 0.0, 0.25, 0.7,
   "activity class. Egocentric surveys cannot measure it (ARTnet: 'unobserved'); contact-tracing studies suggest some like-with-like mixing, "
   "and models fitted to STI data often sit near proportionate.", basis="assumed")
 
-P("partner_exposure_elasticity", G, "all", "all", "all", "all", "pert", 0.2, 0.28, 0.4, "exponent gamma", "C", "traeger2019_prepx",
-  "DERIVED by fitting the network model to PrEPX: the exposure of someone with N new partners a year is N^gamma standard partnerships. "
-  "With gamma = 1 (every partner adds equal exposure) the model predicts a 40-fold STI hazard ratio for >50 vs 1-5 casual anal partners in "
-  "6 months; PrEPX observed 2.47. The four hazard ratios give gamma 0.30 (95% 0.225-0.35, uniform prior on 0.10-0.50). Not fitted, but "
-  "consistent: NHANES chlamydia prevalence by partners 0.30 (0.15-0.475), the Health in Men incidence gradient 0.23, Natsal-3 0.36 (0.225-0.50). The range "
-  "here is widened to cover them. It is a cross-sectional pattern between people (fewer acts per partner, different acts, misreported "
-  "counts), not the effect of one person adding partners. The network appendix repeats the fit (§A2).", basis="derived")
+# Exposure elasticity (v0.28: one per population, fitted with encounters per new partner and ongoing partners in the model).
+# The row for `all` serves the systems whose classes count every partner in the year (heterosexual, WSW).
+P("partner_exposure_elasticity", G, "all", "all", "msm", "all", "pert", 0.1, 0.22, 0.4, "exponent gamma", "C", "traeger2019_prepx",
+  "DERIVED by fitting the network model to PrEPX: the exposure of a man with N one-time partners a year is N^gamma encounters (one encounter "
+  "each; his ongoing main and casual partners are counted separately). The four hazard ratios for casual anal partners in 6 months give "
+  "gamma 0.23 (95% 0.05-0.45, uniform prior on 0.05-0.70); with gamma = 1 the model predicts a 22-fold ratio for >50 vs 1-5 partners where "
+  "PrEPX observed 2.47. Not fitted: the Health in Men incidence gradient, which is flatter than the model at every gamma scanned (0.05 and up). Without "
+  "ongoing partners and with the standard encounter distribution (the model before v0.28) the same fit gave 0.30 (0.225-0.35). It is a "
+  "cross-sectional pattern between people, not the effect of one person adding partners. The network appendix repeats the fit (§A2).",
+  basis="derived")
+P("partner_exposure_elasticity", G, "all", "all", "all", "all", "pert", 0.3, 0.42, 0.55, "exponent gamma", "C", "torrone2014_ct_nhanes;sonnenberg2013_natsal3",
+  "DERIVED by fitting the network model, with a year's encounters spread over the year's partners (encounter_budget_per_year), to the ratio "
+  "of chlamydia prevalence between partner bands in NHANES 2007-2012 and Natsal-3: gamma 0.43 (95% 0.35-0.55, uniform prior on 0.05-0.70). "
+  "Not fitted, and consistent: Natsal-3 high-risk HPV among women (0.42, 0.30-0.60). Used for heterosexual people and, by assumption, for WSW. Without "
+  "the sex-act budget (the model before v0.28) these surveys preferred 0.29-0.39 and the value fitted to PrEPX was used for everyone. The "
+  "heterosexual classes' new partners a year are themselves assumed (new_partners_per_year_*), and gamma partly corrects for that. The "
+  "network appendix repeats the fit (§A2).", basis="derived")
 
 # Behaviour by activity class. Shares are population averages; screening_class_or tilts them towards the more active classes.
 P("screened_share", G, "all", "2026", "msm", "all", "pert", 0.38, 0.475, 0.57, "share screening at least yearly", "C", "amis2019",
@@ -1626,6 +1695,18 @@ SOURCES = [
     ("heuft2014_hbv", "Heuft MM, Houba SM, van den Berk GE, et al. Protective effect of hepatitis B virus-active antiretroviral therapy against primary hepatitis B virus infection. AIDS 2014;28:999-1005.", "https://pubmed.ncbi.nlm.nih.gov/24685742/"),
     ("gatanaga2013_hbv", "Gatanaga H, Hayashida T, Tanuma J, et al. Prophylactic effect of antiretroviral therapy on hepatitis B virus infection. Clin Infect Dis 2013;56:1812-9.", "https://pubmed.ncbi.nlm.nih.gov/23487374/"),
     ("lee2026_hbv_tdf_sparing", "Lee TH, Bhattacharya D, Kim HN. Don't drop the B: risk of hepatitis B virus infection and reactivation in the era of tenofovir-sparing regimens for treatment and prevention of HIV. Clin Infect Dis 2026;83:729-36.", "https://pubmed.ncbi.nlm.nih.gov/42200461/"),
+    # v0.27: the literature on why risk rises slowly with partner count (no parameter rows: the values are tried as NetOptions in the network appendix, §A2)
+    ("althaus2015_sex_acts", "Althaus CL, Choisy M, Alizon S, CSF group. How sex acts scale with the number of sex partners: evidence from Chlamydia trachomatis data and implications for control. PeerJ PrePrints 2015;3:e940v2 (Natsal-2, n = 2,824: heterosexual sex acts in the last 4 weeks = 6.64 (6.20-7.09) + 0.17 (0.01-0.33) x new partners in the last year).", "https://doi.org/10.7287/peerj.preprints.940v2"),
+    ("nordvik2006_encounters", "Nordvik MK, Liljeros F. Number of sexual encounters involving intercourse and the transmission of sexually transmitted infections. Sex Transm Dis 2006;33:342-9.", "https://doi.org/10.1097/01.olq.0000194601.25488.b8"),
+    ("althaus2012_ct_models", "Althaus CL, Turner KME, Schmid BV, Heijne JCM, Kretzschmar M, Low N. Transmission of Chlamydia trachomatis through sexual partnerships: a comparison between three individual-based models and empirical data. J R Soc Interface 2012;9:136-46.", "https://doi.org/10.1098/rsif.2011.0131"),
+    ("jenness2017_sti_prep", "Jenness SM, Weiss KM, Goodreau SM, et al. Incidence of gonorrhea and chlamydia following human immunodeficiency virus preexposure prophylaxis among men who have sex with men: a modeling study. Clin Infect Dis 2017;65:712-8.", "https://doi.org/10.1093/cid/cix439"),
+    ("johnson2016_frameworks", "Johnson LF, Geffen N. A comparison of two mathematical modeling frameworks for evaluating sexually transmitted infection epidemiology. Sex Transm Dis 2016;43:139-46.", "https://doi.org/10.1097/OLQ.0000000000000412"),
+    ("spicknall2019_ng_sites", "Spicknall IH, Mayer KH, Aral SO, Romero-Severson EO. Assessing uncertainty in an anatomical site-specific gonorrhea transmission model of men who have sex with men. Sex Transm Dis 2019;46:321-8.", "https://doi.org/10.1097/OLQ.0000000000000953"),
+    ("whittles2017_ng", "Whittles LK, White PJ, Didelot X. Estimating the fitness cost and benefit of cefixime resistance in Neisseria gonorrhoeae to inform prescription policy: a modelling study. PLoS Med 2017;14:e1002416.", "https://doi.org/10.1371/journal.pmed.1002416"),
+    ("jenness2022_partner_services", "Jenness SM, Le Guillou A, Lyles C, Bernstein KT, Krupinsky K, Enns EA, Sullivan PS, Delaney KP. The role of HIV partner services in the modern biomedical HIV prevention era: a network modeling study. Sex Transm Dis 2022;49:801-7.", "https://doi.org/10.1097/OLQ.0000000000001711"),
+    ("jenness2022_partner_services_app", "Jenness SM, et al. Supplementary technical appendix to: The role of HIV partner services in the modern biomedical HIV prevention era (Sex Transm Dis 2022). ARTnet: ongoing main and casual partners (Section 3.1.1, Supplemental Table 1), one-time anal-sex contacts a week by quintile and by number of ongoing partners (Section 3.1.6-3.1.7, Supplemental Table 4), Poisson model of anal acts a year in main and casual partnerships (Section 4.1, Supplemental Table 5).", "https://cdn-links.lww.com/permalink/olq/a/olq_00_00_2022_09_18_jenness_std220373_sdc1.pdf"),
+    ("goodreau2017_disparities", "Goodreau SM, Rosenberg ES, Jenness SM, et al. Sources of racial disparities in HIV prevalence in men who have sex with men in Atlanta, GA, USA: a modelling study. Lancet HIV 2017;4:e311-20.", "https://doi.org/10.1016/S2352-3018(17)30067-X"),
+    ("goodreau2017_disparities_app", "Goodreau SM, et al. Supplementary technical appendix to: Sources of racial disparities in HIV prevalence in men who have sex with men in Atlanta (Lancet HIV 2017). Involvement and MAN Project, Atlanta 2010-14 (999 men aged 18-40): main x casual degree (Section 3.1.1), one-time contacts by degree and quintile (3.1.2-3.1.3), anal acts a week in main and casual partnerships (4.2).", "https://epimodel.github.io/sismid/0_nme_prep/pdf/Goodreau-LancetHIV-RacialDisparities-App.pdf"),
 ]
 
 

@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.26)
+# Safer — STI risk parameter dataset (v0.28)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -13,8 +13,8 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 | File | Contents |
 |---|---|
 | `CHANGELOG.md` | What each dataset version changed, newest first |
-| `data/parameters.csv` | 449 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 184 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
+| `data/parameters.csv` | 466 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 195 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
 | `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `data/network.yaml` | Network model configuration: systems and sides, which infections each system has (by site, or imported), activity classes, behaviour types, validation cohorts (v0.13; all nine infections since v0.19). Since v0.23 each behaviour names the row giving the share of its tests that include rectal and throat swabs (`swabs`), and a system lists the sites this applies to (`partial_swab_sites`: MSM only) |
@@ -174,16 +174,16 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 | Grade | Meaning | Rows |
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 45 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 80 |
-| C | Weak, old, single-site, derived or extrapolated | 136 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 84 |
+| C | Weak, old, single-site, derived or extrapolated | 149 |
 | X | Our conjecture or a scenario choice | 188 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 123 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 74 |
+| measured | Taken directly from a source, possibly with a range we set | 125 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 89 |
 | extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 97 |
 | assumed | No usable source; our judgment (the note says why) | 116 |
 | scenario | Project choices (age at vaccination, HIV disclosure) | 2 |
@@ -211,7 +211,7 @@ The `basis` column says how each value was obtained:
 
 9. **Network model inputs** (v0.13).
    - Behaviour by activity class (who screens, who is in quarterly care, who uses doxyPEP) is mostly assumed.
-   - The exposure elasticity is a fitted, cross-sectional pattern with no mechanism behind it.
+   - The exposure elasticity is a fitted, cross-sectional pattern with no mechanism behind it: one value for MSM (from PrEPX) and one for heterosexual people (from two surveys' chlamydia ratios), the second also used for WSW (v0.28).
    - Like-with-like mixing has no data.
    - Heterosexual surveys stop at "five or more" partners, and there is no validation target for heterosexual people with many partners.
    - ARTnet is an online convenience sample and reports quartiles and a mean, not the upper tail.
@@ -221,6 +221,7 @@ The `basis` column says how each value was obtained:
    - Swab coverage of routine tests (v0.23) has one measurement, an internet survey of 2017; the 2006 and 2026 values are assumed. It applies to MSM only. With it the model reproduces self-reported diagnoses in NHBS and gives men who test more rectal and throat infection than men who do not, where NHBS 2017 found slightly less: who tests, by partner count, is assumed.
    - Lasting infections (v0.19): the years an infection stays in prevalence are ratios of national prevalence and incidence estimates, and for HSV-2 the incidence estimate is itself modelled from the same survey. The share of diagnosed HIV that is unsuppressed in 2006 is assumed. HIV among heterosexual people and hepatitis B everywhere are not solved: every type gets the survey prevalence. Population vaccine protection is averaged over birth cohorts from rows that describe a 25-year-old.
    - There are no validation targets yet for HIV, HSV-2 or hepatitis B incidence by number of partners; HPV has one prevalence gradient (Natsal-3).
+   - Encounters per new partner and ongoing partners (v0.28). MSM ongoing partners by activity class are derived from published ARTnet tables with an assumed spread of one-time rates, not from the microdata; act rates in ongoing partnerships count anal sex only, and how often oral sex happens in each kind of partnership was not found. The sex-act budget is British and heterosexual (Natsal-2, 2000) and is assumed for WSW. No figures were found for ongoing partners among heterosexual people or WSW; their partner counts include ongoing partners, with an assumed number of new ones per class.
 
 10. **Women who have sex with women** (v0.21).
    - No per-act transmission value has been measured for fingers, vulva-to-vulva contact or a shared toy. Every one of the 27 rows is the receptive vaginal value times an assumed factor (grade X).

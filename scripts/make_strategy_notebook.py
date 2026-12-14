@@ -62,7 +62,7 @@ The companion notebook, [network.ipynb](network.ipynb), asks how risk depends on
 
 The charts show HIV and hepatitis B separately. Hepatitis B is the commoner of the two for heterosexual people and far less harmful per infection, so a combined chance would mostly show hepatitis B. Oral PrEP acts on both: its two drugs, tenofovir and emtricitabine, are also hepatitis B drugs, and people taking them acquire it far less often. The groups say what happens, not how bad it is. Per infection, the dataset puts chlamydia in a woman at about the same lifetime harm as herpes, and syphilis above both (appendix Table A1.3). QALYs lost carry the severity.
 
-## Summary (dataset v0.26, default seed)
+## Summary (dataset v0.28, default seed)
 
 1. **For heterosexual people, adherence decides the ranking.** At realistic adherence 2026 biomedical loses fewer QALYs than the 2016 ideal (0.65 times as many for receptive vaginal sex, 0.84 for insertive). At perfect adherence the two are level or the condom-based ideal is ahead (1.02 and 1.24) (Figure 1.1).
 2. **For MSM, biomedical has about half the infections at either adherence level**, and is level or ahead on harm: 0.4–0.9 times the QALYs of the 2016 MSM ideal, depending on role (Figure 1.1).
@@ -644,9 +644,9 @@ This is a check of order of magnitude, not a calibration. Each cohort in Figure 
 
 **What it shows.** For chlamydia, gonorrhea and HIV in cohorts of MSM on PrEP and in a trial's placebo arm, the model needs 31–57 new partners a year. Those cohorts have many partners, but not that many: for people like them the model's absolute risk is probably several-fold too low. Three comparisons come out near plausible rates, at about 9 partners a year: syphilis in the PrEP cohort, chlamydia in a general-population cohort of young women, and HSV-2 in a vaccine trial's control arm. A fourth general-population figure does not: CDC's modelled chlamydia incidence among all US women aged 15–24 needs 54.
 
-**Why.** A riskier partner pool is not the main reason. In the network notebook the partners of the most active people have only 1.2–2.2 times the average prevalence (its appendix Table A3.3). The likelier reasons are per-act values measured in long-term couples, too few encounters per new partner, and no ongoing or repeat partners.
+**Why.** A riskier partner pool is not the main reason. In the network notebook the partners of the most active people have only 1.2–3 times the average prevalence (its appendix Table A3.3). The likelier reasons are per-act values measured in long-term couples, too few encounters per new partner, and no ongoing or repeat partners.
 
-**What survives.** Comparisons between strategies are ratios on the same inputs and may hold. The network notebook runs these strategies through a model that does reach cohort levels, and the direction of the main comparison is the same (its Figure 1.4).
+**What survives.** Comparisons between strategies are ratios on the same inputs and may hold. The network notebook runs these strategies through a model that does reach cohort levels. At realistic adherence the direction of the main comparison is the same (its Figure 1.4). At perfect adherence it differs for heterosexual people: there biomedical stays ahead, where this notebook has the two level or the condom-based ideal ahead.
 
 For each cohort the model uses the closest strategy at realistic adherence and multiplies expected infections by the chance that an infection is diagnosed under the cohort's testing schedule.
 ''')

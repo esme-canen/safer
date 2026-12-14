@@ -21,8 +21,9 @@ def nw(ds):
 
 @pytest.fixture(scope="module")
 def nw_total(ds):
-    """One multiplier per infection and system, fitted to total prevalence."""
-    return Network(ds, NetOptions(n_draws=100, calibrate="total"))
+    """One multiplier per infection and system, fitted to total prevalence, without the encounter rules
+    and ongoing partners: the version the agent-based check can simulate."""
+    return Network(ds, NetOptions(n_draws=100, calibrate="total", budget=False, ongoing=False))
 
 
 def one_class(ds, **overrides):
@@ -32,7 +33,7 @@ def one_class(ds, **overrides):
     msm["classes"] = {"p5_9": {"label": "all", "upper": None}}
     msm["pathogens"] = ["syphilis"]
     small = Dataset(ds.root, ds.rows, ds.sources, cfg, ds._by_param, ds.targets)
-    return Network(small, NetOptions(n_draws=64, elasticity=1.0, assortativity=0.0, calibrate=False, max_iter=20000, tol=1e-12,
+    return Network(small, NetOptions(n_draws=64, elasticity=1.0, assortativity=0.0, calibrate=False, budget=False, ongoing=False, max_iter=20000, tol=1e-12,
                                      overrides={"screened_share": 0.0, "quarterly_share": 0.0, **overrides}))
 
 
@@ -189,6 +190,55 @@ def test_optional_structure(ds, nw):
         simulate(base, "gonorrhea", 0, AbmOptions(population=200, years=1, burn_in=0))
 
 
+def test_sex_act_budget_and_ongoing_partners(ds):
+    """The encounter rules and ongoing partnerships (on by default since v0.28; network appendix §A2),
+    alone and together: the surveys are still reproduced, one person's rates equal their type's, the
+    multipliers move the expected way, and risk still rises with partners."""
+    fixed = dict(n_draws=60, elasticity=0.3)        # one gamma for every version, so that only the structure differs
+    base = Network(ds, NetOptions(budget=False, ongoing=False, **fixed)).solve("msm", "2016")
+    rectal = base.comps["chlamydia"]["men"].index("rectal")
+    for kw in [dict(budget=True, ongoing=False), dict(budget=False, ongoing=True), dict(budget=True, ongoing=True)]:
+        n = Network(ds, NetOptions(**kw, **fixed))
+        for system, side, site in [("msm", "men", "rectal"), ("het", "women", "cervicovaginal")]:
+            eq = n.solve(system, "2016")
+            st = eq.st
+            assert eq.converged
+            assert np.allclose(eq.population_prevalence("chlamydia", side, site), n.survey_prevalence("chlamydia", system, "2016")[side][site], rtol=1e-4)
+            for k in ("chlamydia", "trichomoniasis" if system == "het" else "syphilis", "hsv2"):
+                for a in (0, len(st.classes) - 1):
+                    p = eq.person(k, side, st.partners[side][a], st.behaviours[side][0], own_class=st.classes[a], conversation=False, ongoing="population")
+                    assert np.allclose(p["lam"], eq.lam[k][side][a, 0], rtol=1e-5)
+        msm, het = n.solve("msm", "2016"), n.solve("het", "2016")
+        # ongoing partners supply transmission the multiplier otherwise has to; one encounter per one-time
+        # partner takes some away
+        ratio = np.median(msm.kap["chlamydia"]["men"][rectal]) / np.median(base.kap["chlamydia"]["men"][rectal])
+        assert ratio < 0.7 if not kw["budget"] else True
+        assert ratio > 1.5 if not kw["ongoing"] else True
+        for own in ("quarterly", "ideal_2026_biomedical_perfect"):
+            risk = [np.median(msm.annual_risk("men", x, own, ongoing="population")["any_ex_hpv"]) for x in (2, 5, 15, 40)]
+            assert (np.diff(risk) > 0).all()
+        one = msm.ongoing_partner("chlamydia", "men", "quarterly", "p10_19", "unscreened")
+        assert ((one >= 0) & (one <= 1)).all()
+        if kw["budget"]:
+            # MSM: a one-time partner is one encounter; heterosexual: the busier of two people sets the number
+            assert msm.st.enc_fixed == 1 and msm.st.enc is None
+            enc = het.st.enc["women"]
+            assert (np.diff(enc, axis=0) < 0).all() and np.allclose(het._pair_median("women", ("class", 0), 4), np.minimum(enc[0], het.st.enc["men"][4]))
+        if kw["ongoing"]:
+            # MSM only. Ongoing partners add risk, a larger share of it (in the median) for men with few new
+            # partners, though the most active men hold more of them
+            assert het.st.ongoing is None
+            held = msm.st.ongoing["casual"]["men"]
+            assert (held[-1] > held[0]).all() and (np.diff(np.median(held, axis=1)) > 0).all()
+            share = msm.inflow["syphilis"]["men"] / msm.lam["syphilis"]["men"]
+            assert (share > 0).all() and (share < 1).all() and np.median(share[0]) > np.median(share[-1])
+            with_, without = (msm.person("syphilis", "men", 5, "quarterly", ongoing=o)["lam_any"] for o in (1, 0))
+            assert (with_ > without).all()
+    total = Network(ds, NetOptions(n_draws=20, calibrate="total")).solve("msm", "2016")
+    with pytest.raises(NotImplementedError, match="sex-act budget"):
+        simulate(total, "gonorrhea", 0, AbmOptions(population=200, years=1, burn_in=0))
+
+
 def test_more_partners_and_riskier_partners_mean_more_risk(nw):
     eq = nw.solve("msm", "2026")
     low, high = (eq.annual_risk("men", n, "quarterly")["any"] for n in (2, 20))
@@ -215,7 +265,7 @@ def test_risk_does_not_jump_at_class_boundaries(nw):
     a = st.classes.index("p5_9")
     at_class = np.zeros_like(w)
     at_class[a] = 1
-    assert np.allclose(eq.per_partner("chlamydia", "women", "unscreened", own_class=at_class),
+    assert np.allclose(eq.per_partner("chlamydia", "women", "unscreened", own_class=at_class, partners=("class", a)),
                        eq.per_partner("chlamydia", "women", "unscreened", own_class="p5_9"))
     ns = np.linspace(4, 14, 41)
     risk = np.array([np.median(eq.annual_risk("women", n, "unscreened")["any"]) for n in ns])
@@ -284,7 +334,7 @@ def test_simulation_matches_equilibrium_far_from_threshold(ds):
     """Agent-based check: with gamma = 1 and no calibration, syphilis in the MSM system is far
     above threshold (a quarter of men infected), where the comparison is well conditioned. (Gonorrhea
     was used before v0.22; with its measured, shorter durations it is no longer far from threshold.)"""
-    net = Network(ds, NetOptions(n_draws=8, elasticity=1.0, calibrate=False))
+    net = Network(ds, NetOptions(n_draws=8, elasticity=1.0, calibrate=False, budget=False, ongoing=False))
     eq = net.solve("msm", "2026")
     r = simulate(eq, "syphilis", 0, AbmOptions(population=5000, years=12, burn_in=4, seed=3))
     total = r[r.cls == "all"]
@@ -367,7 +417,7 @@ def test_swab_coverage(ds, nw):
 def test_simulation_with_swab_coverage(ds):
     """The agent-based check gives each agent the trait (swabbed at a site or not) and agrees with
     the solved mix. Durations are lengthened so that the infection is far above threshold."""
-    opts = dict(n_draws=8, elasticity=1.0, calibrate=False, overrides={"untreated_duration_years": 4.0})
+    opts = dict(n_draws=8, elasticity=1.0, calibrate=False, budget=False, ongoing=False, overrides={"untreated_duration_years": 4.0})
     eq = Network(ds, NetOptions(**opts)).solve("msm", "2026")
     eq_full = Network(ds, NetOptions(partial_swabs=False, **opts)).solve("msm", "2026")
     sim = lambda e: simulate(e, "gonorrhea", 0, AbmOptions(population=5000, years=12, burn_in=4, seed=3)).query("cls == 'all'").set_index("site")

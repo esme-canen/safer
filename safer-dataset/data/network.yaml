@@ -81,6 +81,11 @@ systems:
     # there only for the share given by the behaviour's swab_share row. The other systems assume every test
     # covers every site (they have no survey value at those sites to be wrong about).
     partial_swab_sites: [rectal, pharyngeal]
+    # what a partner count measures, and so how many encounters a new partnership has (NetOptions.budget, v0.28): the
+    # classes count ARTnet's one-time partners, one encounter each; repeat sex is with ongoing partners (NetOptions.ongoing),
+    # of these kinds, with rows ongoing_partners_<kind>_<class> and <kind>_partnership_encounters_per_year
+    new_partner_encounters: 1
+    ongoing: [main, casual]
     sides:
       men: {label: "MSM", population: msm, partner_side: men, partner_pool: msm, profile: versatile_anal}
     classes:
@@ -95,6 +100,9 @@ systems:
     pathogens: [chlamydia, gonorrhea, syphilis, trichomoniasis, hpv9v, hpv_other, hsv2, hiv, hbv]
     site_pathogens: [chlamydia, gonorrhea]
     imported: [hiv, hbv]
+    # NSFG counts every partner in the last 12 months, ongoing ones included: a year's encounters (encounter_budget_per_year)
+    # are spread over them (v0.28, NetOptions.budget)
+    new_partner_encounters: budget
     sides:
       women: {label: "Women", population: wsm, partner_side: men, partner_pool: msw, profile: receptive_vaginal}
       men:   {label: "Men",   population: msw, partner_side: women, partner_pool: wsm, profile: insertive_vaginal}
@@ -114,6 +122,9 @@ systems:
     pathogens: [chlamydia, gonorrhea, syphilis, trichomoniasis, hpv9v, hpv_other, hsv2, hiv, hbv]
     site_pathogens: []
     imported: [chlamydia, gonorrhea, syphilis, hiv, hbv]
+    # the classes count every female partner in the last 12 months, as the heterosexual ones do; the heterosexual
+    # sex-act budget is assumed to hold (no survey of encounters between women by number of partners was found)
+    new_partner_encounters: budget
     sides:
       women: {label: "WSW", population: wsw, partner_side: women, partner_pool: wsw, profile: wsw}
     classes:

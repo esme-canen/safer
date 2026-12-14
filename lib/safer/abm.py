@@ -84,6 +84,8 @@ def simulate(eq: Equilibrium, k: str, draw: int, opt: AbmOptions = AbmOptions(),
     nw, st, d = eq.network, eq.st, draw
     if any(np.ptp(v[:, d]) > 1e-9 * v[:, d].max() for v in eq.kap[k].values()):
         raise ValueError("the simulation scales the partnership rate by one multiplier: solve with NetOptions(calibrate='total')")
+    if st.enc is not None or st.enc_fixed is not None or st.ongoing is not None:
+        raise NotImplementedError("the simulation has neither the sex-act budget nor ongoing partners (NetOptions.budget, .ongoing)")
     rng = np.random.default_rng([opt.seed, draw])
     N = opt.population
     sides = st.sides

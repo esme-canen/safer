@@ -372,6 +372,11 @@ def test_every_dataset_row_is_consulted(ds):
             eq = net.solve(system, era)
     eq.ongoing_partner("chlamydia", "women", "annual", "p2", "annual")
     used |= set(net.model.draws.used)
+    # without the encounter rules (the model before v0.28) every new partnership draws on acts_per_partnership
+    net = Network(ds, NetOptions(n_draws=4, budget=False, ongoing=False))
+    for system in net.net["systems"]:
+        net.solve(system, "2026")
+    used |= set(net.model.draws.used)
     # validation targets (group "validation") are read by the notebook, not the model
     unused = sorted(ds.row_label(i) for i in range(len(ds.rows)) if i not in used and ds.rows[i]["group"] != "validation")
     assert unused == [], unused
