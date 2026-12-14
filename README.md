@@ -1,11 +1,33 @@
 # New Safer Sex
 
-This is a project to research what some are calling The New Safer Sex. With technologies like HIV PrEP, DoxyPEP, the 9-strain HPV vaccine, the hepatitis B (and A) vaccine, and easy at-home testing, safer sex is no longer as simple as "use a condom."
+A note from Esmé:
 
-Many people choose these newer interventions in place of using condoms some of the time, or they forego them altogether.
+This is a project to research what some are calling The New Safer Sex. With technologies like HIV PrEP, DoxyPEP, the 9-strain HPV vaccine, the hepatitis B vaccine, and easy, accurate at-home testing, safer sex is no longer as simple as "use a condom."
 
-(Contraception is also becoming more complex, with IUDs, centchroman (in India), and sperm freezing and vasectomy becoming more common. That is a topic for a separate project though. We're only talking about disease risk).
+Many people choose these newer interventions in place of using condoms some of the time, or they forego them altogether. For example, PrEP has supplanted condom use within large segments of the gay (MSM) community for about a decade now.
 
+Within the limits of the existing research, I'm attempting to answer two questions:
+
+1. How much risk am I accepting by adopting a given safer sex strategy in 2026, and how does it compare to the risk I was comfortable accepting in previous decades?
+2. How much risk am I accepting by having a given number of partners? As in, how much of a slut am I comfortable being, and with whom?
+
+Performing any kind of personal cost-benefit calculation for these things requires a clear understanding of the benefits (easy) and the costs (the purpose of this project).
+
+## What about pregnancy?
+
+Contraception is also becoming more complex, with IUDs, SERMs, implants, and vasectomy (w/ sperm freezing) becoming more common. That is a topic for a later analysis though. For now we're only talking about disease risk.
+
+## What about the gender binary?
+
+I realize that sexual orientation and gender are way more complicated than heterosexual and homosexual, men and women. This analysis is structured in those terms because it's the form the research takes. Please apply it to your own life, body, and identity in whatever way fits you best.
+
+## AI
+
+I did a much simpler version of this analysis when I got in PrEP a few years ago. Since then I have been meaning to produce something more rigorous, but it would have required weeks of work. Well, now I can have Claude do all the hard parts. So that is what you're seeing. I spent a few days iterating on the analysis with the robot, and checking its work.
+
+Although I do research professionally these days, it is not in this field nor do I use many of these techniques. So, please take this all with a big grain of salt, understand the limitations, and please, please, give me your feedback and suggestions. PRs welcome!
+
+FYI, everything below this point and pretty much everything else in here was written by Claude (a mix of Fable 5.2 and Opus 5.5).
 
 ## Repository layout
 
