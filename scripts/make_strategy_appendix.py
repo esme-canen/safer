@@ -94,7 +94,7 @@ for i, (prof, pool) in enumerate(SCENARIOS, 1):
 md(r'''
 The log axis hides how much each strategy does: a fivefold cut is a short hop. Figures A2.7–A2.12 show the same strategies as **remaining risk**: each strategy's risk as a share of no prevention in the same era and pool (paired ratio, median and 90% interval), on a linear axis. 0% means the infection is eliminated, 100% (the vertical line) means no effect, and values above 100% mean the strategy carries more risk than the baseline, which has age-cohort vaccination. Both sides of each ratio are in the same era, so changes in the partner pool do not enter.
 
-Against no prevention in the same era, perfect condom use alone (the 1996 ideal) cuts HIV risk by 64–72%, HSV-2 by about 90% for receptive partners and about 50% for insertive ones, hepatitis B by about 70% (heterosexual pools), trichomoniasis by about 50%, chlamydia and HPV by about 35–50%, and gonorrhea and syphilis by only 5–26%, because most of their risk comes through oral sex. DoxyPEP does the most against chlamydia and syphilis, PrEP against HIV, and the vaccines against hepatitis B and the vaccine types of HPV.
+Against no prevention in the same era, perfect condom use alone (the 1996 ideal) cuts HIV risk by 64–72%, HSV-2 by about 90% for receptive partners and about 50% for insertive ones, hepatitis B by about 70% (heterosexual pools), trichomoniasis by about 50%, chlamydia and HPV by about 35–50%, and gonorrhea and syphilis by only 5–26%, because most of their risk comes through oral sex. DoxyPEP does the most against chlamydia and syphilis, PrEP against HIV (and, for people the vaccine does not protect, hepatitis B), and the vaccines against hepatitis B and the vaccine types of HPV.
 ''')
 
 code(r'''
@@ -313,7 +313,7 @@ for no, (col, title) in enumerate([("hpv", "Median annual risk of a vaccine-type
 md(r'''
 ### A6b. Strategy variants
 
-These are what-if strategies added in memory; the dataset files are unchanged. Each inherits its base strategy's era and pool. Adherence is not a variant: every ideal runs at both levels (§1 and §2 of the main notebook, §A3 here). Table A6.3 has the numbers and Figure A6.1 draws them.
+These are what-if strategies added in memory; the dataset files are unchanged. Each inherits its base strategy's era and pool. Adherence is not a variant: every ideal runs at both levels (§1 and §2 of the main notebook, §A3 here). Table A6.3 has the numbers and Figure A6.1 draws them. Lenacapavir protects against HIV at least as well as oral PrEP but has no activity against hepatitis B, so switching to it raises hepatitis B about sevenfold at perfect adherence (about threefold at realistic adherence for heterosexual people), with almost no effect on QALYs lost for heterosexual people.
 ''')
 
 code(r'''
@@ -332,7 +332,7 @@ for prof, pool in SCENARIOS:
     for v, (e, base) in bases.items():
         if not mv.native(v, e, pool):
             continue
-        for m in ("qaly", "p_any_ex_hpv", "annual_hiv"):
+        for m in ("qaly", "p_any_ex_hpv", "annual_hiv", "annual_hbv"):
             r = analysis.paired(rv, rv.cell(prof, e, v, pool), run.cell(prof, e, base, pool), m, PARTNERS, run_b=run)
             rows_.append(dict(profile=prof, variant=v, vs=strategy_label(base), metric=m,
                               ratio=f"{r['ratio_median']:.2f} ({r['ratio_p05']:.2f}–{r['ratio_p95']:.2f})", p_variant_lower=r["p_a_better"]))
@@ -370,6 +370,7 @@ Table A6.4 gives 2026 biomedical under each choice, and Figure A6.2 the headline
 - **Acts median 2 / 5**: the between-partner distribution of encounters with its median moved from the assumed 3 (grade X) to 2 or 5.
 - **Independent eras**: the default couples rows that differ only by era (they share a quantile, as if era estimates share their systematic error, e.g. one survey method); this variant draws each era independently, which widens cross-era intervals and pulls P(beats) toward 50%.
 - **Known-positive partners excluded everywhere**: the reference model's treatment, where even the baseline excludes diagnosed HSV-2/HBV partners (Table A6.5 shows what they add). HPV partners are never excluded, by default or here. Most people don't know their HPV status, and knowing it rarely changes who people have sex with, so the HPV undiagnosed fraction is 1. Some people avoid partners with visible genital warts (HPV 6 and 11); that is not modelled.
+- **PrEP on HIV only**: oral PrEP does not act on hepatitis B, as before the model gave it an effect there and as in the reference model. Tenofovir and emtricitabine are both active against hepatitis B, and a PrEP cohort and several HIV treatment cohorts found far fewer new infections on them (dataset row `prep_efficacy_oral_high_adherence`, hbv). The variant shows how much of the headline rests on that evidence.
 - **Testing-linked QALYs** (*conjecture*): the burden of curable infections scales with expected time untreated, relative to symptom-driven care alone. This credits screening in health terms. Li et al. QALYs already reflect typical US care, so treat it as an upper bound on testing's health value.
 ''')
 
@@ -381,6 +382,7 @@ structural = {
     "acts median 5": Model(ds, Opts(acts_median=5)).run(cells=HEADLINE),
     "independent eras": Model(ds, Opts(era_coupling="independent")).run(cells=HEADLINE),
     "known-positive excluded everywhere": Model(ds, Opts(status_disclosure="always")).run(cells=HEADLINE + picks(("2026", "none"))),
+    "PrEP on HIV only": Model(ds, Opts(prep_hbv=False)).run(cells=HEADLINE),
 }
 rows_ = []
 def compare(name, r, prof, pool, m_in, m_out=None):
@@ -433,7 +435,7 @@ plt.show()
 md(r'''
 ## A7. Model checks
 
-1. **Reference reproduction.** In reference mode (acts as uncertainty with no floor, vaccines per act, HPV prior-exposure discount, only the reference model's eight pathogens, so without the non-vaccine HPV types, and known-positive partners excluded in every strategy, including the baseline), this code should match `safer-dataset/scripts/reference_output.csv` for the heterosexual scenarios, up to Monte Carlo noise. The draws differ, so the match is not exact. Two HSV-2 adjustments made after the reference model was written (assay correction, lower infectiousness of unaware partners) stay on in reference mode, which adds a small HSV-2 difference.
+1. **Reference reproduction.** In reference mode (acts as uncertainty with no floor, vaccines per act, HPV prior-exposure discount, only the reference model's eight pathogens, so without the non-vaccine HPV types, known-positive partners excluded in every strategy, including the baseline, and PrEP acting on HIV only), this code should match `safer-dataset/scripts/reference_output.csv` for the heterosexual scenarios, up to Monte Carlo noise. The draws differ, so the match is not exact. Two HSV-2 adjustments made after the reference model was written (assay correction, lower infectiousness of unaware partners) stay on in reference mode, which adds a small HSV-2 difference.
 2. **Monte Carlo error.** Bootstrap standard error of the headline medians at 20,000 draws, plus the medians under a different seed.
 ''')
 
@@ -444,7 +446,7 @@ if ref_path.exists():
     hetero = [sc for sc in SCENARIOS if sc[1] in ("msw", "wsm")]
     ref_pathogens = ("hiv", "hsv2", "gonorrhea", "chlamydia", "syphilis", "trichomoniasis", "hpv9v", "hbv")  # the reference model's list
     s_ref = Model(ds, Opts(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True,
-                              pathogens=ref_pathogens, status_disclosure="always")).run(scenarios=hetero).summary(
+                              pathogens=ref_pathogens, status_disclosure="always", prep_hbv=False)).run(scenarios=hetero).summary(
         metrics=("p_any", "p_any_ex_hpv", "qaly"))
     mm = s_ref.merge(ref, on=["profile", "era", "strategy", "partners"], suffixes=("", "_ref"))
     print(f"matched {len(mm)} of {len(ref)} reference rows")

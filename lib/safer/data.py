@@ -368,6 +368,10 @@ class Dataset:
         params = set(self._by_param)
         condom_modes = {"none", "always", "realistic"}
         prep_modes = {"none"} | {k[len("prep_efficacy_"):] for k in params if k.startswith("prep_efficacy_")}
+        for mode in sorted(prep_modes - {"none"}):     # PrEP acts on HBV too: every product must say how much (0 if none)
+            for pth in ("hiv", "hbv"):
+                if not any(pth in self.rows[i]["pathogen"].split(";") for i in self._by_param[f"prep_efficacy_{mode}"]):
+                    errors.append(f"prep_efficacy_{mode}: no {pth} row (give 0 for a product with no activity)")
         for name, st in cfg["strategies"].items():
             tag = f"strategy {name}"
             required = {"label", "native_era", "condoms", "vaccines", "testing_interval_days", "prep", "doxypep"}

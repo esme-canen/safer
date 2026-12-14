@@ -93,7 +93,8 @@ def test_matches_reference_model(ds):
         pytest.skip("no reference output in this dataset version")
     ref = pd.read_csv(ref_path, dtype={"era": str})
     run = Model(ds, Options(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True,
-                            pathogens=REFERENCE_PATHOGENS, status_disclosure="always", condom_scale="per_act", n_draws=20000)).run()
+                            pathogens=REFERENCE_PATHOGENS, status_disclosure="always", condom_scale="per_act", prep_hbv=False,
+                            n_draws=20000)).run()
     m = run.summary(metrics=("p_any", "p_any_ex_hpv", "qaly")).merge(
         ref, on=["profile", "era", "strategy", "partners"], suffixes=("", "_ref"))
     assert len(m) == len(ref)
@@ -154,6 +155,23 @@ def test_site_prevalence_is_used(ds):
     i = ds.match("prevalence", "gonorrhea", "2026", "msm", act="anal_insertive")
     m.draws.used[i] = m.draws.row(i) * 10          # rectal prevalence must not matter here
     assert np.allclose(m.per_partner_risk("gonorrhea", "2026", "receptive_anal", "msm", "none"), base)
+
+
+def test_prep_acts_on_hbv_only_for_tenofovir(ds):
+    """Oral PrEP cuts HBV per act by its HBV efficacy; lenacapavir does not; prep_hbv=False is HIV only."""
+    var = ds.with_strategies({"lena": dict(base="ideal_2026_biomedical_perfect", prep="lenacapavir"),
+                              "noprep": dict(base="ideal_2026_biomedical_perfect", prep="none")})
+    m, off = Model(var, Options(n_draws=500)), Model(var, Options(n_draws=500, prep_hbv=False))
+    args = ("hbv", "2026", "msm", "anal_receptive", 1.0)
+    base = m.per_act_prob(*args[:2], args[2], "noprep", *args[3:])
+    ve = m.draws.get("prep_efficacy_oral_high_adherence", "hbv", "2026", act="anal_receptive")
+    np.testing.assert_allclose(m.per_act_prob(*args[:2], args[2], "ideal_2026_biomedical_perfect", *args[3:]), base * (1 - ve))
+    np.testing.assert_allclose(m.per_act_prob(*args[:2], args[2], "lena", *args[3:]), base)
+    np.testing.assert_allclose(off.per_act_prob(*args[:2], args[2], "ideal_2026_biomedical_perfect", *args[3:]), base)
+    assert m.prep_pathogens == ("hiv", "hbv") and off.prep_pathogens == ("hiv",)
+    hiv_on = m.per_act_prob("hiv", "2026", "msm", "ideal_2026_biomedical_perfect", "anal_receptive", 1.0)
+    hiv_off = off.per_act_prob("hiv", "2026", "msm", "ideal_2026_biomedical_perfect", "anal_receptive", 1.0)
+    np.testing.assert_array_equal(hiv_on, hiv_off)
 
 
 def test_prep_efficacy_is_route_specific(ds):
@@ -457,10 +475,12 @@ def test_regression_against_pre_refactor_fixture(ds):
     chlamydia; measured MSM urethral prevalence; gonorrhea prevalence by sex for heterosexual
     partners: these move syphilis, chlamydia and gonorrhea risk and untreated days, nothing else),
     and at v0.23 (the share of rectal chlamydia and gonorrhea, and of urethral chlamydia among MSM,
-    that is symptomatic: untreated days for those two infections move, per-partner risk does not).
+    that is symptomatic: untreated days for those two infections move, per-partner risk does not),
+    and at v0.25 (oral PrEP acts on hepatitis B: HBV per-partner risk moves in the six strategies with
+    oral PrEP, nothing else).
     Regenerate it only for a deliberate model or data change, and say so in the commit."""
     import json, pathlib
-    fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.23.json"))
+    fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.25.json"))
     run = Model(ds, Options(n_draws=fx["n_draws"], seed=fx["seed"])).run(eras=["2016", "2026"], native_only=True)
     assert run.pathogens == fx["pathogens"]
     for key, vals in fx["cells"].items():
@@ -513,6 +533,10 @@ def test_validate_rejects_bad_config(ds):
     i = bad2.match("per_act", "hiv", act="anal_receptive")
     bad2.rows[i] = dict(bad2.rows[i], sources="", basis="measured")
     assert any("needs a source" in e for e in bad2.validate())
+    bad3 = copy.deepcopy(ds)
+    i = bad3.match("prep_efficacy_lenacapavir", "hbv", "2026")
+    bad3.rows[i] = dict(bad3.rows[i], pathogen="hcv")
+    assert any("prep_efficacy_lenacapavir: no hbv row" in e for e in bad3.validate())
 
 
 def test_subgroup_pool(ds):

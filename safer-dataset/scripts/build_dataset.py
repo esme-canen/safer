@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.24).
+"""Build the Safer STI risk parameter dataset (v0.25).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -783,6 +783,33 @@ P("prep_efficacy_oral_high_adherence", G, "hiv", "all", "all", "anal_receptive;a
   "at drug levels indicating 4-7 tablets/week, a 100% reduction (95% CI 86-100% vs concurrent off-PrEP participants; Grant 2014).")
 P("prep_efficacy_lenacapavir", G, "hiv", "2026", "all", "all", "pert", 0.90, 0.99, 1.0, "relative reduction", "A", "bekker2024;kelley2024", basis="measured", notes=
   "PURPOSE 1 (cis women): 0 infections in 2,134. PURPOSE 2 (MSM/TGW): IRR 0.04.")
+# PrEP against hepatitis B (v0.25). Tenofovir and emtricitabine are both active against HBV (both oral PrEP products,
+# F/TDF and F/TAF); lenacapavir and cabotegravir are not. Applied per act, like the HIV rows, to people the vaccine
+# has not protected.
+P("prep_efficacy_oral_high_adherence", G, "hbv", "all", "all", "all", "pert", 0.60, 0.88, 0.98, "relative reduction", "C",
+  "mizushima2023_prep_hbv;gatanaga2013_hbv;heuft2014_hbv;shilaih2016_hbv;falade2015_macs_hbv;wu2025_croprep_hbv", basis="measured", notes=
+  "HIV-negative MSM in Tokyo on F/TDF PrEP (daily or event-driven; adherence about 95% in the clinic's earlier study): 1 incident HBV infection "
+  "in 223 person-years on PrEP, in a daily user who had taken none, against 21 in 560 off PrEP; HR 0.13 (95% CI 0.017-0.94), unadjusted, since "
+  "there were too few events to adjust (Mizushima 2023, full text). PrEP users had more bacterial STIs and less condom use, so the per-exposure "
+  "effect is if anything larger. The same reduction among people with HIV on HBV-active ART (abstracts only): tenofovir 0.14 vs 2.85 per 100 "
+  "person-years without HBV-active drugs (Heuft 2014); lamivudine- or TDF-containing ART 0.67 vs 6.7 (Gatanaga 2013); tenofovir, lamivudine or "
+  "emtricitabine, adjusted HR 0.3 (0.2-0.5), lamivudine-only regimens included (Shilaih 2016); ART with suppressed HIV RNA IRR 0.2 (0.1-0.5), "
+  "unsuppressed 1.1 (Falade-Nwulia 2015, full text), so it works only when taken. A Chinese PrEP cohort, 0 infections in 278 person-years on "
+  "F/TDF and 1 in 130 off it, is consistent but uninformative (Wu 2025). Mode 0.88 = the PrEP cohort's incidence rate ratio; the range spans "
+  "the ART cohorts. No study of F/TAF: assumed the same.")
+_HBV_PREP_HIGH = 0.88
+for acts, (hi_lo, hi_mo, hi_hi), (ty_lo, ty_mo, ty_hi), src in [
+        ("all", (0.80, 0.90, 0.97), (0.55, 0.75, 0.87), "baeten2012"),
+        ("anal_receptive;anal_insertive", (0.86, 0.96, 0.995), (0.15, 0.44, 0.63), "grant2010_iprex")]:
+    share = ty_mo / hi_mo          # how much of the high-adherence HIV effect trial-typical adherence keeps
+    P("prep_efficacy_oral_typical", G, "hbv", "all", "all", acts, "pert", round(0.60 * ty_lo / hi_lo, 2), round(_HBV_PREP_HIGH * share, 2),
+      round(0.98 * ty_hi / hi_hi, 2), "relative reduction", "X", f"mizushima2023_prep_hbv;{src}", basis="derived", notes=
+      f"No HBV study at trial-typical adherence. The high-adherence HBV row scaled by the share of the high-adherence HIV effect that trial-typical "
+      f"adherence keeps in the matching HIV rows ({ty_mo:.2f} / {hi_mo:.2f}; low and high scaled the same way): the effect needs the drug on board, "
+      f"for HBV as for HIV (Falade-Nwulia 2015: no protection on ART without HIV suppression).")
+P("prep_efficacy_lenacapavir", G, "hbv", "2026", "all", "all", "point", "", 0.0, "", "relative reduction", "B", "lee2026_hbv_tdf_sparing", basis="measured", notes=
+  "Lenacapavir, a capsid inhibitor, has no activity against HBV, nor has cabotegravir; acute HBV has been reported after switching people "
+  "with HIV from tenofovir-containing ART to long-acting cabotegravir/rilpivirine (reviewed in Lee 2026, abstract read).")
 
 # DoxyPEP (extrapolated to heterosexuals)
 # DoxyPEP efficacy is applied per exposure SITE (the model groups acts by the site they expose).
@@ -1590,6 +1617,13 @@ SOURCES = [
     ("amis2019", "Abara WE, Kirkcaldy RD, Bernstein KT, Zlotorzynska M, Sanchez T. Acceptability of a gonococcal vaccine among sexually active men who have sex with men. Sex Transm Dis 2022;49:76-80 (American Men's Internet Survey 2019: STI testing in the past 12 months 47.5%; PrEP use in the past 12 months 20.3%).", "https://pmc.ncbi.nlm.nih.gov/articles/PMC10207945/"),
     ("woodhall2015_natsal3", "Woodhall SC, Soldan K, Sonnenberg P, et al. Is chlamydia screening and testing in Britain reaching young adults at risk of infection? Findings from the third National Survey of Sexual Attitudes and Lifestyles (Natsal-3). Sex Transm Infect 2016;92:218-27.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC4853535"),
     ("amis2017_extragenital", "de Voux A, Bernstein KT, Kirkcaldy RD, Zlotorzynska M, Sanchez T. Self-reported extragenital chlamydia and gonorrhea testing in the past 12 months among men who have sex with men in the United States - American Men's Internet Survey, 2017. Sex Transm Dis 2019;46:563-70 (42% any STI test in the past 12 months; 16% extragenital).", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6702959"),
+    ("mizushima2023_prep_hbv", "Mizushima D, Takano M, Aoki T, et al. Effect of tenofovir-based HIV pre-exposure prophylaxis against HBV infection in men who have sex with men. Hepatology 2023;77:2084-92.", "https://pubmed.ncbi.nlm.nih.gov/36960800/"),
+    ("falade2015_macs_hbv", "Falade-Nwulia O, Seaberg EC, Snider AE, et al. Incident hepatitis B virus infection in HIV-infected and HIV-uninfected men who have sex with men from pre-HAART to HAART periods: a cohort study. Ann Intern Med 2015;163:673-80.", "https://pubmed.ncbi.nlm.nih.gov/26457744/"),
+    ("wu2025_croprep_hbv", "Wu ZH, Zhu YY, Huang XJ, et al. The role of tenofovir-based HIV pre-exposure prophylaxis in preventing HBV infection among men who have sex with men: insights from China. Infect Dis Poverty 2025;14:31.", "https://pubmed.ncbi.nlm.nih.gov/40287745/"),
+    ("shilaih2016_hbv", "Shilaih M, Marzel A, Scherrer AU, et al. Dually active HIV/HBV antiretrovirals as protection against incident hepatitis B infections: potential for prophylaxis. J Infect Dis 2016;214:599-606.", "https://pubmed.ncbi.nlm.nih.gov/27190182/"),
+    ("heuft2014_hbv", "Heuft MM, Houba SM, van den Berk GE, et al. Protective effect of hepatitis B virus-active antiretroviral therapy against primary hepatitis B virus infection. AIDS 2014;28:999-1005.", "https://pubmed.ncbi.nlm.nih.gov/24685742/"),
+    ("gatanaga2013_hbv", "Gatanaga H, Hayashida T, Tanuma J, et al. Prophylactic effect of antiretroviral therapy on hepatitis B virus infection. Clin Infect Dis 2013;56:1812-9.", "https://pubmed.ncbi.nlm.nih.gov/23487374/"),
+    ("lee2026_hbv_tdf_sparing", "Lee TH, Bhattacharya D, Kim HN. Don't drop the B: risk of hepatitis B virus infection and reactivation in the era of tenofovir-sparing regimens for treatment and prevention of HIV. Clin Infect Dis 2026;83:729-36.", "https://pubmed.ncbi.nlm.nih.gov/42200461/"),
 ]
 
 

@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.24)
+# Safer — STI risk parameter dataset (v0.25)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -13,8 +13,8 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 | File | Contents |
 |---|---|
 | `CHANGELOG.md` | What each dataset version changed, newest first |
-| `data/parameters.csv` | 445 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 177 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
+| `data/parameters.csv` | 449 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 184 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
 | `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `data/network.yaml` | Network model configuration: systems and sides, which infections each system has (by site, or imported), activity classes, behaviour types, validation cohorts (v0.13; all nine infections since v0.19). Since v0.23 each behaviour names the row giving the share of its tests that include rectal and throat swabs (`swabs`), and a system lists the sites this applies to (`partial_swab_sites`: MSM only) |
@@ -88,7 +88,7 @@ pi_k      = prevalence_k(era, partner pool) × undiagnosed_fraction_k(era, partn
             (syphilis, v0.22: syphilis_diagnosis_rate_per_100k / 1e5 × syphilis_infections_per_diagnosis
                               × expected untreated time when symptoms bring people to care)
 a_k,act   = per_act_k(act) × (1 − u_group · condom_effectiveness_k(act))
-            × (1 − PrEP_eff)                       [HIV only]
+            × (1 − PrEP_eff_k)                     [HIV; HBV for oral PrEP since v0.25, the reference model: HIV only]
             × (1 − vaccine_eff_k)                  [HBV, HPV; the full model applies vaccines per person instead]
             × undiagnosed_infectivity_multiplier   [HIV >1: acute-infection enrichment; HSV-2 <1: no recognized outbreaks]
 escape_site(n) = Π_{acts at site} (1 − r_act · a_k,act)^n     r_act = share of the n encounters that include the act
@@ -98,6 +98,8 @@ annual_k  = 1 − (1 − P_k)^N ;  expected infections = N × P_k
 ```
 
 PrEP efficacy is looked up per act, so anal exposure can use the MSM drug-level estimate.
+
+**PrEP and hepatitis B (v0.25).** Oral PrEP (emtricitabine with tenofovir disoproxil or alafenamide) is active against HBV, and in an MSM PrEP cohort and HIV treatment cohorts far fewer people taking tenofovir acquired it. Every `prep_efficacy_*` parameter therefore has an `hbv` row: oral PrEP 0.88 (0.60–0.98) at high adherence, trial-typical adherence scaled down as for HIV, and lenacapavir 0 (no HBV activity). It acts per act, like the HIV rows, on top of per-person vaccine protection. `Options(prep_hbv=False)` turns it off.
 
 **Site-specific prevalence (v0.5).** When a pool has act-keyed `prevalence` rows for a pathogen (currently chlamydia, gonorrhea and HPV in `msm`), each partner source site *j* is infected independently with probability `pi_k,j`. Only acts that draw on an infected site can transmit:
 
@@ -172,16 +174,16 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 | Grade | Meaning | Rows |
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 45 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 79 |
-| C | Weak, old, single-site, derived or extrapolated | 135 |
-| X | Our conjecture or a scenario choice | 186 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 80 |
+| C | Weak, old, single-site, derived or extrapolated | 136 |
+| X | Our conjecture or a scenario choice | 188 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 121 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 72 |
+| measured | Taken directly from a source, possibly with a range we set | 123 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 74 |
 | extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 97 |
 | assumed | No usable source; our judgment (the note says why) | 116 |
 | scenario | Project choices (age at vaccination, HIV disclosure) | 2 |

@@ -2,6 +2,28 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.25
+
+**Oral PrEP now protects against hepatitis B.** The project owner asked for PrEP's effect on hepatitis B to be modelled. Both drugs in oral PrEP (emtricitabine with tenofovir disoproxil, or with tenofovir alafenamide) are active against HBV. Until now the model gave PrEP no effect on it, so the biomedical strategies were charged with every hepatitis B infection that dropping condoms let through.
+
+- **New rows.** Every `prep_efficacy_*` parameter now has an `hbv` row, and `Dataset.validate` requires one, so a future PrEP product has to state its HBV activity, even if that is zero.
+  - `prep_efficacy_oral_high_adherence`, hbv: PERT 0.60 / 0.88 / 0.98, grade C, measured.
+    - The PrEP evidence is one cohort of HIV-negative MSM in Tokyo (Mizushima 2023, read in full). It had 1 incident HBV infection in 223 person-years on F/TDF, daily or event-driven, in a daily user who had taken none. Off PrEP there were 21 in 560 person-years. The hazard ratio was 0.13 (95% CI 0.017–0.94), unadjusted because there were too few events to adjust.
+    - Cohorts of people with HIV on HBV-active treatment found the same size of effect: Heuft 2014, tenofovir 0.14 vs 2.85 per 100 person-years; Gatanaga 2013, lamivudine or TDF 0.67 vs 6.7; Shilaih 2016, adjusted HR 0.3. These three were read as abstracts only.
+    - In MACS (Falade-Nwulia 2015, read in full), treatment protected only when HIV was suppressed, so the effect depends on taking the drug.
+    - A Chinese PrEP cohort (Wu 2025: 0 infections in 278 person-years on PrEP, 1 in 130 off it) is consistent but uninformative.
+  - `prep_efficacy_oral_typical`, hbv: derived, grade X, because no study measured the effect at trial-typical adherence. It is the high-adherence value scaled by how much of the high-adherence HIV effect trial-typical adherence keeps in the matching HIV rows: 0.73 (0.41–0.88) for all acts and 0.40 (0.10–0.62) for anal sex.
+  - `prep_efficacy_lenacapavir`, hbv: 0. Neither lenacapavir nor cabotegravir has any activity against HBV (Lee 2026, abstract read).
+- **Model.** PrEP acts per act on HBV as it does on HIV, on top of the vaccine's per-person protection (`Model.prep_pathogens`). `Options(prep_hbv=False)` restores HIV only. The reference regression and appendix §A7 use it, because the reference model has no such effect, and appendix §A6c shows it as the variant "PrEP on HIV only".
+- **New sources:** `mizushima2023_prep_hbv`, `falade2015_macs_hbv`, `wu2025_croprep_hbv` (open copies cached), and `gatanaga2013_hbv`, `heuft2014_hbv`, `shilaih2016_hbv`, `lee2026_hbv_tdf_sparing` (no open copy).
+- **What changes in the results.**
+  - Strategy notebook, heterosexual and WSW scenarios: hepatitis B under 2026 biomedical goes from 2.5–3.1 times the 2016 ideal's to 0.35–0.46 at perfect adherence, and from about 1.3 times to 0.40–0.44 at realistic adherence. For WSW it is 0.14 (Table 1.1).
+  - MSM: both the 2016 MSM ideal and biomedical include PrEP. Their hepatitis B risk falls about sevenfold, and the ratio between them barely moves.
+  - Hepatitis B is at most 3% of QALYs lost in any scenario (Table 3.1). No headline QALY ratio moves by more than 0.02: insertive vaginal sex at perfect adherence goes from 1.26 to 1.24.
+  - Switching biomedical to lenacapavir now raises hepatitis B about sevenfold (appendix Table A6.3).
+  - Network model: the risk of people in quarterly care moves in the third significant figure.
+  - The risk fixture is regenerated (`tests/fixtures/risk_regression_v0.25.json`). Only HBV per-partner risk moved, and only in the six strategies with oral PrEP.
+
 ## v0.24
 
 No value changes. Each analysis is now a results notebook, an appendix notebook and a document in `docs/`, and their tables were renumbered, so two notes that pointed at the old network notebook now point at the network appendix: genital gonorrhea's duration in men (Health in Men's prevalence ÷ diagnoses, now appendix Table A5.3) and `partner_exposure_elasticity` (the fit is in appendix §A2). Notes do not enter any row's draws, so no result moves.

@@ -62,8 +62,8 @@ HPV_TYPES = ("hpv9v", "hpv_other")  # all HPV pathogens, excluded together from 
 # How people tend to think of the infections: curable; lifelong and usually mild (herpes); serious
 # (HIV, and hepatitis B, which most adults clear but some carry for life); usually clears on its own,
 # with cervical screening for what matters (HPV). HIV and hepatitis B are kept apart: hepatitis B is
-# the commoner and far less harmful of the two, and PrEP acts on HIV only, so a combined chance would
-# hide what PrEP does. Each group's metric is the chance of acquiring at least one of its infections
+# the commoner and far less harmful of the two, so a combined chance would mostly show hepatitis B
+# and hide what PrEP does for HIV. Each group's metric is the chance of acquiring at least one of its infections
 # in the year. The groups partition the nine pathogens; all but HPV together are p_any_ex_hpv.
 PATHOGEN_GROUPS = {
     "p_curable": CURABLE,
@@ -94,6 +94,7 @@ class Options:
     hpv_prior_exposure: bool = False     # True: discount HPV VE by 9v-type risk acquired before vaccination
     pathogens: tuple | None = None       # restrict to these pathogens (e.g. the reference model's eight)
     status_disclosure: str = "by_strategy"  # or "always": every strategy excludes known-positive partners (reference)
+    prep_hbv: bool = True                # oral PrEP (tenofovir + emtricitabine) also protects against HBV; False: HIV only (reference)
     overrides: dict = field(default_factory=dict)
 
     def __post_init__(self):
@@ -331,6 +332,12 @@ class Model:
 
     GENITAL_SITE = {"m": "urethral", "f": "cervicovaginal"}
 
+    @property
+    def prep_pathogens(self) -> tuple:
+        """Pathogens PrEP acts on: HIV, and HBV (tenofovir and emtricitabine are active against it;
+        the dataset gives lenacapavir zero efficacy there) unless Options(prep_hbv=False)."""
+        return ("hiv", "hbv") if self.opt.prep_hbv else ("hiv",)
+
     def per_partner_risk(self, pathogen, era, profile, pool, strategy) -> np.ndarray:
         """P(acquiring `pathogen` from one new partner)."""
         return self.per_partner_risk_by_site(pathogen, era, profile, pool, strategy)[0]
@@ -340,7 +347,7 @@ class Model:
         irrelevant to this pathogen (e.g. testing, or PrEP for a bacterial STI) share one computation."""
         s = self.cfg["strategies"][strategy]
         return (pathogen, era, profile, pool, tuple(sorted(s["condoms"].items())),
-                s["prep"] if pathogen == "hiv" else None, s["doxypep"] if pathogen in CURABLE else None,
+                s["prep"] if pathogen in self.prep_pathogens else None, s["doxypep"] if pathogen in CURABLE else None,
                 self.discloses(strategy), tuple(s["vaccines"]) if (self.opt.vaccines == "per_act" and pathogen in self.VACCINE_OF) else None)
 
     def per_partner_risk_by_site(self, pathogen, era, profile, pool, strategy) -> tuple[np.ndarray, dict]:
@@ -401,15 +408,15 @@ class Model:
         return cache[key]
 
     def per_act_prob(self, pathogen, era, pool, strategy, act, mult, condom_use_scale: float = 1.0) -> np.ndarray:
-        """Transmission probability of one act, after PrEP (HIV, per route) and condoms, times
+        """Transmission probability of one act, after PrEP (HIV per route, and HBV) and condoms, times
         the per-act multiplier `mult` (per-act vaccine effect, undiagnosed-partner infectivity).
         `condom_use_scale` multiplies the strategy's condom-use probability (the network model
         uses it for partnerships in which only one of the two people would use condoms)."""
         g = self.draws.get
         s = self.cfg["strategies"][strategy]
         a = g("per_act", pathogen, act=act) * mult
-        if pathogen == "hiv" and s["prep"] != "none":      # efficacy may differ by route
-            a = a * (1 - g(f"prep_efficacy_{s['prep']}", "hiv", INTERVENTION_ERA, act=act))
+        if pathogen in self.prep_pathogens and s["prep"] != "none":      # efficacy may differ by route
+            a = a * (1 - g(f"prep_efficacy_{s['prep']}", pathogen, INTERVENTION_ERA, act=act))
         a = np.clip(a, 0, 1)
         group = self.act_group[act]
         u = self.condom_use(s["condoms"][group], era, group, pool)
