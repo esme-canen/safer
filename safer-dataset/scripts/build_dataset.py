@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.25).
+"""Build the Safer STI risk parameter dataset (v0.26).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -791,10 +791,12 @@ P("prep_efficacy_oral_high_adherence", G, "hbv", "all", "all", "all", "pert", 0.
   "HIV-negative MSM in Tokyo on F/TDF PrEP (daily or event-driven; adherence about 95% in the clinic's earlier study): 1 incident HBV infection "
   "in 223 person-years on PrEP, in a daily user who had taken none, against 21 in 560 off PrEP; HR 0.13 (95% CI 0.017-0.94), unadjusted, since "
   "there were too few events to adjust (Mizushima 2023, full text). PrEP users had more bacterial STIs and less condom use, so the per-exposure "
-  "effect is if anything larger. The same reduction among people with HIV on HBV-active ART (abstracts only): tenofovir 0.14 vs 2.85 per 100 "
-  "person-years without HBV-active drugs (Heuft 2014); lamivudine- or TDF-containing ART 0.67 vs 6.7 (Gatanaga 2013); tenofovir, lamivudine or "
-  "emtricitabine, adjusted HR 0.3 (0.2-0.5), lamivudine-only regimens included (Shilaih 2016); ART with suppressed HIV RNA IRR 0.2 (0.1-0.5), "
-  "unsuppressed 1.1 (Falade-Nwulia 2015, full text), so it works only when taken. A Chinese PrEP cohort, 0 infections in 278 person-years on "
+  "effect is if anything larger. People with HIV on tenofovir-containing ART (full texts): TDF + FTC, the PrEP combination, adjusted HR 0.16 "
+  "(0.05-0.55), TDF + lamivudine 0.03 (0.00-0.43), lamivudine alone 0.41 (Shilaih 2016, Swiss HIV Cohort, Table 3); tenofovir-containing ART "
+  "HR 0.07 (0.02-0.25), 0.14 vs 2.85 per 100 person-years without HBV-active drugs (Heuft 2014, Amsterdam MSM); TDF-containing ART 0 infections in "
+  "233 person-years against 30 in 446 with no ART, while 7 occurred on lamivudine-only ART, half with lamivudine-resistant virus (Gatanaga 2013, "
+  "Tokyo MSM). The protection needs the drug taken: on HBV-active ART without HIV suppression, HR 0.6 (0.2-1.7) (Shilaih 2016) and IRR 1.1 "
+  "(0.5-2.5) (Falade-Nwulia 2015, MACS). A Chinese PrEP cohort, 0 infections in 278 person-years on "
   "F/TDF and 1 in 130 off it, is consistent but uninformative (Wu 2025). Mode 0.88 = the PrEP cohort's incidence rate ratio; the range spans "
   "the ART cohorts. No study of F/TAF: assumed the same.")
 _HBV_PREP_HIGH = 0.88

@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.25)
+# Safer — STI risk parameter dataset (v0.26)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 

@@ -2,6 +2,20 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.26
+
+No value changes. The project owner supplied the full texts of three studies behind oral PrEP's protection against hepatitis B (v0.25), which had been read as abstracts: Gatanaga 2013, Heuft 2014 and Shilaih 2016. The note on `prep_efficacy_oral_high_adherence` (hbv) now gives the tenofovir-specific results from them.
+
+- Shilaih 2016 (Table 3), adjusted hazard ratios:
+  - TDF + FTC, the PrEP combination: 0.16 (0.05–0.55).
+  - TDF + lamivudine: 0.03.
+  - Lamivudine alone: 0.41.
+  - HBV-active ART without HIV suppression: 0.6 (0.2–1.7), so the drug has to be taken.
+- Heuft 2014: tenofovir-containing ART HR 0.07 (0.02–0.25).
+- Gatanaga 2013: no infections in 233 person-years on TDF-containing ART, against 30 in 446 with no ART.
+
+All three are at least as strong as the PrEP cohort's 0.13 (Mizushima 2023), so the mode of 0.88 and the range stay as they are. Notes do not enter any row's draws, so no result moves. Lee 2026, the source for lenacapavir's zero, is still read as an abstract only: no copy could be obtained.
+
 ## v0.25
 
 **Oral PrEP now protects against hepatitis B.** The project owner asked for PrEP's effect on hepatitis B to be modelled. Both drugs in oral PrEP (emtricitabine with tenofovir disoproxil, or with tenofovir alafenamide) are active against HBV. Until now the model gave PrEP no effect on it, so the biomedical strategies were charged with every hepatitis B infection that dropping condoms let through.
