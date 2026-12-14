@@ -21,9 +21,13 @@ Contraception is also becoming more complex, with IUDs, SERMs, implants, and vas
 
 I realize that sexual orientation and gender are way more complicated than heterosexual and homosexual, men and women. This analysis is structured in those terms because it's the form the research takes. Please apply it to your own life, body, and identity in whatever way fits you best.
 
+## References
+
+There's a big list of them in `safer-dataset/`, along with scripts to fetch and cache them. It is not possible to retrieve every reference this way though, since academic publishing is a catastrophe. The notebooks run fine without the full text of the papers, but they're super handy for understanding what is happening in-depth (or getting your agent to). If you want to contribute, contact me and I can share a Dropbox folder with the complete cache.
+
 ## AI
 
-I did a much simpler version of this analysis when I got in PrEP a few years ago. Since then I have been meaning to produce something more rigorous, but it would have required weeks of work. Well, now I can have Claude do all the hard parts. So that is what you're seeing. I spent a few days iterating on the analysis with the robot, and checking its work.
+I did a much simpler version of this analysis when I got on PrEP a few years ago. Since then I have been meaning to produce something more rigorous, but it would have required weeks of work. Well, now I can have Claude do all the hard parts. So that is what you're seeing. I spent a few days iterating on the analysis with the robot, and checking its work.
 
 Although I do research professionally these days, it is not in this field nor do I use many of these techniques. So, please take this all with a big grain of salt, understand the limitations, and please, please, give me your feedback and suggestions. PRs welcome!
 
