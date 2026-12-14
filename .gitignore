@@ -225,7 +225,7 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Full texts of the dataset's sources (safer-dataset/scripts/fetch_sources.py): local only, not redistributed
-safer-dataset/cache/
+safer-dataset/cache
 safer-dataset/incoming-papers/
 .DS_Store
 

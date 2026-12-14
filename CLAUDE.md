@@ -41,6 +41,7 @@ Each analysis is three things (user's decision after the December 2026 text revi
 ```bash
 /opt/homebrew/bin/python3.13 -m venv .venv          # already created; Python 3.13
 .venv/bin/pip install -e '.[dev]'                   # numpy scipy pandas matplotlib pyyaml + pytest/jupyter
+.venv/bin/pip install -r requirements.lock            # the exact versions behind the committed outputs; refresh with pip freeze after an upgrade
 .venv/bin/python -m pytest                          # ~40 s
 .venv/bin/python scripts/make_notebooks.py --execute           # all four notebooks, in parallel (~5.5 min); also --quick and --text-only
 .venv/bin/python scripts/make_strategy_notebook.py --execute   # regenerate prevention_strategy.ipynb from the script and execute it (~4 min when run with the others)
