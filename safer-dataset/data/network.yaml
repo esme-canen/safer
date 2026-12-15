@@ -103,6 +103,8 @@ systems:
     # NSFG counts every partner in the last 12 months, ongoing ones included: a year's encounters (encounter_budget_per_year)
     # are spread over them (v0.28, NetOptions.budget)
     new_partner_encounters: budget
+    # people change activity class (activity_class_turnover_per_year) and take their infections with them (v0.29, NetOptions.turnover)
+    class_turnover: true
     sides:
       women: {label: "Women", population: wsm, partner_side: men, partner_pool: msw, profile: receptive_vaginal}
       men:   {label: "Men",   population: msw, partner_side: women, partner_pool: wsm, profile: insertive_vaginal}
@@ -125,6 +127,7 @@ systems:
     # the classes count every female partner in the last 12 months, as the heterosexual ones do; the heterosexual
     # sex-act budget is assumed to hold (no survey of encounters between women by number of partners was found)
     new_partner_encounters: budget
+    class_turnover: true      # as in the heterosexual system, by assumption
     sides:
       women: {label: "WSW", population: wsw, partner_side: women, partner_pool: wsw, profile: wsw}
     classes:
@@ -150,6 +153,9 @@ cohorts:
     era: "2016"
     behaviour: quarterly
     testing_interval_days: 91
+    # the hazard ratios come from a time-to-event analysis of "any STI diagnosis": one event per visit with a diagnosis or more,
+    # however many infections were found (v0.29, NetOptions.visit_events)
+    hazard_ratio_counts: visits
   him:
     label: "Health in Men, Sydney 2001–07: HIV-negative gay men, tested yearly"
     system: msm
@@ -193,3 +199,23 @@ cohorts:
     label: "Natsal-3, Britain 2010–12, ages 16–44: chlamydia prevalence"
     system: het
     era: "2016"
+  # Heterosexual cohorts with incidence by new partners (v0.29). `incidence_ratio` targets compare women who report a number of new
+  # partners over the recall period with women who report `ratio_reference` (none). The model's counterpart of each group is the
+  # mix of its activity classes that would report that count (a count over a few months says little about someone's yearly rate).
+  walker2012:
+    # the paper does not give its recruitment years (its methods paper is from 2011)
+    label: "Walker 2012, Australia: women aged 16–25 from primary care, chlamydia by new partners in three months"
+    system: het
+    side: women
+    era: "2006"
+    behaviour: unscreened
+    testing_interval_days: 182
+    ratio_reference: [0, 0]
+  aghaizu2014:
+    label: "Aghaizu 2014, London 2004–06: female students, chlamydia by whether there was a new partner in a year"
+    system: het
+    side: women
+    era: "2006"
+    behaviour: unscreened
+    testing_interval_days: null
+    ratio_reference: [0, 0]

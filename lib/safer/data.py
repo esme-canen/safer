@@ -321,6 +321,8 @@ class Dataset:
                 for k in sysm.get(field_, []):
                     if k not in sysm["pathogens"]:
                         errors.append(f"network system {sname}: {field_} entry {k!r} is not one of its pathogens")
+            if sysm.get("class_turnover") and self.match("activity_class_turnover_per_year", population=next(iter(sysm["sides"].values()))["population"]) is None:
+                errors.append(f"network system {sname}: class_turnover needs a row activity_class_turnover_per_year")
             if "site_pathogens" not in sysm:
                 errors.append(f"network system {sname}: needs site_pathogens (may be empty)")
             if set(sysm.get("site_pathogens", [])) & set(sysm.get("imported", [])):
@@ -345,9 +347,14 @@ class Dataset:
                 errors.append(f"network cohort {cname}: unknown system or era")
             elif "behaviour" in c and (c["behaviour"] not in net["behaviours"] or c.get("side") not in net["systems"][c["system"]]["sides"]):
                 errors.append(f"network cohort {cname}: unknown behaviour or side")
+            if c.get("hazard_ratio_counts", "visits") != "visits":
+                errors.append(f"network cohort {cname}: hazard_ratio_counts must be `visits` (or absent: diagnosis rates)")
+            if any(x["cohort"] == cname and x["measure"] == "incidence_ratio" for x in self.targets) and \
+                    not (isinstance(c.get("ratio_reference"), list) and len(c["ratio_reference"]) == 2 and "behaviour" in c):
+                errors.append(f"network cohort {cname}: incidence_ratio targets need behaviour, side and ratio_reference: [low, high]")
         measures = {"incidence_per_100py", "prevalence_pct", "hazard_ratio", "quarterly_share", "cohort_share",
                     "infections_per_100py", "diagnosed_past_year_pct", "local_prevalence_pct",
-                    "population_infections_per_100py", "enrolment_prevalence_pct", "tested_prevalence_ratio"}
+                    "population_infections_per_100py", "enrolment_prevalence_pct", "tested_prevalence_ratio", "incidence_ratio"}
         for i, t in enumerate(self.targets):
             tag = f"validation target {i} ({t['cohort']})"
             if t["cohort"] not in net["cohorts"]:

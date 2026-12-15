@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.28).
+"""Build the Safer STI risk parameter dataset (v0.29).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -1255,28 +1255,41 @@ for cls, lo, mo, hi in [("p0_1", 0.5, 0.62, 0.75), ("p2", 0.1, 0.16, 0.22), ("p3
             "reports a median of one female partner in the past year; the tail is assumed somewhat heavier than among women with male partners, "
             "since women in the WSW system are those who have had a female partner.")
 
+# Movement between activity classes (v0.29). Used by the systems with `class_turnover: true` in network.yaml (heterosexual, WSW).
+P("activity_class_turnover_per_year", G, "all", "all", "all", "all", "pert", 0.5, 1.0, 2.0, "changes of activity class per person per year", "X",
+  "althaus2015_sex_acts",
+  "Assumed, following Althaus 2015: in that model of chlamydia by number of new heterosexual partners (the source of the sex-act budget) "
+  "people change their sexual activity after one year on average and are redistributed over the classes in proportion to class size; the "
+  "rate is that paper's assumption, not an estimate, and the range here is a guess. People who change class take their infections with "
+  "them, so an infection that outlasts the behaviour that led to it is found among people who now have few partners. It trades off "
+  "against partner_exposure_elasticity: the surveys fit about equally well with less movement and a lower exponent (network appendix §A2).",
+  basis="assumed")
 P("mixing_assortativity", G, "all", "all", "all", "all", "pert", 0.0, 0.25, 0.7, "share of partnerships formed within one's own activity class", "X", "",
   "Assumed. 0 = proportionate mixing (partners drawn in proportion to the partnerships each class offers); 1 = people only meet their own "
   "activity class. Egocentric surveys cannot measure it (ARTnet: 'unobserved'); contact-tracing studies suggest some like-with-like mixing, "
   "and models fitted to STI data often sit near proportionate.", basis="assumed")
 
-# Exposure elasticity (v0.28: one per population, fitted with encounters per new partner and ongoing partners in the model).
+# Exposure elasticity: one per population, fitted with that population's structures in the model (v0.28), and refitted in v0.29 with
+# movement between classes (heterosexual, WSW) and with PrEPX's outcome counted per visit (MSM).
 # The row for `all` serves the systems whose classes count every partner in the year (heterosexual, WSW).
-P("partner_exposure_elasticity", G, "all", "all", "msm", "all", "pert", 0.1, 0.22, 0.4, "exponent gamma", "C", "traeger2019_prepx",
+P("partner_exposure_elasticity", G, "all", "all", "msm", "all", "pert", 0.1, 0.3, 0.5, "exponent gamma", "C", "traeger2019_prepx",
   "DERIVED by fitting the network model to PrEPX: the exposure of a man with N one-time partners a year is N^gamma encounters (one encounter "
-  "each; his ongoing main and casual partners are counted separately). The four hazard ratios for casual anal partners in 6 months give "
-  "gamma 0.23 (95% 0.05-0.45, uniform prior on 0.05-0.70); with gamma = 1 the model predicts a 22-fold ratio for >50 vs 1-5 partners where "
-  "PrEPX observed 2.47. Not fitted: the Health in Men incidence gradient, which is flatter than the model at every gamma scanned (0.05 and up). Without "
-  "ongoing partners and with the standard encounter distribution (the model before v0.28) the same fit gave 0.30 (0.225-0.35). It is a "
+  "each; his ongoing main and casual partners are counted separately). PrEPX's hazard ratios are for a diagnosis of any STI in a "
+  "time-to-event analysis, so the model's counterpart is the chance of a visit with one diagnosis or more (v0.29; before, the ratio of "
+  "summed diagnosis rates, which gave 0.22, 0.1-0.4). The four hazard ratios for casual anal partners in 6 months give gamma 0.30 (95% 0.10-0.50; "
+  "uniform prior on 0.05-1); with gamma = 1 the model predicts about a 10-fold ratio for >50 vs 1-5 partners (22-fold as a ratio of "
+  "diagnosis rates) where PrEPX observed 2.47. Not fitted: the Health in Men incidence gradient, which is flatter than the model at every gamma scanned (0.05 and up). It is a "
   "cross-sectional pattern between people, not the effect of one person adding partners. The network appendix repeats the fit (§A2).",
   basis="derived")
-P("partner_exposure_elasticity", G, "all", "all", "all", "all", "pert", 0.3, 0.42, 0.55, "exponent gamma", "C", "torrone2014_ct_nhanes;sonnenberg2013_natsal3",
-  "DERIVED by fitting the network model, with a year's encounters spread over the year's partners (encounter_budget_per_year), to the ratio "
-  "of chlamydia prevalence between partner bands in NHANES 2007-2012 and Natsal-3: gamma 0.43 (95% 0.35-0.55, uniform prior on 0.05-0.70). "
-  "Not fitted, and consistent: Natsal-3 high-risk HPV among women (0.42, 0.30-0.60). Used for heterosexual people and, by assumption, for WSW. Without "
-  "the sex-act budget (the model before v0.28) these surveys preferred 0.29-0.39 and the value fitted to PrEPX was used for everyone. The "
-  "heterosexual classes' new partners a year are themselves assumed (new_partners_per_year_*), and gamma partly corrects for that. The "
-  "network appendix repeats the fit (§A2).", basis="derived")
+P("partner_exposure_elasticity", G, "all", "all", "all", "all", "pert", 0.5, 0.65, 0.9, "exponent gamma", "C", "torrone2014_ct_nhanes;sonnenberg2013_natsal3",
+  "DERIVED by fitting the network model, with a year's encounters spread over the year's partners (encounter_budget_per_year) and people "
+  "changing activity class (activity_class_turnover_per_year, v0.29), to the ratio of chlamydia prevalence between partner bands in NHANES "
+  "2007-2012 and Natsal-3: gamma 0.67 (95% 0.50-0.90; uniform prior on 0.05-1). Without movement between classes the same fit gave 0.43 "
+  "(0.35-0.55): the two trade off, and the surveys cannot tell them apart. Not fitted: Natsal-3 high-risk HPV among women (prefers 0.86, "
+  "0.60-1.00) and the ratios of chlamydia incidence by new partners reported in two cohorts of young women (walker2012_ct_incidence, "
+  "aghaizu2014_ct_incidence: 0.63, 0.45-0.85). Used for "
+  "heterosexual people and, by assumption, for WSW. The heterosexual classes' new partners a year are themselves assumed "
+  "(new_partners_per_year_*), and gamma partly corrects for that. The network appendix repeats the fit (§A2).", basis="derived")
 
 # Behaviour by activity class. Shares are population averages; screening_class_or tilts them towards the more active classes.
 P("screened_share", G, "all", "2026", "msm", "all", "pert", 0.38, 0.475, 0.57, "share screening at least yearly", "C", "amis2019",
@@ -1499,6 +1512,16 @@ for sex, vals in [("f", [((0, 1), 1.1, 0.7, 1.6), ((2, 2), 3.2, 1.7, 5.7), ((3, 
         T("natsal3", "prevalence_pct", "chlamydia", "genital", v, lo, hi, band=band, recall=12, sex=sex, source=_S,
           notes="By number of sexual partners in the past year (Table 2). Britain, not the US.")
 
+# Heterosexual cohorts with chlamydia incidence by new partners (v0.29). The model's counterpart of each group is the mix of its
+# activity classes that would report that count over the recall period (Equilibrium.reported), compared with the group reporting none.
+_W = ("Unadjusted rate ratio for incident chlamydia, {n} since the last three-monthly questionnaire vs none: {a} vs 2.4 per 100 "
+      "person-years (Table 1). Australian women aged 16-25 recruited in primary care; 47 incident infections in 1,056 person-years.")
+T("walker2012", "incidence_ratio", "chlamydia", "genital", 3.2, 1.6, 6.8, band=(1, 1), recall=3, sex="f", source="walker2012_ct_incidence", notes=_W.format(n="one new partner", a="8.1"))
+T("walker2012", "incidence_ratio", "chlamydia", "genital", 4.8, 2.4, 9.8, band=(2, ""), recall=3, sex="f", source="walker2012_ct_incidence", notes=_W.format(n="two or more new partners", a="14.3"))
+T("aghaizu2014", "incidence_ratio", "chlamydia", "genital", 5.4, 2.4, 12.0, band=(1, ""), recall=12, sex="f", source="aghaizu2014_ct_incidence",
+  notes="Relative risk of incident chlamydia, a new partner during 12 months of follow-up vs none: 35 of 435 vs 7 of 471 women positive at one "
+        "repeat test a median of 16 months after recruitment (Table 2). Female students in London, 2004-06, aged 16-27.")
+
 # Natsal-3, Table 4: high-risk HPV in urine by partners in the past year (v0.19).
 for sex, vals in [("f", [((0, 1), 12.1, 10.6, 13.7), ((2, 2), 26.1, 20.3, 32.9), ((3, ""), 41.2, 35.1, 47.7)]),
                   ("m", [((0, 1), 8.0, 6.1, 10.5), ((2, 2), 8.3, 5.2, 13.0), ((3, ""), 11.1, 7.6, 15.9)])]:
@@ -1707,6 +1730,9 @@ SOURCES = [
     ("jenness2022_partner_services_app", "Jenness SM, et al. Supplementary technical appendix to: The role of HIV partner services in the modern biomedical HIV prevention era (Sex Transm Dis 2022). ARTnet: ongoing main and casual partners (Section 3.1.1, Supplemental Table 1), one-time anal-sex contacts a week by quintile and by number of ongoing partners (Section 3.1.6-3.1.7, Supplemental Table 4), Poisson model of anal acts a year in main and casual partnerships (Section 4.1, Supplemental Table 5).", "https://cdn-links.lww.com/permalink/olq/a/olq_00_00_2022_09_18_jenness_std220373_sdc1.pdf"),
     ("goodreau2017_disparities", "Goodreau SM, Rosenberg ES, Jenness SM, et al. Sources of racial disparities in HIV prevalence in men who have sex with men in Atlanta, GA, USA: a modelling study. Lancet HIV 2017;4:e311-20.", "https://doi.org/10.1016/S2352-3018(17)30067-X"),
     ("goodreau2017_disparities_app", "Goodreau SM, et al. Supplementary technical appendix to: Sources of racial disparities in HIV prevalence in men who have sex with men in Atlanta (Lancet HIV 2017). Involvement and MAN Project, Atlanta 2010-14 (999 men aged 18-40): main x casual degree (Section 3.1.1), one-time contacts by degree and quintile (3.1.2-3.1.3), anal acts a week in main and casual partnerships (4.2).", "https://epimodel.github.io/sismid/0_nme_prep/pdf/Goodreau-LancetHIV-RacialDisparities-App.pdf"),
+    # v0.29: heterosexual cohorts with chlamydia incidence by new partners (validation targets), the first incidence data for that system
+    ("walker2012_ct_incidence", "Walker J, Tabrizi SN, Fairley CK, et al. Chlamydia trachomatis incidence and re-infection among young women - behavioural and microbiological characteristics. PLoS One 2012;7(5):e37778.", "https://doi.org/10.1371/journal.pone.0037778"),
+    ("aghaizu2014_ct_incidence", "Aghaizu A, Reid F, Kerry S, et al. Frequency and risk factors for incident and redetected Chlamydia trachomatis infection in sexually active, young, multi-ethnic women: a community based cohort study. Sex Transm Infect 2014;90:524-8.", "https://doi.org/10.1136/sextrans-2014-051607"),
 ]
 
 

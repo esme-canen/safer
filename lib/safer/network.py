@@ -86,6 +86,8 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from scipy.stats import poisson
+
 from .data import Dataset, _inverse_cdf, _stable_seed
 from .model import CURABLE, HPV_TYPES, Model, Options, detection_probability, expected_untreated_days
 
@@ -131,6 +133,14 @@ class NetOptions:
                                            # (ongoing_partners_<kind>_<class> each, <kind>_partnership_encounters_per_year),
                                            # each partner passing on what they catch from their own new partners.
                                            # False (the model before v0.28): new partners only
+    turnover: float | dict | None = None   # rate a year at which people change activity class (v0.29): they are redistributed over
+                                           # the classes in proportion to class shares and take their infections with them. None:
+                                           # the activity_class_turnover_per_year row, in systems with `class_turnover: true` in
+                                           # network.yaml (heterosexual, WSW). A number fixes it in every system, a dict by system
+                                           # (systems left out keep their own setting); 0 is the model before v0.29
+    visit_events: bool = True              # a cohort whose hazard ratio came from a time-to-event analysis of "any STI"
+                                           # (`hazard_ratio_counts: visits` in network.yaml: PrEPX) is compared on the chance of a
+                                           # visit with one diagnosis or more (v0.29). False: on summed diagnosis rates
     max_iter: int = 3000
     damp_after: int = 2000                 # from this iteration on, each prevalence update is averaged with the last one. A few
                                            # draws far from the calibrated model (γ = 1 with ongoing partners) settle into a
@@ -164,6 +174,7 @@ class Structure:
     ongoing: dict | None = None     # kind -> side -> (A, D) ongoing partners of that kind per person
     ongoing_rate: dict | None = None    # kind -> (D,) encounters a year in one such partnership
     mix_ongoing: dict | None = None     # kind -> side -> (A, A', D) P(an ongoing partner's class | own class)
+    turnover: np.ndarray | None = None  # (D,) rate a year at which people change activity class; None: they do not
 
     def encounters(self, partners):
         """Median encounters with each new partner for someone with this many new partners a year."""
@@ -328,6 +339,11 @@ class Network:
                     st.mix_ongoing[kind][b] = np.swapaxes(jo, 0, 1) / ro[b][:, None]
                 st.ongoing[kind] = n
                 st.ongoing_rate[kind] = g(f"{kind}_partnership_encounters_per_year", population=sysm["sides"][sides[0]]["population"])
+        fixed = self.opt.turnover.get(system) if isinstance(self.opt.turnover, dict) else self.opt.turnover
+        if fixed is not None:
+            st.turnover = np.full(D, float(fixed)) if float(fixed) > 0 else None
+        elif sysm.get("class_turnover"):
+            st.turnover = g("activity_class_turnover_per_year", population=sysm["sides"][sides[0]]["population"])
         self._structures[key] = st
         return st
 
@@ -615,18 +631,34 @@ class Equilibrium:
         w, dur, _ = self._parts(k, side)
         return (w * dur).sum(0)
 
-    def _prevalence(self, k, side, lam) -> np.ndarray:
-        """(A, B, X, D) prevalence among the unprotected at acquisition rates `lam`: lam D / (1 + lam D),
-        averaged over each type's parts."""
+    def _part_prevalence(self, k, side, lam) -> np.ndarray:
+        """(P, A, B, X, D) prevalence among the unprotected in each part of each type at acquisition
+        rates `lam`: lam D / (1 + lam D). Where people change activity class (`Structure.turnover`,
+        rate mu), they leave a class at rate mu and arrive carrying the side's mean prevalence
+        ybar: (lam D + mu D ybar) / (1 + lam D + mu D), with ybar solved exactly (the expression is
+        linear in it). An infection that lasts long compared with 1 / mu is then spread almost
+        evenly over the classes."""
         w, dur, _ = self._parts(k, side)
         x = lam[None] * dur[:, None]
-        return (w[:, None] * x / (1 + x)).sum(0)
+        mu = self.st.turnover
+        if mu is None:
+            return x / (1 + x)
+        m = mu * dur[:, None]
+        W = w[:, None] * self.st.weight(side)[None, :, :, None, :]                           # (P, A, B, X, D) share of the side
+        ybar = (W * x / (1 + x + m)).sum((0, 1, 2)) / (1 - (W * m / (1 + x + m)).sum((0, 1, 2)))   # (X, D)
+        return (x + m * ybar) / (1 + x + m)
+
+    def _prevalence(self, k, side, lam) -> np.ndarray:
+        """(A, B, X, D) prevalence among the unprotected at acquisition rates `lam`, averaged over
+        each type's parts (see `_part_prevalence`)."""
+        w = self._parts(k, side)[0]
+        return (w[:, None] * self._part_prevalence(k, side, lam)).sum(0)
 
     def _diagnosis_rate(self, k, side) -> np.ndarray:
         """(A, B, X, D) diagnoses per person a year at each compartment, at the solved rates."""
         w, dur, det = self._parts(k, side)
-        x = self.lam[k][side][None] * dur[:, None]
-        return (w[:, None] * self.lam[k][side][None] / (1 + x) * det[:, None]).sum(0)
+        y = self._part_prevalence(k, side, self.lam[k][side])
+        return (w[:, None] * self.lam[k][side][None] * (1 - y) * det[:, None]).sum(0)
 
     def _pair_T(self, k, side, b, b2) -> np.ndarray:
         """(X, J, D) transmission over one new partnership; with a sex-act budget (A, A', X, J, D),
@@ -1196,6 +1228,16 @@ class Equilibrium:
         rep = np.sqrt(lo * float(hi)) if hi else lo * self.net["open_band_factor"]
         return rep * 12.0 / float(t["recall_months"])
 
+    def reported(self, side, low: int, high: int | None, months: float) -> np.ndarray:
+        """(A, D) activity classes of the people on `side` who would report between `low` and `high`
+        new partners (`high` None: `low` or more) over `months`: class share x the Poisson chance of
+        that count at the class's rate. A count over a short period says little about someone's
+        rate: most people with no new partner in three months are not in the lowest class."""
+        mean = self.st.partners[side] * months / 12.0
+        p = poisson.sf(low - 1, mean) if high is None else poisson.cdf(high, mean) - poisson.cdf(low - 1, mean)
+        w = self.st.share[side] * p
+        return w / w.sum(0)
+
     def validate(self, cohort: str) -> pd.DataFrame:
         """Observed vs modelled for one cohort (see data/validation_targets.csv and the cohort's
         entry in network.yaml). Returns one row per target with the model's median and 90%
@@ -1276,14 +1318,30 @@ class Equilibrium:
                 draws = 100 * np.mean([self.population_prevalence(ks[0], s, t["site"], surveyed=True) for s in sides], axis=0)
             elif t["measure"] == "quarterly_share":
                 draws = 100 * sum(w * -np.expm1(-diagnosed(ks[0], "any", nb) / 4) for nb, w in bands)
+            elif t["measure"] == "incidence_ratio":
+                # New infections among people who report this many new partners over the recall period / among
+                # those who report the cohort's reference count (none). Each group is a mix of the model's
+                # activity classes (`reported`), every class at its own rate of new partners.
+                side, x = c["side"], self._comp_index(ks[0], c["side"], t["site"])
+                by_class = np.stack([self.person(ks[0], side, st.partners[side][a], c["behaviour"], interval=c.get("testing_interval_days"),
+                                                 conversation=False, ongoing="population")["incidence"][x] for a in range(len(st.classes))])   # (A, D)
+                months = float(t["recall_months"])
+                group = lambda lo, hi: (by_class * self.reported(side, int(lo), int(hi) if hi not in ("", None) else None, months)).sum(0)
+                draws = group(t["partners_low"], t["partners_high"]) / group(*c["ratio_reference"])
             elif t["measure"] == "hazard_ratio":
                 total = lambda m: sum(diagnosed(k, "any", m) for k in ks)
-                draws = total(n) / total(bands[0][0])
+                if nw.opt.visit_events and c.get("hazard_ratio_counts") == "visits":
+                    # one event per visit with a diagnosis or more, however many infections were found
+                    visits = 365.0 / c["testing_interval_days"]
+                    event = lambda m: -np.expm1(-total(m) / visits)
+                    draws = event(n) / event(bands[0][0])
+                else:
+                    draws = total(n) / total(bands[0][0])
             num = lambda x: float(x) if x != "" else np.nan
             rows.append(dict(
                 cohort=cohort, measure=t["measure"], pathogen="+".join(ks), site=t["site"], sex=t["sex"],
                 band=(f"{t['partners_low']}–{t['partners_high']}" if t["partners_high"] else f"{t['partners_low']}+") if band else "all",
-                partners_per_year=n if (band and t["measure"] != "prevalence_pct") else np.nan,
+                partners_per_year=n if (band and t["measure"] not in ("prevalence_pct", "incidence_ratio")) else np.nan,
                 observed=num(t["value"]), obs_low=num(t["low"]), obs_high=num(t["high"]),
                 model=np.nan if draws is None else float(np.median(draws)),
                 model_p05=np.nan if draws is None else float(np.quantile(draws, 0.05)),

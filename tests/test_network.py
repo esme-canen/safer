@@ -23,7 +23,7 @@ def nw(ds):
 def nw_total(ds):
     """One multiplier per infection and system, fitted to total prevalence, without the encounter rules
     and ongoing partners: the version the agent-based check can simulate."""
-    return Network(ds, NetOptions(n_draws=100, calibrate="total", budget=False, ongoing=False))
+    return Network(ds, NetOptions(n_draws=100, calibrate="total", budget=False, ongoing=False, turnover=0))
 
 
 def one_class(ds, **overrides):
@@ -190,6 +190,60 @@ def test_optional_structure(ds, nw):
         simulate(base, "gonorrhea", 0, AbmOptions(population=200, years=1, burn_in=0))
 
 
+def test_movement_between_classes_and_visit_events(ds, nw):
+    """Movement between activity classes (heterosexual and WSW systems, v0.29): people change class and take their
+    infections along, so prevalence is flatter across classes, more so the longer an infection lasts, while calibration
+    still reproduces the surveys. And PrEPX's hazard ratios count one event per visit with a diagnosis."""
+    assert nw.structure("msm", "2016").turnover is None and nw.structure("het", "2016").turnover is not None and nw.structure("wsw", "2016").turnover is not None
+    still = Network(ds, NetOptions(n_draws=200, turnover=0))
+    assert still.structure("het", "2016").turnover is None
+    assert still.solve("msm", "2016").prev["chlamydia"]["men"] == pytest.approx(nw.solve("msm", "2016").prev["chlamydia"]["men"])   # MSM have none
+    a, b = still.solve("het", "2016"), nw.solve("het", "2016")
+    assert b.converged
+    spread = lambda eq, k: np.median(eq.class_prevalence(k, "women", "genital")[-1] / eq.class_prevalence(k, "women", "genital")[0])
+    for k in ("chlamydia", "hpv_other"):
+        np.testing.assert_allclose(b.population_prevalence(k, "women", "genital"), a.population_prevalence(k, "women", "genital"), rtol=1e-5)     # same survey level
+        assert 1 < spread(b, k) < spread(a, k)
+    # a lifelong infection ends up almost evenly spread over current activity classes
+    assert abs(np.log(spread(b, "hsv2"))) < 0.2 < abs(np.log(spread(a, "hsv2")))
+    # the mean prevalence people carry between classes is the population's: movement at a very high rate makes every class alike
+    fast = Network(ds, NetOptions(n_draws=50, turnover={"het": 1e4}))
+    assert fast.structure("wsw", "2016").turnover is not None and fast.structure("wsw", "2016").turnover.max() < 10     # a dict leaves other systems alone
+    cp = fast.solve("het", "2016").class_prevalence("chlamydia", "women", "genital")
+    np.testing.assert_allclose(cp[-1], cp[0], rtol=2e-2)
+    # per-visit events saturate, so the hazard ratios are lower than the ratio of diagnosis rates, most of all for the top band
+    hr = lambda net_: net_.solve("msm", "2016").validate("prepx").query("measure == 'hazard_ratio'").model.values
+    visit, plain = hr(nw), hr(Network(ds, NetOptions(n_draws=200, visit_events=False)))
+    assert np.all(visit < plain) and np.all(visit > 1)
+    assert (plain - visit)[-1] == (plain - visit).max()
+    # only cohorts marked `hazard_ratio_counts: visits` are compared that way
+    him = lambda net_: net_.solve("msm", "2006").validate("him").query("measure == 'infections_per_100py'").model.values
+    np.testing.assert_allclose(him(nw), him(Network(ds, NetOptions(n_draws=200, visit_events=False))))
+
+
+def test_incidence_ratio_by_reported_partners(ds, nw):
+    """Cohorts that give incidence by partners reported in a recall window (Walker 2012, Aghaizu 2014): each group is
+    the mix of activity classes that would report that count (`Equilibrium.reported`), so a short window dilutes the
+    contrast between groups."""
+    eq = nw.solve("het", "2006")
+    for band in [(0, 0), (1, 1), (2, None)]:
+        w = eq.reported("women", *band, months=3)
+        assert w.shape[0] == len(eq.st.classes) and np.allclose(w.sum(0), 1) and (w >= 0).all()
+    everyone = eq.reported("women", 0, None, months=3)
+    np.testing.assert_allclose(everyone, eq.st.share["women"] / eq.st.share["women"].sum(0))
+    # those reporting two or more in three months are drawn from more active classes than those reporting none
+    mean_rate = lambda w: (w * eq.st.partners["women"]).sum(0)
+    assert (mean_rate(eq.reported("women", 2, None, 3)) > mean_rate(eq.reported("women", 1, 1, 3))).all()
+    assert (mean_rate(eq.reported("women", 1, 1, 3)) > mean_rate(eq.reported("women", 0, 0, 3))).all()
+    # ... and a longer window sorts people better
+    assert (mean_rate(eq.reported("women", 2, None, 12)) < mean_rate(eq.reported("women", 2, None, 3))).all()
+    assert (mean_rate(eq.reported("women", 0, 0, 12)) < mean_rate(eq.reported("women", 0, 0, 3))).all()
+    v = eq.validate("walker2012").query("measure == 'incidence_ratio'")
+    assert len(v) == 2 and (v.model.values > 1).all() and v.model.iloc[1] > v.model.iloc[0]
+    one = nw.solve("het", "2006").validate("aghaizu2014").query("measure == 'incidence_ratio'")
+    assert len(one) == 1 and 1 < one.model.iloc[0] < 20
+
+
 def test_sex_act_budget_and_ongoing_partners(ds):
     """The encounter rules and ongoing partnerships (on by default since v0.28; network appendix §A2),
     alone and together: the surveys are still reproduced, one person's rates equal their type's, the
@@ -307,12 +361,14 @@ def test_risk_is_counted_per_person_not_per_site(nw):
 
 def test_exposure_elasticity_is_needed(ds):
     """With every partner adding equal exposure (gamma = 1) the model's hazard ratio for the top
-    PrEPX band is an order of magnitude above the observed 2.47; the dataset value is close."""
+    PrEPX band is several times the observed 2.47 (about 10 counted per visit, as PrEPX did; over 20
+    as a ratio of diagnosis rates); the dataset value is close."""
     hr = {}
-    for label, opt in [("proportional", NetOptions(n_draws=100, elasticity=1.0)), ("dataset", NetOptions(n_draws=100))]:
+    for label, opt in [("proportional", NetOptions(n_draws=100, elasticity=1.0)), ("rates", NetOptions(n_draws=100, elasticity=1.0, visit_events=False)),
+                       ("dataset", NetOptions(n_draws=100))]:
         v = Network(ds, opt).solve("msm", "2016").validate("prepx")
         hr[label] = float(v[(v.measure == "hazard_ratio") & (v.band == "51+")].model.iloc[0])
-    assert hr["proportional"] > 20
+    assert hr["proportional"] > 7 and hr["rates"] > 20
     assert 1.5 < hr["dataset"] < 4.5
 
 
