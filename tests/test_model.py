@@ -482,7 +482,8 @@ def test_regression_against_pre_refactor_fixture(ds):
     and at v0.23 (the share of rectal chlamydia and gonorrhea, and of urethral chlamydia among MSM,
     that is symptomatic: untreated days for those two infections move, per-partner risk does not),
     and at v0.25 (oral PrEP acts on hepatitis B: HBV per-partner risk moves in the six strategies with
-    oral PrEP, nothing else).
+    oral PrEP, nothing else), and at v0.30 (urethral chlamydia among MSM takes the duration measured
+    at their other sites: untreated days for chlamydia move in the MSM pool, nothing else).
     Regenerate it only for a deliberate model or data change, and say so in the commit."""
     import json, pathlib
     fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.25.json"))

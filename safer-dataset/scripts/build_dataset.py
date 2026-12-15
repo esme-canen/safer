@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.29).
+"""Build the Safer STI risk parameter dataset (v0.30).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -937,6 +937,17 @@ P("untreated_duration_years", G, "chlamydia", "all", "m", _URE, "pert", 0.85, 1.
   "infections, 2.84 y (95% CrI 0.87-18.79), which rests on up to 6 months' follow-up. v0.22 replaces Lewis 2017 alone (inverse gamma, mean 5.5 y): "
   "with it the model gave a quarter of the urethral chlamydia incidence seen in two MSM cohorts, and CDC's own estimates imply about 0.65 y "
   "infected per infection in men (1.05 million prevalent, 1.62 million incident).")
+P("untreated_duration_years", G, "chlamydia", "all", "msm", _URE, "pert", 0.17, 0.36, 1.2, "years", "X", "barbee2022_rectal_exgen", basis="extrapolated",
+  notes="Urethral, among MSM (v0.30). EXTRAPOLATED from the rectum: the same values as the rectal and pharyngeal row (ExGen, 140 MSM with weekly "
+  "swabs; it took no urine samples), in place of the general-population value for men (mode 1.0 y). No study has followed urethral chlamydia "
+  "among MSM. Two cohorts say it turns over much faster among MSM than 1.0 y allows. PrEPX: 2.18% of men had it at enrolment and 12.0 per 100 "
+  "were diagnosed each year afterwards, the same ratio (5.5 a year) as at the rectum (6.21%, 34.3). Health in Men: 0.92% at the first test and "
+  "7.43 diagnoses per 100 a year, so about 45 days per infection, symptomatic ones included. Neither figure is used to set the value, so both "
+  "cohorts remain tests. What shortens it is not known: more antibiotic use and treatment as a partner's contact are candidates, and a route "
+  "through partners' positive tests was modelled and found too weak on its own (the infections a urethral one comes from, rectal and "
+  "pharyngeal, are seldom diagnosed). Chosen after seeing that the model "
+  "gave half the urethral chlamydia diagnoses in PrEPX and a quarter to a third of those in Health in Men.")
+rows[-1]["host"] = "m"
 P("untreated_duration_years", G, "gonorrhea", "all", "all", _URE, "pert", 0.08, 0.125, 0.25, "years", "X", "kreisel2021_ctng", basis="extrapolated",
   notes="Urethral. Extrapolated from women: the time to natural clearance in men used for CDC's 2018 estimates, 45.5 days (25th-75th percentile "
   "38.6-54.4; Kreisel 2021 Table 1), is CDC's assumption that men clear twice as fast as women (the studies in men are decades old and used culture). "
@@ -1276,8 +1287,8 @@ P("partner_exposure_elasticity", G, "all", "all", "msm", "all", "pert", 0.1, 0.3
   "DERIVED by fitting the network model to PrEPX: the exposure of a man with N one-time partners a year is N^gamma encounters (one encounter "
   "each; his ongoing main and casual partners are counted separately). PrEPX's hazard ratios are for a diagnosis of any STI in a "
   "time-to-event analysis, so the model's counterpart is the chance of a visit with one diagnosis or more (v0.29; before, the ratio of "
-  "summed diagnosis rates, which gave 0.22, 0.1-0.4). The four hazard ratios for casual anal partners in 6 months give gamma 0.30 (95% 0.10-0.50; "
-  "uniform prior on 0.05-1); with gamma = 1 the model predicts about a 10-fold ratio for >50 vs 1-5 partners (22-fold as a ratio of "
+  "summed diagnosis rates, which gave 0.22, 0.1-0.4). The four hazard ratios for casual anal partners in 6 months give gamma 0.29 (95% 0.10-0.55; "
+  "uniform prior on 0.05-1; 0.30, 0.10-0.50 before v0.30 shortened urethral chlamydia among MSM, and the row keeps that range); with gamma = 1 the model predicts about a 10-fold ratio for >50 vs 1-5 partners (22-fold as a ratio of "
   "diagnosis rates) where PrEPX observed 2.47. Not fitted: the Health in Men incidence gradient, which is flatter than the model at every gamma scanned (0.05 and up). It is a "
   "cross-sectional pattern between people, not the effect of one person adding partners. The network appendix repeats the fit (§A2).",
   basis="derived")

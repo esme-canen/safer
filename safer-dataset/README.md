@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.29)
+# Safer — STI risk parameter dataset (v0.30)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -13,7 +13,7 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 | File | Contents |
 |---|---|
 | `CHANGELOG.md` | What each dataset version changed, newest first |
-| `data/parameters.csv` | 467 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/parameters.csv` | 468 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
 | `data/sources.csv` | 195 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
 | `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
@@ -123,7 +123,7 @@ days = min( natural clearance ~ Exp(untreated_duration),
 
 Test sensitivity varies by era: culture/EIA in 1996, NAAT from 2006. Trichomoniasis moves from wet mount to NAAT by 2016.
 
-Natural history and test sensitivity are keyed by exposure site (v0.9): the full model weights each infection's untreated days by the share of expected site infections (rectal and pharyngeal infections are mostly asymptomatic and, before NAAT, poorly detected); `reference_model.py` uses the host's genital site for every infection. The share symptomatic is also keyed by pool where a pool has its own row (v0.23: urethral chlamydia among MSM). Rows taken from clinic data give the symptomatic share of *diagnoses*; the dataset converts that to a share of new infections, because symptomless infections are diagnosed only if a screen finds them before they clear (`_incident_symptomatic` in `build_dataset.py`). Partner notification is ignored, and HIV testing has no modelled effect on acquisition.
+Natural history and test sensitivity are keyed by exposure site (v0.9): the full model weights each infection's untreated days by the share of expected site infections (rectal and pharyngeal infections are mostly asymptomatic and, before NAAT, poorly detected); `reference_model.py` uses the host's genital site for every infection. The share symptomatic is also keyed by pool where a pool has its own row (v0.23: urethral chlamydia among MSM). So is the untreated duration (v0.30: urethral chlamydia among MSM takes the value measured among MSM at the rectum). Rows taken from clinic data give the symptomatic share of *diagnoses*; the dataset converts that to a share of new infections, because symptomless infections are diagnosed only if a screen finds them before they clear (`_incident_symptomatic` in `build_dataset.py`). Partner notification is ignored, and HIV testing has no modelled effect on acquisition.
 
 ### Outputs (per scenario)
 
@@ -176,7 +176,7 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 | A | RCT, national probability survey, regulatory fact | 45 |
 | B | Surveillance, large cohort, meta-analysis, good model fit | 84 |
 | C | Weak, old, single-site, derived or extrapolated | 149 |
-| X | Our conjecture or a scenario choice | 189 |
+| X | Our conjecture or a scenario choice | 190 |
 
 The `basis` column says how each value was obtained:
 
@@ -184,7 +184,7 @@ The `basis` column says how each value was obtained:
 |---|---|---|
 | measured | Taken directly from a source, possibly with a range we set | 125 |
 | derived | Computed from sourced numbers (the arithmetic is in the note) | 89 |
-| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 97 |
+| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 98 |
 | assumed | No usable source; our judgment (the note says why) | 117 |
 | scenario | Project choices (age at vaccination, HIV disclosure) | 2 |
 | definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections, undiagnosed fraction of curable STIs) | 37 |
@@ -217,7 +217,8 @@ The `basis` column says how each value was obtained:
    - Heterosexual surveys stop at "five or more" partners, and there is no validation target for heterosexual people with many partners. The two heterosexual incidence cohorts (v0.29: Walker 2012, Aghaizu 2014) are young women, give chlamydia only, and sort people by new partners in three or twelve months (none, one, two or more), with 47 and 42 incident infections.
    - ARTnet is an online convenience sample and reports quartiles and a mean, not the upper tail.
    - Five of the eleven validation sources are Australian or British. Health in Men is compared with a model calibrated to its own baseline prevalence (v0.22); for the surveys from another period or country the test is the ratio between partner bands, not the level.
-   - Health in Men is the cohort the model still misses (v0.23): urethral chlamydia at about a third of observed, and two of five rectal gonorrhea bands. Its own prevalence and incidence imply that urethral chlamydia lasts at most six weeks, against the 361 days to natural clearance used for CDC's estimates; most of its diagnoses were reported by the men between study visits, and the model has no route to diagnosis except symptoms and the scheduled test.
+   - Health in Men is the cohort the model still misses: urethral chlamydia at 0.41–0.61 of observed and two of five rectal gonorrhea bands under half. Its own prevalence and incidence imply that urethral chlamydia lasts at most six weeks; most of its diagnoses were reported by the men between study visits, and the model has no route to diagnosis except symptoms and the scheduled test.
+   - Urethral chlamydia among MSM has no measured duration. Since v0.30 it takes the value measured among MSM at the rectum (0.36 years), in place of the one for men in general (1.0 year); the choice was made after seeing the misfit in PrEPX and Health in Men.
    - The share of infections with symptoms (v0.23) is derived from the symptomatic share of clinic diagnoses in one city (Kent 2005), with an assumed screening interval for clinic attendees; the MSM value for urethral chlamydia (0.44) is nearly three times the general-population one.
    - Swab coverage of routine tests (v0.23) has one measurement, an internet survey of 2017; the 2006 and 2026 values are assumed. It applies to MSM only. With it the model reproduces self-reported diagnoses in NHBS and gives men who test more rectal and throat infection than men who do not, where NHBS 2017 found slightly less: who tests, by partner count, is assumed.
    - Lasting infections (v0.19): the years an infection stays in prevalence are ratios of national prevalence and incidence estimates, and for HSV-2 the incidence estimate is itself modelled from the same survey. The share of diagnosed HIV that is unsuppressed in 2006 is assumed. HIV among heterosexual people and hepatitis B everywhere are not solved: every type gets the survey prevalence. Population vaccine protection is averaged over birth cohorts from rows that describe a 25-year-old.

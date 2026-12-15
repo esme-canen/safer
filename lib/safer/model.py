@@ -598,7 +598,7 @@ class Model:
         """Expected untreated days per infection, averaged over the exposure sites the infection
         may be at (weights `site_share`; default: the host's genital site). Natural history and
         test sensitivity are looked up by site through the `act` key (the site's first act);
-        `pool` is the scenario's pool, for the share symptomatic (see `_natural_history_at`)."""
+        `pool` is the scenario's pool, for the share symptomatic and the duration (see `_natural_history_at`)."""
         if pathogen not in CURABLE:
             return np.zeros(self.opt.n_draws)
         if not site_share:
@@ -612,8 +612,9 @@ class Model:
 
     def _natural_history_at(self, pathogen, era, host, site, pool="all"):
         """(duration days, p_symptomatic, days to treatment, test sensitivity) at an exposure site.
-        The share symptomatic may be keyed by pool (v0.23: urethral chlamydia among MSM, measured
-        in MSM clinics, is far more often symptomatic than the general-population value)."""
+        The share symptomatic and the duration may be keyed by pool: urethral chlamydia among MSM
+        is far more often symptomatic than the general-population value (v0.23, MSM clinics) and
+        is given the duration measured among MSM at the rectum (v0.30)."""
         g = self.draws.get
         act = self.cfg["exposure_sites"][site][0]
         if pathogen in ("chlamydia", "gonorrhea"):
@@ -622,7 +623,7 @@ class Model:
             sens = g("syphilis_test_sensitivity", pathogen)
         else:
             sens = g("trich_test_sensitivity", pathogen, era)
-        return (g("untreated_duration_years", pathogen, host=host, act=act) * 365.0,
+        return (g("untreated_duration_years", pathogen, population=pool, host=host, act=act) * 365.0,
                 g("p_symptomatic", pathogen, population=pool, host=host, act=act), g("days_to_treatment_if_symptomatic"), sens)
 
     def _untreated_days_at(self, pathogen, era, host, interval, site, pool="all"):
