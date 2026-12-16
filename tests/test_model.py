@@ -45,7 +45,9 @@ def test_cell_runs_and_shared_caches(ds):
     assert not np.array_equal(other.metrics(some[0], 5)["qaly"], full.metrics(some[0], 5)["qaly"])
     e3 = Model(ds, Options(n_draws=500)).condom_act_effectiveness("gonorrhea", "vaginal_receptive")
     e5 = Model(ds, Options(n_draws=500, acts_median=5)).condom_act_effectiveness("gonorrhea", "vaginal_receptive")
-    assert not np.array_equal(e3, e5)
+    assert np.array_equal(e3, e5)          # converted over the studies' encounters, whatever the model's own are
+    own3, own5 = (Model(ds, Options(n_draws=500, acts_median=n, condom_scale="own_encounters")).condom_act_effectiveness("gonorrhea", "vaginal_receptive") for n in (3, 5))
+    assert not np.array_equal(own3, own5) and not np.array_equal(own3, e3)
     with pytest.raises(ValueError):
         e3[0] = 0
     with pytest.raises(ValueError):
@@ -483,7 +485,10 @@ def test_regression_against_pre_refactor_fixture(ds):
     that is symptomatic: untreated days for those two infections move, per-partner risk does not),
     and at v0.25 (oral PrEP acts on hepatitis B: HBV per-partner risk moves in the six strategies with
     oral PrEP, nothing else), and at v0.30 (urethral chlamydia among MSM takes the duration measured
-    at their other sites: untreated days for chlamydia move in the MSM pool, nothing else).
+    at their other sites: untreated days for chlamydia move in the MSM pool, nothing else), and at v0.31
+    (condom effectiveness: HSV-2 revised to one value for both sexes, and the other infections converted to per
+    act over the encounters of the studies that measured it: per-partner risk moves in the strategies with condoms, and untreated days
+    there by a little, because condoms change the share of infections acquired by oral sex).
     Regenerate it only for a deliberate model or data change, and say so in the commit."""
     import json, pathlib
     fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.25.json"))
@@ -669,7 +674,7 @@ def test_interval_rows_plot():
 
 def test_condom_effectiveness_conversion(ds):
     """Per-person condom effectiveness is converted to the per-act value that reproduces the measured
-    per-partner reduction over the encounter distribution; per-act rows (HSV-2) are unchanged; for a
+    reduction over the encounters of the studies behind it (`condom_study_encounters`); per-act rows (HSV-2) are unchanged; for a
     low per-act pathogen (HIV) the conversion is nearly the identity; for a saturating one
     (gonorrhea) the per-act effectiveness is much higher than the per-person figure."""
     m = Model(ds, Options(n_draws=400))
@@ -678,11 +683,15 @@ def test_condom_effectiveness_conversion(ds):
         e = g("condom_effectiveness", k, act=act)
         eff = m.condom_act_effectiveness(k, act)
         a = g("per_act", k, act=act)
-        f = lambda x: (-np.expm1(np.log1p(-np.clip(x[:, None] * a[:, None], 0, 1 - 1e-12)) * m.n_nodes)) @ m.n_weights
+        n, w = m.encounter_nodes(g("condom_study_encounters", k))
+        f = lambda x: (-np.expm1(np.log1p(-np.clip(x[:, None] * a[:, None], 0, 1 - 1e-12)) * n)) @ w
         np.testing.assert_allclose(f(1 - eff), (1 - e) * f(np.ones_like(e)), rtol=1e-6, atol=1e-9)
-    np.testing.assert_allclose(m.condom_act_effectiveness("hiv", "vaginal_receptive"), g("condom_effectiveness", "hiv", act="vaginal_receptive"), rtol=0.02)
+    np.testing.assert_allclose(m.condom_act_effectiveness("hiv", "vaginal_receptive"), g("condom_effectiveness", "hiv", act="vaginal_receptive"), rtol=0.05)
     assert np.median(m.condom_act_effectiveness("gonorrhea", "vaginal_receptive")) > np.median(g("condom_effectiveness", "gonorrhea")) + 0.15
     np.testing.assert_array_equal(m.condom_act_effectiveness("hsv2", "vaginal_receptive"), g("condom_effectiveness", "hsv2", act="vaginal_receptive"))
+    # over more encounters the same per-person figure implies better condoms: the studies saw more than the model's three
+    own = Model(ds, Options(n_draws=400, condom_scale="own_encounters"))
+    assert np.median(own.condom_act_effectiveness("gonorrhea", "vaginal_receptive")) < np.median(m.condom_act_effectiveness("gonorrhea", "vaginal_receptive"))
     raw = Model(ds, Options(n_draws=400, condom_scale="per_act"))
     np.testing.assert_array_equal(raw.condom_act_effectiveness("gonorrhea", "vaginal_receptive"), g("condom_effectiveness", "gonorrhea"))
 

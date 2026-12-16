@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.30).
+"""Build the Safer STI risk parameter dataset (v0.31).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -705,10 +705,17 @@ P("condom_effectiveness", G, "hiv", "all", "all", "anal_receptive;anal_insertive
   "smith2015_condom_msm;johnson2018_condom_msm",
   "Anal sex, MSM: 70% with consistent vs never use (72.3% receptive; Smith 2015, cohort self-report). Johnson 2018 (four US MSM cohorts, 1993-2003): "
   "91% per HIV-positive partner for receptive anal sex with condoms always used (95% CI 69-101%). Range spans both.")
-P("condom_effectiveness", G, "hsv2", "all", "all", "vaginal_receptive;anal_receptive", "pert", 0.8, 0.96, 0.99, "relative reduction (per act)", "B", "magaret2016",
-  "Per-act, partner with penis -> receptive partner: 96% (95% CI 84-99%), measured male->female, vaginal, in HIV-1/HSV-2-discordant African couples. Applied to receptive anal by extension.")
-P("condom_effectiveness", G, "hsv2", "all", "all", "vaginal_insertive;anal_insertive", "pert", 0.2, 0.65, 0.85, "relative reduction (per act)", "C", "magaret2016;martin2009_hsv",
-  "Per-act, F->M: 65% (95% CI -5 to 88%, marginal significance). Martin 2009 pooled analysis gives lower overall estimates.")
+# HSV-2 (v0.31): one value for both sexes. Until v0.30 it was 0.96 for the receptive partner and 0.65 for the insertive one, both from Magaret 2016.
+P("condom_effectiveness", G, "hsv2", "all", "all", "all", "pert", 0.30, 0.65, 0.90, "relative reduction (per act)", "C",
+  "stanaway2012_hsv_condoms;martin2009_hsv;magaret2016;wald2005_hsv_condoms;corey2004_valacyclovir;gottlieb2004_hsv;gallo2008_hsv",
+  "DERIVED by weighing the studies. Stanaway 2012 compares each person with themselves over time (419 infections in the six datasets of Martin 2009): odds "
+  "of infection rise 3.6% (2.1-5.2) per unprotected act and 0.8% (-1.3 to 3.0) per protected act, about 77% lower per act, with no difference between the "
+  "sexes (P = 0.34 and 0.48). Comparisons between people give less, and are biased towards no effect because condom use goes with riskier partners and is "
+  "over-reported: 30% (6-60%) for always vs never in Martin 2009's pooled analysis; about 45% for over 75% vs under 25% of acts in Wald 2005, with no "
+  "adjustment giving women more protection than men (P = 0.39); about 28% in Corey 2004's couples; half the risk with casual partners in Gottlieb 2004 "
+  "(no sex difference, P = 0.98); 0.8 (0.2-2.3) for consistent vs inconsistent use in Gallo 2008. Magaret 2016 alone measures per act: women 96% (84-99%), men 65% (-5 to 88%), but "
+  "the women's figure rests on 14 infections and few unprotected acts (about 3% of those reported). Mode: Magaret's value for men, between the within-person and the between-person estimates; "
+  "the range spans the pooled analysis and the top of the per-act estimates.", basis="derived")
 
 # Gonorrhea and chlamydia (v0.18): the model reads these rows as a risk reduction per partner, so they are now on the
 # risk-ratio scale. Until v0.17 both were 1 - Warner 2004's odds ratio (0.58), which overstates it at a 43% baseline.
@@ -732,6 +739,17 @@ P("condom_effectiveness", G, "hpv_other", "all", "all", "all", "pert", 0.4, 0.7,
   "Hazard ratio 0.3 (95% CI 0.1-0.6) for incident genital HPV when partners used condoms for 100% vs under 5% of acts (one cohort of 82 university women); "
   "measured for any HPV type, so it applies to these types too.")
 P("condom_effectiveness", G, "hbv", "all", "all", "all", "pert", 0.5, 0.8, 0.95, "relative reduction (per person: consistent use vs none)", "X", "", "Extrapolated from heterosexual HIV condom effectiveness (Weller & Davis ~80%), both being fluid-borne; no direct HBV condom estimate.")
+
+# Encounters behind the per-person condom rows (v0.31): the model converts each to a per-act value over this many acts (Model.condom_act_effectiveness).
+_CSE = "sexual encounters over the period the condom effect was measured (median; the spread is the acts_per_partnership row's)"
+P("condom_study_encounters", G, "gonorrhea;chlamydia", "all", "all", "all", "pert", 6, 10, 18, _CSE, "B", "warner2008;warner2004;noell2001",
+  "Project RESPECT participants had a median of 10 acts (range 1-440) in the three months behind each visit (Warner 2008); Warner 2004, in the same "
+  "trial: 209 of the 429 people with a known exposure had more than 10 unprotected acts; homeless young people had a median of 10 in three months (Noell 2001). Range assumed.")
+P("condom_study_encounters", G, "hpv9v;hpv_other", "all", "all", "all", "pert", 15, 26, 45, _CSE, "B", "winer2006",
+  "Median 26 acts (quartiles 8 and 51) in the eight months before each visit. Range assumed.")
+P("condom_study_encounters", G, "hiv;hbv;syphilis;trichomoniasis", "all", "all", "all", "pert", 5, 10, 30, _CSE, "X", "", basis="assumed",
+  notes="Assumed to be as for gonorrhea and chlamydia: the reviews behind these rows pool studies of many designs. It matters for syphilis and trichomoniasis and somewhat "
+        "for HIV by receptive anal sex; for vaginal HIV and hepatitis B the risk per act is too low to saturate over this many acts.")
 
 # Realistic condom use probability per act with a new partner (strategy 'condoms_realistic')
 P("condom_use_prob_realistic", G, "all", "1996", "all", "vaginal", "pert", 0.3, 0.45, 0.65, "probability per act", "C", "bankole1999",
@@ -1232,7 +1250,7 @@ P("encounter_budget_per_year", G, "all", "all", "all", "all", "pert", 80.9, 86.6
   "althaus2015_sex_acts",
   "Natsal-2 (Britain 2000, n = 2,824 heterosexual adults): sex acts in the last 4 weeks = 6.64 (6.20-7.09) + 0.17 (0.01-0.33) x new "
   "partners in the last year (Althaus 2015, linear model); 6.64 x 365.25 / 28 = 86.6 a year. Used by the heterosexual system: "
-  "encounters with each new partner = this / (partners a year) + encounters_per_new_partner. Same encounter definition as "
+  "the year's encounters (this + encounters_per_new_partner x partners) are spread over the partnerships counted, partners^gamma (v0.31). Same encounter definition as "
   "acts_per_partnership (each encounter includes the profile's main act).")
 P("encounters_per_new_partner", G, "all", "all", "all", "all", "pert", 0.13, 2.2, 4.3, "sexual encounters per new partner", "B",
   "althaus2015_sex_acts", "Natsal-2: 0.17 (0.01-0.33) more acts in 4 weeks per new partner in the year, x 365.25 / 28 (Althaus 2015).")
@@ -1267,21 +1285,23 @@ for cls, lo, mo, hi in [("p0_1", 0.5, 0.62, 0.75), ("p2", 0.1, 0.16, 0.22), ("p3
             "since women in the WSW system are those who have had a female partner.")
 
 # Movement between activity classes (v0.29). Used by the systems with `class_turnover: true` in network.yaml (heterosexual, WSW).
-P("activity_class_turnover_per_year", G, "all", "all", "all", "all", "pert", 0.5, 1.0, 2.0, "changes of activity class per person per year", "X",
-  "althaus2015_sex_acts",
-  "Assumed, following Althaus 2015: in that model of chlamydia by number of new heterosexual partners (the source of the sex-act budget) "
-  "people change their sexual activity after one year on average and are redistributed over the classes in proportion to class size; the "
-  "rate is that paper's assumption, not an estimate, and the range here is a guess. People who change class take their infections with "
-  "them, so an infection that outlasts the behaviour that led to it is found among people who now have few partners. It trades off "
-  "against partner_exposure_elasticity: the surveys fit about equally well with less movement and a lower exponent (network appendix §A2).",
-  basis="assumed")
+P("activity_class_turnover_per_year", G, "all", "all", "all", "all", "pert", 0.3, 0.5, 0.8, "changes of activity class per person per year", "C",
+  "humblet2003_core;althaus2015_sex_acts",
+  "DERIVED (v0.31) from the Dunedin birth cohort (Humblet 2003): of people with five or more partners in the past year, 7 of 29 women and 13 of 42 men still "
+  "had that many three years later (ages 18 to 21), and 5 of 32 women and 16 of 66 men five years later (21 to 26). If people leave their class at a rate mu "
+  "and rejoin one in proportion to class size, the share still there after t years is w + (1 - w) exp(-mu t), with w the share of everyone in the group: "
+  "the four give 0.56, 0.54, 0.44 and 0.40 a year, together 0.48 (95% 0.38-0.67). The range is wider because it is one cohort of young New Zealanders, followed "
+  "over ages at which sexual behaviour changes most, and because a count in one year is a noisy measure of someone's habit, which makes movement look faster. "
+  "Before v0.31 the rate was 1 (0.5-2), the assumption of Althaus 2015's model. Humblet cites a Norwegian estimate of 0.12 a year for leaving the group (Stigum), not read. "
+  "People who change class take their infections with them. The rate trades off against partner_exposure_elasticity in the surveys (network appendix, section A2).",
+  basis="derived")
 P("mixing_assortativity", G, "all", "all", "all", "all", "pert", 0.0, 0.25, 0.7, "share of partnerships formed within one's own activity class", "X", "",
   "Assumed. 0 = proportionate mixing (partners drawn in proportion to the partnerships each class offers); 1 = people only meet their own "
   "activity class. Egocentric surveys cannot measure it (ARTnet: 'unobserved'); contact-tracing studies suggest some like-with-like mixing, "
   "and models fitted to STI data often sit near proportionate.", basis="assumed")
 
 # Exposure elasticity: one per population, fitted with that population's structures in the model (v0.28), and refitted in v0.29 with
-# movement between classes (heterosexual, WSW) and with PrEPX's outcome counted per visit (MSM).
+# movement between classes (heterosexual, WSW; refitted again in v0.31) and with PrEPX's outcome counted per visit (MSM).
 # The row for `all` serves the systems whose classes count every partner in the year (heterosexual, WSW).
 P("partner_exposure_elasticity", G, "all", "all", "msm", "all", "pert", 0.1, 0.3, 0.5, "exponent gamma", "C", "traeger2019_prepx",
   "DERIVED by fitting the network model to PrEPX: the exposure of a man with N one-time partners a year is N^gamma encounters (one encounter "
@@ -1289,18 +1309,18 @@ P("partner_exposure_elasticity", G, "all", "all", "msm", "all", "pert", 0.1, 0.3
   "time-to-event analysis, so the model's counterpart is the chance of a visit with one diagnosis or more (v0.29; before, the ratio of "
   "summed diagnosis rates, which gave 0.22, 0.1-0.4). The four hazard ratios for casual anal partners in 6 months give gamma 0.29 (95% 0.10-0.55; "
   "uniform prior on 0.05-1; 0.30, 0.10-0.50 before v0.30 shortened urethral chlamydia among MSM, and the row keeps that range); with gamma = 1 the model predicts about a 10-fold ratio for >50 vs 1-5 partners (22-fold as a ratio of "
-  "diagnosis rates) where PrEPX observed 2.47. Not fitted: the Health in Men incidence gradient, which is flatter than the model at every gamma scanned (0.05 and up). It is a "
+  "diagnosis rates) where PrEPX observed 2.47. Not fitted: the Health in Men incidence gradient, which is flatter than the model at every gamma scanned (0.05 and up). Nor the hazard ratios by number of partners in EXPLORE (v0.31): HIV prefers 0.57 (0.30-0.85), HSV-2 0.16 (0.05-0.40). It is a "
   "cross-sectional pattern between people, not the effect of one person adding partners. The network appendix repeats the fit (§A2).",
   basis="derived")
-P("partner_exposure_elasticity", G, "all", "all", "all", "all", "pert", 0.5, 0.65, 0.9, "exponent gamma", "C", "torrone2014_ct_nhanes;sonnenberg2013_natsal3",
-  "DERIVED by fitting the network model, with a year's encounters spread over the year's partners (encounter_budget_per_year) and people "
-  "changing activity class (activity_class_turnover_per_year, v0.29), to the ratio of chlamydia prevalence between partner bands in NHANES "
-  "2007-2012 and Natsal-3: gamma 0.67 (95% 0.50-0.90; uniform prior on 0.05-1). Without movement between classes the same fit gave 0.43 "
-  "(0.35-0.55): the two trade off, and the surveys cannot tell them apart. Not fitted: Natsal-3 high-risk HPV among women (prefers 0.86, "
-  "0.60-1.00) and the ratios of chlamydia incidence by new partners reported in two cohorts of young women (walker2012_ct_incidence, "
-  "aghaizu2014_ct_incidence: 0.63, 0.45-0.85). Used for "
+P("partner_exposure_elasticity", G, "all", "all", "all", "all", "pert", 0.35, 0.5, 0.7, "exponent gamma", "C", "torrone2014_ct_nhanes;sonnenberg2013_natsal3",
+  "DERIVED by fitting the network model, with a year's encounters spread over the partnerships counted (encounter_budget_per_year) and people "
+  "changing activity class at the rate measured in the Dunedin cohort (activity_class_turnover_per_year), to the ratio of chlamydia prevalence "
+  "between partner bands in NHANES 2007-2012 and Natsal-3: gamma 0.50 (95% 0.35-0.65; uniform prior on 0.05-1). Until v0.30 the movement rate was an assumed 1 a year and "
+  "the same fit gave 0.67: the two trade off, and the surveys cannot tell them apart. Not fitted: Natsal-3 high-risk HPV among women (prefers 0.72, "
+  "0.50-0.95), chlamydia incidence by new partners reported in two cohorts of young women (walker2012_ct_incidence, "
+  "aghaizu2014_ct_incidence: 0.58, 0.35-0.85), and HSV-2 by lifetime partners in NHANES 2005-08 (0.7 or more). Used for "
   "heterosexual people and, by assumption, for WSW. The heterosexual classes' new partners a year are themselves assumed "
-  "(new_partners_per_year_*), and gamma partly corrects for that. The network appendix repeats the fit (§A2).", basis="derived")
+  "(new_partners_per_year_*), and gamma partly corrects for that. The network appendix repeats the fit (section A2).", basis="derived")
 
 # Behaviour by activity class. Shares are population averages; screening_class_or tilts them towards the more active classes.
 P("screened_share", G, "all", "2026", "msm", "all", "pert", 0.38, 0.475, 0.57, "share screening at least yearly", "C", "amis2019",
@@ -1533,6 +1553,27 @@ T("aghaizu2014", "incidence_ratio", "chlamydia", "genital", 5.4, 2.4, 12.0, band
   notes="Relative risk of incident chlamydia, a new partner during 12 months of follow-up vs none: 35 of 435 vs 7 of 471 women positive at one "
         "repeat test a median of 16 months after recruitment (Table 2). Female students in London, 2004-06, aged 16-27.")
 
+# NHANES 2005-08 (Xu 2010, Table): HSV-2 seroprevalence by lifetime sex partners, ages 14-49, people who have had sex (v0.31).
+_X = "HSV-2 seroprevalence, NHANES 2005-08, ages 14-49, by number of lifetime sex partners, among people who had ever had sex (Table).{x}"
+for sex, vals in [("f", [((1, 1), 5.4, 3.3, 8.8), ((2, 4), 18.8, 16.3, 21.5), ((5, 9), 21.8, 17.6, 26.7), ((10, ""), 37.1, 33.6, 40.8)]),
+                  ("m", [((1, 1), 1.7, 0.7, 4.2), ((2, 4), 7.3, 5.3, 9.8), ((5, 9), 10.1, 7.6, 13.4), ((10, ""), 19.1, 15.2, 23.6)])]:
+    for band, v, lo, hi in vals:
+        T("nhanes_2005_2008", "lifetime_prevalence_pct", "hsv2", "any", v, lo, hi, band=band, sex=sex, source="xu_mmwr_2010",
+          notes=_X.format(x=" Relative standard error above 30%." if v == 1.7 else ""))
+
+# EXPLORE (six US cities, 1999-2003): 4,295 HIV-negative MSM seen every six months (v0.31). HIV: Koblin 2006, Table 1; HSV-2: Brown 2006, Table 1.
+_K, _B = "koblin2006_explore", "brown2006_explore"
+for band, v, lo, hi, n in [((2, 3), 1.58, 0.89, 2.81, 19), ((4, 9), 2.84, 1.72, 4.69, 73), ((10, ""), 5.23, 3.26, 8.40, 162)]:
+    T("explore", "incidence_ratio", "hiv", "any", v, lo, hi, band=band, recall=6, source=_K,
+      notes=f"Unadjusted hazard ratio for HIV infection vs none or one male partner in the last six months (5 infections); {n} infections (counts by partner number at baseline). "
+            "Partners of any kind, main partners included. Adjusted for drug use, unprotected sex by partner's status and others: 1.58 for four to nine, 1.81 for ten or more.")
+T("explore", "incidence_ratio", "hsv2", "any", 1.7, 1.3, 2.4, band=(6, ""), recall=6, source=_B,
+  notes="Unadjusted hazard ratio for HSV-2 infection, six or more male partners in the last six months vs five or fewer: 94 infections in 4,077 person-years vs 66 in 4,658. Adjusted: 1.5 (1.1-2.1).")
+T("explore", "incidence_per_100py", "hiv", "any", 2.1, 1.9, 2.4, source=_K, notes="Overall incidence. Men in a monogamous relationship of two years or more with an HIV-negative man were excluded.")
+T("explore", "incidence_per_100py", "hsv2", "any", 1.9, 1.6, 2.2, source=_B, notes="Overall incidence among the men HSV-2 seronegative at enrolment (20.3% were seropositive). 167 infections.")
+for band, n in [((0, 1), 324), ((2, 3), 714), ((4, 9), 1329), ((10, ""), 1743)]:
+    T("explore", "cohort_share", "", "", round(100 * n / 4110, 1), band=band, recall=6, source=_K, notes=f"Share of men at baseline with this many male partners in the last six months: {n} of 4,110 (Table 1).")
+
 # Natsal-3, Table 4: high-risk HPV in urine by partners in the past year (v0.19).
 for sex, vals in [("f", [((0, 1), 12.1, 10.6, 13.7), ((2, 2), 26.1, 20.3, 32.9), ((3, ""), 41.2, 35.1, 47.7)]),
                   ("m", [((0, 1), 8.0, 6.1, 10.5), ((2, 2), 8.3, 5.2, 13.0), ((3, ""), 11.1, 7.6, 15.9)])]:
@@ -1744,6 +1785,16 @@ SOURCES = [
     # v0.29: heterosexual cohorts with chlamydia incidence by new partners (validation targets), the first incidence data for that system
     ("walker2012_ct_incidence", "Walker J, Tabrizi SN, Fairley CK, et al. Chlamydia trachomatis incidence and re-infection among young women - behavioural and microbiological characteristics. PLoS One 2012;7(5):e37778.", "https://doi.org/10.1371/journal.pone.0037778"),
     ("aghaizu2014_ct_incidence", "Aghaizu A, Reid F, Kerry S, et al. Frequency and risk factors for incident and redetected Chlamydia trachomatis infection in sexually active, young, multi-ethnic women: a community based cohort study. Sex Transm Infect 2014;90:524-8.", "https://doi.org/10.1136/sextrans-2014-051607"),
+    # v0.31: condoms against HSV-2, incidence of HIV and HSV-2 among MSM by partner count, and how long people stay in a high-activity group
+    ("stanaway2012_hsv_condoms", "Stanaway JD, Wald A, Martin ET, Gottlieb SL, Magaret AS. Case-crossover analysis of condom use and herpes simplex virus type 2 acquisition. Sex Transm Dis 2012;39(5):388-93.", "https://pubmed.ncbi.nlm.nih.gov/22504606/"),
+    ("wald2005_hsv_condoms", "Wald A, Langenberg AG, Krantz E, et al. The relationship between condom use and herpes simplex virus acquisition. Ann Intern Med 2005;143(10):707-13.", "https://doi.org/10.7326/0003-4819-143-10-200511150-00007"),
+    ("gallo2008_hsv", "Gallo MF, Warner L, Macaluso M, et al. Risk factors for incident herpes simplex type 2 virus infection among women attending a sexually transmitted disease clinic. Sex Transm Dis 2008;35(7):679-85.", "https://doi.org/10.1097/OLQ.0b013e31816fcaf8"),
+    ("corey2004_valacyclovir", "Corey L, Wald A, Patel R, et al. Once-daily valacyclovir to reduce the risk of transmission of genital herpes. N Engl J Med 2004;350(1):11-20.", "https://doi.org/10.1056/NEJMoa035144"),
+    ("gottlieb2004_hsv", "Gottlieb SL, Douglas JM, Foster M, et al. Incidence of herpes simplex virus type 2 infection in 5 sexually transmitted disease (STD) clinics and the effect of HIV/STD risk-reduction counseling. J Infect Dis 2004;190(6):1059-67.", "https://doi.org/10.1086/423323"),
+    ("noell2001", "Noell J, Rohde P, Ochs L, et al. Incidence and prevalence of chlamydia, herpes, and viral hepatitis in a homeless adolescent population. Sex Transm Dis 2001;28(1):4-10.", "https://doi.org/10.1097/00007435-200101000-00003"),
+    ("koblin2006_explore", "Koblin BA, Husnik MJ, Colfax G, et al. Risk factors for HIV infection among men who have sex with men. AIDS 2006;20(5):731-9.", "https://pubmed.ncbi.nlm.nih.gov/16514304/"),
+    ("brown2006_explore", "Brown EL, Wald A, Hughes JP, et al. High risk of human immunodeficiency virus in men who have sex with men with herpes simplex virus type 2 in the EXPLORE study. Am J Epidemiol 2006;164(8):733-41.", "https://doi.org/10.1093/aje/kwj270"),
+    ("humblet2003_core", "Humblet O, Paul C, Dickson N. Core group evolution over time: high-risk sexual behavior in a birth cohort between sexual debut and age 26. Sex Transm Dis 2003;30(11):818-24.", "https://doi.org/10.1097/01.OLQ.0000097102.42149.11"),
 ]
 
 

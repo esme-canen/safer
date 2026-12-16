@@ -89,7 +89,9 @@ class Options:
     quad_nodes: int = 24
     era_coupling: str = "comonotonic"    # rows that differ only by era share a quantile; or "independent"
     acts_median: float | None = None     # override the acts_per_partnership median (between_partner mode)
-    condom_scale: str = "convert"        # convert per-person condom effectiveness to per act; or "per_act" (reference: use rows as per act)
+    condom_scale: str = "convert"        # convert per-person condom effectiveness to per act over the encounters of the studies that
+                                         # measured it; "own_encounters": over this model's encounters per partner (before v0.31);
+                                         # "per_act": use the rows as per act (reference)
     vaccines: str = "per_person"         # or "per_act" (reference-model behaviour)
     hpv_prior_exposure: bool = False     # True: discount HPV VE by 9v-type risk acquired before vaccination
     pathogens: tuple | None = None       # restrict to these pathogens (e.g. the reference model's eight)
@@ -100,7 +102,7 @@ class Options:
     def __post_init__(self):
         allowed = {"acts": ("between_partner", "uncertainty"), "era_coupling": ("independent", "comonotonic"),
                    "vaccines": ("per_person", "per_act"), "status_disclosure": ("by_strategy", "always"),
-                   "condom_scale": ("convert", "per_act")}
+                   "condom_scale": ("convert", "own_encounters", "per_act")}
         for name, values in allowed.items():
             if getattr(self, name) not in values:
                 raise ValueError(f"Options.{name} must be one of {values}, got {getattr(self, name)!r}")
@@ -366,11 +368,14 @@ class Model:
         of it away for pathogens whose per-act risk saturates (gonorrhea at ~50% per act is
         transmitted by an infected partner ~90% of the time within a few encounters whatever each
         act's reduction). So, by default, the per-person reduction e is converted to the per-act
-        effectiveness that reproduces it over this model's encounter distribution for that act:
+        effectiveness that reproduces it over the encounters the studies' couples had
+        (`condom_study_encounters`, v0.31):
         solve  E_n[1 - (1 - x a)^n] = (1 - e) E_n[1 - (1 - a)^n]  for x = 1 - eff_act, per draw,
         where a is the act's unprotected per-act risk. For small a this gives eff_act = e; for
-        saturating a it gives a much higher per-act effectiveness. Rows measured per act
-        (HSV-2) are used as they are. Options(condom_scale="per_act") disables the conversion."""
+        saturating a it gives a much higher per-act effectiveness. The result is a property of
+        condoms, so it does not depend on how many encounters the model's own partnerships have.
+        Rows measured per act (HSV-2) are used as they are. Options(condom_scale="own_encounters")
+        converts over this model's encounters per partner instead, and "per_act" not at all."""
         cache = self.__dict__.setdefault("_condom_cache", {})
         key = (pathogen, act)
         if key in cache:
@@ -382,9 +387,12 @@ class Model:
             cache[key] = e
             return e
         a = np.clip(g("per_act", pathogen, act=act), 0, 1 - 1e-12)[:, None]          # (D, 1)
-        n, w = self.n_nodes, self.n_weights                                            # (1,K)|(D,1), (K,)|(1,)
+        if self.opt.condom_scale == "own_encounters":
+            n, w = self.n_nodes, self.n_weights                                        # (1,K)|(D,1), (K,)|(1,)
+        else:
+            n, w = self._lognormal_nodes(g("condom_study_encounters", pathogen))       # (D, K), (K,)
         gkey = None
-        if not {"per_act", "condom_effectiveness"} & set(self.draws.overrides):
+        if not {"per_act", "condom_effectiveness", "condom_study_encounters"} & set(self.draws.overrides):
             digest = lambda x: hashlib.sha1(np.ascontiguousarray(x).tobytes() + str(x.shape).encode()).hexdigest()
             gkey = (self.draws._cache_key(i), self.draws._cache_key(self.ds.match("per_act", pathogen, act=act)),
                     digest(n), digest(w))
@@ -551,6 +559,11 @@ class Model:
         number of encounters with a new partner depends on how many partners the two people have."""
         if self.opt.acts != "between_partner":
             raise ValueError("encounter_nodes needs Options(acts='between_partner')")
+        return self._lognormal_nodes(median)
+
+    def _lognormal_nodes(self, median) -> tuple[np.ndarray, np.ndarray]:
+        """(D, K) encounter counts and (K,) weights: lognormal with this median and the spread of the
+        `acts_per_partnership` row, floored at Options.min_acts."""
         _, sigma = lognormal_params(self.ds.rows[self.ds.match("acts_per_partnership")])
         x, w = np.polynomial.hermite.hermgauss(self.opt.quad_nodes)
         med = np.broadcast_to(np.asarray(median, float), (self.opt.n_draws,))

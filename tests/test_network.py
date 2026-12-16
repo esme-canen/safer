@@ -277,7 +277,10 @@ def test_sex_act_budget_and_ongoing_partners(ds):
             # MSM: a one-time partner is one encounter; heterosexual: the busier of two people sets the number
             assert msm.st.enc_fixed == 1 and msm.st.enc is None
             enc = het.st.enc["women"]
-            assert (np.diff(enc, axis=0) < 0).all() and np.allclose(het._pair_median("women", ("class", 0), 4), np.minimum(enc[0], het.st.enc["men"][4]))
+            # nobody's sex is lost or gained as partners are added: exposure x encounters is the year's encounters
+            d1, d2 = het.st.budget
+            assert all(np.allclose(het.st.encounters(x) * het.st.curve(x), d1 + d2 * x) for x in (0.2, 1, 5, 40))
+            assert (np.diff(np.median(enc, axis=1)) < 0).all() and np.allclose(het._pair_median("women", ("class", 0), 4), np.minimum(enc[0], het.st.enc["men"][4]))
         if kw["ongoing"]:
             # MSM only. Ongoing partners add risk, a larger share of it (in the median) for men with few new
             # partners, though the most active men hold more of them
@@ -376,10 +379,13 @@ def test_validation_tables_cover_every_target(ds, nw):
     for cohort, c in nw.net["cohorts"].items():
         v = nw.solve(c["system"], c["era"]).validate(cohort)
         n = sum(1 for t in ds.targets if t["cohort"] == cohort and t["measure"] != "cohort_share")
-        assert (v.measure != "prevalence_ratio").sum() == n
-        # each prevalence band after the first also gives a ratio to the first
-        prev = v[v.measure == "prevalence_pct"]
-        assert (v.measure == "prevalence_ratio").sum() == len(prev) - prev.groupby(["pathogen", "sex"]).ngroups
+        assert (~v.measure.isin(["prevalence_ratio", "lifetime_prevalence_ratio"])).sum() == n
+        # each prevalence band but the reference also gives a ratio to the reference
+        for level, ratio in (("prevalence_pct", "prevalence_ratio"), ("lifetime_prevalence_pct", "lifetime_prevalence_ratio")):
+            prev = v[v.measure == level]
+            assert (v.measure == ratio).sum() == len(prev) - prev.groupby(["pathogen", "sex"]).ngroups
+            if "prevalence_reference" in c and len(prev):
+                assert v[v.measure == ratio].band.str.endswith("vs " + c["prevalence_reference"]).all()
         modelled = v[v.draws.notna()]
         assert all(np.isfinite(d).all() and (d >= 0).all() for d in modelled.draws)
     w, ess = gradient_weights(nw.solve("msm", "2016").validate("prepx"))

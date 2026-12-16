@@ -94,7 +94,7 @@ for i, (prof, pool) in enumerate(SCENARIOS, 1):
 md(r'''
 The log axis hides how much each strategy does: a fivefold cut is a short hop. Figures A2.7–A2.12 show the same strategies as **remaining risk**: each strategy's risk as a share of no prevention in the same era and pool (paired ratio, median and 90% interval), on a linear axis. 0% means the infection is eliminated, 100% (the vertical line) means no effect, and values above 100% mean the strategy carries more risk than the baseline, which has age-cohort vaccination. Both sides of each ratio are in the same era, so changes in the partner pool do not enter.
 
-Against no prevention in the same era, perfect condom use alone (the 1996 ideal) cuts HIV risk by 64–72%, HSV-2 by about 90% for receptive partners and about 50% for insertive ones, hepatitis B by about 70% (heterosexual pools), trichomoniasis by about 50%, chlamydia and HPV by about 35–50%, and gonorrhea and syphilis by only 5–26%, because most of their risk comes through oral sex. DoxyPEP does the most against chlamydia and syphilis, PrEP against HIV (and, for people the vaccine does not protect, hepatitis B), and the vaccines against hepatitis B and the vaccine types of HPV.
+Against no prevention in the same era, perfect condom use alone (the 1996 ideal) cuts HIV risk by 65–74%, HSV-2 by about 65% for receptive partners and 55% for insertive ones, hepatitis B by 68–76% and trichomoniasis by 70% (heterosexual pools), HPV by 50–70%, chlamydia by 43–52%, and gonorrhea and syphilis by only 7–36%, because much of their risk comes through oral sex. DoxyPEP does the most against chlamydia and syphilis, PrEP against HIV (and, for people the vaccine does not protect, hepatitis B), and the vaccines against hepatitis B and the vaccine types of HPV.
 ''')
 
 code(r'''
@@ -367,7 +367,8 @@ md(r'''
 Table A6.4 gives 2026 biomedical under each choice, and Figure A6.2 the headline QALY comparison.
 
 - **Acts as uncertainty**: the reference model's treatment of `acts_per_partnership`. All partners in a draw share one act count, and there is no one-act floor.
-- **Acts median 2 / 5**: the between-partner distribution of encounters with its median moved from the assumed 3 (grade X) to 2 or 5.
+- **Acts median 2 / 5 / 40**: the between-partner distribution of encounters with its median moved from the assumed 3 (grade X) to 2 or 5, or to 40, about what the network model gives heterosexual people with few partners a year. At 40 the heterosexual comparison moves towards biomedical (0.90 for receptive vaginal sex, 1.20 for insertive) and the MSM one towards the 2016 ideal (1.77 receptive, 1.55 versatile): over many encounters condoms protect less against infections that pass easily, such as chlamydia and HPV, while HIV, whose risk keeps adding up, becomes more of the harm for MSM.
+- **Condom studies read at this model's encounters**: condom effectiveness is measured per person, over months of sex with the same partners, and has to be turned into a value per act. By default that uses the encounters people had in the condom studies (`condom_study_encounters`); this variant uses the model's own three or so per partner, which makes condoms weaker per act. The heterosexual ratios fall to 0.94 and 1.25 and the MSM ones hardly move.
 - **Independent eras**: the default couples rows that differ only by era (they share a quantile, as if era estimates share their systematic error, e.g. one survey method); this variant draws each era independently, which widens cross-era intervals and pulls P(beats) toward 50%.
 - **Known-positive partners excluded everywhere**: the reference model's treatment, where even the baseline excludes diagnosed HSV-2/HBV partners (Table A6.5 shows what they add). HPV partners are never excluded, by default or here. Most people don't know their HPV status, and knowing it rarely changes who people have sex with, so the HPV undiagnosed fraction is 1. Some people avoid partners with visible genital warts (HPV 6 and 11); that is not modelled.
 - **PrEP on HIV only**: oral PrEP does not act on hepatitis B, as before the model gave it an effect there and as in the reference model. Tenofovir and emtricitabine are both active against hepatitis B, and a PrEP cohort and several HIV treatment cohorts found far fewer new infections on them (dataset row `prep_efficacy_oral_high_adherence`, hbv). The variant shows how much of the headline rests on that evidence.
@@ -380,6 +381,8 @@ structural = {
     "acts as uncertainty": alt_acts,
     "acts median 2": Model(ds, Opts(acts_median=2)).run(cells=HEADLINE),
     "acts median 5": Model(ds, Opts(acts_median=5)).run(cells=HEADLINE),
+    "acts median 40": Model(ds, Opts(acts_median=40)).run(cells=HEADLINE),
+    "condom studies read at this model's encounters": Model(ds, Opts(condom_scale="own_encounters")).run(cells=HEADLINE),
     "independent eras": Model(ds, Opts(era_coupling="independent")).run(cells=HEADLINE),
     "known-positive excluded everywhere": Model(ds, Opts(status_disclosure="always")).run(cells=HEADLINE + picks(("2026", "none"))),
     "PrEP on HIV only": Model(ds, Opts(prep_hbv=False)).run(cells=HEADLINE),

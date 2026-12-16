@@ -134,7 +134,7 @@ class Dataset:
         "oral_acts_fraction": "Share of encounters with oral sex", "p_partnership_includes_anal": "Partnerships with anal sex",
         "p_partnership_includes_oral": "Partnerships with oral sex", "bacterial_test_sensitivity": "Test sensitivity",
         "syphilis_test_sensitivity": "Test sensitivity", "trich_test_sensitivity": "Test sensitivity",
-        "condom_effectiveness": "Condom effectiveness", "condom_use_prob_realistic": "Realistic condom use",
+        "condom_effectiveness": "Condom effectiveness", "condom_study_encounters": "Encounters in the condom studies", "condom_use_prob_realistic": "Realistic condom use",
         "days_to_treatment_if_symptomatic": "Days to treatment if symptomatic",
         "diagnosed_relative_transmission": "Transmission by diagnosed partners", "doxypep_efficacy": "DoxyPEP efficacy",
         "focal_age_at_hpv_vaccination": "Age at HPV vaccination", "hpv_prior_exposure_fraction_le18": "Prior exposure, vaccinated ≤18",
@@ -350,11 +350,14 @@ class Dataset:
             if c.get("hazard_ratio_counts", "visits") != "visits":
                 errors.append(f"network cohort {cname}: hazard_ratio_counts must be `visits` (or absent: diagnosis rates)")
             if any(x["cohort"] == cname and x["measure"] == "incidence_ratio" for x in self.targets) and \
-                    not (isinstance(c.get("ratio_reference"), list) and len(c["ratio_reference"]) == 2 and "behaviour" in c):
-                errors.append(f"network cohort {cname}: incidence_ratio targets need behaviour, side and ratio_reference: [low, high]")
+                    not ("behaviour" in c and all(isinstance(b, list) and len(b) == 2 for b in (
+                        c["ratio_reference"].values() if isinstance(c.get("ratio_reference"), dict) else [c.get("ratio_reference")]))):
+                errors.append(f"network cohort {cname}: incidence_ratio targets need behaviour, side and ratio_reference: [low, high] (or one per infection)")
+            if any(x["cohort"] == cname and x["measure"] == "lifetime_prevalence_pct" for x in self.targets) and "years_active" not in c:
+                errors.append(f"network cohort {cname}: lifetime_prevalence_pct targets need years_active")
         measures = {"incidence_per_100py", "prevalence_pct", "hazard_ratio", "quarterly_share", "cohort_share",
                     "infections_per_100py", "diagnosed_past_year_pct", "local_prevalence_pct",
-                    "population_infections_per_100py", "enrolment_prevalence_pct", "tested_prevalence_ratio", "incidence_ratio"}
+                    "population_infections_per_100py", "enrolment_prevalence_pct", "tested_prevalence_ratio", "incidence_ratio", "lifetime_prevalence_pct"}
         for i, t in enumerate(self.targets):
             tag = f"validation target {i} ({t['cohort']})"
             if t["cohort"] not in net["cohorts"]:
@@ -363,7 +366,7 @@ class Dataset:
                 errors.append(f"{tag}: unknown measure {t['measure']!r}")
             if t["source"].rstrip("+") not in self.sources:
                 errors.append(f"{tag}: unknown source {t['source']!r}")
-            if (t["partners_low"] or t["partners_high"]) and not t["recall_months"]:
+            if (t["partners_low"] or t["partners_high"]) and not t["recall_months"] and t["measure"] != "lifetime_prevalence_pct":
                 errors.append(f"{tag}: a partner band needs recall_months")
         return errors
 

@@ -21,13 +21,14 @@ every type that is consistent with that type's own acquisition rate:
     exposure    c_a = (new partners per year)^gamma: someone with N new partners a year has the
                 exposure of N^gamma new partnerships. gamma = 1 would make every partner add
                 equal exposure; cohorts and surveys show far less (partner_exposure_elasticity:
-                one value for MSM, about 0.22, and one for the other systems, about 0.42).
+                one value for MSM, about 0.3, and one for the other systems, about 0.5).
                 c_a is used both for acquiring and for offering partnerships (rho above).
     partnership what one new partnership is depends on what the system's classes count (v0.28,
                 `new_partner_encounters` in network.yaml). MSM: one-time partners, so one
                 encounter. Heterosexual and WSW: every partner in the year, so a year's encounters
-                are spread over them: a median of encounter_budget_per_year / (own partners a year)
-                + encounters_per_new_partner, the smaller of the two people's.
+                are spread over the partnerships counted: a median of (encounter_budget_per_year
+                + encounters_per_new_partner x N) / N^gamma, the smaller of the two people's, so that
+                someone's exposure times the encounters in each adds up to the year's encounters.
                 `NetOptions(budget=False)`: the strategy model's partnership for everyone.
     acquisition lam[t, x] = kappa * (c_a * E_partner type t' [ 1 - prod_j (1 - pi[t', j] * T[x <- j] ) ]
                                      + ongoing[t, x])
@@ -126,8 +127,8 @@ class NetOptions:
     # counts measure, in network.yaml.
     budget: bool = True                    # encounters with a new partner follow the system's `new_partner_encounters`: a
                                            # number (MSM: one-time partners, one encounter each), or `budget` (a year's
-                                           # encounters spread over that year's partners: encounter_budget_per_year /
-                                           # partners + encounters_per_new_partner, the smaller of the two people's).
+                                           # encounters spread over that year's partnerships, `Structure.encounters`, the
+                                           # smaller of the two people's).
                                            # False (the model before v0.28): the acts_per_partnership row for every partnership
     ongoing: bool = True                   # the system's `ongoing` partnership kinds are held alongside new partners
                                            # (ongoing_partners_<kind>_<class> each, <kind>_partnership_encounters_per_year),
@@ -177,9 +178,13 @@ class Structure:
     turnover: np.ndarray | None = None  # (D,) rate a year at which people change activity class; None: they do not
 
     def encounters(self, partners):
-        """Median encounters with each new partner for someone with this many new partners a year."""
+        """Median encounters in each partnership for someone with this many new partners a year: the year's
+        encounters, d1 + d2 x partners, over the partnerships their exposure is counted as (`curve`,
+        N^gamma). Exposure x encounters is then the year's encounters whatever gamma is (v0.31;
+        before, the year was divided by the partner count N while only N^gamma partnerships counted,
+        so sex was lost as partners were added)."""
         d1, d2 = self.budget
-        return d1 / partners + d2
+        return (d1 + d2 * partners) * self.curve(1.0) / self.curve(partners)
 
     def curve(self, partners):
         """Exposure, in standard partnerships a year, of someone with this many new partners a year
@@ -1224,9 +1229,13 @@ class Equilibrium:
 
     # -------------------------------------------------------- validation against cohorts
     def _band_partners(self, t) -> float:
+        """New partners a year of the person who stands for a partner band: its geometric mean (half the
+        upper end for a band from 0), or `open_band_factor` x the lower end of an open one, per year of
+        the recall period (a lifetime count is spread over the cohort's `years_active`)."""
         lo, hi = float(t["partners_low"]), t["partners_high"]
-        rep = np.sqrt(lo * float(hi)) if hi else lo * self.net["open_band_factor"]
-        return rep * 12.0 / float(t["recall_months"])
+        rep = lo * self.net["open_band_factor"] if not hi else np.sqrt(lo * float(hi)) if lo else float(hi) / 2
+        months = t["recall_months"] or 12 * self.net["cohorts"][t["cohort"]]["years_active"]
+        return rep * 12.0 / float(months)
 
     def reported(self, side, low: int, high: int | None, months: float) -> np.ndarray:
         """(A, D) activity classes of the people on `side` who would report between `low` and `high`
@@ -1288,6 +1297,12 @@ class Equilibrium:
                 sides = {"f": ["women"], "m": ["men"], "both": ["women", "men"]}[t["sex"]]
                 any_of = lambda s: 1 - np.prod([1 - self.population_prevalence(k, s, "genital", cls) for k in ks], axis=0)
                 draws = 100 * np.mean([any_of(s) for s in sides], axis=0)
+            elif t["measure"] == "lifetime_prevalence_pct":
+                # serology by lifetime partners, for a lifelong infection: someone who has had this many partners, evenly over
+                # the years since they became sexually active, at today's prevalence among partners and with no status conversation
+                side, yrs = {"f": "women", "m": "men"}[t["sex"]], c["years_active"]
+                p = self.person(ks[0], side, n, "unscreened", conversation=False, ongoing="population")
+                draws = 100 * (1 - p["immune"]) * -np.expm1(-yrs * p["lam_any"])
             elif t["measure"] == "incidence_per_100py":
                 if band:
                     draws = 100 * diagnosed(ks[0], t["site"], n)
@@ -1327,7 +1342,8 @@ class Equilibrium:
                                                  conversation=False, ongoing="population")["incidence"][x] for a in range(len(st.classes))])   # (A, D)
                 months = float(t["recall_months"])
                 group = lambda lo, hi: (by_class * self.reported(side, int(lo), int(hi) if hi not in ("", None) else None, months)).sum(0)
-                draws = group(t["partners_low"], t["partners_high"]) / group(*c["ratio_reference"])
+                ref_band = c["ratio_reference"]
+                draws = group(t["partners_low"], t["partners_high"]) / group(*(ref_band[ks[0]] if isinstance(ref_band, dict) else ref_band))
             elif t["measure"] == "hazard_ratio":
                 total = lambda m: sum(diagnosed(k, "any", m) for k in ks)
                 if nw.opt.visit_events and c.get("hazard_ratio_counts") == "visits":
@@ -1346,20 +1362,21 @@ class Equilibrium:
                 model=np.nan if draws is None else float(np.median(draws)),
                 model_p05=np.nan if draws is None else float(np.quantile(draws, 0.05)),
                 model_p95=np.nan if draws is None else float(np.quantile(draws, 0.95)), draws=draws))
-        # Prevalence surveys from another country or period: the level depends on that setting's overall
-        # prevalence, so the test is the ratio of each partner band to the lowest one.
+        # Prevalence surveys by number of partners: the level depends on the setting's overall prevalence (for a
+        # lifetime count, also on the years it is spread over), so the test is the ratio of each partner band to
+        # the lowest one, or to the cohort's `prevalence_reference` band.
+        ratio_of = {"prevalence_pct": "prevalence_ratio", "lifetime_prevalence_pct": "lifetime_prevalence_ratio"}
         ref = {}
+        for r in rows:
+            if r["measure"] in ratio_of and (r["band"] == c["prevalence_reference"] if "prevalence_reference" in c else (r["pathogen"], r["sex"]) not in ref):
+                ref[(r["pathogen"], r["sex"])] = r
         for r in list(rows):
-            if r["measure"] != "prevalence_pct":
+            if r["measure"] not in ratio_of or r is ref[(r["pathogen"], r["sex"])]:
                 continue
-            key = (r["pathogen"], r["sex"])
-            if key not in ref:
-                ref[key] = r
-                continue
-            r0 = ref[key]
+            r0 = ref[(r["pathogen"], r["sex"])]
             se = np.hypot(*[(np.log(x["obs_high"]) - np.log(x["obs_low"])) / 3.92 for x in (r, r0)])
             obs, d = r["observed"] / r0["observed"], r["draws"] / r0["draws"]
-            rows.append(dict(r, measure="prevalence_ratio", band=f"{r['band']} vs {r0['band']}", observed=obs, obs_low=obs * np.exp(-1.96 * se),
+            rows.append(dict(r, measure=ratio_of[r["measure"]], band=f"{r['band']} vs {r0['band']}", observed=obs, obs_low=obs * np.exp(-1.96 * se),
                              obs_high=obs * np.exp(1.96 * se), model=float(np.median(d)), model_p05=float(np.quantile(d, 0.05)),
                              model_p95=float(np.quantile(d, 0.95)), draws=d))
         return pd.DataFrame(rows)

@@ -219,3 +219,21 @@ cohorts:
     behaviour: unscreened
     testing_interval_days: null
     ratio_reference: [0, 0]
+  # HSV-2 is lifelong, so a survey's partner count over a lifetime is the one that matters. The model's counterpart of a lifetime count is
+  # someone who had those partners evenly over `years_active` years (assumed: people aged 14-49, some 15 years after first sex on average),
+  # at the prevalence of the time. The level depends on that assumption; the test is each band against `prevalence_reference`, which hardly does.
+  nhanes_2005_2008:
+    label: "NHANES 2005–08, US ages 14–49: HSV-2 antibodies by lifetime partners"
+    system: het
+    era: "2006"
+    years_active: 15
+    prevalence_reference: "2–4"
+  # MSM before PrEP. Partners of every kind are counted, main ones included; the classes count one-time partners.
+  explore:
+    label: "EXPLORE, six US cities 1999–2003: HIV-negative MSM, HIV and HSV-2 infections by number of partners"
+    system: msm
+    side: men
+    era: "2006"
+    behaviour: annual
+    testing_interval_days: 182
+    ratio_reference: {hiv: [0, 1], hsv2: [0, 5]}

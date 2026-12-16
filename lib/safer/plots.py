@@ -414,7 +414,7 @@ def ci_rows(ax, items, log=True, ref=1.0, pct=False, band=None, fontsize=8.5):
     y = np.arange(len(rows))[::-1]
     for yi, (_, ser) in zip(y, rows):
         for j, (d, color, hollow) in enumerate(ser):
-            off = (j - (len(ser) - 1) / 2) * 0.22
+            off = (j - (len(ser) - 1) / 2) * min(0.22, 0.68 / len(ser))     # many dots stay within their own row
             lo, med, hi = _summary(d)
             if log and lo <= 0:
                 ax.plot(floor, yi + off, "<", ms=5, color=color, alpha=0.7); lo = floor
