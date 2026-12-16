@@ -16,7 +16,11 @@ eras: ["2006", "2016", "2026"]
 # HIV and hepatitis B. Each system lists its own `pathogens`; its `site_pathogens` are
 # tracked per anatomic site (an infection in the throat and one in the rectum are
 # separate), the others are one infection per person; its `imported` infections are not
-# sustained by sex within the system, so every type has the survey prevalence.
+# sustained by sex within the system, so every type has the survey prevalence. Its
+# `caught_once` infections (v0.32) are ones a partner can give you only once, because they
+# last for life or leave immunity: exposure to them is the number of distinct partners,
+# not partners^gamma. MSM have none: their classes count one-time partners, and EXPLORE's
+# HSV-2 hazard ratio is far flatter than that rule would make it.
 pathogens: [chlamydia, gonorrhea, syphilis, trichomoniasis, hpv9v, hpv_other, hsv2, hiv, hbv]
 
 # Ages of the modelled population. Vaccine coverage rows describe a 25-year-old of each
@@ -100,6 +104,7 @@ systems:
     pathogens: [chlamydia, gonorrhea, syphilis, trichomoniasis, hpv9v, hpv_other, hsv2, hiv, hbv]
     site_pathogens: [chlamydia, gonorrhea]
     imported: [hiv, hbv]
+    caught_once: [hsv2, hiv, hbv]
     # NSFG counts every partner in the last 12 months, ongoing ones included: a year's encounters (encounter_budget_per_year)
     # are spread over them (v0.28, NetOptions.budget)
     new_partner_encounters: budget
@@ -124,6 +129,7 @@ systems:
     pathogens: [chlamydia, gonorrhea, syphilis, trichomoniasis, hpv9v, hpv_other, hsv2, hiv, hbv]
     site_pathogens: []
     imported: [chlamydia, gonorrhea, syphilis, hiv, hbv]
+    caught_once: [hsv2, hiv, hbv]
     # the classes count every female partner in the last 12 months, as the heterosexual ones do; the heterosexual
     # sex-act budget is assumed to hold (no survey of encounters between women by number of partners was found)
     new_partner_encounters: budget

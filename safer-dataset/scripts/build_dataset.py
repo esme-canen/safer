@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.31).
+"""Build the Safer STI risk parameter dataset (v0.32).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -732,7 +732,10 @@ P("condom_effectiveness", G, "chlamydia", "all", "all", "all", "pert", 0.05, 0.5
   basis="derived")
 P("condom_effectiveness", G, "syphilis", "all", "all", "all", "pert", 0.2, 0.5, 0.8, "relative reduction (per person: consistent use vs none)", "X", "koss2009;holmes2004",
   "Systematic review found reduced risk in most studies, but no pooled estimate was retrieved. Lesions outside the condom are not covered.")
-P("condom_effectiveness", G, "trichomoniasis", "all", "all", "all", "pert", 0.2, 0.5, 0.8, "relative reduction (per person: consistent use vs none)", "X", "holmes2004", "Assumed: reviews report weak evidence of condom protection against trichomoniasis in women (Holmes 2004); no pooled estimate.")
+P("condom_effectiveness", G, "trichomoniasis", "all", "all", "all", "pert", 0.2, 0.5, 0.8, "relative reduction (per person: consistent use vs none)", "C", "crosby2012_condoms;gallo2007_condoms;holmes2004", basis="extrapolated",
+  notes="From estimates for chlamydia, gonorrhea and trichomoniasis together; none is for trichomoniasis alone. Crosby 2012 (US clinics, daily diaries, NAAT; 40 of 81 infections were "
+  "trichomoniasis): odds ratio 0.41 (95% CI 0.19-0.90) for consistent and correct use, 0.75 (0.43-1.30) for consistent use alone, each against everyone else. Gallo 2007 (men, Jamaica; 11 of 68 were "
+  "trichomoniasis): 0.4 (0.2-0.9) for use at every act against none. The mode lies between the two Crosby figures. Until v0.31 the same values were an assumption (Holmes 2004 found the evidence weak).")
 P("condom_effectiveness", G, "hpv9v", "all", "all", "all", "pert", 0.4, 0.7, 0.85, "relative reduction (per person: consistent use vs none)", "C", "winer2006",
   "Hazard ratio 0.3 (95% CI 0.1-0.6) for incident genital HPV when partners used condoms for 100% vs under 5% of acts. One cohort of 82 university women.")
 P("condom_effectiveness", G, "hpv_other", "all", "all", "all", "pert", 0.4, 0.7, 0.85, "relative reduction (per person: consistent use vs none)", "C", "winer2006",
@@ -993,9 +996,17 @@ P("untreated_duration_years", G, "chlamydia", "all", "all", _REC + ";" + _PHX, "
   "direct observation (the rule: observed before derived); with 1.0 y the model gave about 0.6 of the rectal chlamydia incidence in PrEP cohorts.")
 P("untreated_duration_years", G, "syphilis", "all", "all", "all", "pert", 0.25, 0.5, 1.0, "years", "X", "", basis="assumed",
   notes="Assumed: duration of the infectious stages (primary, secondary, early latent with relapse) if untreated, from the natural history of syphilis; no synthesis retrieved. Shared with the prevalence derivation.")
-P("untreated_duration_years", G, "trichomoniasis", "all", "f", "all", "pert", 0.5, 1.0, 3.0, "years", "X", "", basis="assumed",
-  notes="Assumed: untreated infection in women can persist for months to years; no clearance-rate synthesis comparable to chlamydia was found.")
-P("untreated_duration_years", G, "trichomoniasis", "all", "m", "all", "pert", 0.03, 0.1, 0.5, "years", "X", "", "Assumed: trichomoniasis in men often clears within days to weeks, though some infections persist for months.")
+P("untreated_duration_years", G, "trichomoniasis", "all", "f", "all", "pert", 0.4, 0.69, 1.5, "years", "C", "lewis2021_tv;vanderpol2005_tv;hernandez2021_tv", basis="derived",
+  notes="Mode: CDC's estimate of the time to natural clearance, 252 days (quartiles 215-302; Lewis 2021, Table 1), bootstrapped from 37 infections found by weekly "
+  "PCR in US women aged 14-17 (Van Der Pol 2005). In a Colombian cohort about half of 69 infected women had cleared within six months (Hernandez-Buelvas 2021, PCR), "
+  "0.72 y as an exponential mean; its clearance rate, 15 per 100 woman-months, gives 0.56 y. Range ours, wider above: some clearances may be treatment nobody recorded "
+  "(Van Der Pol says so of 10 episodes that ended without any), and clearance seems slower in older women. Bowden & Garnett 2000 (abstract) put it at 3-5 years, "
+  "but as the value their model needed to reach observed prevalence, not as an observation. v0.32 replaces an assumption (0.5 / 1.0 / 3.0).")
+P("untreated_duration_years", G, "trichomoniasis", "all", "m", "all", "pert", 0.05, 0.11, 0.25, "years", "C", "lewis2021_tv;krieger1993_tv;vangerwen2024_tv", basis="derived",
+  notes="DERIVED from untreated men seen again: 5 of 14 had cleared (Krieger 1993, culture, about 2-3 weeks), 11 of 37 (Van Gerwen 2024, NAAT, 8 days on average) and 11 of 16 "
+  "(Schwebke 2011, NAAT, 15-45 days, as Van Gerwen reports it). Together 27 clearances in about 840 man-days (those who cleared counted to the middle of their interval): "
+  "a mean of 31 days, 0.085 y (95% 0.06-0.13). CDC's 2018 model has 52 days, 0.14 y (quartiles 44-61 days; Lewis 2021), from Schwebke's 16 men and the time since they last had sex. "
+  "Mode between the two. One of Krieger's men carried it for four months. Clinic patients, and repeat tests can miss an infection. v0.32 replaces an assumption (0.03 / 0.1 / 0.5).")
 P("p_symptomatic", G, "chlamydia", "all", "m", _URE, "pert", 0.082, 0.158, 0.262, "probability", "C", "chesson2021_cost+", "Urethral. Chesson 2021's model input (Table 1), taken from the models behind CDC's 2018 incidence and prevalence estimates; the studies behind those were not checked.")
 
 
@@ -1035,8 +1046,12 @@ P("p_symptomatic", G, "chlamydia;gonorrhea", "all", "all", _REC, "pert", round(_
   "over-represent symptomless infections; for diagnoses, as opposed to a cross-section, the bias runs the other way. One city.")
 P("p_symptomatic", G, "chlamydia;gonorrhea", "all", "all", _PHX, "pert", 0.02, 0.07, 0.15, "probability", "C", "kent2005_msm_sites;review2016_extragenital",
   "Pharyngeal. Pharyngeal infections are rarely symptomatic (>90% asymptomatic in screening studies).")
-P("p_symptomatic", G, "trichomoniasis", "all", "m", "all", "pert", 0.051, 0.081, 0.224, "probability", "C", "chesson2021_cost+", "Chesson 2021's model input (Table 1), taken from the models behind CDC's 2018 incidence and prevalence estimates; the studies behind those were not checked.")
-P("p_symptomatic", G, "trichomoniasis", "all", "f", "all", "pert", 0.118, 0.192, 0.328, "probability", "C", "chesson2021_cost+", "Chesson 2021's model input (Table 1), taken from the models behind CDC's 2018 incidence and prevalence estimates; the studies behind those were not checked.")
+P("p_symptomatic", G, "trichomoniasis", "all", "m", "all", "pert", 0.051, 0.081, 0.224, "probability", "C", "lewis2021_tv;chesson2021_cost", basis="derived",
+  notes="Not observed: CDC's 2018 model started from an assumed range and fitted the share with symptoms to the number of cases treated (8.1% (quartiles 6.2-11.5%); Lewis 2021, Table 1, one minus the share "
+  "without symptoms). Range from Chesson 2021 (Table 1), which uses the same model.")
+P("p_symptomatic", G, "trichomoniasis", "all", "f", "all", "pert", 0.118, 0.192, 0.328, "probability", "C", "lewis2021_tv;chesson2021_cost;vanderpol2005_tv", basis="derived",
+  notes="Not observed: CDC's 2018 model started from an assumed range and fitted the share with symptoms to the number of cases treated (19.2% (16.2-22.9%); Lewis 2021, Table 1, one minus the share "
+  "without symptoms). Range from Chesson 2021 (Table 1), which uses the same model. Van Der Pol 2005 saw discharge in 29 of 54 infected adolescents at clinic visits, but discharge is common without trichomoniasis too.")
 P("days_to_treatment_if_symptomatic", G, "all", "all", "all", "all", "pert", 3, 10, 30, "days", "X", "", basis="assumed",
   notes="Assumed delay from symptom onset to treatment (care-seeking + testing + treatment). Same in every era.")
 P("p_symptomatic", G, "syphilis", "all", "all", "all", "pert", 0.3, 0.5, 0.7, "probability", "X", "",
@@ -1318,7 +1333,7 @@ P("partner_exposure_elasticity", G, "all", "all", "all", "all", "pert", 0.35, 0.
   "between partner bands in NHANES 2007-2012 and Natsal-3: gamma 0.50 (95% 0.35-0.65; uniform prior on 0.05-1). Until v0.30 the movement rate was an assumed 1 a year and "
   "the same fit gave 0.67: the two trade off, and the surveys cannot tell them apart. Not fitted: Natsal-3 high-risk HPV among women (prefers 0.72, "
   "0.50-0.95), chlamydia incidence by new partners reported in two cohorts of young women (walker2012_ct_incidence, "
-  "aghaizu2014_ct_incidence: 0.58, 0.35-0.85), and HSV-2 by lifetime partners in NHANES 2005-08 (0.7 or more). Used for "
+  "aghaizu2014_ct_incidence: 0.58, 0.35-0.85). Not applied, since v0.32, to infections a partner can give you only once (HSV-2, HIV, hepatitis B; `caught_once` in network.yaml), which count distinct partners (gamma = 1). Used for "
   "heterosexual people and, by assumption, for WSW. The heterosexual classes' new partners a year are themselves assumed "
   "(new_partners_per_year_*), and gamma partly corrects for that. The network appendix repeats the fit (section A2).", basis="derived")
 
@@ -1529,6 +1544,13 @@ for k, sex, v, q25, q75 in [("chlamydia", "f", 4343, 4126, 4570), ("chlamydia", 
     T("cdc_2018", "population_infections_per_100py", k, "genital", round(v / 1000, 2), round((v - half) / 1000, 2), round((v + half) / 1000, 2), sex=sex,
       source="kreisel2021_ctng", notes=f"CDC's modelled estimate: {v:,} new infections per 100,000 (25th-75th percentile {q25:,}-{q75:,}); the interval "
       "here is the 95% range those quartiles imply. Everyone aged 15-39, sexually active or not, men who have sex with men included.")
+# The same for trichomoniasis (Lewis 2021 Table 3, ages 15-24 and 25-39 added; people from Table 1). It rests on the same few clearance data as the model's own durations.
+for sex, (a1, a2), people in [("f", ((520, 411, 644), (1471, 1196, 1773)), 21_025.717 + 33_171.851), ("m", ((568, 411, 771), (1124, 839, 1469)), 22_076.120 + 33_757.505)]:
+    v, iqr = a1[0] + a2[0], math.hypot(a1[2] - a1[1], a2[2] - a2[1])
+    half = 1.96 * iqr / 1.349
+    T("cdc_2018", "population_infections_per_100py", "trichomoniasis", "genital", round(100 * v / people, 2), round(100 * (v - half) / people, 2), round(100 * (v + half) / people, 2), sex=sex,
+      source="lewis2021_tv", notes=f"CDC's modelled estimate: {v:,} thousand new infections in {people / 1000:.1f} million people aged 15-39, two age groups added; the interval is the 95% range their quartiles imply, "
+      "taking the two as independent. Everyone in the age range, sexually active or not.")
 
 # NHANES 2007-2012 (US, ages 14-39, urine NAAT), both sexes, among people who have ever had sex.
 _S = "torrone2014_ct_nhanes"
@@ -1795,6 +1817,14 @@ SOURCES = [
     ("koblin2006_explore", "Koblin BA, Husnik MJ, Colfax G, et al. Risk factors for HIV infection among men who have sex with men. AIDS 2006;20(5):731-9.", "https://pubmed.ncbi.nlm.nih.gov/16514304/"),
     ("brown2006_explore", "Brown EL, Wald A, Hughes JP, et al. High risk of human immunodeficiency virus in men who have sex with men with herpes simplex virus type 2 in the EXPLORE study. Am J Epidemiol 2006;164(8):733-41.", "https://doi.org/10.1093/aje/kwj270"),
     ("humblet2003_core", "Humblet O, Paul C, Dickson N. Core group evolution over time: high-risk sexual behavior in a birth cohort between sexual debut and age 26. Sex Transm Dis 2003;30(11):818-24.", "https://doi.org/10.1097/01.OLQ.0000097102.42149.11"),
+    # v0.32: trichomoniasis: how long it lasts untreated, the share with symptoms, condoms
+    ("lewis2021_tv", "Lewis FMT, Spicknall IH, Flagg EW, Papp JR, Kreisel KM. Incidence and prevalence of Trichomonas vaginalis infection among persons aged 15 to 59 years: United States, 2018. Sex Transm Dis 2021;48(4):232-7.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC10240849"),
+    ("vanderpol2005_tv", "Van Der Pol B, Williams JA, Orr DP, Batteiger BE, Fortenberry JD. Prevalence, incidence, natural history, and response to treatment of Trichomonas vaginalis infection among adolescent women. J Infect Dis 2005;192(12):2039-44.", "https://doi.org/10.1086/498217"),
+    ("hernandez2021_tv", "Hernandez-Buelvas L, Camargo M, Sanchez R, Patarroyo ME, Patarroyo MA. Trichomonas vaginalis follow-up and persistence in Colombian women. Sci Rep 2021;11:22597.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC8604905"),
+    ("krieger1993_tv", "Krieger JN, Verdon M, Siegel N, Holmes KK. Natural history of urogenital trichomoniasis in men. J Urol 1993;149(6):1455-8.", "https://doi.org/10.1016/S0022-5347(17)36414-5"),
+    ("vangerwen2024_tv", "Van Gerwen OT, Aaron KJ, Schroeder J, Kissinger PJ, Muzny CA. Spontaneous resolution of Trichomonas vaginalis infection in men. Sex Transm Infect 2024;100(7):450-3.", "https://doi.org/10.1136/sextrans-2024-056160"),
+    ("crosby2012_condoms", "Crosby RA, Charnigo RA, Weathers C, Caliendo AM, Shrier LA. Condom effectiveness against non-viral sexually transmitted infections: a prospective study using electronic daily diaries. Sex Transm Infect 2012;88(7):484-9.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC3502658"),
+    ("gallo2007_condoms", "Gallo MF, Steiner MJ, Warner L, et al. Self-reported condom use is associated with reduced risk of chlamydia, gonorrhea, and trichomoniasis. Sex Transm Dis 2007;34(10):829-33.", "https://doi.org/10.1097/OLQ.0b013e318073bd71"),
 ]
 
 

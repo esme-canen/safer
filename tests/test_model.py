@@ -488,7 +488,8 @@ def test_regression_against_pre_refactor_fixture(ds):
     at their other sites: untreated days for chlamydia move in the MSM pool, nothing else), and at v0.31
     (condom effectiveness: HSV-2 revised to one value for both sexes, and the other infections converted to per
     act over the encounters of the studies that measured it: per-partner risk moves in the strategies with condoms, and untreated days
-    there by a little, because condoms change the share of infections acquired by oral sex).
+    there by a little, because condoms change the share of infections acquired by oral sex), and at v0.32 (how long trichomoniasis
+    lasts untreated: its untreated days move, per-partner risk does not).
     Regenerate it only for a deliberate model or data change, and say so in the commit."""
     import json, pathlib
     fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.25.json"))

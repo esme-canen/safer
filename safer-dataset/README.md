@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.31)
+# Safer — STI risk parameter dataset (v0.32)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -14,11 +14,11 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 |---|---|
 | `CHANGELOG.md` | What each dataset version changed, newest first |
 | `data/parameters.csv` | 470 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 206 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
+| `data/sources.csv` | 213 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
 | `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
-| `data/network.yaml` | Network model configuration: systems and sides, which infections each system has (by site, or imported), activity classes, behaviour types, validation cohorts (v0.13; all nine infections since v0.19). Since v0.23 each behaviour names the row giving the share of its tests that include rectal and throat swabs (`swabs`), and a system lists the sites this applies to (`partial_swab_sites`: MSM only); since v0.28 what a new partnership is (`new_partner_encounters`) and a system's ongoing partner kinds (`ongoing`); since v0.29 whether people change activity class (`class_turnover`: heterosexual and WSW), and for a cohort how its hazard ratios were counted (`hazard_ratio_counts: visits` for PrEPX) and, for `incidence_ratio` targets, the reference group (`ratio_reference`) |
-| `data/validation_targets.csv` | 109 rows: cohort and survey results, most by number of partners, for the network model's validation (v0.13). Since v0.22 they include a cohort's own baseline prevalence (`local_prevalence_pct`: the model calibrates to it for that cohort), incidence counting every infection (`infections_per_100py`) the share of a survey diagnosed in the past year (`diagnosed_past_year_pct`) and CDC's modelled national incidence (`population_infections_per_100py`: a consistency check, not a test); since v0.23 also prevalence among a cohort's members when they enrolled (`enrolment_prevalence_pct`: context, not a test) and the ratio of prevalence between people tested in the past year and people not (`tested_prevalence_ratio`); since v0.29 the ratio of incidence between groups by new partners reported in a recall window (`incidence_ratio`: two cohorts of young women, chlamydia). Columns: `cohort, measure, pathogen, site, sex, partners_low, partners_high, recall_months, value, low, high, source, notes`. |
+| `data/network.yaml` | Network model configuration: systems and sides, which infections each system has (by site, or imported), activity classes, behaviour types, validation cohorts (v0.13; all nine infections since v0.19). Since v0.23 each behaviour names the row giving the share of its tests that include rectal and throat swabs (`swabs`), and a system lists the sites this applies to (`partial_swab_sites`: MSM only); since v0.28 what a new partnership is (`new_partner_encounters`) and a system's ongoing partner kinds (`ongoing`); since v0.29 whether people change activity class (`class_turnover`: heterosexual and WSW), since v0.32 the infections a partner can give you only once (`caught_once`: HSV-2, HIV and hepatitis B, heterosexual and WSW), for which exposure is the number of distinct partners, and for a cohort how its hazard ratios were counted (`hazard_ratio_counts: visits` for PrEPX) and, for `incidence_ratio` targets, the reference group (`ratio_reference`) |
+| `data/validation_targets.csv` | 111 rows: cohort and survey results, most by number of partners, for the network model's validation (v0.13). Since v0.22 they include a cohort's own baseline prevalence (`local_prevalence_pct`: the model calibrates to it for that cohort), incidence counting every infection (`infections_per_100py`) the share of a survey diagnosed in the past year (`diagnosed_past_year_pct`) and CDC's modelled national incidence (`population_infections_per_100py`: a consistency check, not a test; gonorrhea, chlamydia and, since v0.32, trichomoniasis); since v0.23 also prevalence among a cohort's members when they enrolled (`enrolment_prevalence_pct`: context, not a test) and the ratio of prevalence between people tested in the past year and people not (`tested_prevalence_ratio`); since v0.29 the ratio of incidence between groups by new partners reported in a recall window (`incidence_ratio`: two cohorts of young women, chlamydia). Columns: `cohort, measure, pathogen, site, sex, partners_low, partners_high, recall_months, value, low, high, source, notes`. |
 | `scripts/build_dataset.py` | Source of truth: regenerates the three CSVs. Edit values here, not in the CSVs. |
 | `scripts/fetch_sources.py` | Finds each source's identifiers and an open full text (PubMed Central via NCBI and Europe PMC, open copies listed by OpenAlex or Unpaywall, or the source's own URL for reports and web pages), downloads it to `cache/fulltext/<source_id>.<pdf|xml|html>` (or to `mirror/` for a web-only source) and extracts `cache/fulltext/<source_id>.txt`. `status` reports coverage, `missing` lists what still needs a copy and where to save it, and `path ID` prints a source's text. Open routes only. |
 | `mirror/` | Copies of the web-only sources (no DOI, PMID or PMCID): agency pages, reports and news items, which change or disappear. **Committed**, so a cited page can still be checked later (v0.16). |
@@ -175,22 +175,22 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 45 |
 | B | Surveillance, large cohort, meta-analysis, good model fit | 85 |
-| C | Weak, old, single-site, derived or extrapolated | 150 |
-| X | Our conjecture or a scenario choice | 190 |
+| C | Weak, old, single-site, derived or extrapolated | 153 |
+| X | Our conjecture or a scenario choice | 187 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 125 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 91 |
-| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 98 |
-| assumed | No usable source; our judgment (the note says why) | 117 |
+| measured | Taken directly from a source, possibly with a range we set | 123 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 95 |
+| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 99 |
+| assumed | No usable source; our judgment (the note says why) | 114 |
 | scenario | Project choices (age at vaccination, HIV disclosure) | 2 |
 | definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections, undiagnosed fraction of curable STIs) | 37 |
 
 - Every derived, extrapolated and assumed row has an explanatory note. `reference_model.py` fails validation if one doesn't.
-- 46 rows carry a source ID ending in `+`. These figures came from the earlier research report, or (v0.21, the WSW rows) from an abstract, and were not checked against the full text; verify them before publishing.
+- 44 rows carry a source ID ending in `+`. These figures came from the earlier research report, or (v0.21, the WSW rows) from an abstract, and were not checked against the full text; verify them before publishing.
 - There are no remaining placeholders. HPV and HBV QALYs are now derived (see their notes).
 
 ## Biggest gaps
@@ -207,11 +207,12 @@ The `basis` column says how each value was obtained:
    - 1996 HIV and syphilis values are extrapolated: from the 1997–98 Urban Men's Health Study, and from CDC's estimate that MSM had near-zero syphilis cases in 1998.
    - The pool is MSM in general, not specifically men seeking new partners.
 7. **Oral-route transmission.**
-8. **Non-vaccine high-risk HPV.** Type-specific US prevalence was not retrieved; partner prevalence is derived from the union of disease-associated types minus 9v types. The split of CIN1 and CIN2/3 by type, and of incident infections between 9v and other types, are approximate.
+8. **Trichomoniasis.** How long it lasts untreated is derived since v0.32 from a few small cohorts (37 infections in US adolescents, 69 in Colombian women, 67 untreated men), most of them clinic patients. The share with symptoms comes from a model fitted to treated cases, per-act transmission is assumed, and no condom estimate is for trichomoniasis alone.
+9. **Non-vaccine high-risk HPV.** Type-specific US prevalence was not retrieved; partner prevalence is derived from the union of disease-associated types minus 9v types. The split of CIN1 and CIN2/3 by type, and of incident infections between 9v and other types, are approximate.
 
-9. **Network model inputs** (v0.13).
+10. **Network model inputs** (v0.13).
    - Behaviour by activity class (who screens, who is in quarterly care, who uses doxyPEP) is mostly assumed.
-   - The exposure elasticity is a fitted, cross-sectional pattern with no mechanism behind it: one value for MSM (from PrEPX) and one for heterosexual people (from two surveys' chlamydia ratios), the second also used for WSW (v0.28; the second refitted in v0.31).
+   - The exposure elasticity is a fitted, cross-sectional pattern with no mechanism behind it: one value for MSM (from PrEPX) and one for heterosexual people (from two surveys' chlamydia ratios), the second also used for WSW (v0.28; the second refitted in v0.31). Since v0.32 the second is not applied to HSV-2, HIV and hepatitis B, where each partner counts in full; that rule was chosen after seeing the misfit against herpes by lifetime partners.
    - Movement between activity classes (heterosexual people and WSW): the rate, about once every two years (0.3–0.8 a year), is derived since v0.31 from one birth cohort of young New Zealanders (Humblet 2003), over ages at which sexual behaviour changes most. It trades off against the heterosexual exposure elasticity: the surveys fit about equally well with less movement and a lower exponent. MSM have none: the one study found (Romero-Severson 2015, not a source) has men changing their level of activity about every two years, and it would not change the MSM gradient data, which are incidence against a partner count for the same period.
    - Like-with-like mixing has no data.
    - Heterosexual surveys stop at "five or more" partners, and there is no validation target for heterosexual people with many partners. The two heterosexual incidence cohorts (v0.29: Walker 2012, Aghaizu 2014) are young women, give chlamydia only, and sort people by new partners in three or twelve months (none, one, two or more), with 47 and 42 incident infections.
@@ -226,7 +227,7 @@ The `basis` column says how each value was obtained:
    - Encounters behind the per-person condom estimates (`condom_study_encounters`, v0.31) are reported for gonorrhea, chlamydia and HPV, and assumed for HIV, hepatitis B, syphilis and trichomoniasis.
    - Encounters per new partner and ongoing partners (v0.28). MSM ongoing partners by activity class are derived from published ARTnet tables with an assumed spread of one-time rates, not from the microdata; act rates in ongoing partnerships count anal sex only, and how often oral sex happens in each kind of partnership was not found. The sex-act budget is British and heterosexual (Natsal-2, 2000) and is assumed for WSW. No figures were found for ongoing partners among heterosexual people or WSW; their partner counts include ongoing partners, with an assumed number of new ones per class.
 
-10. **Women who have sex with women** (v0.21).
+11. **Women who have sex with women** (v0.21).
    - No per-act transmission value has been measured for fingers, vulva-to-vulva contact or a shared toy. Every one of the 27 rows is the receptive vaginal value times an assumed factor (grade X).
    - How often each act happens per partnership and per encounter is assumed; the lifetime figures (Schick 2012) and the sharing of toys (Marrazzo 2005) were read from abstracts.
    - Prevalence ratios to women with male partners only are measured for HPV (Reiter 2017) and chlamydia (Paris 2025, Singh 2011), derived for syphilis (Gore 2026 with Xu 2010), and assumed for gonorrhea, trichomoniasis, HSV-2, HIV and hepatitis B. The surveys include women who also have male partners, and so do the ratios.

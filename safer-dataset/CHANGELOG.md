@@ -2,6 +2,38 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.32
+
+Two things the project owner asked for: a fix for the network model's herpes, which rose too slowly with lifetime partners, and better references for how long trichomoniasis lasts. The owner supplied the papers that had no open copy. How the herpes rule works, and the ranges of the new rows, are Claude's choices and have not been reviewed.
+
+- **`caught_once`** (new, `network.yaml`; HSV-2, HIV and hepatitis B in the heterosexual and WSW systems): infections a partner can give you only once, because they last for life or leave immunity. Exposure to them is the number of distinct partners, not *N*^γ, and the year's encounters are spread over those partners. With γ at 0.5 someone with fewer than one new partner a year had *more* exposure than partners: a person with one lifetime partner was treated as having had about four. No new parameter is fitted. The rule was chosen after seeing the misfit against NHANES, so those six ratios are no longer a fair test.
+  - Not applied to MSM, whose classes count one-time partners: EXPLORE's HSV-2 hazard ratio is far flatter than the rule would make it.
+  - Not applied to HPV: it would push two more of Natsal-3's ratios for men outside a factor of two.
+  - `NetOptions(caught_once=False)` is the earlier behaviour.
+- **`untreated_duration_years`, trichomoniasis**, was assumed and is now derived (grade C).
+  - Women: PERT 0.4 / 0.69 / 1.5 years (was 0.5 / 1.0 / 3.0). CDC's 252 days to natural clearance (Lewis 2021), from 37 infections in US adolescents swabbed weekly (Van Der Pol 2005); in Colombia about half of 69 infected women had cleared within six months (Hernandez-Buelvas 2021).
+  - Men: PERT 0.05 / 0.11 / 0.25 years (was 0.03 / 0.1 / 0.5). Of 67 untreated men seen again, 27 had cleared, a mean of 31 days (Krieger 1993, Van Gerwen 2024, and Schwebke 2011 as Van Gerwen reports it); CDC has 52 days.
+- **`p_symptomatic`, trichomoniasis**: same values, traced to the model behind them (Lewis 2021). They are fitted to treated cases, not observed, and are marked derived.
+- **`condom_effectiveness`, trichomoniasis**: same values (0.2 / 0.5 / 0.8), now with evidence behind them: Crosby 2012 and Gallo 2007, for chlamydia, gonorrhea and trichomoniasis together (grade C, extrapolated; was X).
+- **Validation targets** (2 new rows): CDC's modelled new trichomoniasis infections among people aged 15–39 in 2018, 3.7 per 100 women and 3.0 per 100 men a year (Lewis 2021). A consistency check, not a test: it rests on the same clearance data.
+- **Sources** (seven new, all read in full): Lewis 2021, Van Der Pol 2005, Hernandez-Buelvas 2021, Krieger 1993, Van Gerwen 2024, Crosby 2012, Gallo 2007. Read and not used:
+  - Helms 2008 (trichomoniasis by new partners). It looked like a test of the heterosexual gradient, but women with no partner at all between visits had as many "new" infections as women with one (4.2% and 3.8%), so its culture tests were finding old infections. Ruled out before any comparison with the model.
+  - Kenyon 2017 and Alcaide 2016.
+  - Bowden & Garnett 2000, as an abstract only: 3–5 years in women, but as the value their model needed, not an observation.
+  - No per-act estimate for trichomoniasis was found.
+- The risk fixture is regenerated: untreated days for trichomoniasis move, per-partner risk does not.
+
+**What it changes.**
+
+- *Strategy model*: nothing but untreated days for trichomoniasis.
+- *Network model* (network appendix, Tables A3.1, A4.1, A5.2, A8.1): 52 of 57 tests within a factor of two (49). The three more are the NHANES herpes ratios that failed, and no other test changes. The five misses are all Health in Men. MSM results do not move.
+  - The HSV-2 multiplier for heterosexual people is 0.67 (0.38), and for WSW 0.43 (0.29). The trichomoniasis one rises to 3.9 (3.1), because a shorter infection needs more acquisition to hold the same prevalence.
+  - At five new partners a year, any infection except HPV: women 37% (32%), men 32% (30%), WSW 14% (11%), mostly through trichomoniasis. Herpes: women 2.0% a year (0.9%), men 0.5% (0.3%).
+  - 2026 biomedical ÷ 2016 ideal, QALYs, perfect adherence: women 0.81 (0.57–1.1; was 0.74), men 0.86 (0.67–1.1; was 0.78). Biomedical is still ahead more often than not (86% and 84% of draws), less clearly than before. The strategy notebook's 1.10 and 1.46 stand, so the two notebooks are closer and still disagree.
+  - New trichomoniasis infections are 1.1 (women) and 1.6 (men) times CDC's modelled figures.
+  - Still low: herpes prevalence among people with two or more lifetime partners is 0.42–0.61 of NHANES, over an assumed 15 years of sex.
+
+
 ## v0.31
 
 Found while working out why the two notebooks disagreed about 2026 biomedical against the 2016 ideal for heterosexual people at perfect adherence. Condoms against HSV-2 get one value for both sexes, two errors in how the models use encounters are fixed, and HIV and HSV-2 get their first tests. The project owner approved the condom value, the two fixes and the NHANES test, and supplied the papers. The measured rate of movement between classes, the refit that follows from it, the EXPLORE tests and the ranges of the new encounter rows are Claude's choices and have not been reviewed.

@@ -23,6 +23,10 @@ every type that is consistent with that type's own acquisition rate:
                 equal exposure; cohorts and surveys show far less (partner_exposure_elasticity:
                 one value for MSM, about 0.3, and one for the other systems, about 0.5).
                 c_a is used both for acquiring and for offering partnerships (rho above).
+                Infections a system lists under `caught_once` (v0.32; heterosexual and WSW: HSV-2,
+                HIV, hepatitis B) have gamma = 1: a partner can give you them only once, so every
+                partner counts, and the year's encounters are divided by N (`Equilibrium.st_of`).
+                `NetOptions(caught_once=False)`: the same gamma as the rest.
     partnership what one new partnership is depends on what the system's classes count (v0.28,
                 `new_partner_encounters` in network.yaml). MSM: one-time partners, so one
                 encounter. Heterosexual and WSW: every partner in the year, so a year's encounters
@@ -139,6 +143,9 @@ class NetOptions:
                                            # the activity_class_turnover_per_year row, in systems with `class_turnover: true` in
                                            # network.yaml (heterosexual, WSW). A number fixes it in every system, a dict by system
                                            # (systems left out keep their own setting); 0 is the model before v0.29
+    caught_once: bool = True               # infections a system lists under `caught_once` (heterosexual, WSW: HSV-2, HIV, HBV) count
+                                           # distinct partners, gamma = 1, whatever `elasticity` says (v0.32): one partner can give
+                                           # them to you only once. False: the same curve as every other infection
     visit_events: bool = True              # a cohort whose hazard ratio came from a time-to-event analysis of "any STI"
                                            # (`hazard_ratio_counts: visits` in network.yaml: PrEPX) is compared on the chance of a
                                            # visit with one diagnosis or more (v0.29). False: on summed diagnosis rates
@@ -271,8 +278,10 @@ class Network:
                     vaccines="cohort", testing_interval_days=interval, prep=prep, doxypep=doxypep)
 
     # ------------------------------------------------------------ who is in the system
-    def structure(self, system: str, era: str) -> Structure:
-        key = (system, era)
+    def structure(self, system: str, era: str, caught_once: bool = False) -> Structure:
+        """Who is in a system and how they mix. `caught_once`: the version for infections a partner can
+        give you only once, where exposure is the number of distinct partners (gamma = 1)."""
+        key = (system, era, caught_once)
         if key in self._structures:
             return self._structures[key]
         g, D = self.g, self.D
@@ -292,6 +301,8 @@ class Network:
         fixed = self.opt.elasticity.get(system) if isinstance(self.opt.elasticity, dict) else self.opt.elasticity
         gamma = g("partner_exposure_elasticity", population=sysm["sides"][sides[0]]["population"]) if fixed is None else np.full(D, float(fixed))
         half = self.opt.saturation
+        if caught_once:
+            gamma, half = np.ones(D), None
         rate = {s: (rate[s] ** gamma if half is None else rate[s] / (rate[s] + half)) for s in sides}
         if len(sides) == 2:
             # Men report more partners than women. Scale both sides to the geometric mean so that
@@ -364,6 +375,9 @@ class Network:
 
     def imported(self, k, system) -> bool:
         return k in self.net["systems"][system].get("imported", [])
+
+    def caught_once(self, k, system) -> bool:
+        return self.opt.caught_once and k in self.net["systems"][system].get("caught_once", [])
 
     def compartments(self, k, system, side) -> list:
         """Where an infection with `k` can sit in a person on this side: the exposure sites their
@@ -548,7 +562,8 @@ class Network:
         key = (system, era, local)
         if key not in self._solutions:
             st = self.structure(system, era)
-            eq = Equilibrium(self, st)
+            once = self.structure(system, era, True) if self.opt.caught_once and self.net["systems"][system].get("caught_once") else None
+            eq = Equilibrium(self, st, once)
             ks = self.net["systems"][system]["pathogens"]
             if local is not None:
                 eq.local, eq.local_cohort = self.local_targets(local), local
@@ -573,8 +588,8 @@ class Equilibrium:
     calibrated to each survey target). `w[k][s]` = (unaware, aware) source weights and
     `immune[k][s]` the share protected by vaccination."""
 
-    def __init__(self, network: Network, st: Structure):
-        self.network, self.st = network, st
+    def __init__(self, network: Network, st: Structure, st_once: Structure | None = None):
+        self.network, self.st, self.st_once = network, st, st_once
         self.system, self.era = st.system, st.era
         self.net = network.net
         self.cfg_classes = self.net["systems"][st.system]["classes"]
@@ -591,17 +606,23 @@ class Equilibrium:
     def pathogens(self) -> list:
         return list(self.prev)
 
+    def st_of(self, k=None) -> Structure:
+        """The structure infection `k` spreads on: exposure, mixing and encounters per partnership differ
+        for infections caught at most once per partner (`Network.structure(caught_once=True)`); who is in
+        each class does not. No `k`: the one most infections use."""
+        return self.st_once if k is not None and self.st_once is not None and self.network.caught_once(k, self.system) else self.st
+
     # -------------------------------------------------------- pieces of the fixed point
     def _recipient(self, b) -> str:
         """Internal strategy for a person with network behaviour b (their doxyPEP and PrEP)."""
         bh = self.net["behaviours"][b]
         return _internal(bh["doxypep"], bh["prep"])
 
-    def _pair_median(self, side, own, a2) -> np.ndarray:
+    def _pair_median(self, side, own, a2, k=None) -> np.ndarray:
         """(D,) median encounters in a new partnership between a person on `side` (`own`:
         ("class", index), or a number of new partners a year) and a partner in class a2: the
         smaller of the two people's (the busier one sets the limit)."""
-        st = self.st
+        st = self.st_of(k)
         mine = st.enc[side][own[1]] if isinstance(own, tuple) else st.encounters(np.asarray(own, float))
         return np.minimum(mine, st.enc[st.partner[side]][a2])
 
@@ -613,7 +634,7 @@ class Equilibrium:
         strat = self._recipient(b)
         key = (k, side, scale, strat, any_site, pair if pair is None or not isinstance(pair[0], np.ndarray) else (pair[0].tobytes(), pair[1]))
         if key not in self._L:
-            median = None if pair is None else self._pair_median(side, *pair)
+            median = None if pair is None else self._pair_median(side, *pair, k)
             self._L[key] = self.network.log_escape(k, self.system, side, self.era, strat, scale, any_site=any_site, median=median,
                                                    encounters=self.st.enc_fixed)
         return self._L[key]
@@ -707,7 +728,7 @@ class Equilibrium:
         (A, B, X, D) for the population's types; for one person (`own`, with `own_class` (A, D)
         weights) (X, D). `counts`: "population" (the numbers held in the person's class) or a
         number of ongoing partners, split between kinds as in the population."""
-        st, s2 = self.st, self.st.partner[side]
+        st, s2 = self.st_of(k), self.st.partner[side]
 
         def from_partners(b_own, site_flag, kind):
             acc = 0.0
@@ -753,7 +774,7 @@ class Equilibrium:
         class's behaviours; (X, D) the same for a partner drawn from their own behaviour group).
         With a sex-act budget both gain a leading axis for the person's own class.
         `src2` (A', B', J, D) is the partner side's prevalence that can transmit."""
-        st, s2 = self.st, self.st.partner[side]
+        st, s2 = self.st_of(k), self.st.partner[side]
         sort = self._sorted_weights(side, b) if self.network.opt.sorting else None
         acc, srt = 0.0, 0.0
         for b2i, b2 in enumerate(st.behaviours[s2]):
@@ -806,7 +827,7 @@ class Equilibrium:
     def _rates(self, k, side, src2, kap) -> tuple[np.ndarray, np.ndarray]:
         """((A, B, X, D) acquisition rate, (B, A', X, D) per-partnership table) given the partner
         side's transmitting prevalence and the multiplier `kap` (X, D)."""
-        st, eta = self.st, self.network.opt.sorting
+        st, eta = self.st_of(k), self.network.opt.sorting
         tables = [self._partner_exposure(k, side, b, src2) for b in st.behaviours[side]]
         Q = np.stack([t[0] for t in tables])                                               # (B, A', X, D); budget: (B, A, A', X, D)
         if st.enc is not None:
@@ -979,7 +1000,7 @@ class Equilibrium:
         """(A, D) prevalence among the *partners* of people in each class of `side` (drawn in
         proportion to the partnerships they offer, plus like-with-like mixing)."""
         s2 = self.st.partner[side]
-        return np.einsum("aed,ed->ad", self.st.mix[side], self.class_prevalence(k, s2, comp))
+        return np.einsum("aed,ed->ad", self.st_of(k).mix[side], self.class_prevalence(k, s2, comp))
 
     def undiagnosed_fraction(self, k, side) -> np.ndarray:
         """(B, D) share of people carrying `k` who are unaware of it, by behaviour."""
@@ -995,7 +1016,7 @@ class Equilibrium:
         X is one row: infection at one site or more. With a sex-act budget each L is
         (A', X, J, D), by the partner's class, for someone with `partners` new partners a year
         (a number, or ("class", index))."""
-        st, s2 = self.st, self.st.partner[side]
+        st, s2 = self.st_of(k), self.st.partner[side]
         A = range(len(st.classes))
         if st.enc is not None and partners is None:
             raise ValueError("with a sex-act budget, give the person's number of new partners")
@@ -1014,7 +1035,7 @@ class Equilibrium:
         key = ("strategy", k, side, own, any_site, partners.tobytes() if isinstance(partners, np.ndarray) else partners)
         if key not in self._L:
             self._L[key] = np.stack([self.network.log_escape(k, self.system, side, self.era, own, any_site=any_site,
-                                                             median=self._pair_median(side, partners, a2)) for a2 in A])
+                                                             median=self._pair_median(side, partners, a2, k)) for a2 in A])
         return [self._L[key]] * len(st.behaviours[s2]), interval
 
     def _partner_state(self, k, side, days_since_test=None, conversation=True) -> np.ndarray:
@@ -1053,7 +1074,7 @@ class Equilibrium:
         mixing of `own_class` (a class name or index, or (A, D) weights over classes as from
         `Structure.class_weights`); their behaviour is `partner_behaviour` if given, else the
         mix in their class. See `_partner_state` for `days_since_test` and `conversation`."""
-        st, s2 = self.st, self.st.partner[side]
+        st, s2 = self.st_of(k), self.st.partner[side]
         if st.enc is not None and partners is None:
             # the person's own encounter budget: their class's, when no partner count is given
             if own_class is None or isinstance(own_class, np.ndarray):
@@ -1085,10 +1106,10 @@ class Equilibrium:
             P = (1 - eta) * P + eta * sum((sort[:, b2i][:, None, :] * Pb[b2i]).sum(0) for b2i in b2s)
         return P
 
-    def exposure(self, side, partners: float) -> np.ndarray:
+    def exposure(self, side, partners: float, k=None) -> np.ndarray:
         """(D,) exposure rate of someone with `partners` new partners a year, in standard
         partnerships a year: partners^gamma, times the side's balancing factor."""
-        st = self.st
+        st = self.st_of(k)
         balance = st.rate[side][0] / st.curve(st.partners[side][0])
         return st.curve(partners) * balance
 
@@ -1108,7 +1129,7 @@ class Equilibrium:
         who.setdefault("own_class", self.st.class_weights(side, partners))
         if self.st.enc is not None:
             who.setdefault("partners", np.asarray(partners, float) if np.ndim(partners) else float(partners))
-        expo, kap = self.exposure(side, partners), self.kap[k][side]
+        expo, kap = self.exposure(side, partners, k), self.kap[k][side]
         P = self.per_partner(k, side, own, **who)
         lam = expo * kap * P
         tot = P.sum(0)

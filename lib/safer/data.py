@@ -317,7 +317,7 @@ class Dataset:
             for k in sysm["pathogens"]:
                 if k not in net["pathogens"]:
                     errors.append(f"network system {sname}: unknown pathogen {k!r}")
-            for field_ in ("site_pathogens", "imported", "venue_surveyed"):
+            for field_ in ("site_pathogens", "imported", "venue_surveyed", "caught_once"):
                 for k in sysm.get(field_, []):
                     if k not in sysm["pathogens"]:
                         errors.append(f"network system {sname}: {field_} entry {k!r} is not one of its pathogens")

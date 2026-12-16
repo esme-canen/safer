@@ -204,8 +204,9 @@ def test_movement_between_classes_and_visit_events(ds, nw):
     for k in ("chlamydia", "hpv_other"):
         np.testing.assert_allclose(b.population_prevalence(k, "women", "genital"), a.population_prevalence(k, "women", "genital"), rtol=1e-5)     # same survey level
         assert 1 < spread(b, k) < spread(a, k)
-    # a lifelong infection ends up almost evenly spread over current activity classes
-    assert abs(np.log(spread(b, "hsv2"))) < 0.2 < abs(np.log(spread(a, "hsv2")))
+    # a lifelong infection ends up spread far more evenly over current activity classes (not quite evenly: people who are
+    # active now still catch it faster, since each distinct partner counts, v0.32)
+    assert 1 < spread(b, "hsv2") < 2 < 5 < spread(a, "hsv2")
     # the mean prevalence people carry between classes is the population's: movement at a very high rate makes every class alike
     fast = Network(ds, NetOptions(n_draws=50, turnover={"het": 1e4}))
     assert fast.structure("wsw", "2016").turnover is not None and fast.structure("wsw", "2016").turnover.max() < 10     # a dict leaves other systems alone
