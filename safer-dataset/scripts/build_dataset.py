@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.32).
+"""Build the Safer STI risk parameter dataset (v0.33).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -1344,6 +1344,8 @@ P("screened_share", G, "all", "2016", "msm", "all", "pert", 0.32, 0.42, 0.52, "s
   "AMIS 2017: 42% reported any STI test in the past 12 months (16% an extragenital test; de Voux 2019); proxy for the 2016 era.", basis="extrapolated")
 P("screened_share", G, "all", "2006", "msm", "all", "pert", 0.2, 0.33, 0.5, "share screening at least yearly", "X", "",
   "Assumed: fewer MSM screened yearly before extragenital NAAT and PrEP visits; no estimate retrieved.", basis="assumed")
+P("screened_share", G, "all", "1996", "msm", "all", "pert", 0.15, 0.30, 0.5, "share screening at least yearly", "X", "",
+  "Assumed: about the 2006 value, with a lower floor; no estimate retrieved. The calibration reproduces survey prevalence whatever this is, so it moves little.", basis="assumed")
 P("screened_share", G, "all", "all", "wsm", "all", "pert", 0.15, 0.25, 0.40, "share screening at least yearly", "X", "",
   "Assumed share of sexually experienced women 15-44 screened for chlamydia/gonorrhea at least yearly without symptoms. US screening "
   "recommendations cover sexually active women under 25; coverage in that group is about half.", basis="assumed")
@@ -1351,6 +1353,8 @@ P("screened_share", G, "all", "all", "msw", "all", "pert", 0.05, 0.12, 0.22, "sh
   "Assumed share of sexually experienced men 15-44 screened at least yearly without symptoms; routine screening of heterosexual men is not recommended.", basis="assumed")
 P("quarterly_share", G, "all", "all", "all", "all", "point", "", 0.0, "", "share screening every three months", "X", "",
   "Assumed: no quarterly-screening (PrEP-style) group is modelled in the heterosexual system.", basis="assumed")
+P("quarterly_share", G, "all", "1996", "msm", "all", "point", "", 0.0, "", "share screening every three months", "A", "definition",
+  "PrEP, and the quarterly visits that come with it, did not exist.")
 P("quarterly_share", G, "all", "2006", "msm", "all", "point", "", 0.0, "", "share screening every three months", "A", "definition",
   "PrEP, and the quarterly visits that come with it, did not exist.")
 P("quarterly_share", G, "all", "2016", "msm", "all", "pert", 0.05, 0.10, 0.18, "share screening every three months", "X", "",
@@ -1384,6 +1388,9 @@ P("prevalent_years_per_infection", G, "hsv2", "all", "all", "all", "pert", 27, 3
   "among people aged 15-49 in 2018, i.e. 32.5 (27.6-38.8) years. The incidence estimate is itself modelled from NHANES seroprevalence by age, so this is close to the "
   "length of the surveyed age range. HSV-2 is lifelong; an infection leaves the surveyed population when the person ages out.", basis="derived")
 for _era, _lo, _mo, _hi, _src, _txt in [
+        ("1996", 12, 15, 19, "karon1996_hiv_prevalence;hall2008_hiv_incidence",
+         "650,000-900,000 people living with HIV in 1992 (Karon 1996) and about 49,000 new infections a year in the early 1990s, 58,000 in the "
+         "late 1990s (Hall 2008, back-calculation): 11-18 years, about 15 at the middle of both"),
         ("2006", 16, 20, 24, "hall2008_hiv_incidence;cdc_hiv_2006_npr",
          "56,300 new infections in 2006 (Hall 2008) and about 1.1 million people living with HIV (CDC, 2006): 20 years"),
         ("2016", 23, 28, 33, "li2019_hiv_continuum",
@@ -1394,6 +1401,8 @@ for _era, _lo, _mo, _hi, _src, _txt in [
     P("prevalent_years_per_infection", G, "hiv", _era, "all", "all", "pert", _lo, _mo, _hi, _PY, "C", _src,
       f"DERIVED: {_txt}. People with HIV now live for decades, and prevalence was built by the higher incidence of earlier years, so the "
       "ratio keeps the model's incidence in line with CDC's estimate when prevalence is matched.", basis="derived")
+P("hiv_diagnosed_unsuppressed_share", G, "hiv", "1996", "all", "all", "pert", 0.8, 0.93, 1.0, "share of people with diagnosed HIV who are not virally suppressed", "X", "",
+  "Assumed for 1996: combination treatment, the first that suppressed the virus for long, was licensed that year and few people were on it yet; no estimate retrieved.", basis="assumed")
 P("hiv_diagnosed_unsuppressed_share", G, "hiv", "2006", "all", "all", "pert", 0.5, 0.65, 0.8, "share of people with diagnosed HIV who are not virally suppressed", "X", "",
   "Assumed for 2006, before treatment was recommended for everyone with HIV; no estimate retrieved.", basis="assumed")
 P("hiv_diagnosed_unsuppressed_share", G, "hiv", "2016", "all", "all", "pert", 0.33, 0.40, 0.47, "share of people with diagnosed HIV who are not virally suppressed", "B", "li2019_hiv_continuum",
@@ -1437,14 +1446,15 @@ TARGETS = []
 _AMIS = ("DERIVED from the American Men's Internet Survey 2017 (10,049 sexually active MSM; Table 1): {who}. Of men who "
          "reported an extragenital test, 82% gave a rectal swab and 87% a throat swab, so each site is taken as 0.85 of that. "
          "An internet sample; specimen type is self-reported, and a man tested several times counts if any test included a swab.")
-for pid, v06, v16, v26, who in [
+for pid, v06, v16, v26, who in [      # 1996 takes the 2006 values
         ("swab_share_routine", (0.02, 0.10, 0.25), (0.20, 0.30, 0.40), (0.25, 0.40, 0.60),
          "among HIV-negative men not on PrEP, 41.5% reported an STI test in the past 12 months and 14.7% an extragenital one, 0.35 of those tested"),
         ("swab_share_prep_care", None, (0.45, 0.57, 0.70), (0.50, 0.70, 0.90),
          "among men who used PrEP in the past 12 months, 86.5% reported an STI test and 58.1% an extragenital one, 0.67 of those tested")]:
     if v06:      # nobody was in PrEP-style care in 2006 (quarterly_share is 0), so that row would never be read
-        P(pid, G, "all", "2006", "msm", "all", "pert", *v06, "share of men who test", "X", "", basis="assumed", notes=
-          "Assumed: rectal and throat swabs were uncommon outside specialist clinics before the late 2000s. No measurement was found for this era.")
+        for _era in ("1996", "2006"):
+            P(pid, G, "all", _era, "msm", "all", "pert", *v06, "share of men who test", "X", "", basis="assumed", notes=
+              "Assumed: rectal and throat swabs were uncommon outside specialist clinics before the late 2000s. No measurement was found for this era.")
     P(pid, G, "all", "2016", "msm", "all", "pert", *v16, "share of men who test", "C", "devoux2019_amis", basis="derived", notes=_AMIS.format(who=who))
     P(pid, G, "all", "2026", "msm", "all", "pert", *v26, "share of men who test", "X", "devoux2019_amis", basis="extrapolated", notes=
       "Extrapolated upwards from the 2017 survey value: three-site testing has spread with PrEP care. No later measurement was looked for.")
@@ -1611,6 +1621,7 @@ SOURCES = [
     ("cdc_std_2018", "CDC. Sexually Transmitted Disease Surveillance 2018. Atlanta: US Department of Health and Human Services; 2019 (35,063 primary and secondary syphilis cases: 30,034 men, 4,995 women).", "https://stacks.cdc.gov/view/cdc/79370"),
     ("spicknall2021_syph", "Spicknall IH, Kreisel KM, Weinstock HS. Estimates of the prevalence and incidence of syphilis in the United States, 2018. Sex Transm Dis 2021;48:247-52.", "https://doi.org/10.1097/OLQ.0000000000001364"),
     ("spicknall2021_hsv", "Spicknall IH, Flagg EW, Torrone EA. Estimates of the prevalence and incidence of genital herpes, United States, 2018. Sex Transm Dis 2021;48:260-5.", "https://pubmed.ncbi.nlm.nih.gov/33492103/"),
+    ("karon1996_hiv_prevalence", "Karon JM, Rosenberg PS, McQuillan G, et al. Prevalence of HIV infection in the United States, 1984 to 1992. JAMA 1996;276:126-31.", "https://pubmed.ncbi.nlm.nih.gov/8656504/"),
     ("hall2008_hiv_incidence", "Hall HI, Song R, Rhodes P, et al. Estimation of HIV incidence in the United States. JAMA 2008;300:520-9.", "https://pubmed.ncbi.nlm.nih.gov/18677024/"),
     ("dailey2017_hiv_delay", "Dailey AF, Hoots BE, Hall HI, et al. Vital Signs: human immunodeficiency virus testing and diagnosis delays - United States. MMWR 2017;66:1300-6.", "https://pubmed.ncbi.nlm.nih.gov/29190267/"),
     ("delaney2017_hiv_window", "Delaney KP, Hanson DL, Masciotra S, et al. Time until emergence of HIV test reactivity following infection with HIV-1. Clin Infect Dis 2017;64:53-9.", "https://pubmed.ncbi.nlm.nih.gov/27737954/"),

@@ -771,6 +771,32 @@ METRIC_LABELS = {
 }
 
 
+def outcomes(pathogens, annual, expected, qaly_pi, days, days_unscreened) -> dict[str, np.ndarray]:
+    """The outcome measures of one cell from its (pathogen, draw) arrays: chance of each infection in the
+    year, expected infections, QALYs per infection, and untreated days per infection with the strategy's
+    testing and with none."""
+    hpv = np.array([k in HPV_TYPES for k in pathogens])
+    curable = np.array([k in CURABLE for k in pathogens])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        scale = np.where(curable[:, None], days / days_unscreened, 1.0)
+    out = {
+        "p_any": -np.expm1(np.log1p(-annual).sum(0)),
+        "p_any_ex_hpv": -np.expm1(np.log1p(-annual[~hpv]).sum(0)),
+        "infections": expected.sum(0),
+        "qaly": (expected * qaly_pi).sum(0),
+        "qaly_duration_scaled": (expected * qaly_pi * scale).sum(0),
+        "untreated_days": (expected * days).sum(0),
+    }
+    for name, group in PATHOGEN_GROUPS.items():
+        member = np.array([k in group for k in pathogens])
+        out[name] = -np.expm1(np.log1p(-annual[member]).sum(0))
+    for i, k in enumerate(pathogens):
+        out[f"annual_{k}"] = annual[i]
+        out[f"infections_{k}"] = expected[i]
+        out[f"qaly_{k}"] = expected[i] * qaly_pi[i]
+    return out
+
+
 class Run:
     def __init__(self, model: Model, results: dict[Cell, CellResult]):
         self.model, self.results = model, results
@@ -807,26 +833,7 @@ class Run:
         susceptible = 1 - r.immune
         annual = -np.expm1(N * np.log1p(-r.p_partner)) * susceptible  # (pathogen, draw)
         expected = N * r.p_partner * susceptible
-        hpv = np.array([k in HPV_TYPES for k in self.pathogens])
-        curable = np.array([k in CURABLE for k in self.pathogens])
-        with np.errstate(invalid="ignore", divide="ignore"):
-            scale = np.where(curable[:, None], r.days / r.days_unscreened, 1.0)
-        out = {
-            "p_any": -np.expm1(np.log1p(-annual).sum(0)),
-            "p_any_ex_hpv": -np.expm1(np.log1p(-annual[~hpv]).sum(0)),
-            "infections": expected.sum(0),
-            "qaly": (expected * qaly_pi).sum(0),
-            "qaly_duration_scaled": (expected * qaly_pi * scale).sum(0),
-            "untreated_days": (expected * r.days).sum(0),
-        }
-        for name, group in PATHOGEN_GROUPS.items():
-            member = np.array([k in group for k in self.pathogens])
-            out[name] = -np.expm1(np.log1p(-annual[member]).sum(0))
-        for i, k in enumerate(self.pathogens):
-            out[f"annual_{k}"] = annual[i]
-            out[f"infections_{k}"] = expected[i]
-            out[f"qaly_{k}"] = expected[i] * qaly_pi[i]
-        return out
+        return outcomes(self.pathogens, annual, expected, qaly_pi, r.days, r.days_unscreened)
 
     def summary(self, partners=None, metrics=METRICS, quantiles=(0.05, 0.5, 0.95),
                 native_only=False) -> pd.DataFrame:
@@ -848,11 +855,13 @@ class Run:
                 rows.append(row)
         return pd.DataFrame(rows)
 
-    def pathogen_summary(self, partners=5, stat="mean") -> pd.DataFrame:
+    def pathogen_summary(self, partners=5, stat="mean", native_only=False) -> pd.DataFrame:
         """Long table: one row per cell x pathogen with annual risk, expected infections, QALYs."""
         f = np.mean if stat == "mean" else np.median
         rows = []
         for c in self.results:
+            if native_only and not self.model.native(c.strategy, c.era, c.pool):
+                continue
             m = self.metrics(c, partners)
             for k in self.pathogens:
                 rows.append(dict(c._asdict(), native=self.model.native(c.strategy, c.era, c.pool), pathogen=k,

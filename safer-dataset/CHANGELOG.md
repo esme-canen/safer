@@ -2,6 +2,30 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.33
+
+The strategy notebook now reads one person's risk off the network model's populations, and the calculation it used before stays as a check beside it (the project owner's decision, December 2026). That needed the network model to solve 1996, which it did not before. How it is done, and the 1996 inputs, are Claude's choices and have not been reviewed.
+
+- **1996 in `network.yaml`**, with five new rows:
+  - `screened_share` (MSM, at least yearly): PERT 0.15 / 0.30 / 0.5, assumed.
+  - `quarterly_share` (MSM): 0. PrEP did not exist.
+  - `swab_share_routine` (MSM): the 2006 values, assumed.
+  - `prevalent_years_per_infection` (HIV): PERT 12 / 15 / 19 years, derived from 650,000–900,000 people living with HIV in 1992 (Karon 1996) and about 49,000–58,000 new infections a year (Hall 2008).
+  - `hiv_diagnosed_unsuppressed_share`: PERT 0.8 / 0.93 / 1.0, assumed. Combination treatment had only just been licensed.
+- **Source** (one new): Karon 1996, JAMA 276:126–31, read as its PubMed abstract only. No open copy was found.
+- No existing row changed.
+
+**What it changes.**
+
+- *Network model*: nothing for 2006 to 2026. Its notebook no longer runs the strategy comparison, which now lives in the strategy notebook, and its appendix loses the section that bridged the two.
+- *Strategy notebook*: every number. 2026 biomedical ÷ the 2016 ideal in QALYs, each in its own decade, at perfect / realistic adherence (simple calculation, which is the notebook's earlier one, in brackets; Tables 1.1 and 1.2):
+  - receptive vaginal 0.77 / 0.62 (1.09 / 0.65); insertive vaginal 0.96 / 0.74 (1.45 / 0.86);
+  - receptive anal 0.96 / 0.67 (0.91 / 0.95); insertive anal 0.58 / 0.61 (0.44 / 0.56); versatile 0.85 / 0.65 (0.73 / 0.89);
+  - sex between women 0.62 (0.58).
+- v0.32's comparison of the two notebooks (0.81 and 0.86 against 1.10 and 1.46) was not like for like: the network notebook put both strategies in the 2026 population, and the strategy notebook put each in its own decade. Like for like it is 0.77 and 0.96 against 1.09 and 1.45.
+- *A weakness found on the way.* For heterosexual people the network calculation gives perfect condom use less effect over a year than condom studies measured: 18% against 49% for chlamydia, 6% against 45% for gonorrhea, 19% against 68% for HPV (strategy appendix, Table A7.3). If condoms protect over the model's 43 encounters per partner as well as the studies found over about a dozen, the perfect-adherence ratios become 0.89 and 1.02 (Table A6.4). That comparison is therefore open.
+
+
 ## v0.32
 
 Two things the project owner asked for: a fix for the network model's herpes, which rose too slowly with lifetime partners, and better references for how long trichomoniasis lasts. The owner supplied the papers that had no open copy. How the herpes rule works, and the ranges of the new rows, are Claude's choices and have not been reviewed.

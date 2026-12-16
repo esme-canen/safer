@@ -10,7 +10,7 @@
 # cohort results are in data/validation_targets.csv. This file only names things
 # and says how each cohort is modelled.
 
-eras: ["2006", "2016", "2026"]
+eras: ["1996", "2006", "2016", "2026"]
 
 # The curable infections (v0.13) and, since v0.19, HPV (two groups of types), HSV-2,
 # HIV and hepatitis B. Each system lists its own `pathogens`; its `site_pathogens` are

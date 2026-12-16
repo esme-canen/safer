@@ -35,7 +35,6 @@ This notebook runs the same model on the same parameter draws as the main notebo
 | A5 | What made the levels fit, what still does not, and what was tried |
 | A6 | Which inputs drive the answers |
 | A7 | The agent-based check |
-| A8 | Why this model and the strategy notebook differ on one comparison |
 ''')
 
 code(SETUP)
@@ -964,57 +963,6 @@ lo_, hi_ = ax.get_ylim(); ax.set_ylim(min(lo_, 0.8), max(hi_, 1.2)); ax.legend(f
 ax.set_title("Figure A7.1. Prevalence by activity class after re-fitting κ,\nrelative to the model's pattern (Table A7.2, class columns)", loc="left")
 plt.tight_layout(); plt.show()
 print(f"simulations: {time.time() - t0:.0f} s")
-''')
-
-md(r'''
-## A8. Why the two notebooks differ on one comparison
-
-At perfect adherence the strategy notebook has the 2016 ideal level with 2026 biomedical or ahead of it for heterosexual people, and this model has biomedical probably ahead (main notebook, Table 1.4). Table A8.1 and Figure A8.1 start from the strategy notebook's calculation and change one thing at a time until it is this model's. The inputs per act, the strategies and the harm per infection are the same throughout.
-
-- **The population is a small part.** Putting both strategies in the 2026 population moves the ratio from 1.09 to 1.18 for women and from 1.45 to 1.36 for men.
-- **Encounters per partner matter for women.** The strategy notebook gives every new partner about three encounters. Here a year's sex is spread over the year's partners, about 43 encounters each at five partners a year. For women that takes the ratio from 1.18 to 1.01: over many encounters condoms protect less against an infection that passes easily. For men it changes nothing (1.36), because it also makes herpes over half of the harm (56%), and herpes is where condoms help and biomedical does little.
-- **Partners matter for both.** The partners of people with several partners carry more of the curable infections than an average person does, and little more herpes (Table A3.3). This step also counts every herpes partner in full (§A5). Together that favours the strategy with doxyPEP: 0.93 for women, 1.17 for men.
-- **Calibration does the rest.** It raises the curable infections (κ above 1) and cuts herpes somewhat (κ about 0.7; Table A3.1), because the surveys say so. The ratio ends at 0.81 for women and 0.86 for men, with biomedical lower in 86% and 84% of draws, and herpes at 6% and 18% of the 2016 ideal's harm, from 27% and 56% at its highest.
-
-So the disagreement is mostly about how common each infection is, with the same inputs for what each strategy does per act. **Which answer is better supported?** On chlamydia this model is: the strategy notebook's level is several-fold below what cohorts and CDC's estimates show (its §8). On herpes it is less clear. The strategy notebook's herpes incidence is near what a vaccine trial's control arm saw. This model's rise with lifetime partners was made to fit the one survey there is, and its level there is about half of the survey's (§A5). More herpes here would move the ratio back towards the strategy notebook's, most of all for men. Read the heterosexual comparison at perfect adherence as leaning towards biomedical and not settled.
-''')
-
-code(r'''
-# From the strategy notebook's calculation to this model's, one step at a time: heterosexual people, 5 new partners a year, perfect adherence
-import copy
-from safer.model import Model, Options, Cell
-
-BIO, IDEAL = "ideal_2026_biomedical_perfect", "ideal_2016_perfect"
-eq = eqs[("het", ERA)]
-unit = copy.copy(eq)                                        # the solved model with every calibration multiplier set to 1
-unit.kap = {k: {s: np.ones_like(v) for s, v in by_side.items()} for k, by_side in eq.kap.items()}
-own_enc = float(np.median(eq.st.encounters(np.asarray(5.0))))      # encounters with each partner for someone with 5 a year
-single, spread = Model(ds, Options(n_draws=N_DRAWS)), Model(ds, Options(n_draws=N_DRAWS, acts_median=own_enc))
-rows, steps = [], {}
-for side, prof, pool in [("women", "receptive_vaginal", "msw"), ("men", "insertive_vaginal", "wsm")]:
-    def strategy_model(m, era):
-        cells = [Cell(prof, pool, "2026", BIO), Cell(prof, pool, era, IDEAL)]
-        run = m.run(cells=cells)
-        return [(v["qaly"], v["qaly_hsv2"]) for v in (run.metrics(c, 5) for c in cells)]
-    network_model = lambda e: [(v["qaly"], v["qaly_hsv2"]) for v in (e.annual_risk(side, 5, st_) for st_ in (BIO, IDEAL))]
-    for label, (bio, ideal) in [("the strategy notebook: each strategy in its own decade", strategy_model(single, "2016")),
-                                ("both in the 2026 population", strategy_model(single, "2026")),
-                                (f"and {own_enc:.0f} encounters with each partner, not 3", strategy_model(spread, "2026")),
-                                ("and this model's partners (by activity class), no calibration multiplier", network_model(unit)),
-                                ("and calibrated to the surveys: this model", network_model(eq))]:
-        ratio = bio[0] / ideal[0]
-        steps.setdefault(side, []).append((label, ratio, INK if "this model" in label and "calibrated" in label else SLOTS[0], False))
-        rows.append({"who": SIDE[("het", side)], "step": label, "QALYs lost: 2026 biomedical ÷ 2016 ideal": mi(ratio), "biomedical lower in": f"{np.mean(ratio < 1):.0%}",
-                     "herpes, share of the 2016 ideal's QALYs (of the mean)": f"{np.mean(ideal[1]) / np.mean(ideal[0]):.0%}"})
-fig, axes = plt.subplots(1, 2, figsize=(13, 3.4), sharex=True, sharey=True)
-for ax, (side, items) in zip(axes, steps.items()):
-    ci_rows(ax, items)
-    ax.set_title(SIDE[("het", side)], loc="left", fontsize=10); ax.set_xlabel("QALYs lost: 2026 biomedical ÷ 2016 ideal (log scale)")
-fig.suptitle("Figure A8.1. From the strategy notebook's calculation to this model's, one step at a time (each row adds to the one above): median and 90% interval", x=0.01, ha="left")
-plt.tight_layout(); plt.show()
-display(pd.DataFrame(rows).set_index(["who", "step"]).style.set_caption(
-    "Table A8.1. The headline comparison at perfect adherence for heterosexual people with 5 new partners a year, from the strategy notebook's calculation to this "
-    "model's. Each step adds to the one above. Median (90% interval) of the paired ratio, the share of draws in which biomedical is lower, and how much of the 2016 ideal's harm is herpes."))
 ''')
 
 

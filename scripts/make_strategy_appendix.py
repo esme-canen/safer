@@ -1,9 +1,9 @@
 """Generate prevention_strategy_appendix.ipynb, the analysis behind prevention_strategy.ipynb.
 
     .venv/bin/python scripts/make_strategy_appendix.py              # write the notebook without outputs
-    .venv/bin/python scripts/make_strategy_appendix.py --execute    # ... and execute it in place (~5 min)
+    .venv/bin/python scripts/make_strategy_appendix.py --execute    # ... and execute it in place (~25 min with the others running)
     .venv/bin/python scripts/make_strategy_appendix.py --text-only  # markdown changes only: keep the outputs (seconds)
-    .venv/bin/python scripts/make_strategy_appendix.py --quick      # check a change: prevention_strategy_appendix.quick.ipynb, 2,000 draws
+    .venv/bin/python scripts/make_strategy_appendix.py --quick      # check a change: prevention_strategy_appendix.quick.ipynb, 300 draws
 
 It runs the same model on the same draws as the main notebook (the SETUP, RUN, RISK and DECOMPOSE
 cells are imported from make_strategy_notebook.py), so a number here and the same number there are
@@ -34,7 +34,8 @@ This notebook runs the same model on the same parameter draws as the main notebo
 | A4 | Every strategy in every era's partner pool |
 | A5 | Which inputs drive the answers |
 | A6 | Other assumptions: how vaccines are modelled, strategy variants, structural choices |
-| A7 | Checks on the code: the reference model, and Monte Carlo error |
+| A7 | The simple calculation, the check on the headline: how it differs from the one used, how both compare with cohorts and condom studies |
+| A8 | Checks on the code: the reference model, and Monte Carlo error |
 ''')
 
 code(SETUP)
@@ -57,7 +58,7 @@ display(pd.crosstab([rows["group"]], rows["population"], margins=True).rename(co
 from safer import PATHOGEN_GROUPS
 GROUP_NAMES = {"p_curable": "curable", "p_herpes": "herpes", "p_hiv": "HIV and hepatitis B", "p_hbv": "HIV and hepatitis B", "p_hpv": "HPV"}
 qpi = pd.DataFrame([{"group": GROUP_NAMES[g], "infection": PATHOGEN_LABELS[k],
-                     **{f"{who}": plots.mi(model.qaly_per_infection("2026", h)[list(model.pathogens).index(k)], digits=1) for who, h in (("women", "f"), ("men", "m"))}}
+                     **{who: plots.mi(model.qaly_per_infection("2026", h)[list(model.pathogens).index(k)], digits=1) for who, h in (("women", "f"), ("men", "m"))}}
                     for g, ks in PATHOGEN_GROUPS.items() for k in ks]).set_index(["group", "infection"])
 display(qpi.style.set_caption(
     "Table A1.3. Lifetime QALYs lost per infection, 2026 inputs: median (90% interval) over the draws. For HIV this is the 2026 value; "
@@ -94,7 +95,7 @@ for i, (prof, pool) in enumerate(SCENARIOS, 1):
 md(r'''
 The log axis hides how much each strategy does: a fivefold cut is a short hop. Figures A2.7–A2.12 show the same strategies as **remaining risk**: each strategy's risk as a share of no prevention in the same era and pool (paired ratio, median and 90% interval), on a linear axis. 0% means the infection is eliminated, 100% (the vertical line) means no effect, and values above 100% mean the strategy carries more risk than the baseline, which has age-cohort vaccination. Both sides of each ratio are in the same era, so changes in the partner pool do not enter.
 
-Against no prevention in the same era, perfect condom use alone (the 1996 ideal) cuts HIV risk by 65–74%, HSV-2 by about 65% for receptive partners and 55% for insertive ones, hepatitis B by 68–76% and trichomoniasis by 70% (heterosexual pools), HPV by 50–70%, chlamydia by 43–52%, and gonorrhea and syphilis by only 7–36%, because much of their risk comes through oral sex. DoxyPEP does the most against chlamydia and syphilis, PrEP against HIV (and, for people the vaccine does not protect, hepatitis B), and the vaccines against hepatitis B and the vaccine types of HPV.
+Against no prevention in the same era, perfect condom use alone (the 1996 ideal) cuts HIV risk by about 70% for heterosexual people and 50–55% for MSM, and HSV-2 by 40–61%. For heterosexual people it does much less against infections that pass easily: 22% for trichomoniasis, about 16% for chlamydia and HPV, and under 10% for gonorrhea and syphilis. Over dozens of encounters with the same partner, partial protection wears down, and oral sex carries part of the risk; §A7c compares these figures with what condom studies measured. For MSM, whose one-time partners are one encounter each, condoms cut HPV by 70–82% and chlamydia by 37–50%. DoxyPEP does the most against chlamydia and syphilis, PrEP against HIV (and, for people the vaccine does not protect, hepatitis B), and the vaccines against hepatitis B and the vaccine types of HPV.
 ''')
 
 code(r'''
@@ -162,28 +163,15 @@ for prof, pool in SCENARIOS:
         pairs = [p for p in pairs if "condoms" not in p[4]]
     for a, ea, b, eb, name in pairs:
         for m in ("p_any_ex_hpv", "qaly", "untreated_days"):
-            r = analysis.paired(run, run.cell(prof, ea, a, pool), run.cell(prof, eb, b, pool), m, PARTNERS)
-            out.append(dict(profile=prof, comparison=name, **r))
+            r, c = (analysis.paired(h, h.cell(prof, ea, a, pool), h.cell(prof, eb, b, pool), m, PARTNERS) for h in (run, check))
+            out.append(dict(profile=prof, comparison=name, **r,
+                            simple=f"{c['ratio_median']:.2f} ({c['ratio_p05']:.2f}–{c['ratio_p95']:.2f})"))
 cmp = pd.DataFrame(out)
-display(cmp[["profile", "comparison", "metric", "ratio_median", "ratio_p05", "ratio_p95", "p_a_better", "tie_share"]]
+display(cmp[["profile", "comparison", "metric", "ratio_median", "ratio_p05", "ratio_p95", "p_a_better", "tie_share", "simple"]]
         .set_index(["profile", "comparison", "metric"]).style.format({"ratio_median": "{:.2f}", "ratio_p05": "{:.2f}", "ratio_p95": "{:.2f}",
                                                                       "p_a_better": "{:.0%}", "tie_share": "{:.0%}"})
-        .set_caption("Table A3.1. Paired ratios (row ÷ column strategy), 90% intervals and P(first strategy lower). Table 1.1 of the main notebook is a subset of this table."))
-
-# Interval width: between-partner variability vs the reference model's shared act count (the "Both" claim)
-widths = []
-alt_acts = Model(ds, Opts(acts="uncertainty", min_acts=0)).run(cells=HEADLINE)
-for prof, pool in SCENARIOS:
-    for e, st in [("2016", ideal(pool, "2016")), ("2026", BIO)]:
-        for m in ("qaly", "p_any_ex_hpv"):
-            x = run.metrics(run.cell(prof, e, st, pool), PARTNERS)[m]
-            y = alt_acts.metrics(alt_acts.cell(prof, e, st, pool), PARTNERS)[m]
-            w = lambda v: np.log(np.quantile(v, .95) / np.quantile(v, .05))
-            widths.append(dict(profile=prof, strategy=st, metric=m, log_width_ratio=w(y) / w(x)))
-widths = pd.DataFrame(widths)
-display(Markdown(f"Table A3.2. 90% interval width (in log units) with acts as shared uncertainty ÷ default (between-partner variability): "
-                 f"median ratio **{widths.log_width_ratio.median():.1f}×** (range {widths.log_width_ratio.min():.1f}–{widths.log_width_ratio.max():.1f}×) over "
-                 f"{len(widths)} cell × metric pairs."))
+        .set_caption("Table A3.1. Paired ratios (row ÷ column strategy), 90% intervals and P(first strategy lower). "
+                     "Last column: the same ratio under the simple calculation. Table 1.1 of the main notebook is a subset of this table."))
 ''')
 
 md(r'''
@@ -195,7 +183,8 @@ The decomposition in the main notebook (Figure 7.1, Table 7.1) separates the thr
 ''')
 
 code(r'''
-s5 = summary[summary.partners == PARTNERS]
+grid = [c for prof, pool in SCENARIOS for e in ds.eras for s in ["none", *model.native_strategies(pool)] for c in [run.cell(prof, e, s, pool)]]
+s5 = PersonRun(nw, cells=grid).summary(partners=PARTNERS, metrics=("qaly", "p_any_ex_hpv"))
 for i, (prof, pool) in enumerate(SCENARIOS, 1):
     strategies = ["none", *model.native_strategies(pool)]
     fig, axes = plt.subplots(1, 2, figsize=(15, 6.2))
@@ -228,7 +217,7 @@ Two outputs per scenario:
 1. the absolute QALY burden of the 2026 biomedical strategy;
 2. the ratio of 2026 biomedical to the pool's 2016 ideal (each in its own era, both at perfect adherence). This identifies which inputs decide *which strategy wins*.
 
-Spearman ρ is rank-based, so it captures monotone main effects only; interactions (PrEP efficacy × condom effectiveness) are not separated, and ρ² is a screening measure rather than a variance decomposition. Rows that differ only by era share a draw (comonotonic coupling) and are shown once. `acts_per_partnership` does not appear: it is treated as between-partner variability, not as an uncertain parameter; §A6c varies its median instead.
+Spearman ρ is rank-based, so it captures monotone main effects only; interactions (PrEP efficacy × condom effectiveness) are not separated, and ρ² is a screening measure rather than a variance decomposition. Rows that differ only by era share a draw (comonotonic coupling) and are shown once. `acts_per_partnership` does not appear: it is treated as between-partner variability, not as an uncertain parameter; §A6c and §A7d vary the number of encounters instead.
 ''')
 
 code(r'''
@@ -266,7 +255,7 @@ md(r'''
 
 By default, vaccines protect **per person**: a share VE of vaccinees cannot be infected and the rest face the unvaccinated risk. This matches how trial efficacy is measured, as a per-person reduction in incidence. HPV VE is the efficacy in type-naive recipients (~89%) times the share of 9v-type risk the product covers. The outcome is a **new** vaccine-type infection, so risk acquired before vaccination is not counted.
 
-Two alternatives, which together are the reference model's treatment:
+Tables A6.1 and A6.2 use the simple calculation (§A7), where each variant needs no new populations. Two alternatives, which together are the reference model's treatment:
 
 - **Per act**: VE multiplies each act's transmission probability, like a condom. HPV's per-act risk is high, so several encounters with an infected partner wear this protection down and it protects much less.
 - **Prior-exposure discount**: VE is multiplied by (1 − the share of 9v-type risk already acquired at vaccination age). This answers a different question: the protection of someone vaccinated at that age, counting types they may already have had. The prior-exposure fractions are grade X; the dataset's default age is 25.
@@ -277,7 +266,7 @@ Two alternatives, which together are the reference model's treatment:
 - Natural immunity after clearance is partial in women and weak or absent in men.
 - Together these would block perhaps 10–20% of 9v-type risk in women, less in men, and more in people with many past partners.
 
-The discount scales every strategy's HPV risk by about the same factor. Someone carrying a type can't newly acquire it, vaccinated or not. The vaccine still protects against types a person has cleared: trial efficacy in women seropositive but DNA-negative for a type was high. So the discount lowers absolute HPV risk and P(any), but moves strategy comparisons only by HPV's share of the burden times that factor (§3 of the main notebook). HPV is about half of the insertive-vaginal QALYs and under 5% of the MSM QALYs, so comparisons move by at most a few percent.
+The discount scales every strategy's HPV risk by about the same factor. Someone carrying a type can't newly acquire it, vaccinated or not. The vaccine still protects against types a person has cleared: trial efficacy in women seropositive but DNA-negative for a type was high. So the discount lowers absolute HPV risk and P(any), but moves strategy comparisons only by HPV's share of the burden times that factor (§3 of the main notebook). HPV is 21–37% of the insertive-vaginal QALYs and at most about 5% of the MSM QALYs (Table 3.1 of the main notebook), so comparisons move by at most a few percent.
 
 Other pathogens need no discount:
 
@@ -297,7 +286,7 @@ vaccine_variants = {
 }
 rows_ = []
 for name, kw in vaccine_variants.items():
-    r = run if not kw else Model(ds, Opts(**kw)).run(cells=HEADLINE)   # same draw count and seed: paired with `run`
+    r = check if not kw else Model(ds, Opts(**kw)).run(cells=HEADLINE)   # the simple calculation; same draw count and seed, so paired
     for prof, pool in SCENARIOS:
         for e, s in [("2016", ideal(pool, "2016")), ("2026", BIO)]:
             m = r.metrics(r.cell(prof, e, s, pool), PARTNERS)
@@ -313,7 +302,11 @@ for no, (col, title) in enumerate([("hpv", "Median annual risk of a vaccine-type
 md(r'''
 ### A6b. Strategy variants
 
-These are what-if strategies added in memory; the dataset files are unchanged. Each inherits its base strategy's era and pool. Adherence is not a variant: every ideal runs at both levels (§1 and §2 of the main notebook, §A3 here). Table A6.3 has the numbers and Figure A6.1 draws them. Lenacapavir protects against HIV at least as well as oral PrEP but has no activity against hepatitis B, so switching to it raises hepatitis B about sevenfold at perfect adherence (about threefold at realistic adherence for heterosexual people), with almost no effect on QALYs lost for heterosexual people.
+These are what-if strategies added in memory; the dataset files are unchanged. Each inherits its base strategy's era and pool. Adherence is not a variant: every ideal runs at both levels (§1 and §2 of the main notebook, §A3 here). Table A6.3 has the numbers and Figure A6.1 draws them.
+
+- **Lenacapavir in place of oral PrEP** matters most for MSM who would not take pills as prescribed: at realistic adherence it lowers biomedical's QALYs lost to 0.31–0.44 times, because the model has an injection working as well as in its trials, with no daily pill to miss. At perfect adherence the gain is smaller and less sure (0.78–0.91). It has no activity against hepatitis B, so it raises hepatitis B six- to sevenfold at perfect adherence, from a very low level. For heterosexual people and WSW it hardly changes QALYs lost.
+- **Leaving doxyPEP out** of biomedical multiplies QALYs lost by 1.5–1.7 in most scenarios and 2.1 for insertive MSM.
+- **Leaving PrEP out** of the 2016 MSM ideal multiplies them by 1.7–2.8.
 ''')
 
 code(r'''
@@ -323,17 +316,16 @@ variants = {
     "2026_bio_no_doxypep": dict(base=BIO, doxypep=False),
     "2026_bio_realistic_lenacapavir": dict(base="ideal_2026_biomedical_realistic", prep="lenacapavir"),
 }
-mv = Model(ds.with_strategies(variants), Opts())
+run.add_strategies(variants)                         # what one person does; the populations stay as they are
 bases = {"msm_2016_no_prep": ("2016", "ideal_msm_2016_perfect"), "2026_bio_lenacapavir": ("2026", BIO),
          "2026_bio_no_doxypep": ("2026", BIO), "2026_bio_realistic_lenacapavir": ("2026", "ideal_2026_biomedical_realistic")}
-rv = mv.run(cells=[c for c in picks(*((e, v) for v, (e, _) in bases.items())) if mv.native(c.strategy, c.era, c.pool)])
 rows_ = []
 for prof, pool in SCENARIOS:
     for v, (e, base) in bases.items():
-        if not mv.native(v, e, pool):
+        if not model.native(v, e, pool):
             continue
         for m in ("qaly", "p_any_ex_hpv", "annual_hiv", "annual_hbv"):
-            r = analysis.paired(rv, rv.cell(prof, e, v, pool), run.cell(prof, e, base, pool), m, PARTNERS, run_b=run)
+            r = analysis.paired(run, run.cell(prof, e, v, pool), run.cell(prof, e, base, pool), m, PARTNERS)
             rows_.append(dict(profile=prof, variant=v, vs=strategy_label(base), metric=m,
                               ratio=f"{r['ratio_median']:.2f} ({r['ratio_p05']:.2f}–{r['ratio_p95']:.2f})", p_variant_lower=r["p_a_better"]))
 display(pd.DataFrame(rows_).set_index(["profile", "variant", "vs", "metric"]).style.format({"p_variant_lower": "{:.0%}"})
@@ -349,8 +341,8 @@ for ax, (m, name) in zip(axes, [("qaly", "QALYs lost"), ("p_any_ex_hpv", "Any in
     items = []
     for v, color in zip(bases, SLOTS):
         for prof, pool in SCENARIOS:
-            if mv.native(v, bases[v][0], pool):
-                r = analysis.paired(rv, rv.cell(prof, bases[v][0], v, pool), run.cell(prof, bases[v][0], bases[v][1], pool), m, PARTNERS, run_b=run)
+            if model.native(v, bases[v][0], pool):
+                r = analysis.paired(run, run.cell(prof, bases[v][0], v, pool), run.cell(prof, bases[v][0], bases[v][1], pool), m, PARTNERS)
                 items.append((PROFILE_SHORT[prof] + " " * list(bases).index(v), Interval(r["ratio_p05"], r["ratio_median"], r["ratio_p95"]), color, False))
     ci_rows(ax, items)
     ax.set_title(name, fontsize=10); ax.set_xlabel("variant ÷ its base strategy (log scale)")
@@ -364,28 +356,39 @@ plt.show()
 md(r'''
 ### A6c. Structural choices
 
-Table A6.4 gives 2026 biomedical under each choice, and Figure A6.2 the headline QALY comparison.
+Table A6.4 gives 2026 biomedical under each choice, and Figure A6.2 the headline QALY comparison at perfect adherence. Each variant that changes the populations solves them again and fits them to the surveys again.
 
-- **Acts as uncertainty**: the reference model's treatment of `acts_per_partnership`. All partners in a draw share one act count, and there is no one-act floor.
-- **Acts median 2 / 5 / 40**: the between-partner distribution of encounters with its median moved from the assumed 3 (grade X) to 2 or 5, or to 40, about what the network model gives heterosexual people with few partners a year. At 40 the heterosexual comparison moves towards biomedical (0.90 for receptive vaginal sex, 1.20 for insertive) and the MSM one towards the 2016 ideal (1.77 receptive, 1.55 versatile): over many encounters condoms protect less against infections that pass easily, such as chlamydia and HPV, while HIV, whose risk keeps adding up, becomes more of the harm for MSM.
-- **Condom studies read at this model's encounters**: condom effectiveness is measured per person, over months of sex with the same partners, and has to be turned into a value per act. By default that uses the encounters people had in the condom studies (`condom_study_encounters`); this variant uses the model's own three or so per partner, which makes condoms weaker per act. The heterosexual ratios fall to 0.94 and 1.25 and the MSM ones hardly move.
+- **About 3 encounters with every new partner**: the sex-act budget is off, and every new partnership has the simple calculation's distribution of encounters. For heterosexual people this decides the headline.
+- **Condom studies read at about 3, or at 43, encounters per partner.** Condom effectiveness is measured per person, over months of sex with the same partners, and has to be turned into a value per act. The model as used takes the encounters people had in those studies, about a dozen for most infections. Reading the studies at about 3 encounters makes condoms weaker per act. Reading them at 43, the number the model gives a heterosexual person with five new partners a year, makes condoms protect such a person about as well as the studies found (§A7c), oral sex apart.
+- **Nobody changes activity class**, and **herpes, HIV and hepatitis B count partners like the rest**: two of the network model's structural choices for heterosexual people and WSW (§A2 and §A5 of the network appendix).
+- **No ongoing partners (MSM)**: the person has one-time partners only.
+- **No calibration multiplier on the person's risk**: the populations are fitted as usual, and the person's own risk is what the inputs give without the multiplier.
+- **PrEP on HIV only**: oral PrEP does not act on hepatitis B. The variant shows how much of the headline rests on the evidence that it does (dataset row `prep_efficacy_oral_high_adherence`, hbv).
 - **Independent eras**: the default couples rows that differ only by era (they share a quantile, as if era estimates share their systematic error, e.g. one survey method); this variant draws each era independently, which widens cross-era intervals and pulls P(beats) toward 50%.
-- **Known-positive partners excluded everywhere**: the reference model's treatment, where even the baseline excludes diagnosed HSV-2/HBV partners (Table A6.5 shows what they add). HPV partners are never excluded, by default or here. Most people don't know their HPV status, and knowing it rarely changes who people have sex with, so the HPV undiagnosed fraction is 1. Some people avoid partners with visible genital warts (HPV 6 and 11); that is not modelled.
-- **PrEP on HIV only**: oral PrEP does not act on hepatitis B, as before the model gave it an effect there and as in the reference model. Tenofovir and emtricitabine are both active against hepatitis B, and a PrEP cohort and several HIV treatment cohorts found far fewer new infections on them (dataset row `prep_efficacy_oral_high_adherence`, hbv). The variant shows how much of the headline rests on that evidence.
-- **Testing-linked QALYs** (*conjecture*): the burden of curable infections scales with expected time untreated, relative to symptom-driven care alone. This credits screening in health terms. Li et al. QALYs already reflect typical US care, so treat it as an upper bound on testing's health value.
+- **Testing-linked QALYs** (*conjecture*): the burden of curable infections scales with expected time untreated, relative to symptom-driven care alone. This credits screening in health terms. The published QALYs per infection already reflect typical US care, so treat it as an upper bound on testing's health value.
+
+**What moves the headline.** For heterosexual people, encounters and condoms. With about 3 encounters per partner the 2016 ideal is ahead for men (1.33) and level or ahead for women (1.15, with a wide interval). With condoms as protective over 43 encounters as the studies found, the two are close (0.89 and 1.02). For MSM, ongoing partners and the credit given to testing. Without ongoing partners biomedical is further ahead (0.76 receptive, 0.57 versatile); with testing-linked QALYs the 2016 ideal, which tests as often, is ahead for receptive and versatile partners (1.32 and 1.21). Nothing moves sex between women.
+
+**Known-positive partners.** The no-prevention baseline has no sexual-health conversation, so partners who know they have HSV-2 or hepatitis B are in its pool. Table A6.5 shows what they add. HPV partners are never excluded: most people don't know their HPV status, and knowing it rarely changes who people have sex with. Some people avoid partners with visible genital warts (HPV 6 and 11); that is not modelled.
 ''')
 
 code(r'''
+# Each variant solves the 2016 and 2026 populations again with one thing changed, then reads the person off them
+def variant(**kw):
+    return PersonRun(Network(ds, NetOptions(n_draws=N_DRAWS, **kw)))
+
+ENC = round(float(np.median(nw.solve("het", "2026").st.encounters(np.asarray(float(PARTNERS))))))     # encounters with each new partner, heterosexual people
 structural = {
-    "default": run,
-    "acts as uncertainty": alt_acts,
-    "acts median 2": Model(ds, Opts(acts_median=2)).run(cells=HEADLINE),
-    "acts median 5": Model(ds, Opts(acts_median=5)).run(cells=HEADLINE),
-    "acts median 40": Model(ds, Opts(acts_median=40)).run(cells=HEADLINE),
-    "condom studies read at this model's encounters": Model(ds, Opts(condom_scale="own_encounters")).run(cells=HEADLINE),
-    "independent eras": Model(ds, Opts(era_coupling="independent")).run(cells=HEADLINE),
-    "known-positive excluded everywhere": Model(ds, Opts(status_disclosure="always")).run(cells=HEADLINE + picks(("2026", "none"))),
-    "PrEP on HIV only": Model(ds, Opts(prep_hbv=False)).run(cells=HEADLINE),
+    "the model as used": run,
+    "about 3 encounters with every new partner": variant(budget=False),
+    "nobody changes activity class": variant(turnover=0),
+    "herpes, HIV and hepatitis B count partners like the rest": variant(caught_once=False),
+    "no ongoing partners (MSM)": PersonRun(nw, ongoing=0),
+    "no calibration multiplier on the person's risk": PersonRun(nw, calibrated=False),
+    "condom studies read at about 3 encounters per partner": variant(model={"condom_scale": "own_encounters"}),
+    f"condom studies read at {ENC} encounters per partner": variant(overrides={"condom_study_encounters": ENC}),
+    "PrEP on HIV only": variant(model={"prep_hbv": False}),
+    "independent eras": variant(model={"era_coupling": "independent"}),
 }
 rows_ = []
 def compare(name, r, prof, pool, m_in, m_out=None):
@@ -405,7 +408,7 @@ display(pd.DataFrame(rows_).set_index(["profile", "metric", "variant"]).sort_ind
         .set_caption("Table A6.4. 2026 biomedical (perfect) under each structural variant, and its paired ratio to the 2016 ideal."))
 
 # What the baseline's known-positive partners add: default baseline ÷ baseline with them excluded
-excl = structural["known-positive excluded everywhere"]
+excl = PersonRun(nw, always_ask=True)
 rows_ = []
 for prof, pool in SCENARIOS:
     for k in ("annual_hsv2", "annual_hbv", "qaly", "p_any_ex_hpv"):
@@ -423,7 +426,7 @@ for ax, (prof, pool) in zip(axes.flat, SCENARIOS):
     for name, r in list(structural.items()) + [("testing-linked QALYs", run)]:
         metric = "qaly_duration_scaled" if name == "testing-linked QALYs" else "qaly"
         ratio = r.metrics(r.cell(prof, "2026", BIO, pool), PARTNERS)[metric] / r.metrics(r.cell(prof, "2016", ideal(pool, "2016"), pool), PARTNERS)[metric]
-        items.append((name, ratio, INK if name == "default" else SLOTS[0], False))
+        items.append((name, ratio, INK if name == "the model as used" else SLOTS[0], False))
     ci_rows(ax, items)
     ax.set_title(PROFILE_SHORT[prof], loc="left", fontsize=10)
 for ax in axes[-1]:
@@ -436,10 +439,213 @@ plt.show()
 ''')
 
 md(r'''
-## A7. Model checks
+## A7. The simple calculation
 
-1. **Reference reproduction.** In reference mode (acts as uncertainty with no floor, vaccines per act, HPV prior-exposure discount, only the reference model's eight pathogens, so without the non-vaccine HPV types, known-positive partners excluded in every strategy, including the baseline, and PrEP acting on HIV only), this code should match `safer-dataset/scripts/reference_output.csv` for the heterosexual scenarios, up to Monte Carlo noise. The draws differ, so the match is not exact. Two HSV-2 adjustments made after the reference model was written (assay correction, lower infectiousness of unaware partners) stay on in reference mode, which adds a small HSV-2 difference.
-2. **Monte Carlo error.** Bootstrap standard error of the headline medians at 20,000 draws, plus the medians under a different seed.
+The simple calculation is this project's first model. Every new partner is a draw from a pool with survey prevalence, has about three encounters with the person (the median; it varies between partners), and adds its own chance of infection. There are no ongoing partners and nothing is fitted. It shares every input and every draw with the network calculation, so it checks the calculation, not the data.
+
+Figure A7.1 and Table A7.1 move from one to the other a step at a time, for the headline comparison at perfect adherence. Each step adds to the one above it.
+
+1. **Encounters.** Heterosexual people and WSW get the encounters the network model gives someone with five new partners a year: a year's sex, shared among the year's partners. MSM get one, because their new partners are one-time partners.
+2. **Partners by activity class.** Partners have the prevalence of the people someone with that many partners meets, and exposure rises more slowly than partner count.
+3. **Ongoing partners**, for MSM.
+4. **Calibration.** The person's risk is multiplied by the factor that makes the model reproduce survey prevalence.
+
+**For heterosexual people** encounters do most. They move the ratio from 1.09 to 0.89 for women and from 1.45 to 1.2 for men, because a condom protects less well per person the more encounters there are. Calibration does most of the rest: it raises the curable infections, which biomedical is good against, from 74% to 88% of the 2016 ideal's harm for women and from 26% to 46% for men, and shrinks herpes.
+
+**For MSM** two steps cancel. One encounter per partner favours biomedical (0.59 for receptive partners), because over one encounter there is little HIV and a lot of syphilis. Ongoing partners, with many encounters each, bring the HIV back (0.96).
+''')
+
+code(r'''
+# From the simple calculation to the network one, a step at a time; each strategy in its own decade, perfect adherence
+enc = {pool: float(np.median(nw.solve(run.place[pool][0], "2026").st.encounters(np.asarray(float(PARTNERS))))) for _, pool in SCENARIOS if pool != "msm"}
+spread = {pool: Model(ds, Opts(acts_median=enc.get(pool, 1e-3))) for _, pool in SCENARIOS}     # MSM: one-time partners, one encounter (the floor)
+new_only, no_kappa = PersonRun(nw, ongoing=0, calibrated=False), PersonRun(nw, calibrated=False)
+rows_, steps = [], {}
+for prof, pool in SCENARIOS:
+    cells = [Cell(prof, pool, "2026", BIO), Cell(prof, pool, "2016", ideal(pool, "2016"))]
+    stages = [("simple calculation", check),
+              (f"{enc[pool]:.0f} encounters with each partner" if pool in enc else "one encounter with each partner", spread[pool].run(cells=cells)),
+              ("partners by activity class, uncalibrated", new_only)]
+    stages += [("and ongoing partners", no_kappa)] if pool == "msm" else []
+    for label, r in stages + [("calibrated: network calculation", run)]:
+        bio, i16 = (r.metrics(c, PARTNERS) for c in cells)
+        ratio = bio["qaly"] / i16["qaly"]
+        steps.setdefault((prof, pool), []).append((label, ratio, SLOTS[0] if r is check else INK if r is run else MUTED, False))
+        share = lambda k: f"{i16[f'qaly_{k}'].mean() / i16['qaly'].mean():.0%}"
+        rows_.append({"scenario": PROFILE_SHORT[prof], "step": label, "QALYs lost: biomedical ÷ 2016 ideal": plots.mi(ratio, digits=1),
+                      "biomedical lower in": f"{analysis.p_lower(bio['qaly'], i16['qaly']):.0%}", "any except HPV, 2016 ideal": f"{np.median(i16['p_any_ex_hpv']):.1%}",
+                      "curable": f"{(sum(i16[f'qaly_{k}'].mean() for k in ('chlamydia', 'gonorrhea', 'syphilis', 'trichomoniasis')) / i16['qaly'].mean()):.0%}",
+                      "herpes": share("hsv2"), "HIV": share("hiv")})
+fig, axes = plt.subplots(2, 3, figsize=(16, 6), sharex=True)
+for ax, ((prof, pool), items) in zip(axes.flat, steps.items()):
+    ci_rows(ax, items); ax.set_title(PROFILE_SHORT[prof], loc="left", fontsize=10)
+for ax in axes[-1]:
+    ax.set_xlabel("QALYs lost: 2026 biomedical ÷ 2016 ideal (log scale)")
+fig.suptitle(f"Figure A7.1. From the simple calculation to the network one, a step at a time (each row adds to the one above), {PARTNERS} new partners a year: median and 90% interval",
+             x=0.01, ha="left", fontsize=12, fontweight="bold")
+fig.tight_layout(); plt.show()
+display(pd.DataFrame(rows_).set_index(["scenario", "step"]).style.set_caption(
+    f"Table A7.1. From the simple calculation to the network one, {PARTNERS} new partners a year, perfect adherence, each strategy in its own decade. Each step adds to the one above. "
+    "Median (90% interval) of the paired ratio, the share of draws in which biomedical is lower, the 2016 ideal's chance of any infection except HPV, and the shares of its mean QALYs lost."))
+''')
+
+md(r'''
+### A7b. The simple calculation against cohorts
+
+This is a check of order of magnitude. Each cohort reports diagnoses per 100 person-years and does not report how many new partners its members had, so Figure A7.2 gives the number of new partners a year at which the simple calculation would reproduce the observed rate. A value far above what such a cohort could plausibly have means the risk per partner is too low. For each cohort the calculation uses the closest strategy at realistic adherence and multiplies expected infections by the chance that an infection is diagnosed under the cohort's testing schedule.
+
+For chlamydia, gonorrhea and HIV in cohorts of MSM on PrEP and in a trial's placebo arm it needs 32–64 new partners a year, so for people like them its risk is probably several-fold too low. Three comparisons come out near plausible rates, at about 7–9 partners a year: syphilis in the PrEP cohort, chlamydia in a cohort of young women, and HSV-2 in a vaccine trial's control arm. CDC's modelled chlamydia incidence among all US women aged 15–24 needs 56.
+
+The network calculation is compared with cohorts in §5 of the network notebook.
+''')
+
+code(r'''
+val_ds = ds.with_strategies({"prep_quarterly_realistic": dict(base="ideal_2026_biomedical_realistic", doxypep=False)})
+vm = Model(val_ds, Opts())
+targets = [
+    dict(cohort="PrEPX 2016-18: MSM on PrEP, quarterly testing", profile="versatile_anal", pool="msm", era="2016",
+         strategy="ideal_msm_2016_realistic", interval=91, rows=[("observed_incidence", k) for k in ("chlamydia", "gonorrhea", "syphilis")]),
+    dict(cohort="DoxyPEP trial 2020-22, standard-of-care arm: MSM/TGW on PrEP, quarterly testing", profile="versatile_anal", pool="msm",
+         era="2026", strategy="prep_quarterly_realistic", interval=91,
+         rows=[("observed_quarterly_incidence_any", "chlamydia;gonorrhea;syphilis"), ("observed_quarterly_incidence", "chlamydia")]),
+    dict(cohort="iPrEx placebo arm 2007-09: MSM/TGW, condoms and counselling", profile="versatile_anal", pool="msm", era="2006",
+         strategy="ideal_msm_2006_realistic", interval=182, rows=[("observed_incidence", "hiv")]),
+    dict(cohort="iPrEx OLE 2011-13: no PrEP drug detected", profile="versatile_anal", pool="msm", era="2016",
+         strategy="ideal_msm_2006_realistic", interval=91, rows=[("observed_incidence", "hiv")]),
+    dict(cohort="Herpevac control arm 2002-08: HSV-seronegative women 18-30", profile="receptive_vaginal", pool="msw", era="2006",
+         strategy="ideal_1996_realistic", interval=None, rows=[("observed_incidence", "hsv2")]),
+    dict(cohort="POPI cohort 2004-06: sexually active women 16-27, UK, retested after a year", profile="receptive_vaginal", pool="msw",
+         era="2006", strategy="ideal_2006_realistic", interval=365, rows=[("observed_incidence", "chlamydia")]),
+    dict(cohort="US women 15-24, 2018 (modelled infections, all women)", profile="receptive_vaginal", pool="msw", era="2016",
+         strategy="ideal_2016_realistic", interval=None, rows=[("observed_incidence", "chlamydia")]),
+]
+rows_, implied_draws = [], []
+for t in targets:
+    vr = vm.run(eras=[t["era"]], strategies=[t["strategy"]], scenarios=[(t["profile"], t["pool"])])
+    c = vr.cell(t["profile"], t["era"], t["strategy"], t["pool"])
+    res = vr.results[c]
+    host = vm.cfg["act_profiles"][t["profile"]]["host"]
+    for pid, paths in t["rows"]:
+        ks = paths.split(";")
+        i = val_ds.match(pid, ks[0], t["era"], t["pool"])
+        obs = vm.draws.row(i)
+        # expected *diagnosed* infections per partner, summed over the pathogens the target counts
+        per_partner = sum(res.p_partner[vr.pathogens.index(k)] * (1 - res.immune[vr.pathogens.index(k)])
+                          * vm.detection_probability(k, t["era"], host, t["interval"], res.site_share[k], t["pool"]) for k in ks)
+        if pid.startswith("observed_quarterly"):
+            # share of quarters with >=1 diagnosis = 1 - exp(-N * per_partner / 4)
+            pred = {N: 1 - np.exp(-N * per_partner / 4) for N in (5, 15)}
+            implied = -4 * np.log(1 - obs) / per_partner
+            fmt = lambda x: f"{np.median(x):.0%} ({np.quantile(x, .05):.0%}–{np.quantile(x, .95):.0%})"
+            unit = "share of quarters"
+        else:
+            pred = {N: 100 * N * per_partner for N in (5, 15)}
+            implied = obs / 100 / per_partner
+            fmt = lambda x: f"{np.median(x):.2g} ({np.quantile(x, .05):.2g}–{np.quantile(x, .95):.2g})"
+            unit = "per 100 PY"
+        implied_draws.append((t["cohort"].split(":")[0], ks, implied))
+        rows_.append({"cohort": t["cohort"], "pathogen(s)": paths.replace(";", "+"), "unit": unit, "observed": fmt(obs),
+                      "model @5 partners/yr": fmt(pred[5]), "model @15 partners/yr": fmt(pred[15]),
+                      "implied partners/yr": f"{np.median(implied):.1f} ({np.quantile(implied, .05):.1f}–{np.quantile(implied, .95):.1f})",
+                      "strategy": strategy_label(t["strategy"]) if t["strategy"] in STRATEGY_POS else "PrEP + quarterly testing, no doxyPEP · realistic"})
+fig, ax = plt.subplots(figsize=(10.5, 0.45 * len(implied_draws) + 2.0))
+ci_rows(ax, [(f"{cohort}: {', '.join(PATHOGEN_LABELS[k] for k in ks)}", implied, PATHOGEN_COLORS[ks[0]] if len(ks) == 1 else INK, False)
+             for cohort, ks, implied in implied_draws], ref=None, band=(2, 15))
+ax.set_xlabel("new partners a year at which the model reproduces the observed rate (log scale; grey: the 2–15 the notebooks report)")
+shown_ = list(dict.fromkeys(ks[0] for _, ks, _ in implied_draws if len(ks) == 1))
+dot_legend([(PATHOGEN_LABELS[k], PATHOGEN_COLORS[k], False) for k in shown_] + [("several infections counted together", INK, False)],
+           ax=ax, loc="upper center", bbox_to_anchor=(0.3, -0.2), ncol=3, fontsize=8.5)
+ax.set_xticks([2, 5, 10, 20, 50, 100], ["2", "5", "10", "20", "50", "100"])
+fig.suptitle("Figure A7.2. New partners a year the simple calculation needs to match each cohort: median and 90% interval", x=0.01, ha="left", fontsize=12, fontweight="bold")
+fig.tight_layout()
+plt.show()
+
+display(pd.DataFrame(rows_).set_index(["cohort", "pathogen(s)"])
+        .style.set_caption("Table A7.2. Observed cohort incidence vs the simple calculation (expected diagnosed infections at the cohort's screening interval), "
+                           "and the new-partner rate at which the model matches the observation."))
+''')
+
+md(r'''
+### A7c. Condoms under each calculation, against the condom studies
+
+Table A7.3 asks what a condom on every vaginal and anal act does to one heterosexual person's risk over a year, with everything else equal, and sets the answer beside what studies of consistent users measured.
+
+**The network calculation falls well short of the studies for infections that pass easily.** It gives about 18% for chlamydia against 49% measured, 6% for gonorrhea against 45%, 25% for trichomoniasis against 50%, and 19% for HPV against 68%. For HIV, herpes and hepatitis B it is close. Two things cause the gap:
+
+- **Encounters.** The studies' effect is converted to a value per act over about a dozen encounters (27 for HPV), then applied over about 43. Reading the studies at 43 instead (last column) restores trichomoniasis, and closes part of the gap for chlamydia (to about 30%) and gonorrhea (to about 13%).
+- **Oral sex**, which condoms do not cover. Without it HPV comes back to 59%, and gonorrhea and syphilis partly. People in the studies had oral sex too, and the measured effect includes it, so the model's oral values for HPV and gonorrhea are probably too high for this use, or its encounters too many.
+
+The simple calculation, with about three encounters, is nearer the studies for chlamydia and HPV, overshoots for trichomoniasis (70%), and also falls short for gonorrhea and syphilis.
+
+**Why it matters.** Condoms are the 2016 ideal's main tool, so giving them too little credit favours biomedical. This is the main reason the main notebook calls the perfect-adherence result for heterosexual people unsettled.
+''')
+
+code(r'''
+# The same person with a condom on every vaginal and anal act (the 1996 ideal) and with none, everything else equal
+NO_CONDOMS = "condoms never, otherwise the 1996 ideal"
+never = {NO_CONDOMS: dict(base="ideal_1996_perfect", condoms={g: "none" for g in ("vaginal", "anal", "oral", "barrier")}, pools=["msw", "wsm", "msm"])}
+run.add_strategies(never)
+CONDOM_SCENARIOS = [(prof, pool) for prof, pool in SCENARIOS if pool in ("msw", "wsm")]
+pair = lambda prof, pool: [Cell(prof, pool, "2016", s) for s in ("ideal_1996_perfect", NO_CONDOMS)]
+no_oral = PersonRun(nw, cells=[], drop=("oral",))
+no_oral.add_strategies(never)
+with_never = run.simple([c for prof, pool in CONDOM_SCENARIOS for c in pair(prof, pool)])
+at_enc = structural[f"condom studies read at {ENC} encounters per partner"]
+at_enc.add_strategies(never)
+rows_ = []
+for prof, pool in CONDOM_SCENARIOS:
+    act = "vaginal_receptive" if pool == "msw" else "vaginal_insertive"
+    def cut(r, k):
+        a, b = (r.metrics(c, PARTNERS)[f"infections_{k}"] for c in pair(prof, pool))
+        return f"{np.median(1 - a / b):.0%}"
+    for k in pathogen_order:
+        per_act = "per act" in ds.rows[ds.match("condom_effectiveness", k, "2016", pool, act=act)]["units"]
+        eff = model.draws.get("condom_effectiveness", k, "2016", pool, act=act)
+        rows_.append({"scenario": PROFILE_SHORT[prof], "infection": PATHOGEN_LABELS[k],
+                      "measured in studies": f"{np.median(eff):.0%} ({np.quantile(eff, .05):.0%}–{np.quantile(eff, .95):.0%})" + (" per act" if per_act else ""),
+                      "simple": cut(with_never, k), "network": cut(run, k), "network, no oral sex": cut(no_oral, k),
+                      f"network, studies read at {ENC} encounters": cut(at_enc, k)})
+display(pd.DataFrame(rows_).set_index(["scenario", "infection"]).style.set_caption(
+    f"Table A7.3. How much a condom on every vaginal and anal act lowers each infection in a year, {PARTNERS} new partners a year, heterosexual scenarios: the reduction measured "
+    "in condom studies (the dataset's input: per person unless marked; median and 90% interval) and the median reduction under each calculation."))
+''')
+
+md(r'''
+### A7d. The simple calculation's own choices
+
+Table A7.4 varies the simple calculation's own assumptions.
+
+- **Acts as uncertainty**: the reference model's treatment of `acts_per_partnership`. All partners in a draw share one act count, and there is no one-act floor.
+- **Acts median 2 / 5 / 40**: the between-partner distribution of encounters with its median moved from the assumed 3 (grade X).
+- **Condom studies read at this calculation's encounters**, about three per partner, which makes condoms weaker per act.
+- **PrEP on HIV only**, as in §A6c.
+
+More encounters move the heterosexual comparison towards biomedical and the MSM one towards the 2016 ideal, the same directions as in Table A7.1.
+''')
+
+code(r'''
+simple_variants = {
+    "the simple calculation": check,
+    "acts as uncertainty": Model(ds, Opts(acts="uncertainty", min_acts=0)).run(cells=HEADLINE),
+    "acts median 2": Model(ds, Opts(acts_median=2)).run(cells=HEADLINE),
+    "acts median 5": Model(ds, Opts(acts_median=5)).run(cells=HEADLINE),
+    "acts median 40": Model(ds, Opts(acts_median=40)).run(cells=HEADLINE),
+    "condom studies read at this calculation's encounters": Model(ds, Opts(condom_scale="own_encounters")).run(cells=HEADLINE),
+    "PrEP on HIV only": Model(ds, Opts(prep_hbv=False)).run(cells=HEADLINE),
+}
+rows_ = {name: {PROFILE_SHORT[prof]: (lambda q: f"{q['ratio_median']:.2f} ({q['ratio_p05']:.2f}–{q['ratio_p95']:.2f})")(
+    analysis.paired(r, r.cell(prof, "2026", BIO, pool), r.cell(prof, "2016", ideal(pool, "2016"), pool), "qaly", PARTNERS)) for prof, pool in SCENARIOS}
+    for name, r in simple_variants.items()}
+display(pd.DataFrame(rows_).T.style.set_caption(
+    f"Table A7.4. QALYs lost, 2026 biomedical ÷ the 2016 ideal (perfect adherence, {PARTNERS} new partners a year), under variants of the simple calculation: paired ratio, median (90% interval)."))
+''')
+
+md(r'''
+## A8. Model checks
+
+1. **Reference reproduction.** In reference mode the simple calculation (acts as uncertainty with no floor, vaccines per act, HPV prior-exposure discount, only the reference model's eight pathogens, so without the non-vaccine HPV types, known-positive partners excluded in every strategy, including the baseline, condom effectiveness applied per act as measured, and PrEP acting on HIV only) should match `safer-dataset/scripts/reference_output.csv` for the heterosexual scenarios, up to Monte Carlo noise. The draws differ, so the match is not exact. Two HSV-2 adjustments made after the reference model was written (assay correction, lower infectiousness of unaware partners) stay on in reference mode, which adds a small HSV-2 difference.
+2. **The same person in both notebooks.** In each population's own role, this notebook's calculation should equal the network notebook's exactly.
+3. **Monte Carlo error.** Bootstrap standard error of the headline medians at 4,000 draws, plus the medians under a different seed (Table A8.1).
 ''')
 
 code(r'''
@@ -448,8 +654,8 @@ if ref_path.exists():
     ref = pd.read_csv(ref_path, dtype={"era": str})
     hetero = [sc for sc in SCENARIOS if sc[1] in ("msw", "wsm")]
     ref_pathogens = ("hiv", "hsv2", "gonorrhea", "chlamydia", "syphilis", "trichomoniasis", "hpv9v", "hbv")  # the reference model's list
-    s_ref = Model(ds, Opts(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True,
-                              pathogens=ref_pathogens, status_disclosure="always", prep_hbv=False)).run(scenarios=hetero).summary(
+    s_ref = Model(ds, Options(n_draws=2_000 if QUICK else 20_000, acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True,
+                              pathogens=ref_pathogens, status_disclosure="always", condom_scale="per_act", prep_hbv=False)).run(scenarios=hetero).summary(
         metrics=("p_any", "p_any_ex_hpv", "qaly"))
     mm = s_ref.merge(ref, on=["profile", "era", "strategy", "partners"], suffixes=("", "_ref"))
     print(f"matched {len(mm)} of {len(ref)} reference rows")
@@ -459,7 +665,12 @@ if ref_path.exists():
 ''')
 
 code(r'''
-alt = Model(ds, Opts(seed=7)).run(cells=HEADLINE)
+# The network calculation in each population's own role is the network model's own person
+eq = nw.solve("msm", "2026")
+a, b = eq.annual_risk("men", PARTNERS, BIO, ongoing="population"), run.metrics(run.cell("versatile_anal", "2026", BIO, "msm"), PARTNERS)
+print("same as Equilibrium.annual_risk:", np.allclose(a["qaly"], b["qaly"]) and np.allclose(a["any_ex_hpv"], b["p_any_ex_hpv"]))
+
+alt = PersonRun(Network(ds, NetOptions(n_draws=N_DRAWS, seed=7)))
 rows_ = []
 for prof, pool in SCENARIOS:
     for e, s in [("2016", ideal(pool, "2016")), ("2026", BIO)]:
@@ -470,12 +681,12 @@ for prof, pool in SCENARIOS:
             rows_.append(dict(profile=prof, strategy=s, metric=m, median=np.median(x), mc_se=se,
                               rel_se=se / np.median(x), median_seed7=np.median(y)))
 display(pd.DataFrame(rows_).set_index(["profile", "strategy", "metric"]).style.format("{:.4g}").set_caption(
-    f"Table A7.1. Monte Carlo error at {N_DRAWS:,} draws: each headline median, its bootstrap standard error (absolute and relative), and the median under another seed."))
+    f"Table A8.1. Monte Carlo error at {N_DRAWS:,} draws: each headline median, its bootstrap standard error (absolute and relative), and the median under another seed."))
 ''')
 
 
 def main():
-    nb.main(__doc__, timeout=1800)
+    nb.main(__doc__, timeout=3600)
 
 
 if __name__ == "__main__":

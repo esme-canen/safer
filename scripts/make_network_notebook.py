@@ -32,7 +32,7 @@ md(r'''
 
 *How the risk of a sexually transmitted infection depends on how many partners you have and who they are.*
 
-The companion notebook, [prevention_strategy.ipynb](prevention_strategy.ipynb), compares what you do when you have sex (condoms, PrEP, doxyPEP, vaccines, testing). The analysis behind this notebook is in [network_appendix.ipynb](network_appendix.ipynb) (tables and figures numbered A…). How the model works, every limitation and the open questions are in [docs/network_model.md](docs/network_model.md).
+The companion notebook, [prevention_strategy.ipynb](prevention_strategy.ipynb), puts strategies (condoms, PrEP, doxyPEP, vaccines, testing) through the same model: the people and partners are the ones solved for here. The analysis behind this notebook is in [network_appendix.ipynb](network_appendix.ipynb) (tables and figures numbered A…). How the model works, every limitation and the open questions are in [docs/network_model.md](docs/network_model.md).
 
 > **What this model can and cannot tell you**
 >
@@ -44,22 +44,20 @@ The companion notebook, [prevention_strategy.ipynb](prevention_strategy.ipynb), 
 > Do not use it for:
 > - what happens to *one person* who adds partners. The model describes how people with many partners differ from people with few, and it does not know why (§4);
 > - absolute levels for heterosexual people, for women who have sex with women (WSW), or for hepatitis B. No cohort checks any of them. HIV and HSV-2 have one cohort, of MSM, where the model gives a half to two thirds of the infections seen (§5);
-> - what would happen to everyone's risk if behaviour changed. The model can pose that question and has not been tested on it;
-> - absolute levels set beside the strategy notebook's. The two differ several-fold by construction. Compare ratios.
+> - what would happen to everyone's risk if behaviour changed. The model can pose that question and has not been tested on it.
 
 **In brief.** People are grouped by how many partners they have and by what they do (testing, condoms, PrEP, doxyPEP), in three populations: MSM, heterosexual women and men, and WSW. A partner count means what the surveys behind it measured. For MSM it is one-time partners, one encounter each, and men also have ongoing main and casual partners. For the others it is every new partner in a year, with a year's sex spread over them, and people change how many partners they have from time to time. For each of nine infections the model finds the prevalence in every group that is consistent with that group's own rate of acquiring it, and sets the overall level to survey prevalence. A person's risk then follows from who their partners are.
 
 **Reading the numbers.** Values are medians with 90% intervals over 4,000 draws of the uncertain inputs. Risk is given three ways: any infection, any infection except HPV (which is common and usually harmless, and swamps the rest), and any curable infection. For HPV, HSV-2, HIV and hepatitis B it is the chance of *acquiring* the infection, for someone who does not carry it and who asks partners about their status. Ratios between kinds of partner are more reliable than the percentages.
 
-## Summary (dataset v0.32, default seed)
+## Summary (dataset v0.33, default seed)
 
 1. **Risk rises more slowly than partner count, most of all for MSM.** People with 20 new partners a year have about 1.5 times (MSM) or 3–3.5 times (heterosexual) the risk of people with 2, not ten times (Figure 1.1, Table 1.1).
 2. **For MSM, ongoing partners carry more of the risk than one-time partners.** A man in quarterly care with five one-time partners a year has a 57% chance of an infection other than HPV, and 20% if he has no ongoing partners (Figure 1.1). One ongoing partner who has other partners gives about 28% a year for a curable infection; five one-time partners give 20% (Figure 3.1).
 3. **Who your partners are matters as much as how many.** For heterosexual people, if every partner has at most one partner a year, risk is about 0.3 times the usual; if every partner has ten or more, about 3 times. For MSM the spread across partners' one-time partner counts is 0.67 to 2.1 (Figure 2.1).
 4. **A partner's recent negative test is worth a lot, and wears off within a year.** Tested a week ago: a quarter of the usual risk or less. Tested a year ago: 88–98% of it. No routine test covers HPV or HSV-2 (Figure 2.1).
 5. **Harm ranks the infections differently.** HIV is about 60–70% of the lifetime harm for MSM though it is among the rarest infections; chlamydia is about 60% of the harm for women (Figure 1.3).
-6. **The strategy notebook's main comparison holds here at realistic adherence.** The 2026 biomedical package (PrEP, doxyPEP, vaccines, quarterly testing, no condoms) loses 0.67–0.85 times the quality-adjusted life years of the 2016 ideal in every population. At perfect adherence the two notebooks lean opposite ways for heterosexual people: biomedical is probably ahead here and level or behind there, mostly because this model has more of the curable infections that doxyPEP prevents and less herpes (Figure 1.4; appendix Table A8.1).
-7. **How far to trust it.** The model is within a factor of two of 52 of the 57 published figures it was not fitted to. The five misses are all from one cohort of MSM. For HIV and herpes among MSM the rise with partner count fits, and the level is a half to two thirds of observed. Inputs were corrected after seeing where an earlier version failed, and three of the passes come from changing how herpes exposure is counted, so the tests are weaker than they look (§5).
+6. **How far to trust it.** The model is within a factor of two of 52 of the 57 published figures it was not fitted to. The five misses are all from one cohort of MSM. For HIV and herpes among MSM the rise with partner count fits, and the level is a half to two thirds of observed. Inputs were corrected after seeing where an earlier version failed, and three of the passes come from changing how herpes exposure is counted, so the tests are weaker than they look (§5).
 ''')
 
 SETUP = r'''
@@ -75,7 +73,7 @@ from IPython.display import display
 
 from safer import Dataset, analysis, plots
 from safer.network import Network, NetOptions
-from safer.plots import PATHOGEN_LABELS, PATHOGEN_COLORS, STRATEGY_COLORS, SLOTS, MUTED, INK, INK_2, SURFACE, ci_rows, dot_legend, mi
+from safer.plots import PATHOGEN_LABELS, PATHOGEN_COLORS, SLOTS, MUTED, INK, INK_2, SURFACE, ci_rows, dot_legend, mi
 
 plots.style()
 pd.set_option("display.width", 220, "display.max_columns", 40, "display.max_colwidth", 80, "display.float_format", "{:.3g}".format)
@@ -87,7 +85,8 @@ ds = Dataset.load()
 nw = Network(ds, NetOptions(n_draws=N_DRAWS))
 net = nw.net
 t0 = time.time()
-eqs = {(system, era): nw.solve(system, era) for system in net["systems"] for era in net["eras"]}
+# 1996 is for the strategy notebook, which follows the decades; nothing here uses it
+eqs = {(system, era): nw.solve(system, era) for system in net["systems"] for era in net["eras"] if era != "1996"}
 print(f"dataset: {len(ds.rows)} rows, {len(ds.targets)} validation targets; {N_DRAWS} draws; "
       f"{len(eqs)} equilibria solved in {time.time() - t0:.0f} s; all converged: {all(e.converged for e in eqs.values())}")
 CURABLE = ("chlamydia", "gonorrhea", "syphilis", "trichomoniasis")
@@ -130,7 +129,7 @@ Each line is what the person does themselves:
 
 **For MSM, more than half of the risk comes from ongoing partners.** With five one-time partners a year and no ongoing partners the figure is 20%, not 57% (the dashed line; Table 1.1, last MSM rows).
 
-**How to read the left end.** The level at one partner is far above what the strategy notebook gives for a single new partnership, for three reasons. An MSM with one one-time partner a year usually has an ongoing partner as well. A heterosexual person with one new partner a year has most of a year's sex with that partner. And to reproduce survey prevalence the model multiplies the rate of acquiring most infections (§6), which stands in for whatever it leaves out. Read the curves as "people like this get infected this often", not as the cost of one more partner.
+**How to read the left end.** The level at one partner is far above what the inputs alone give for a single new partnership (the strategy notebook's simple calculation, its Table 8.1), for three reasons. An MSM with one one-time partner a year usually has an ongoing partner as well. A heterosexual person with one new partner a year has most of a year's sex with that partner. And to reproduce survey prevalence the model multiplies the rate of acquiring most infections (§6), which stands in for whatever it leaves out. Read the curves as "people like this get infected this often", not as the cost of one more partner.
 
 For WSW every input that sets transmission between women is an assumption, and no cohort checks the result: about 14% a year for any infection except HPV at five partners, and 3.1 times as much at twenty partners as at two.
 ''')
@@ -216,32 +215,6 @@ for (system, s) in panels:
 table_1_3 = pd.DataFrame(rows).set_index(["who", "what they do"]).style.set_caption(
     f"Table 1.3. QALYs lost per 1,000 people a year from the year's new infections, {ERA}: median (90% interval), with the strategy notebook's "
     "QALYs per infection. Quarterly testing here includes oral PrEP at typical adherence.")     # shown below Figure 1.3
-
-STRATS = {"msm": [("none", "no prevention"), ("ideal_msm_2016_realistic", "2016 MSM ideal, realistic"), ("ideal_msm_2016_perfect", "2016 MSM ideal, perfect"),
-                  ("ideal_2026_biomedical_realistic", "2026 biomedical, realistic"), ("ideal_2026_biomedical_perfect", "2026 biomedical, perfect"),
-                  ("ideal_2026_biomedical_condoms_perfect", "2026 biomedical + condoms, perfect")],
-          "het": [("none", "no prevention"), ("ideal_2016_realistic", "2016 ideal, realistic"), ("ideal_2016_perfect", "2016 ideal, perfect"),
-                  ("ideal_2026_biomedical_realistic", "2026 biomedical, realistic"), ("ideal_2026_biomedical_perfect", "2026 biomedical, perfect"),
-                  ("ideal_2026_biomedical_condoms_perfect", "2026 biomedical + condoms, perfect")],
-          # no condoms for sex between women, so no "+ condoms" strategy; the two adherence levels differ only in PrEP
-          "wsw": [("none", "no prevention"), ("ideal_wsw_2016_realistic", "2016 WSW ideal, realistic"), ("ideal_wsw_2016_perfect", "2016 WSW ideal, perfect"),
-                  ("ideal_2026_biomedical_realistic", "2026 biomedical, realistic"), ("ideal_2026_biomedical_perfect", "2026 biomedical, perfect")]}
-rows, strat = [], {}
-for (system, s) in panels:
-    eq = eqs[(system, ERA)]
-    for name, label in STRATS[system]:
-        r = strat[(system, s, name)] = eq.annual_risk(s, 5, name, **YOU[system])
-        rows.append({"who": SIDE[(system, s)], "strategy": label, **{nm: mi(r[key], pct=True, digits=0) for key, nm in MEASURES[:2]},
-                     "QALYs lost per 1,000": mi(1000 * r["qaly"])})
-    a, b = strat[(system, s, "ideal_2026_biomedical_realistic")], strat[(system, s, STRATS[system][1][0])]
-    rows.append({"who": SIDE[(system, s)], "strategy": "2026 biomedical ÷ 2016 ideal, both realistic (paired)",
-                 **{nm: mi(a[key] / b[key]) for key, nm in MEASURES[:2]}, "QALYs lost per 1,000": mi(a["qaly"] / b["qaly"])})
-    a, b = strat[(system, s, "ideal_2026_biomedical_perfect")], strat[(system, s, STRATS[system][2][0])]
-    rows.append({"who": SIDE[(system, s)], "strategy": "2026 biomedical ÷ 2016 ideal, both perfect (paired)",
-                 **{nm: mi(a[key] / b[key]) for key, nm in MEASURES[:2]}, "QALYs lost per 1,000": mi(a["qaly"] / b["qaly"])})
-table_1_4 = pd.DataFrame(rows).set_index(["who", "strategy"]).style.set_caption(
-    f"Table 1.4. The strategy notebook's strategies in this model: 5 new partners a year, {ERA} population, median (90% interval). "
-    "The person's own condom use applies to every partnership; known-positive partners are excluded except under no prevention.")     # shown below Figure 1.4
 ''')
 
 md(r'''
@@ -287,33 +260,6 @@ fig.legend(handles, [PATHOGEN_LABELS[k] for k in PATHOGEN_LABELS], ncol=5, loc="
 fig.suptitle(f"Figure 1.3. Lifetime harm from a year's infections, by infection, {ERA}", x=0.01, ha="left")
 plt.tight_layout(); plt.show()
 display(table_1_3)
-''')
-
-md(r'''
-**The strategy notebook's strategies in this model** (Figure 1.4, Table 1.4), for someone with five new partners a year (MSM: with the usual ongoing partners). At realistic adherence the 2026 biomedical package loses fewer QALYs than the 2016 ideal in every population (0.85 times as many for MSM, 0.67 for women, 0.70 for men), as in the strategy notebook. At perfect adherence it is level for MSM (0.93, interval 0.64–1.31) and probably ahead for heterosexual people (0.81 for women and 0.86 for men; both intervals reach 1.1).
-
-**For heterosexual people at perfect adherence the strategy notebook leans the other way** (1.10 and 1.46). Appendix Table A8.1 goes from that notebook's calculation to this one a step at a time. The main difference is how much each infection counts. In both models going without condoms raises herpes, HPV and trichomoniasis, and doxyPEP lowers chlamydia and syphilis. This model has many more curable infections, because it is calibrated to the surveys and people with more partners meet partners who carry more of them, and less herpes than its inputs alone would give. So what doxyPEP prevents weighs more. For women, encounters matter too: at five partners a year a partnership here is about 43 encounters and not 3 (about 20 for herpes, §4), and over that many condoms protect less against infections that pass easily. The strategy notebook's chlamydia is several-fold below what cohorts find (its §8), which favours this model's answer. On herpes neither model is well checked (§5), so the question is not settled.
-''')
-
-code(r'''
-# Figure 1.4: the strategy notebook's comparisons in this model (Table 1.4), paired ratios
-BIO_C, BIOC_C = STRATEGY_COLORS["ideal_2026_biomedical"], STRATEGY_COLORS["ideal_2026_biomedical_condoms"]
-fig, axes = plt.subplots(1, 3, figsize=(13.5, 5.8), sharey=True)
-for ax, (key_, name) in zip(axes, MEASURES[:2] + [("qaly", "QALYs lost")]):
-    items = []
-    for (system, s) in panels:
-        g = lambda st: strat[(system, s, st)][key_]
-        items += [(f"{SIDE[(system, s)]}: 2026 bio ÷ 2016 ideal", [(g("ideal_2026_biomedical_realistic") / g(STRATS[system][1][0]), BIO_C, True),
-                                                                   (g("ideal_2026_biomedical_perfect") / g(STRATS[system][2][0]), BIO_C, False)])]
-        if (system, s, "ideal_2026_biomedical_condoms_perfect") in strat:
-            items += [(f"{SIDE[(system, s)]}: + condoms ÷ 2026 bio", g("ideal_2026_biomedical_condoms_perfect") / g("ideal_2026_biomedical_perfect"), BIOC_C, False)]
-    ci_rows(ax, items)
-    ax.set_title(name[0].upper() + name[1:], fontsize=10); ax.set_xlabel("paired ratio (log scale; < 1: first strategy lower)")
-dot_legend([("2026 biomedical ÷ 2016 ideal, realistic adherence", BIO_C, True), ("… perfect adherence", BIO_C, False),
-     ("2026 biomedical + condoms ÷ 2026 biomedical, perfect", BIOC_C, False)], fig=fig, ncol=3, loc="lower center", bbox_to_anchor=(0.5, -0.06))
-fig.suptitle(f"Figure 1.4. The strategy notebook's strategies run through this model: 5 new partners a year, {ERA}, median and 90% interval", x=0.01, ha="left")
-plt.tight_layout(); plt.show()
-display(table_1_4)
 ''')
 
 md(r'''

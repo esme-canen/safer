@@ -1,6 +1,6 @@
 """Regenerate all four notebooks at the same time.
 
-    .venv/bin/python scripts/make_notebooks.py --execute     # all four, executed in parallel (~5.5 min: the longest one's time)
+    .venv/bin/python scripts/make_notebooks.py --execute     # all four, executed in parallel (~35 min: the longest one's time)
     .venv/bin/python scripts/make_notebooks.py --quick       # all four quick runs (*.quick.ipynb)
     .venv/bin/python scripts/make_notebooks.py --text-only   # copy markdown into the executed notebooks
 

@@ -156,6 +156,7 @@ class NetOptions:
     kappa_step: float = 0.7                # share of each correction applied to a multiplier per iteration (targets mode)
     tol: float = 1e-8
     overrides: dict = field(default_factory=dict)
+    model: dict = field(default_factory=dict)   # other choices of the strategy model (model.Options), e.g. {"prep_hbv": False}
 
 
 @dataclass
@@ -265,7 +266,7 @@ class Network:
         for doxy in (False, True):
             extra.setdefault(_internal(doxy), self._strategy("internal", "realistic", None, doxy))
         self.ds = ds.with_strategies(extra)
-        self.model = Model(self.ds, Options(n_draws=options.n_draws, seed=options.seed, overrides=options.overrides))
+        self.model = Model(self.ds, Options(n_draws=options.n_draws, seed=options.seed, overrides=options.overrides, **options.model))
         self.g = self.model.draws.get
         self.D = options.n_draws
         self._structures: dict = {}
@@ -492,20 +493,25 @@ class Network:
             aware = (1 - unaware) * g("diagnosed_relative_transmission", k, era, pop) / g("undiagnosed_infectivity_multiplier", k)
         return unaware, aware
 
-    def log_escape(self, k, system, side, era, strategy=_COND, condom_scale=1.0, encounters=None, any_site=False, median=None) -> np.ndarray:
+    def log_escape(self, k, system, side, era, strategy=_COND, condom_scale=1.0, encounters=None, any_site=False, median=None,
+                   profile=None) -> np.ndarray:
         """(X, J, D) log(1 - T[x <- j]) for a person on `side` using `strategy`, from partners on the
         partner side; x over this side's compartments, j over the partner side's. `any_site`
         gives (1, J, D) instead: T = P(infected at one site or more), which is what a person's
-        risk of acquiring the infection needs (site probabilities overlap within a partnership)."""
+        risk of acquiring the infection needs (site probabilities overlap within a partnership).
+        `profile`: one person's own act profile in place of the side's (a man who is only ever
+        receptive, say). Sites those acts do not touch, his or the partner's, transmit nothing."""
         sd = self.side_cfg(system, side)
-        out = self.model.partnership_transmission(k, era, sd["profile"], sd["partner_pool"], strategy, self.by_site(k, system),
+        out = self.model.partnership_transmission(k, era, profile or sd["profile"], sd["partner_pool"], strategy, self.by_site(k, system),
                                                   condom_scale, encounters, median)
         xs = ["any"] if any_site else self.compartments(k, system, side)
         js = self.compartments(k, system, sd["partner_side"])
-        if set(out) != set(js):
+        if set(out) != set(js) and not (profile and set(out) <= set(js)):
             raise LookupError(f"{k}/{system}/{side}: partner sites {sorted(out)} do not match {js}")
         T = np.zeros((len(xs), len(js), self.D))
         for ji, j in enumerate(js):
+            if j not in out:
+                continue
             risk, by_exposure = out[j]
             for xi, x in enumerate(xs):
                 T[xi, ji] = risk if x == "any" else by_exposure.get(x, 0.0)
@@ -698,7 +704,7 @@ class Equilibrium:
                 self._cache[key] = -np.expm1(np.stack([np.stack([self._pair_L(k, side, b, b2, pair=(("class", a), a2)) for a2 in A]) for a in A]))
         return self._cache[key]
 
-    def _pass_on(self, k, side, own, b2, weight2, any_site=False, kind=None) -> np.ndarray:
+    def _pass_on(self, k, side, own, b2, weight2, any_site=False, kind=None, profile=None) -> np.ndarray:
         """(X, J, D) probability that an ongoing partner with behaviour b2 who becomes infected at
         site j passes it to your site x before it stops being transmissible: h D / (1 + h D), with
         h the hazard per year over the encounters of an ongoing partnership and D the time the
@@ -709,16 +715,17 @@ class Equilibrium:
             scale, strat = (_condoms(self.net, own) + _condoms(self.net, b2)) / 2, self._recipient(own)
         else:
             scale, strat = 1.0, own
-        key = ("encounter1", k, side, strat, scale, any_site, kind)
+        key = ("encounter1", k, side, strat, scale, any_site, kind, profile)
         if key not in self._L:
-            self._L[key] = -nw.log_escape(k, self.system, side, self.era, strat, scale, encounters=1, any_site=any_site) \
+            self._L[key] = -nw.log_escape(k, self.system, side, self.era, strat, scale, encounters=1, any_site=any_site, profile=profile) \
                 * (st.ongoing_rate[kind] if kind is not None else nw.g("ongoing_encounters_per_year"))
         b2i = st.behaviours[s2].index(b2)
         dur = self._durations(k, s2)[b2i] * np.broadcast_to(weight2, (1, len(st.behaviours[s2]), 1, nw.D))[0, b2i]   # (J, D)
         x = self._L[key] * dur[None]
         return x / (1 + x)
 
-    def _ongoing_inflow(self, k, side, inc2, weight2, own=None, own_class=None, any_site=False, counts="population") -> np.ndarray:
+    def _ongoing_inflow(self, k, side, inc2, weight2, own=None, own_class=None, any_site=False, counts="population",
+                        profile=None) -> np.ndarray:
         """Acquisition rate from all of a person's ongoing partners, before the calibration
         multiplier: each partner's new infections a year from their own new partners (`inc2`,
         (A', B', J, D)) times the chance each is passed on, summed over the system's kinds of
@@ -734,7 +741,7 @@ class Equilibrium:
             acc = 0.0
             for b2i, b2 in enumerate(st.behaviours[s2]):
                 acc = acc + np.einsum("ajd,xjd->axd", st.beh[s2][:, b2i][:, None, :] * inc2[:, b2i],
-                                      self._pass_on(k, side, b_own, b2, weight2, site_flag, kind))
+                                      self._pass_on(k, side, b_own, b2, weight2, site_flag, kind, profile))
             return acc                                                                     # (A', X, D)
 
         total = 0.0
@@ -1011,13 +1018,15 @@ class Equilibrium:
     def _strategy_of(self, own) -> str:
         return f"net_{own}" if own in self.net["behaviours"] else own
 
-    def _own(self, k, side, own, any_site=False, partners=None):
+    def _own(self, k, side, own, any_site=False, partners=None, profile=None):
         """([L (X, J, D) for each partner behaviour], own testing interval). With `any_site`,
         X is one row: infection at one site or more. With a sex-act budget each L is
         (A', X, J, D), by the partner's class, for someone with `partners` new partners a year
-        (a number, or ("class", index))."""
+        (a number, or ("class", index)). `profile`: the person's own act profile (`Network.log_escape`)."""
         st, s2 = self.st_of(k), self.st.partner[side]
         A = range(len(st.classes))
+        if profile is not None and own in self.net["behaviours"]:
+            raise ValueError("profile= needs a strategy from strategies.yaml, not a network behaviour")
         if st.enc is not None and partners is None:
             raise ValueError("with a sex-act budget, give the person's number of new partners")
         if own in self.net["behaviours"]:
@@ -1028,14 +1037,15 @@ class Equilibrium:
             return Ls, self.net["behaviours"][own]["testing_interval_days"]
         interval = self.network.model.cfg["strategies"][own]["testing_interval_days"]
         if st.enc is None:
-            key = ("strategy", k, side, own, any_site)
+            key = ("strategy", k, side, own, any_site, profile)
             if key not in self._L:
-                self._L[key] = self.network.log_escape(k, self.system, side, self.era, own, any_site=any_site, encounters=st.enc_fixed)
+                self._L[key] = self.network.log_escape(k, self.system, side, self.era, own, any_site=any_site, encounters=st.enc_fixed,
+                                                       profile=profile)
             return [self._L[key]] * len(st.behaviours[s2]), interval
-        key = ("strategy", k, side, own, any_site, partners.tobytes() if isinstance(partners, np.ndarray) else partners)
+        key = ("strategy", k, side, own, any_site, profile, partners.tobytes() if isinstance(partners, np.ndarray) else partners)
         if key not in self._L:
             self._L[key] = np.stack([self.network.log_escape(k, self.system, side, self.era, own, any_site=any_site,
-                                                             median=self._pair_median(side, partners, a2, k)) for a2 in A])
+                                                             median=self._pair_median(side, partners, a2, k), profile=profile) for a2 in A])
         return [self._L[key]] * len(st.behaviours[s2]), interval
 
     def _partner_state(self, k, side, days_since_test=None, conversation=True) -> np.ndarray:
@@ -1063,7 +1073,7 @@ class Equilibrium:
         return pi * wu
 
     def per_partner(self, k, side, own, own_class=None, partner_class=None, partner_behaviour=None,
-                    days_since_test=None, any_site=False, conversation=True, partners=None) -> np.ndarray:
+                    days_since_test=None, any_site=False, conversation=True, partners=None, profile=None) -> np.ndarray:
         """(X, D) probability that one standard partnership infects each of your compartments
         (before the calibration multiplier and the exposure rate; `person` applies both).
         `any_site`: (1, D), the probability that it infects you at one site or more.
@@ -1073,7 +1083,9 @@ class Equilibrium:
         condom use applies). The partner is drawn from `partner_class` if given, else by the
         mixing of `own_class` (a class name or index, or (A, D) weights over classes as from
         `Structure.class_weights`); their behaviour is `partner_behaviour` if given, else the
-        mix in their class. See `_partner_state` for `days_since_test` and `conversation`."""
+        mix in their class. See `_partner_state` for `days_since_test` and `conversation`.
+        `profile` (strategy names only): your own act profile from strategies.yaml in place of the
+        side's, e.g. `receptive_anal`; partners stay as the population has them."""
         st, s2 = self.st_of(k), self.st.partner[side]
         if st.enc is not None and partners is None:
             # the person's own encounter budget: their class's, when no partner count is given
@@ -1082,7 +1094,7 @@ class Equilibrium:
             partners = ("class", st.classes.index(own_class) if isinstance(own_class, str) else int(own_class))
         elif st.enc is not None and not isinstance(partners, tuple):
             partners = np.asarray(partners, float) if np.ndim(partners) else float(partners)
-        Ls, _ = self._own(k, side, own, any_site, partners)
+        Ls, _ = self._own(k, side, own, any_site, partners, profile)
         src2 = self._partner_state(k, side, days_since_test, conversation)
         b2s = range(len(st.behaviours[s2])) if partner_behaviour is None else [st.behaviours[s2].index(partner_behaviour)]
         T = lambda b2i: -np.expm1(Ls[b2i]) if st.enc is not None else -np.expm1(Ls[b2i])[None]              # (A' | 1, X, J, D)
@@ -1148,8 +1160,8 @@ class Equilibrium:
             inc2 = np.maximum(self.lam[k][s2] - self.inflow[k][s2], 0.0) * sus2          # the partners' infections from new partners
             cw = who["own_class"] if isinstance(who["own_class"], np.ndarray) else np.eye(len(self.st.classes))[
                 self.st.classes.index(who["own_class"]) if isinstance(who["own_class"], str) else who["own_class"]][:, None] * np.ones(nw.D)
-            lam = lam + kap * self._ongoing_inflow(k, side, inc2, wt, own, cw, counts=ongoing)
-            lam_any = lam_any + k_eff * self._ongoing_inflow(k, side, inc2, wt, own, cw, any_site=True, counts=ongoing)[0]
+            lam = lam + kap * self._ongoing_inflow(k, side, inc2, wt, own, cw, counts=ongoing, profile=who.get("profile"))
+            lam_any = lam_any + k_eff * self._ongoing_inflow(k, side, inc2, wt, own, cw, any_site=True, counts=ongoing, profile=who.get("profile"))[0]
         lam_any = np.clip(lam_any, lam.max(0), lam.sum(0))
         xs = self.comps[k][side]
         out = dict(lam=lam, lam_any=lam_any, sites=xs,
