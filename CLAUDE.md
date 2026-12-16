@@ -203,7 +203,7 @@ The plan had every partner add equal exposure. That fails every gradient check: 
   - κ for HSV-2: heterosexual 0.67, WSW 0.43. Trichomoniasis: 3.9 (6.2 for women).
   - 5 new partners a year, any except HPV: MSM in quarterly care 57%, women 37%, men 32%, WSW 14%. 20 ÷ 2 partners: 1.5, 3.1, 3.5, 3.1.
   - **2026 biomedical ÷ 2016 ideal, QALYs, perfect adherence, heterosexual:** network 0.81 (0.57–1.1) women, 0.86 (0.67–1.1) men; strategy notebook 1.10, 1.46, unchanged. Give both, and don't call it settled: the network model's herpes level among people with two or more lifetime partners is 0.42–0.61 of NHANES, and more herpes would move the ratio towards the strategy notebook's.
-- The new test expectation in `test_movement_between_classes_and_visit_events` covers the rule only indirectly (how HSV-2 spreads over classes); there is no stand-alone test of `caught_once`.
+- `test_caught_once_infections_count_distinct_partners` tests the rule by equivalence: each listed infection must match a model where every infection has γ = 1, every other one a model without the rule, and MSM must not change.
 
 **v0.31: condoms against herpes, encounters, and the first tests of HIV and HSV-2 (December 2026). The user asked why the two notebooks disagree about 2026 biomedical against the 2016 ideal for heterosexual people at perfect adherence, then, after supplying the papers, for these changes ("make sure the number you've come up with still holds, and then go ahead and make the changes"):**
 

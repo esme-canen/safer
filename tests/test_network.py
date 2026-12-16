@@ -297,6 +297,43 @@ def test_sex_act_budget_and_ongoing_partners(ds):
         simulate(total, "gonorrhea", 0, AbmOptions(population=200, years=1, burn_in=0))
 
 
+def test_caught_once_infections_count_distinct_partners(ds):
+    """`caught_once` in network.yaml (v0.32): HSV-2, HIV and hepatitis B count every partner in full in the heterosexual
+    and WSW systems, and nothing else changes. Checked against two models without the rule: in `linear` every infection
+    counts partners in full (gamma = 1), in `plain` none does. With the rule, each infection must match one or the other."""
+    fixed = dict(n_draws=60)
+    rule = Network(ds, NetOptions(elasticity=0.5, **fixed))
+    plain = Network(ds, NetOptions(elasticity=0.5, caught_once=False, **fixed))
+    linear = Network(ds, NetOptions(elasticity=1.0, caught_once=False, **fixed))
+    once = {"hsv2", "hiv", "hbv"}
+    for system, side in [("het", "women"), ("het", "men"), ("wsw", "women")]:
+        eq, eq_plain, eq_linear = (n.solve(system, "2016") for n in (rule, plain, linear))
+        assert eq.converged and {k for k in eq.pathogens if rule.caught_once(k, system)} == once
+        imported = set(rule.net["systems"][system]["imported"])
+        for k in eq.pathogens:
+            same, other = (eq_linear, eq_plain) if k in once else (eq_plain, eq_linear)
+            # an imported infection borrows its multiplier from the fitted ones, which differ between the models: compare without it
+            lam = lambda e: e.lam[k][side] / (e.kap[k][side] if k in imported else 1.0)
+            np.testing.assert_allclose(lam(eq), lam(same), rtol=1e-4, err_msg=f"{system} {side} {k}")
+            assert not np.allclose(lam(eq), lam(other), rtol=1e-2), (system, side, k)
+            if k not in imported:
+                np.testing.assert_allclose(eq.prev[k][side], same.prev[k][side], rtol=1e-4)
+                np.testing.assert_allclose(eq.person(k, side, 0.2, "unscreened")["lam_any"], same.person(k, side, 0.2, "unscreened")["lam_any"], rtol=1e-4)
+            # one partner is one partner, whether met in one year or spread over five; on the common curve the slow
+            # route counts for more than twice as much (5 x 0.2^0.5)
+            spread_out = 5 * eq.exposure(side, 0.2, k) / eq.exposure(side, 1.0, k)
+            np.testing.assert_allclose(spread_out, 1.0 if k in once else 5 * 0.2 ** 0.5)
+            # either way the year's encounters are the survey's, however many partners share them
+            st = eq.st_of(k)
+            for x in (0.2, 1, 5, 40):
+                np.testing.assert_allclose(st.curve(x) * st.encounters(x), st.budget[0] + st.budget[1] * x)
+    # MSM: the rule is not listed, so switching it changes nothing
+    a, b = rule.solve("msm", "2016"), plain.solve("msm", "2016")
+    assert not any(rule.caught_once(k, "msm") for k in a.pathogens)
+    for k in a.pathogens:
+        np.testing.assert_array_equal(a.lam[k]["men"], b.lam[k]["men"])
+
+
 def test_more_partners_and_riskier_partners_mean_more_risk(nw):
     eq = nw.solve("msm", "2026")
     low, high = (eq.annual_risk("men", n, "quarterly")["any"] for n in (2, 20))
