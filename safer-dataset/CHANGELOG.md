@@ -2,6 +2,16 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.38
+
+Three papers on urethral chlamydia and coinfection, supplied by the project owner after v0.37, read in full. No parameter value changed, so no result moves. What to make of them is Claude's judgement and has not been reviewed.
+
+- **`liu2026_weekly`**: the first direct measurement of how long urethral chlamydia lasts among MSM. Nine infections, seven cleared in 12 weeks: 223 infected days ÷ 7, about 32 days (17–79). It counts single positives and single negatives; by the same count its rectal chlamydia lasts 50 days, against ExGen's 0.36 years. Scaled by that, the urethra comes to 0.23 years (0.09–0.47). `untreated_duration_years` for MSM urethral chlamydia stays at 0.17 / 0.36 / 1.2 (grade X): the new value is inside that range and nine infections cannot tell the two apart. Its note no longer says nobody has measured it.
+- **Corrections to v0.37.** Lyu 2024 is not separate evidence: it is the Zhuhai part of the same study as Liu 2026. And chlamydia treatment was not given to MSM with gonorrhea everywhere: an Adelaide clinic started only in mid-2011 (`khaw2012_coinfection`), which weakens one way that men could have come to report chlamydia they did not have.
+- **`mcmillan2005_coinfection`**: the 12% used in the network appendix (Table A5.6) is confirmed in the full text (32 of 268). Khaw 2012 has 13.4% (9–18.8%), though its printed counts, 22 of 207, are 10.6%; 22 of 164 would give the percentage and interval it prints.
+- **`helms2008_tv`**, already in EXCLUDED_REFERENCES.md, is now a source with a cached copy.
+- **`source_links.csv`**: sources whose copies were added by hand were still marked as having none; they are now `manual`.
+
 ## v0.37
 
 Intervals for Health in Men's partner bands, and a closer look at its urethral chlamydia. The project owner asked which tests still fail and why, approved adding the intervals and searching for how the urethral diagnoses were confirmed, and suggested two explanations to check: chlamydia cured by gonorrhea treatment, and infections that clear in six weeks. How it is done is Claude's choice and has not been reviewed. No parameter changed, so no result moves.

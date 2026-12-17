@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.37).
+"""Build the Safer STI risk parameter dataset (v0.38).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -962,8 +962,10 @@ P("untreated_duration_years", G, "chlamydia", "all", "m", _URE, "pert", 0.85, 1.
   "infected per infection in men (1.05 million prevalent, 1.62 million incident).")
 P("untreated_duration_years", G, "chlamydia", "all", "msm", _URE, "pert", 0.17, 0.36, 1.2, "years", "X", "barbee2022_rectal_exgen", basis="extrapolated",
   notes="Urethral, among MSM (v0.30). EXTRAPOLATED from the rectum: the same values as the rectal and pharyngeal row (ExGen, 140 MSM with weekly "
-  "swabs; it took no urine samples), in place of the general-population value for men (mode 1.0 y). No study has followed urethral chlamydia "
-  "among MSM. Two cohorts say it turns over much faster among MSM than 1.0 y allows. PrEPX: 2.18% of men had it at enrolment and 12.0 per 100 "
+  "swabs; it took no urine samples), in place of the general-population value for men (mode 1.0 y). One study has followed urethral chlamydia "
+  "among MSM (Liu 2026, read for v0.38): 9 infections without symptoms, 7 of which cleared within 12 weeks, or about 32 days each (95% interval 17-79). It counts a single "
+  "positive as an infection and a single negative as clearance, and by that count rectal chlamydia lasts about 50 days, where ExGen has 0.36 y; scaled "
+  "by the two, the urethra comes to about 0.23 y (0.09-0.47), which does not differ clearly from the value here. Two cohorts say it turns over much faster among MSM than 1.0 y allows. PrEPX: 2.18% of men had it at enrolment and 12.0 per 100 "
   "were diagnosed each year afterwards, the same ratio (5.5 a year) as at the rectum (6.21%, 34.3). Health in Men: 0.92% at the first test and "
   "7.43 diagnoses per 100 a year, so about 45 days per infection, symptomatic ones included. Neither figure is used to set the value, so both "
   "cohorts remain tests. What shortens it is not known: more antibiotic use and treatment as a partner's contact are candidates, and a route "
@@ -1910,6 +1912,11 @@ SOURCES = [
     ("gallo2007_condoms", "Gallo MF, Steiner MJ, Warner L, et al. Self-reported condom use is associated with reduced risk of chlamydia, gonorrhea, and trichomoniasis. Sex Transm Dis 2007;34(10):829-33.", "https://doi.org/10.1097/OLQ.0b013e318073bd71"),
     # v0.35: trichomoniasis transmission per act, from concordance within couples
     ("bochner2017", "Bochner AF, Baeten JM, Rustagi AS, Nakku-Joloba E, Lingappa JR, Mugo NR, et al. A cross-sectional analysis of Trichomonas vaginalis infection among heterosexual HIV-1 serodiscordant African couples. Sex Transm Infect 2017;93(7):520-9.", ""),
+    # v0.38: urethral chlamydia among MSM, and papers that are only in EXCLUDED_REFERENCES.md or the network appendix's Table A5.6
+    ("liu2026_weekly", "Liu Y, She B, Hu Y, Zhang L, Li G, Lu F, et al. Incidence and clearance of Neisseria gonorrhoea and Chlamydia trachomatis at various anatomical sites among men who have sex with men and association with sexual acts: a 12-week prospective cohort study. J Infect Public Health 2026;19:103221.", "https://doi.org/10.1016/j.jiph.2026.103221"),
+    ("mcmillan2005_coinfection", "McMillan A, Manavi K, Young H. Concurrent gonococcal and chlamydial infections among men attending a sexually transmitted diseases clinic. Int J STD AIDS 2005;16:357-61.", ""),
+    ("khaw2012_coinfection", "Khaw C, Li B, Waddell R. Epidemiological treatment for chlamydia co-infection in men who have sex with men (MSM) with a presumptive diagnosis of urethral gonorrhoea in South Australia. Sex Transm Infect 2012 (letter, online 6 July 2012).", ""),
+    ("helms2008_tv", "Helms DJ, Mosure DJ, Metcalf CA, Douglas JM Jr, Malotte CK, Paul SM, Peterman TA. Risk factors for prevalent and incident Trichomonas vaginalis among women attending three sexually transmitted disease clinics. Sex Transm Dis 2008;35(5):484-8.", ""),
 ]
 
 

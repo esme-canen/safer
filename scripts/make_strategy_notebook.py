@@ -70,7 +70,7 @@ Values are medians with 90% intervals over 4,000 draws of the uncertain inputs. 
 
 The charts show HIV and hepatitis B separately. Hepatitis B is the commoner of the two for heterosexual people and far less harmful per infection, so a combined chance would mostly show hepatitis B. Oral PrEP acts on both: its two drugs, tenofovir and emtricitabine, are also hepatitis B drugs, and people taking them acquire it far less often. The groups say what happens, not how bad it is. Per infection, the dataset puts chlamydia in a woman at about the same lifetime harm as herpes, and syphilis above both (appendix Table A1.3). QALYs lost carry the severity.
 
-## Summary (dataset v0.37, default seed)
+## Summary (dataset v0.38, default seed)
 
 1. **With adherence as it really is, 2026 biomedical does less harm than the 2016 ideal for everyone**: 0.54–0.75 times the QALYs lost, depending on the kind of sex, in every draw (Figure 1.1). The simple calculation agrees on the direction, though it has receptive and versatile MSM nearer to level (Table 1.2).
 2. **With perfect adherence it depends on who you are.** Biomedical is clearly ahead for insertive MSM (0.50) and sex between women (0.62), and probably for versatile MSM (0.80, ahead in 82% of draws). For receptive MSM the two are level (1.00). For heterosexual people the 2016 ideal, with a condom every time, is more likely ahead: 1.21 for men (in 92% of draws) and 1.23 for women (81%) (Table 1.1).
