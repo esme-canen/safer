@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.33)
+# Safer — STI risk parameter dataset (v0.34)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -13,12 +13,14 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 | File | Contents |
 |---|---|
 | `CHANGELOG.md` | What each dataset version changed, newest first |
-| `data/parameters.csv` | 475 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 214 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
+| `EXCLUDED_REFERENCES.md` | References considered for some part of the model and not used, what for and why, above all those that contradict the model. Kept up to date with every version. |
+| `data/parameters.csv` | 464 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 225 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
 | `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `data/network.yaml` | Network model configuration: systems and sides, which infections each system has (by site, or imported), activity classes, behaviour types, validation cohorts (v0.13; all nine infections since v0.19). Since v0.23 each behaviour names the row giving the share of its tests that include rectal and throat swabs (`swabs`), and a system lists the sites this applies to (`partial_swab_sites`: MSM only); since v0.28 what a new partnership is (`new_partner_encounters`) and a system's ongoing partner kinds (`ongoing`); since v0.29 whether people change activity class (`class_turnover`: heterosexual and WSW), since v0.32 the infections a partner can give you only once (`caught_once`: HSV-2, HIV and hepatitis B, heterosexual and WSW), for which exposure is the number of distinct partners, and for a cohort how its hazard ratios were counted (`hazard_ratio_counts: visits` for PrEPX) and, for `incidence_ratio` targets, the reference group (`ratio_reference`) |
 | `data/validation_targets.csv` | 111 rows: cohort and survey results, most by number of partners, for the network model's validation (v0.13). Since v0.22 they include a cohort's own baseline prevalence (`local_prevalence_pct`: the model calibrates to it for that cohort), incidence counting every infection (`infections_per_100py`) the share of a survey diagnosed in the past year (`diagnosed_past_year_pct`) and CDC's modelled national incidence (`population_infections_per_100py`: a consistency check, not a test; gonorrhea, chlamydia and, since v0.32, trichomoniasis); since v0.23 also prevalence among a cohort's members when they enrolled (`enrolment_prevalence_pct`: context, not a test) and the ratio of prevalence between people tested in the past year and people not (`tested_prevalence_ratio`); since v0.29 the ratio of incidence between groups by new partners reported in a recall window (`incidence_ratio`: two cohorts of young women, chlamydia). Columns: `cohort, measure, pathogen, site, sex, partners_low, partners_high, recall_months, value, low, high, source, notes`. |
+| `data/condom_studies.yaml` | Sixteen results from studies of infection among people who say they always use condoms, with each study's encounters, comparison group and design grade, and how far such reports can be believed (v0.34). Nothing in it feeds the risk calculation: `lib/safer/condoms.py` predicts each study from the model's inputs. Hand-written. |
 | `scripts/build_dataset.py` | Source of truth: regenerates the three CSVs. Edit values here, not in the CSVs. |
 | `scripts/fetch_sources.py` | Finds each source's identifiers and an open full text (PubMed Central via NCBI and Europe PMC, open copies listed by OpenAlex or Unpaywall, or the source's own URL for reports and web pages), downloads it to `cache/fulltext/<source_id>.<pdf|xml|html>` (or to `mirror/` for a web-only source) and extracts `cache/fulltext/<source_id>.txt`. `status` reports coverage, `missing` lists what still needs a copy and where to save it, and `path ID` prints a source's text. Open routes only. |
 | `mirror/` | Copies of the web-only sources (no DOI, PMID or PMCID): agency pages, reports and news items, which change or disappear. **Committed**, so a cited page can still be checked later (v0.16). |
@@ -56,7 +58,7 @@ The `ideal_wsw_*` strategies (v0.21) are the norms for `wsw`: the heterosexual i
 
 Notes on the strategy table:
 
-- **Adherence** (v0.10). *Perfect*: a condom on every vaginal and anal act, so the consistent-use effectiveness rows apply directly; PrEP at `prep_efficacy_oral_high_adherence`. *Realistic*: `condom_use_prob_realistic` (era-specific; separate `msm` anal rows) times effectiveness, the standard per-act approximation; PrEP at `prep_efficacy_oral_typical` (trial intention-to-treat). Condoms are never used for oral sex. DoxyPEP efficacy and the testing schedule are identical at both levels for now.
+- **Adherence** (v0.10). *Perfect*: a condom on every vaginal and anal act, with the failures of ordinary use (about 9% of uses leave the partner exposed, `condom_effectiveness`); PrEP at `prep_efficacy_oral_high_adherence`. *Realistic*: `condom_use_prob_realistic` (era-specific; separate `msm` anal rows; survey values lowered by about 16% for over-reporting since v0.34) times effectiveness; PrEP at `prep_efficacy_oral_typical` (trial intention-to-treat). Condoms are never used for oral sex. DoxyPEP efficacy and the testing schedule are identical at both levels for now.
 - **Baseline vaccination**: `none` uses `vaccination_coverage` × efficacy, the protection a 25-year-old of that era had from infant HBV and adolescent HPV programmes without choosing a strategy (near zero before 2016).
 - **Vaccines** = whatever was licensed for that host in that era. HBV is available in all eras. HPV becomes available in 2006 (women ≤26, 4-valent), 2016 (9-valent, both sexes) and 2026 (9-valent to age 45). See the HPV section below.
 - **2016 and PrEP.** Oral PrEP existed in 2016 (approved 2012) but was not yet the norm outside MSM, so it is left out of `ideal_2016`.
@@ -174,17 +176,17 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 | Grade | Meaning | Rows |
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 46 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 85 |
-| C | Weak, old, single-site, derived or extrapolated | 154 |
-| X | Our conjecture or a scenario choice | 190 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 82 |
+| C | Weak, old, single-site, derived or extrapolated | 149 |
+| X | Our conjecture or a scenario choice | 187 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 123 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 96 |
-| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 99 |
+| measured | Taken directly from a source, possibly with a range we set | 109 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 104 |
+| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 96 |
 | assumed | No usable source; our judgment (the note says why) | 117 |
 | scenario | Project choices (age at vaccination, HIV disclosure) | 2 |
 | definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections, undiagnosed fraction of curable STIs) | 38 |
@@ -224,7 +226,7 @@ The `basis` column says how each value was obtained:
    - Swab coverage of routine tests (v0.23) has one measurement, an internet survey of 2017; the 2006 and 2026 values are assumed. It applies to MSM only. With it the model reproduces self-reported diagnoses in NHBS and gives men who test more rectal and throat infection than men who do not, where NHBS 2017 found slightly less: who tests, by partner count, is assumed.
    - Lasting infections (v0.19): the years an infection stays in prevalence are ratios of national prevalence and incidence estimates, and for HSV-2 the incidence estimate is itself modelled from the same survey. The share of diagnosed HIV that is unsuppressed in 1996 and 2006 is assumed, as is who tested among MSM in 1996 (v0.33, when the network model was first solved for 1996). HIV among heterosexual people and hepatitis B everywhere are not solved: every type gets the survey prevalence. Population vaccine protection is averaged over birth cohorts from rows that describe a 25-year-old.
    - HIV and HSV-2 among MSM have one cohort by number of partners (EXPLORE, v0.31), and HSV-2 among heterosexual people one survey by *lifetime* partners (NHANES 2005–08), which the model can only be compared with by assuming 15 years of sex. Hepatitis B has none; HPV has one prevalence gradient (Natsal-3).
-   - Encounters behind the per-person condom estimates (`condom_study_encounters`, v0.31) are reported for gonorrhea, chlamydia and HPV, and assumed for HIV, hepatitis B, syphilis and trichomoniasis.
+   - Condoms (v0.34): one per-use failure rate, 9% (3.5–24%), serves every infection but HSV-2. It is measured as semen exposure and as reported problems, not as infection; syphilis and HPV also spread from skin a condom does not cover. How far reported condom use is overstated is measured in women only, and how much of misreporters' sex was unprotected is assumed; both are applied to everyone, MSM included.
    - Encounters per new partner and ongoing partners (v0.28). MSM ongoing partners by activity class are derived from published ARTnet tables with an assumed spread of one-time rates, not from the microdata; act rates in ongoing partnerships count anal sex only, and how often oral sex happens in each kind of partnership was not found. The sex-act budget is British and heterosexual (Natsal-2, 2000) and is assumed for WSW. No figures were found for ongoing partners among heterosexual people or WSW; their partner counts include ongoing partners, with an assumed number of new ones per class.
 
 11. **Women who have sex with women** (v0.21).

@@ -134,6 +134,9 @@ class NetOptions:
                                            # encounters spread over that year's partnerships, `Structure.encounters`, the
                                            # smaller of the two people's).
                                            # False (the model before v0.28): the acts_per_partnership row for every partnership
+    spread: str = "exposure"               # what the year's encounters are divided by under `budget`: "exposure", the N^gamma
+                                           # partnerships the model counts (v0.31), so no sex is lost; "partners", the N
+                                           # partners a person actually has (the rule before v0.31)
     ongoing: bool = True                   # the system's `ongoing` partnership kinds are held alongside new partners
                                            # (ongoing_partners_<kind>_<class> each, <kind>_partnership_encounters_per_year),
                                            # each partner passing on what they catch from their own new partners.
@@ -183,6 +186,7 @@ class Structure:
     ongoing: dict | None = None     # kind -> side -> (A, D) ongoing partners of that kind per person
     ongoing_rate: dict | None = None    # kind -> (D,) encounters a year in one such partnership
     mix_ongoing: dict | None = None     # kind -> side -> (A, A', D) P(an ongoing partner's class | own class)
+    spread: str = "exposure"        # what a year's encounters are divided by: see `encounters`
     turnover: np.ndarray | None = None  # (D,) rate a year at which people change activity class; None: they do not
 
     def encounters(self, partners):
@@ -190,8 +194,11 @@ class Structure:
         encounters, d1 + d2 x partners, over the partnerships their exposure is counted as (`curve`,
         N^gamma). Exposure x encounters is then the year's encounters whatever gamma is (v0.31;
         before, the year was divided by the partner count N while only N^gamma partnerships counted,
-        so sex was lost as partners were added)."""
+        so sex was lost as partners were added). `NetOptions(spread="partners")` divides by N: the
+        encounters a person has with each actual partner, at the cost of that sum."""
         d1, d2 = self.budget
+        if self.spread == "partners":
+            return (d1 + d2 * partners) / partners
         return (d1 + d2 * partners) * self.curve(1.0) / self.curve(partners)
 
     def curve(self, partners):
@@ -334,6 +341,7 @@ class Network:
         rule = sysm.get("new_partner_encounters")
         if self.opt.budget and rule is not None:
             if rule == "budget":
+                st.spread = self.opt.spread
                 st.budget = (g("encounter_budget_per_year"), g("encounters_per_new_partner"))
                 st.enc = {s: st.encounters(partners[s]) for s in sides}
             else:

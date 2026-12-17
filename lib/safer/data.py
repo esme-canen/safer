@@ -8,6 +8,7 @@ documented file layout:
     data/sources.csv      bibliography (source_id, citation, url, doi, pmid, pmcid, fulltext_url)
     data/strategies.yaml  strategies, era availability, act profiles, scenario grid
     data/network.yaml     network model: systems, activity classes, behaviours, cohorts (optional)
+    data/condom_studies.yaml  studies of infection among consistent condom users, which the model has to reproduce (optional)
     data/validation_targets.csv  cohort results by number of partners (optional)
 """
 
@@ -57,6 +58,9 @@ class Dataset:
         if (root / "data" / "network.yaml").exists():
             with open(root / "data" / "network.yaml") as f:
                 config["network"] = yaml.safe_load(f)
+        if (root / "data" / "condom_studies.yaml").exists():
+            with open(root / "data" / "condom_studies.yaml") as f:
+                config["condom_studies"] = yaml.safe_load(f)
         targets = []
         if (root / "data" / "validation_targets.csv").exists():
             with open(root / "data" / "validation_targets.csv", newline="") as f:
@@ -134,7 +138,7 @@ class Dataset:
         "oral_acts_fraction": "Share of encounters with oral sex", "p_partnership_includes_anal": "Partnerships with anal sex",
         "p_partnership_includes_oral": "Partnerships with oral sex", "bacterial_test_sensitivity": "Test sensitivity",
         "syphilis_test_sensitivity": "Test sensitivity", "trich_test_sensitivity": "Test sensitivity",
-        "condom_effectiveness": "Condom effectiveness", "condom_study_encounters": "Encounters in the condom studies", "condom_use_prob_realistic": "Realistic condom use",
+        "condom_effectiveness": "Condom effectiveness", "condom_use_prob_realistic": "Realistic condom use",
         "days_to_treatment_if_symptomatic": "Days to treatment if symptomatic",
         "diagnosed_relative_transmission": "Transmission by diagnosed partners", "doxypep_efficacy": "DoxyPEP efficacy",
         "focal_age_at_hpv_vaccination": "Age at HPV vaccination", "hpv_prior_exposure_fraction_le18": "Prior exposure, vaccinated ≤18",
@@ -287,7 +291,36 @@ class Dataset:
                 errors.append(f"{tag}: bad uniform")
         errors += self._overlaps()
         errors += self._validate_config()
+        errors += self._validate_condom_studies()
         errors += self._validate_network()
+        return errors
+
+    def _validate_condom_studies(self) -> list[str]:
+        """Check condom_studies.yaml: ranges are ordered, infections and acts resolve to per-act rows, sources exist."""
+        cfg = self.config.get("condom_studies")
+        if cfg is None:
+            return []
+        errors = []
+        known = lambda src: all(x.rstrip("+") in self.sources for x in src.split(";") if x)
+        ordered = lambda r: len(r) == 3 and r[0] <= r[1] <= r[2] and r[0] < r[2]
+        for name, r in cfg["reporting"].items():
+            if not ordered(r["pert"]) or not known(r["source"]):
+                errors.append(f"condom_studies reporting {name}: needs an ordered pert range and known sources")
+        for name, st in cfg["studies"].items():
+            tag, e = f"condom study {name}", st["effect"]
+            if set(st["design"]) != {"known_exposure", "new_infections", "same_period"} or not all(isinstance(v, bool) for v in st["design"].values()):
+                errors.append(f"{tag}: design needs known_exposure, new_infections and same_period, each true or false")
+            if not st["source"] or not known(st["source"]):
+                errors.append(f"{tag}: unknown source {st['source']!r}")
+            if e["measure"] not in ("RR", "OR") or (e["measure"] == "OR") != ("baseline" in e) or not 0 < e["low"] < e["value"] < e["high"]:
+                errors.append(f"{tag}: effect needs measure RR or OR, a baseline for an OR only, and low < value < high")
+            for f_ in ("encounters", "comparison_encounters", "comparison_unprotected"):
+                if f_ in st and not ordered(st[f_]):
+                    errors.append(f"{tag}: {f_} must be [low, mode, high]")
+            for key in st["mix"]:
+                k, host, *act = key.split("|")
+                if host not in ("f", "m") or self.match("per_act", k, act=act[0] if act else {"f": "vaginal_receptive"}.get(host, "vaginal_insertive")) is None:
+                    errors.append(f"{tag}: mix entry {key!r} has no per_act row")
         return errors
 
     def _validate_network(self) -> list[str]:

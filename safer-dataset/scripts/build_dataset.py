@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.33).
+"""Build the Safer STI risk parameter dataset (v0.34).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -698,13 +698,19 @@ for _k, _fs in _WSW_FACTOR.items():
 
 G = "intervention"
 
-# Condom effectiveness when a condom is used (vaginal/anal acts)
-P("condom_effectiveness", G, "hiv", "all", "all", "all", "pert", 0.56, 0.80, 0.95, "relative reduction (per person: consistent use vs none)", "B", "weller_davis2002+",
-  "Consistent use in heterosexual couples: 80.2% (56.3-91.0%). Includes real-world failures; per-correct-use efficacy is higher.")
-P("condom_effectiveness", G, "hiv", "all", "all", "anal_receptive;anal_insertive", "pert", 0.50, 0.72, 0.92, "relative reduction (per person: consistent use vs none)", "B",
-  "smith2015_condom_msm;johnson2018_condom_msm",
-  "Anal sex, MSM: 70% with consistent vs never use (72.3% receptive; Smith 2015, cohort self-report). Johnson 2018 (four US MSM cohorts, 1993-2003): "
-  "91% per HIV-positive partner for receptive anal sex with condoms always used (95% CI 69-101%). Range spans both.")
+# Condom effectiveness per use (vaginal/anal acts). Since v0.34 one measured quantity, the share of uses that leave the partner exposed, serves
+# every infection but HSV-2; until v0.33 each infection had a per-person effect from studies of consistent users, converted to a per-act value.
+# Those studies are now tests (data/condom_studies.yaml): the model has to reproduce them.
+P("condom_effectiveness", G, "gonorrhea;chlamydia;trichomoniasis;hiv;hbv;syphilis;hpv9v;hpv_other", "all", "all", "all", "pert", 0.76, 0.91, 0.965,
+  "relative reduction (per act)", "B",
+  "macaluso2007_semen;duerr2011_condoms;warner2008;crosby2012_condoms",
+  "DERIVED as 1 minus the share of condom uses that leave the partner exposed as if no condom had been worn: 9% (3.5-24%). Lowest: semen in the vagina "
+  "after 3.5% of 635 uses (prostate-specific antigen of at least 22 ng/ml) in one randomised trial of trained couples at low risk (Macaluso 2007; Duerr 2011 "
+  "reports the same trial), where 14.8% of uses had some contact before the condom was on. Mode: a use problem (breakage, slippage, late on or early off) in 8.9% of uses among STD-clinic patients "
+  "(Warner 2008). Highest: an error or problem in 23.9% of uses in daily diaries (Crosby 2012); not every problem is a full exposure. Not fitted to "
+  "the studies of infection among condom users, which it reproduces once over-reporting of condom use is allowed for (condom_studies.yaml; strategy "
+  "appendix, A7). Syphilis and HPV also spread from skin a condom does not cover, so for them the value could be too high; their studies do not show it.",
+  basis="derived")
 # HSV-2 (v0.31): one value for both sexes. Until v0.30 it was 0.96 for the receptive partner and 0.65 for the insertive one, both from Magaret 2016.
 P("condom_effectiveness", G, "hsv2", "all", "all", "all", "pert", 0.30, 0.65, 0.90, "relative reduction (per act)", "C",
   "stanaway2012_hsv_condoms;martin2009_hsv;magaret2016;wald2005_hsv_condoms;corey2004_valacyclovir;gottlieb2004_hsv;gallo2008_hsv",
@@ -717,59 +723,30 @@ P("condom_effectiveness", G, "hsv2", "all", "all", "all", "pert", 0.30, 0.65, 0.
   "the women's figure rests on 14 infections and few unprotected acts (about 3% of those reported). Mode: Magaret's value for men, between the within-person and the between-person estimates; "
   "the range spans the pooled analysis and the top of the per-act estimates.", basis="derived")
 
-# Gonorrhea and chlamydia (v0.18): the model reads these rows as a risk reduction per partner, so they are now on the
-# risk-ratio scale. Until v0.17 both were 1 - Warner 2004's odds ratio (0.58), which overstates it at a 43% baseline.
-_WARNER = ("Warner 2004, STD-clinic patients with known exposure to gonorrhea or chlamydia (the two combined): 30.3% of 33 consistent users infected vs "
-           "42.7% of 396 others, adjusted prevalence odds ratio 0.42 (0.18-0.99). As a risk reduction that is 0.29 crude and 0.44 adjusted "
-           "(odds ratio converted at the 42.7% baseline). The comparison group is inconsistent users and non-users together, which understates the "
-           "effect of consistent use vs none; the upper bound allows for that. 8.9% of uses involve exposure from use problems (Warner 2008).")
-P("condom_effectiveness", G, "gonorrhea", "all", "all", "all", "pert", 0.05, 0.44, 0.9, "relative reduction (per person: consistent use vs none)", "C", "warner2004;warner2008",
-  _WARNER + " Mode: Warner's adjusted risk reduction.", basis="derived")
-P("condom_effectiveness", G, "chlamydia", "all", "all", "all", "pert", 0.05, 0.5, 0.9, "relative reduction (per person: consistent use vs none)", "C", "warner2004;niccolai2005;warner2008",
-  _WARNER + " Niccolai 2005, for chlamydia alone in clinic patients named as contacts of an infected partner: 13.3% of consistent users infected vs "
-  "34.4% of inconsistent users (4 of 30 against 42 of 122), a crude risk reduction of 0.61 (adjusted odds ratio 0.10, 0.01-0.83; Table 1). "
-  "Among clients with no known exposure, condom use made no difference (10.3% against 8.7%). Mode 0.5: between Warner's adjusted 0.44 and Niccolai's crude 0.61.",
-  basis="derived")
-P("condom_effectiveness", G, "syphilis", "all", "all", "all", "pert", 0.2, 0.5, 0.8, "relative reduction (per person: consistent use vs none)", "X", "koss2009;holmes2004",
-  "Systematic review found reduced risk in most studies, but no pooled estimate was retrieved. Lesions outside the condom are not covered.")
-P("condom_effectiveness", G, "trichomoniasis", "all", "all", "all", "pert", 0.2, 0.5, 0.8, "relative reduction (per person: consistent use vs none)", "C", "crosby2012_condoms;gallo2007_condoms;holmes2004", basis="extrapolated",
-  notes="From estimates for chlamydia, gonorrhea and trichomoniasis together; none is for trichomoniasis alone. Crosby 2012 (US clinics, daily diaries, NAAT; 40 of 81 infections were "
-  "trichomoniasis): odds ratio 0.41 (95% CI 0.19-0.90) for consistent and correct use, 0.75 (0.43-1.30) for consistent use alone, each against everyone else. Gallo 2007 (men, Jamaica; 11 of 68 were "
-  "trichomoniasis): 0.4 (0.2-0.9) for use at every act against none. The mode lies between the two Crosby figures. Until v0.31 the same values were an assumption (Holmes 2004 found the evidence weak).")
-P("condom_effectiveness", G, "hpv9v", "all", "all", "all", "pert", 0.4, 0.7, 0.85, "relative reduction (per person: consistent use vs none)", "C", "winer2006",
-  "Hazard ratio 0.3 (95% CI 0.1-0.6) for incident genital HPV when partners used condoms for 100% vs under 5% of acts. One cohort of 82 university women.")
-P("condom_effectiveness", G, "hpv_other", "all", "all", "all", "pert", 0.4, 0.7, 0.85, "relative reduction (per person: consistent use vs none)", "C", "winer2006",
-  "Hazard ratio 0.3 (95% CI 0.1-0.6) for incident genital HPV when partners used condoms for 100% vs under 5% of acts (one cohort of 82 university women); "
-  "measured for any HPV type, so it applies to these types too.")
-P("condom_effectiveness", G, "hbv", "all", "all", "all", "pert", 0.5, 0.8, 0.95, "relative reduction (per person: consistent use vs none)", "X", "", "Extrapolated from heterosexual HIV condom effectiveness (Weller & Davis ~80%), both being fluid-borne; no direct HBV condom estimate.")
+# Realistic condom use probability per act with a new partner (strategy 'condoms_realistic'). Surveys ask people, and some reported use did not
+# happen (v0.34): among women reporting a condom at every act, about 30% (12-55%) had had unprotected sex, for perhaps half (20-90%) of their
+# acts (condom_studies.yaml, `reporting`), so about 16% (7-30%) of reported uses were not uses. Each survey value is multiplied by the rest.
+def _true_use(lo, mo, hi):
+    return round(lo * 0.70, 3), round(mo * 0.84, 3), round(hi * 0.93, 3)
 
-# Encounters behind the per-person condom rows (v0.31): the model converts each to a per-act value over this many acts (Model.condom_act_effectiveness).
-_CSE = "sexual encounters over the period the condom effect was measured (median; the spread is the acts_per_partnership row's)"
-P("condom_study_encounters", G, "gonorrhea;chlamydia", "all", "all", "all", "pert", 6, 10, 18, _CSE, "B", "warner2008;warner2004;noell2001",
-  "Project RESPECT participants had a median of 10 acts (range 1-440) in the three months behind each visit (Warner 2008); Warner 2004, in the same "
-  "trial: 209 of the 429 people with a known exposure had more than 10 unprotected acts; homeless young people had a median of 10 in three months (Noell 2001). Range assumed.")
-P("condom_study_encounters", G, "hpv9v;hpv_other", "all", "all", "all", "pert", 15, 26, 45, _CSE, "B", "winer2006",
-  "Median 26 acts (quartiles 8 and 51) in the eight months before each visit. Range assumed.")
-P("condom_study_encounters", G, "hiv;hbv;syphilis;trichomoniasis", "all", "all", "all", "pert", 5, 10, 30, _CSE, "X", "", basis="assumed",
-  notes="Assumed to be as for gonorrhea and chlamydia: the reviews behind these rows pool studies of many designs. It matters for syphilis and trichomoniasis and somewhat "
-        "for HIV by receptive anal sex; for vaginal HIV and hepatitis B the risk per act is too low to saturate over this many acts.")
-
-# Realistic condom use probability per act with a new partner (strategy 'condoms_realistic')
-P("condom_use_prob_realistic", G, "all", "1996", "all", "vaginal", "pert", 0.3, 0.45, 0.65, "probability per act", "C", "bankole1999",
-  "Current condom use 34% among never-married non-cohabiting women (1995); assumed higher with new partners.")
-P("condom_use_prob_realistic", G, "all", "2006", "all", "vaginal", "pert", 0.3, 0.45, 0.6, "probability per act", "C", "nasrullah2017",
-  "Condom at last sex 24.8% overall; 46.4% among unmarried adults (2006-2013).")
-P("condom_use_prob_realistic", G, "all", "2016", "all", "vaginal", "pert", 0.25, 0.4, 0.55, "probability per act", "C", "nasrullah2017;copen2017",
-  "NSFG 2011-2015/2019.")
-P("condom_use_prob_realistic", G, "all", "2026", "all", "vaginal", "pert", 0.25, 0.4, 0.55, "probability per act", "C", "nasrullah2017;copen2017",
-  "Most recent national data are 2011-2019; carried forward.")
+_REPORTED = (" The survey value, {0:g} ({1:g}-{2:g}), is multiplied by 0.84 (0.70-0.93) for over-reporting, measured with semen markers among women who "
+             "reported a condom at every act (Rose 2009, Rosenbaum 2014, Jadack 2006, Mose 2013); applied to everyone by assumption.")
+_YSRC = ";rose2009_ychrom;rosenbaum2014_ychrom"
+P("condom_use_prob_realistic", G, "all", "1996", "all", "vaginal", "pert", *_true_use(0.3, 0.45, 0.65), "probability per act", "C", "bankole1999" + _YSRC,
+  "DERIVED. Current condom use 34% among never-married non-cohabiting women (1995); assumed higher with new partners." + _REPORTED.format(0.45, 0.3, 0.65), basis="derived")
+P("condom_use_prob_realistic", G, "all", "2006", "all", "vaginal", "pert", *_true_use(0.3, 0.45, 0.6), "probability per act", "C", "nasrullah2017" + _YSRC,
+  "DERIVED. Condom at last sex 24.8% overall; 46.4% among unmarried adults (2006-2013)." + _REPORTED.format(0.45, 0.3, 0.6), basis="derived")
+P("condom_use_prob_realistic", G, "all", "2016", "all", "vaginal", "pert", *_true_use(0.25, 0.4, 0.55), "probability per act", "C", "nasrullah2017;copen2017" + _YSRC,
+  "DERIVED. NSFG 2011-2015/2019." + _REPORTED.format(0.4, 0.25, 0.55), basis="derived")
+P("condom_use_prob_realistic", G, "all", "2026", "all", "vaginal", "pert", *_true_use(0.25, 0.4, 0.55), "probability per act", "C", "nasrullah2017;copen2017" + _YSRC,
+  "DERIVED. Most recent national data are 2011-2019; carried forward." + _REPORTED.format(0.4, 0.25, 0.55), basis="derived")
 # v0.10: the arbitrary 'condom_use_prob_ideal' (95%) is gone. Strategies run at two adherence levels: 'perfect'
 # (a condom on every act; the consistent-use effectiveness rows then apply directly) and 'realistic' (these survey rows).
 for e, lo, mo, hi in [("1996", 0.15, 0.3, 0.5), ("2006", 0.15, 0.25, 0.4), ("2016", 0.12, 0.22, 0.33), ("2026", 0.12, 0.22, 0.33)]:
-    P("condom_use_prob_realistic", G, "all", e, "all", "anal", "pert", lo, mo, hi, "probability per act", "C" if e in ("2016", "2026") else "X",
-      "nsfg_2011_2019_behaviors", basis=None if e in ("2016", "2026") else "extrapolated",
+    P("condom_use_prob_realistic", G, "all", e, "all", "anal", "pert", *_true_use(lo, mo, hi), "probability per act", "C" if e in ("2016", "2026") else "X",
+      "nsfg_2011_2019_behaviors" + _YSRC, basis="derived" if e in ("2016", "2026") else "extrapolated",
       notes="Condom at last anal sex with opposite-sex partner: 27-29% (men), 15-18% (women), 2011-2019." + ("" if e in ("2016", "2026") else
-            " Extrapolated backward with a modest increase (condom norms were stronger in the 1990s-2000s)."))
+            " Extrapolated backward with a modest increase (condom norms were stronger in the 1990s-2000s).") + _REPORTED.format(mo, lo, hi))
 
 # MSM anal sex (v0.18): condom use among last sexual encounters that included anal sex, from NHBS (venue-based samples).
 # Until v0.17 these rows were 1 - "condomless anal sex at last sex" (Paz-Bailey 2016), a share of all men with a male
@@ -790,7 +767,8 @@ for e, lo, mo, hi, q, src, b, note in [
          "NHBS 2023, HIV-negative cisgender MSM (n = 4,351), most recent encounter with a male partner: 72.9% included anal sex and 58.1% condomless "
          "anal sex, so a condom was used in 20% of encounters with anal sex. Includes PrEP users. Last-encounter use stands in for per-act use with "
          "new partners. Until v0.17 this row was an assumed 40%.")]:
-    P("condom_use_prob_realistic", G, "all", e, "msm", "anal", "pert", lo, mo, hi, "probability per act", q, src, basis=b, notes=note)
+    P("condom_use_prob_realistic", G, "all", e, "msm", "anal", "pert", *_true_use(lo, mo, hi), "probability per act", q, src + _YSRC, basis="derived" if b == "measured" else b,
+      notes=note + _REPORTED.format(mo, lo, hi))
 # PrEP
 P("prep_efficacy_oral_typical", G, "hiv", "all", "all", "all", "pert", 0.55, 0.75, 0.87, "relative reduction", "A", "baeten2012",
   "Partners PrEP intention-to-treat: F/TDF 75% (55-87%). Women need higher adherence than men.")
@@ -1834,6 +1812,17 @@ SOURCES = [
     ("hernandez2021_tv", "Hernandez-Buelvas L, Camargo M, Sanchez R, Patarroyo ME, Patarroyo MA. Trichomonas vaginalis follow-up and persistence in Colombian women. Sci Rep 2021;11:22597.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC8604905"),
     ("krieger1993_tv", "Krieger JN, Verdon M, Siegel N, Holmes KK. Natural history of urogenital trichomoniasis in men. J Urol 1993;149(6):1455-8.", "https://doi.org/10.1016/S0022-5347(17)36414-5"),
     ("vangerwen2024_tv", "Van Gerwen OT, Aaron KJ, Schroeder J, Kissinger PJ, Muzny CA. Spontaneous resolution of Trichomonas vaginalis infection in men. Sex Transm Infect 2024;100(7):450-3.", "https://doi.org/10.1136/sextrans-2024-056160"),
+    ("macaluso2007_semen", "Macaluso M, Blackwell R, Jamieson DJ, Kulczycki A, Chen MP, Akers R, et al. Efficacy of the male latex condom and of the female polyurethane condom as barriers to semen during intercourse: a randomized clinical trial. Am J Epidemiol 2007;166(1):88-96.", ""),
+    ("duerr2011_condoms", "Duerr A, Gallo MF, Warner L, Jamieson DJ, Kulczycki A, Macaluso M. Assessing male condom failure and incorrect use. Sex Transm Dis 2011;38(7):580-6.", ""),
+    ("rose2009_ychrom", "Rose E, DiClemente RJ, Wingood GM, Sales JM, Latham TP, Crosby RA, et al. The validity of teens' and young adults' self-reported condom use. Arch Pediatr Adolesc Med 2009;163(1):61-4.", ""),
+    ("rosenbaum2014_ychrom", "Rosenbaum JE, Zenilman J, Melendez J, Rose E, Wingood G, DiClemente R. Telling truth from Ys: an evaluation of whether the accuracy of self-reported semen exposure assessed by a semen Y-chromosome biomarker predicts pregnancy in a longitudinal cohort study of pregnancy. Sex Transm Infect 2014;90(6):479-84.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC4929791"),
+    ("jadack2006_ychrom", "Jadack RA, Yuenger J, Ghanem KG, Zenilman J. Polymerase chain reaction detection of Y-chromosome sequences in vaginal fluid of women accessing a sexually transmitted disease clinic. Sex Transm Dis 2006;33(1):22-5.", ""),
+    ("mose2013_psa", "Mose F, Newman LP, Njunguna R, Tamooh H, John-Stewart G, Farquhar C, Kiarie J. Biomarker evaluation of self-reported condom use among women in HIV-discordant couples. Int J STD AIDS 2013;24(7):537-40.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC4006961"),
+    ("warner2005_crossover", "Warner L, Macaluso M, Austin HD, Kleinbaum DK, Artz L, Fleenor ME, et al. Application of the case-crossover design to reduce unmeasured confounding in studies of condom effectiveness. Am J Epidemiol 2005;161(8):765-73.", ""),
+    ("ahmed2001_condoms", "Ahmed S, Lutalo T, Wawer M, Serwadda D, Sewankambo NK, Nalugoda F, et al. HIV incidence and sexually transmitted disease prevalence associated with condom use: a population study in Rakai, Uganda. AIDS 2001;15(16):2171-9.", ""),
+    ("pazbailey2005_condoms", "Paz-Bailey G, Koumans EH, Sternberg M, Pierce A, Papp J, Unger ER, et al. The effect of correct and consistent condom use on chlamydial and gonococcal infection among urban adolescents. Arch Pediatr Adolesc Med 2005;159(6):536-42.", ""),
+    ("sanchez2003_condoms", "Sanchez J, Campos PE, Courtois B, Gutierrez L, Carrillo C, Alarcon J, et al. Prevention of sexually transmitted diseases (STDs) in female sex workers: prospective evaluation of condom promotion and strengthened STD services. Sex Transm Dis 2003;30(4):273-9.", ""),
+    ("crosby2003_condoms", "Crosby RA, DiClemente RJ, Wingood GM, Lang D, Harrington KF. Value of consistent condom use: a study of sexually transmitted disease prevention among African American adolescent females. Am J Public Health 2003;93(6):901-2.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC1447864"),
     ("crosby2012_condoms", "Crosby RA, Charnigo RA, Weathers C, Caliendo AM, Shrier LA. Condom effectiveness against non-viral sexually transmitted infections: a prospective study using electronic daily diaries. Sex Transm Infect 2012;88(7):484-9.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC3502658"),
     ("gallo2007_condoms", "Gallo MF, Steiner MJ, Warner L, et al. Self-reported condom use is associated with reduced risk of chlamydia, gonorrhea, and trichomoniasis. Sex Transm Dis 2007;34(10):829-33.", "https://doi.org/10.1097/OLQ.0b013e318073bd71"),
 ]

@@ -2,6 +2,31 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.34
+
+The model now has to reproduce the condom studies. Until v0.33 each infection's condom effect came *from* studies of people who say they always use condoms; now it comes from how often a single use fails, and those studies are the test. The project owner asked for this, agreed to allow for over-reported condom use, and asked that studies unlikely to be valid be left out or count for less. The values, the ranges and the design questions are Claude's choices and have not been reviewed.
+
+- **`condom_effectiveness`**: one row per act, 0.76 / 0.91 / 0.965 (grade B, derived), for every infection but HSV-2, in place of nine per-person rows. It is 1 minus the share of uses that leave the partner as exposed as with no condom: 3.5% (semen after use in a randomised trial, Macaluso 2007), 9% (problems reported by clinic patients, Warner 2008), 24% (errors and problems in daily diaries, Crosby 2012). HSV-2 keeps its own per-act row.
+- **`condom_use_prob_realistic`**: every row multiplied by 0.84 (0.70–0.93), because some reported use did not happen. Semen markers among women who reported a condom at every act found unprotected sex in 10–56% (Rose 2009, Rosenbaum 2014, Jadack 2006, Mose 2013). How much of those women's sex was unprotected is assumed, and the correction is applied to everyone, men and MSM included, by assumption.
+- **`condom_study_encounters`** is gone, with the conversion from per-person to per-act effects (`Options.condom_scale`).
+- **`data/condom_studies.yaml`** (new): sixteen results from twelve papers, each with its encounters, comparison group and design grade. `lib/safer/condoms.py` predicts each from the model's inputs.
+- **Which studies count.** Three questions: partners known to be infected, or each person compared with themselves; infections new; condom use asked about for the same period. Three yeses are strong, two fair; the seven results with fewer are shown and not counted. The questions were written after the model's misses were known.
+- **`EXCLUDED_REFERENCES.md`** (new, at the project owner's request): references considered for some part of the model and not used, with the reason, above all those that contradict the model.
+- **`NetOptions(spread="partners")`** (new, off): divides a heterosexual person's year of sex among their actual partners, not among the partnerships the model counts.
+- **Sources**: eleven new. Crosby 2003 and Weller & Davis 2002 are known only through papers that quote them.
+- The risk fixture and the reference output are regenerated.
+
+**What it changes.**
+
+- *The condom studies* (strategy appendix, Tables A7.3–A7.6): the prediction is inside the observed interval for eight of the nine strong and fair results, and for four if every report of condom use is believed. The miss is HPV (Winer 2006: 0.64 predicted, 0.30 observed), probably because HPV's transmission per act is set too high. It agrees with five of the seven weak ones.
+- *Strategy notebook* (Tables 1.1, 1.2): condoms do more, so the 2016 ideal does better at perfect adherence. 2026 biomedical ÷ the 2016 ideal in QALYs, perfect / realistic, with v0.33 in brackets:
+  - receptive vaginal 0.90 / 0.62 (0.77 / 0.62); insertive vaginal 1.00 / 0.73 (0.96 / 0.74);
+  - receptive anal 1.13 / 0.66 (0.96 / 0.67); insertive anal 0.61 / 0.61 (0.58 / 0.61); versatile 0.96 / 0.65 (0.85 / 0.65);
+  - sex between women 0.62 (0.62).
+  - Simple calculation, perfect adherence: 1.44 and 1.49 for receptive and insertive vaginal sex (1.09 and 1.45), 1.00, 0.45 and 0.78 for receptive, insertive and versatile anal sex (0.91, 0.44 and 0.73).
+- *What is still open*: for heterosexual people who use either strategy perfectly, the answer turns on how often people have sex with each new partner. About 43 times each gives the ratios above; about 20 gives 1.10 for both (appendix Table A6.4).
+- *Network model*: hardly moves. 52 of 57 tests, as before. The model with none of its three additions passes 50 (49).
+
 ## v0.33
 
 The strategy notebook now reads one person's risk off the network model's populations, and the calculation it used before stays as a check beside it (the project owner's decision, December 2026). That needed the network model to solve 1996, which it did not before. How it is done, and the 1996 inputs, are Claude's choices and have not been reviewed.

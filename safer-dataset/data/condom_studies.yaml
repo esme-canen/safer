@@ -1,0 +1,182 @@
+# Studies of infection among people who say they always use condoms, which the model has to reproduce (v0.34).
+#
+# Nothing here feeds the risk calculation. lib/safer/condoms.py takes the model's own inputs (per-act transmission and
+# `condom_effectiveness`), gives each study its own number of encounters with an infected partner, its own comparison
+# group and the over-reporting below, and predicts the risk ratio the study should have seen. The predictions and the
+# observations are in the strategy appendix, section A7. No study below was used to set an input, but the ranges of the
+# failure and over-reporting inputs were chosen after the studies had been read.
+#
+# Ranges are PERT [low, mode, high]. `mix` weighs infection | host sex by the infections behind the study's estimate.
+
+reporting:
+  # Share of people reporting a condom at every act who had some unprotected sex in the period.
+  # Semen markers in women reporting 100% use: 63 of 186 (34%) over 14 days (Rose 2009); 30%, 20% and 15% at three visits
+  # of the same cohort (Rosenbaum 2014); 20 of 36 at an STD clinic (Jadack 2006); 10 of 98 over two days in couples
+  # counselled about a known HIV infection (Mose 2013). The markers miss some exposure (70% of women who never used
+  # condoms were positive in Jadack 2006) and can be positive without it (specificity with condoms 92%).
+  share_misreporting: {pert: [0.12, 0.30, 0.55], source: rose2009_ychrom;rosenbaum2014_ychrom;jadack2006_ychrom;mose2013_psa}
+  # How much of those people's sex was unprotected. No study measures it.
+  share_of_their_acts_unprotected: {pert: [0.2, 0.5, 0.9], source: ""}
+
+# design: three yes/no questions, asked of every study whatever it found. The grade is the number of yeses: 3 strong, 2 fair,
+# 1 or 0 weak. Strong and fair studies are the test; weak ones are listed and left out of the count and the fit (the project
+# owner's decision, December 2026). The questions were written after the model's misses were known.
+#   known_exposure   partners known to be infected, or each person compared with themselves. Otherwise condom users and
+#                    others may differ in how often their partners are infected, which usually hides part of the effect.
+#   new_infections   people were free of the infection, or treated, when the period began. Otherwise an infection may be
+#                    older than the condom use it is compared with.
+#   same_period      condom use was asked about for the period in which the infections were caught.
+# effect: measure is RR (or a hazard or rate ratio) or OR; an OR is converted with the comparison group's risk, `baseline`.
+# encounters: with the infected partner over the study's recall period, consistent users; `comparison_encounters` if different.
+# comparison_unprotected: the comparison group's share of acts without a condom.
+studies:
+  warner2004:
+    label: "Warner 2004: partner known infected, gonorrhea or chlamydia"
+    source: warner2004
+    design: {known_exposure: true, new_infections: false, same_period: true}
+    effect: {measure: OR, value: 0.42, low: 0.18, high: 0.99, baseline: 0.427}
+    mix: {gonorrhea|f: 170, gonorrhea|m: 64, chlamydia|f: 53, chlamydia|m: 142}
+    encounters: [4, 7, 12]
+    comparison_unprotected: [0.6, 0.78, 0.9]
+    note: 30.3% of 33 consistent users infected, 42.7% of 396 others. The others used condoms for some acts.
+  niccolai2005:
+    label: "Niccolai 2005: partner known infected, chlamydia"
+    source: niccolai2005
+    design: {known_exposure: true, new_infections: false, same_period: false}
+    effect: {measure: RR, value: 0.387, low: 0.15, high: 1.0}
+    mix: {chlamydia|f: 25, chlamydia|m: 127}
+    encounters: [4, 7, 12]
+    comparison_unprotected: [0.5, 0.7, 0.9]
+    note: Crude ratio, 4 of 30 against 42 of 122; the interval is computed from the counts. Clinic records, one visit; the condom question gave no time period. The adjusted odds ratio is 0.10 (0.01-0.83).
+  warner2005:
+    label: "Warner 2005: each woman against herself, gonorrhea or chlamydia"
+    source: warner2005_crossover
+    design: {known_exposure: true, new_infections: true, same_period: true}
+    effect: {measure: RR, value: 0.53, low: 0.29, high: 0.97}
+    mix: {gonorrhea|f: 153, chlamydia|f: 104}
+    encounters: [3, 5, 8]
+    comparison_unprotected: [0.97, 0.99, 1.0]
+    note: Case-crossover over monthly visits, consistent use against none. Comparing the same women with each other gave 0.97, which shows how much confounding can hide.
+  weller2002:
+    label: "Weller & Davis 2002: couples with one partner HIV positive"
+    source: weller_davis2002
+    design: {known_exposure: true, new_infections: true, same_period: true}
+    effect: {measure: RR, value: 0.198, low: 0.09, high: 0.437}
+    mix: {hiv|f: 1, hiv|m: 1}
+    encounters: [40, 90, 150]
+    comparison_unprotected: [0.97, 0.99, 1.0]
+    note: Review of cohorts, always against never, per person-year. Encounters a year are assumed.
+  smith2015:
+    label: "Smith 2015: men with HIV-positive partners, anal sex"
+    source: smith2015_condom_msm
+    design: {known_exposure: true, new_infections: true, same_period: true}
+    effect: {measure: RR, value: 0.295, low: 0.208, high: 0.418}
+    mix: {hiv|f|anal_receptive: 184, hiv|m|anal_insertive: 41}
+    encounters: [5, 15, 50]
+    comparison_unprotected: [0.97, 0.99, 1.0]
+    note: EXPLORE and VAX 004, always against never, receptive and insertive together. The paper also gives each role (0.28 and 0.37), but 134 of the
+      175 men infected while reporting insertive sex reported receptive sex too, so the insertive figure is not about insertive sex. 15 to 20 acts a year with HIV-positive partners.
+  warner2008:
+    label: "Warner 2008: clinic patients, gonorrhea or chlamydia"
+    source: warner2008
+    design: {known_exposure: false, new_infections: true, same_period: true}
+    effect: {measure: RR, value: 0.265, low: 0.06, high: 1.16}
+    mix: {gonorrhea|f: 1, gonorrhea|m: 1, chlamydia|f: 1, chlamydia|m: 1}
+    encounters: [3, 6, 10]
+    comparison_unprotected: [0.97, 0.99, 1.0]
+    note: Crude ratio among people with a possible exposure, consistent use (2 of 33) against none (8 of 35). The interval is computed from the counts.
+  gallo2007:
+    label: "Gallo 2007: men in Jamaica, three infections"
+    source: gallo2007_condoms
+    design: {known_exposure: false, new_infections: true, same_period: false}
+    effect: {measure: OR, value: 0.4, low: 0.2, high: 0.9, baseline: 0.07}
+    mix: {chlamydia|m: 34, gonorrhea|m: 23, trichomoniasis|m: 11}
+    encounters: [3, 5, 9]
+    comparison_unprotected: [0.97, 0.99, 1.0]
+    note: Condoms at every act against none, in the seven days before visits one to two months apart.
+  crosby2003:
+    label: "Crosby 2003: adolescent girls, three infections"
+    source: crosby2003_condoms+
+    design: {known_exposure: false, new_infections: true, same_period: true}
+    effect: {measure: OR, value: 0.54, low: 0.33, high: 0.88, baseline: 0.30}
+    mix: {chlamydia|f: 18, gonorrhea|f: 5, trichomoniasis|f: 12}
+    encounters: [5, 10, 20]
+    comparison_encounters: [10, 20, 35]
+    comparison_unprotected: [0.4, 0.6, 0.8]
+    note: 17.8% against 30.0% over six months. Infections treated at the start. Figures as given by Holmes 2004; the paper itself was not read.
+  crosby2012:
+    label: "Crosby 2012: daily diaries, three infections"
+    source: crosby2012_condoms
+    design: {known_exposure: false, new_infections: true, same_period: true}
+    effect: {measure: OR, value: 0.75, low: 0.42, high: 1.32, baseline: 0.085}
+    mix: {chlamydia|f: 15, chlamydia|m: 16, gonorrhea|f: 5, gonorrhea|m: 5, trichomoniasis|f: 25, trichomoniasis|m: 15}
+    encounters: [2, 5, 9]
+    comparison_unprotected: [0.4, 0.55, 0.7]
+    note: Consistent use against everyone else. Consistent use without errors gave 0.41 (0.19-0.90).
+  pazbailey2005_chlamydia:
+    label: "Paz-Bailey 2005: adolescent girls, chlamydia"
+    source: pazbailey2005_condoms
+    design: {known_exposure: false, new_infections: false, same_period: true}
+    effect: {measure: RR, value: 0.68, low: 0.45, high: 1.02}
+    mix: {chlamydia|f: 1}
+    encounters: [2, 3.5, 6]
+    comparison_encounters: [5, 8, 12]
+    comparison_unprotected: [0.4, 0.6, 0.85]
+    note: 16% against about 23.5%; computed from the counts. One visit; chlamydia in women can last a year or more and the condom question covered three months. Without errors, 10% (odds ratio 0.4).
+  pazbailey2005_gonorrhea:
+    label: "Paz-Bailey 2005: adolescent girls, gonorrhea"
+    source: pazbailey2005_condoms
+    design: {known_exposure: false, new_infections: false, same_period: true}
+    effect: {measure: RR, value: 0.46, low: 0.2, high: 1.05}
+    mix: {gonorrhea|f: 1}
+    encounters: [2, 3.5, 6]
+    comparison_encounters: [5, 8, 12]
+    comparison_unprotected: [0.4, 0.6, 0.85]
+    note: 4% against about 8.5%; computed from the counts. Without errors, none of 80.
+  ahmed2001_ctng:
+    label: "Ahmed 2001: Rakai, gonorrhea or chlamydia"
+    source: ahmed2001_condoms
+    design: {known_exposure: false, new_infections: false, same_period: true}
+    effect: {measure: OR, value: 0.50, low: 0.25, high: 0.97, baseline: 0.033}
+    mix: {gonorrhea|f: 1, gonorrhea|m: 1, chlamydia|f: 2, chlamydia|m: 2}
+    encounters: [8, 20, 50]
+    comparison_unprotected: [0.97, 0.99, 1.0]
+    note: Always against never in the past year. Prevalence at surveys ten months apart. Encounters are assumed.
+  ahmed2001_hiv:
+    label: "Ahmed 2001: Rakai, HIV"
+    source: ahmed2001_condoms
+    design: {known_exposure: false, new_infections: true, same_period: true}
+    effect: {measure: RR, value: 0.37, low: 0.15, high: 0.88}
+    mix: {hiv|f: 1, hiv|m: 1}
+    encounters: [8, 20, 50]
+    comparison_unprotected: [0.97, 0.99, 1.0]
+    note: Incidence, always against never.
+  winer2006:
+    label: "Winer 2006: university women, HPV"
+    source: winer2006
+    design: {known_exposure: false, new_infections: true, same_period: true}
+    effect: {measure: RR, value: 0.3, low: 0.1, high: 0.6}
+    mix: {hpv9v|f: 1, hpv_other|f: 1}
+    encounters: [15, 26, 45]
+    comparison_unprotected: [0.95, 0.98, 1.0]
+    note: Hazard ratio, 100% against under 5% of acts; web diaries every two weeks.
+  ahmed2001_syphilis:
+    label: "Ahmed 2001: Rakai, syphilis antibodies"
+    source: ahmed2001_condoms
+    design: {known_exposure: false, new_infections: false, same_period: false}
+    effect: {measure: OR, value: 0.71, low: 0.53, high: 0.94, baseline: 0.086}
+    mix: {syphilis|f: 1, syphilis|m: 1}
+    encounters: [8, 20, 50]
+    comparison_unprotected: [0.97, 0.99, 1.0]
+    note: Antibody prevalence; some infections predate the condom use.
+  ahmed2001_trichomoniasis:
+    label: "Ahmed 2001: Rakai, trichomoniasis"
+    source: ahmed2001_condoms
+    design: {known_exposure: false, new_infections: false, same_period: false}
+    effect: {measure: OR, value: 0.93, low: 0.73, high: 1.19, baseline: 0.179}
+    mix: {trichomoniasis|f: 1}
+    encounters: [8, 20, 50]
+    comparison_unprotected: [0.97, 0.99, 1.0]
+    note: Prevalence in women; the authors put the missing effect down to infections that last for years.
+# Read and not used: Sanchez 2003 (sex workers with about 30 clients a month; consistent users had less than half the
+# gonorrhea, odds ratio 0.46 (0.21-0.99), but the comparison group's condom use is not reported).

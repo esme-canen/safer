@@ -1,10 +1,14 @@
+import re
+
 import numpy as np
 import pandas as pd
 import pytest
 
-from safer import DEFAULT_DATASET, Cell, Dataset, Draws, Model, Options, expected_untreated_days
+from safer import DEFAULT_DATASET, Cell, CondomStudies, failure_fit, Dataset, Draws, Model, Options, expected_untreated_days
 
 from safer import analysis
+from safer.condoms import _pert, grade
+from safer.data import lognormal_params
 from safer.network import NetOptions, Network
 
 # The reference model (safer-dataset/scripts/reference_model.py) has a fixed list of eight pathogens
@@ -43,13 +47,6 @@ def test_cell_runs_and_shared_caches(ds):
             assert np.array_equal(full.metrics(c, 5)[k], part.metrics(c, 5)[k])
     other = Model(ds, Options(n_draws=500, seed=2)).run(cells=some[:1])
     assert not np.array_equal(other.metrics(some[0], 5)["qaly"], full.metrics(some[0], 5)["qaly"])
-    e3 = Model(ds, Options(n_draws=500)).condom_act_effectiveness("gonorrhea", "vaginal_receptive")
-    e5 = Model(ds, Options(n_draws=500, acts_median=5)).condom_act_effectiveness("gonorrhea", "vaginal_receptive")
-    assert np.array_equal(e3, e5)          # converted over the studies' encounters, whatever the model's own are
-    own3, own5 = (Model(ds, Options(n_draws=500, acts_median=n, condom_scale="own_encounters")).condom_act_effectiveness("gonorrhea", "vaginal_receptive") for n in (3, 5))
-    assert not np.array_equal(own3, own5) and not np.array_equal(own3, e3)
-    with pytest.raises(ValueError):
-        e3[0] = 0
     with pytest.raises(ValueError):
         Draws(ds, n=500).get("per_act", "hiv", act="vaginal_receptive")[0] = 0
     with pytest.raises(ValueError):
@@ -95,14 +92,21 @@ def test_matches_reference_model(ds):
         pytest.skip("no reference output in this dataset version")
     ref = pd.read_csv(ref_path, dtype={"era": str})
     run = Model(ds, Options(acts="uncertainty", min_acts=0, vaccines="per_act", hpv_prior_exposure=True,
-                            pathogens=REFERENCE_PATHOGENS, status_disclosure="always", condom_scale="per_act", prep_hbv=False,
+                            pathogens=REFERENCE_PATHOGENS, status_disclosure="always", prep_hbv=False,
                             n_draws=20000)).run()
-    m = run.summary(metrics=("p_any", "p_any_ex_hpv", "qaly")).merge(
+    per = {k: f"annual_{k}" for k in REFERENCE_PATHOGENS}
+    m = run.summary(metrics=("p_any", "p_any_ex_hpv", "qaly", *per.values())).merge(
         ref, on=["profile", "era", "strategy", "partners"], suffixes=("", "_ref"))
     assert len(m) == len(ref)
-    for col in ("p_any_median", "p_any_ex_hpv_median", "qaly_median"):
-        rel = (m[col] / m[col + "_ref"] - 1).abs()
-        assert rel.max() < 0.05, col
+    # infection by infection, wherever the risk is large enough to matter (HIV on PrEP is one in a million)
+    for k, col in per.items():
+        shown = m[m[f"p_{k}_median"] > 1e-4]
+        rel = shown[f"{col}_median"] / shown[f"p_{k}_median"] - 1
+        # two HSV-2 refinements the reference model lacks (assay correction, less infectious unaware partners) stay on here
+        assert rel.between(-0.25, 0).all() if k == "hsv2" else rel.abs().max() < 0.05, k
+    # the totals carry the HSV-2 difference, more so where condoms and doxyPEP remove most of the rest
+    for col, tol in (("p_any_median", 0.05), ("p_any_ex_hpv_median", 0.10), ("qaly_median", 0.10)):
+        assert (m[col] / m[col + "_ref"] - 1).abs().max() < tol, col
 
 
 def test_monotone_in_partners_and_condoms(ds):
@@ -524,11 +528,11 @@ def test_match_specificity_and_ties(ds):
     assert ds.rows[j]["population"] == "msw"
     import copy
     bad = copy.deepcopy(ds)
-    k = bad.match("condom_effectiveness", "hiv", act="anal_receptive")
+    k = bad.match("prep_efficacy_oral_typical", "hiv", act="anal_receptive")
     bad.rows.append(dict(bad.rows[k], act="all", era="2026"))       # era-specific vs act-specific: equally specific
-    bad._by_param["condom_effectiveness"].append(len(bad.rows) - 1)
+    bad._by_param["prep_efficacy_oral_typical"].append(len(bad.rows) - 1)
     with pytest.raises(LookupError):
-        bad.match("condom_effectiveness", "hiv", "2026", act="anal_receptive")
+        bad.match("prep_efficacy_oral_typical", "hiv", "2026", act="anal_receptive")
 
 
 def test_validate_rejects_bad_config(ds):
@@ -673,28 +677,51 @@ def test_interval_rows_plot():
     plt.close("all")
 
 
-def test_condom_effectiveness_conversion(ds):
-    """Per-person condom effectiveness is converted to the per-act value that reproduces the measured
-    reduction over the encounters of the studies behind it (`condom_study_encounters`); per-act rows (HSV-2) are unchanged; for a
-    low per-act pathogen (HIV) the conversion is nearly the identity; for a saturating one
-    (gonorrhea) the per-act effectiveness is much higher than the per-person figure."""
+def test_condom_effectiveness_is_per_act(ds):
+    """One measured per-use failure rate serves every infection but HSV-2, and is applied to each act as it stands."""
     m = Model(ds, Options(n_draws=400))
-    g = m.draws.get
-    for k, act in (("gonorrhea", "vaginal_receptive"), ("hiv", "vaginal_receptive"), ("chlamydia", "anal_receptive")):
-        e = g("condom_effectiveness", k, act=act)
-        eff = m.condom_act_effectiveness(k, act)
-        a = g("per_act", k, act=act)
-        n, w = m.encounter_nodes(g("condom_study_encounters", k))
-        f = lambda x: (-np.expm1(np.log1p(-np.clip(x[:, None] * a[:, None], 0, 1 - 1e-12)) * n)) @ w
-        np.testing.assert_allclose(f(1 - eff), (1 - e) * f(np.ones_like(e)), rtol=1e-6, atol=1e-9)
-    np.testing.assert_allclose(m.condom_act_effectiveness("hiv", "vaginal_receptive"), g("condom_effectiveness", "hiv", act="vaginal_receptive"), rtol=0.05)
-    assert np.median(m.condom_act_effectiveness("gonorrhea", "vaginal_receptive")) > np.median(g("condom_effectiveness", "gonorrhea")) + 0.15
-    np.testing.assert_array_equal(m.condom_act_effectiveness("hsv2", "vaginal_receptive"), g("condom_effectiveness", "hsv2", act="vaginal_receptive"))
-    # over more encounters the same per-person figure implies better condoms: the studies saw more than the model's three
-    own = Model(ds, Options(n_draws=400, condom_scale="own_encounters"))
-    assert np.median(own.condom_act_effectiveness("gonorrhea", "vaginal_receptive")) < np.median(m.condom_act_effectiveness("gonorrhea", "vaginal_receptive"))
-    raw = Model(ds, Options(n_draws=400, condom_scale="per_act"))
-    np.testing.assert_array_equal(raw.condom_act_effectiveness("gonorrhea", "vaginal_receptive"), g("condom_effectiveness", "gonorrhea"))
+    assert all("per act" in r["units"] for r in ds.rows if r["param_id"] == "condom_effectiveness")
+    e = m.condom_act_effectiveness("gonorrhea", "vaginal_receptive")
+    for k, act in (("hiv", "anal_receptive"), ("hpv9v", "vaginal_insertive"), ("syphilis", "vaginal_receptive"), ("hbv", "anal_insertive")):
+        np.testing.assert_array_equal(e, m.condom_act_effectiveness(k, act))
+    assert not np.array_equal(e, m.condom_act_effectiveness("hsv2", "vaginal_receptive"))
+    use, none = (m.per_act_prob("chlamydia", "2016", "msw", s, "vaginal_receptive", 1.0) for s in ("ideal_1996_perfect", "none"))
+    np.testing.assert_allclose(use, none * (1 - e))
+
+
+def test_condom_study_prediction_matches_brute_force(ds):
+    """A study's predicted risk ratio against a simulation of the people in it: always-users, some of whom
+    misreport, against a comparison group, each with their own number of acts with an infected partner."""
+    m = Model(ds, Options(n_draws=1))
+    cs = CondomStudies(m)
+    st = ds.config["condom_studies"]["studies"]["pazbailey2005_gonorrhea"]
+    spec = lambda key, r: _pert(m, f"pazbailey2005_gonorrhea|{key}", r)[0]
+    n1, n0, u_c = spec("encounters", st["encounters"]), spec("comparison_encounters", st["comparison_encounters"]), spec("comparison_unprotected", st["comparison_unprotected"])
+    a, f = m.draws.get("per_act", "gonorrhea", act="vaginal_receptive")[0], 1 - m.condom_act_effectiveness("gonorrhea", "vaginal_receptive")[0]
+    rng, N = np.random.default_rng(0), 400_000
+    _, sigma = lognormal_params(ds.rows[ds.match("acts_per_partnership")])
+    def infected(median, unprotected):
+        n = np.maximum(median * np.exp(sigma * rng.standard_normal(N)), 1.0)
+        return np.mean(rng.random(N) < 1 - (1 - a * (unprotected + (1 - unprotected) * f)) ** n)
+    lying = rng.random(N) < cs.s[0]
+    ratio = infected(n1, np.where(lying, cs.u_s[0], 0.0)) / infected(n0, u_c)
+    np.testing.assert_allclose(cs.predicted["pazbailey2005_gonorrhea"][0], ratio, rtol=0.02)
+
+
+def test_condom_inputs_reproduce_the_condom_studies(ds):
+    """Nothing is fitted to these studies. The prediction should fall inside the observed 95% interval for every strong or fair
+    study but the one of HPV (Winer 2006), where the model's per-act transmission is a guess and too high for it."""
+    m = Model(ds, Options(n_draws=2000))
+    t = CondomStudies(m).table().set_index("study")
+    assert set(t.index[t.grade == "strong"]) == {"warner2005", "weller2002", "smith2015"}
+    t = t[t.grade != "weak"]
+    assert set(t.index[~t.within]) == {"winer2006"} and t.overlap.all()
+    # taking everyone's report at face value overstates what condoms should have done in the studies
+    honest = CondomStudies(m, misreporting=False).table().set_index("study").loc[t.index]
+    assert (honest.model < t.model).all() and honest.within.sum() < t.within.sum()
+    # the failure rate the studies would need, starting from no view about it, includes the measured one
+    q = failure_fit(m)
+    assert q["low"] < np.mean(1 - m.condom_act_effectiveness("hiv", "vaginal_receptive")) < q["high"]
 
 
 def test_row_descriptions_are_short_and_readable(ds):
@@ -704,3 +731,12 @@ def test_row_descriptions_are_short_and_readable(ds):
         text = ds.describe(r)
         assert len(text) <= 80, text
         assert "_" not in text and ";" not in text, text
+
+
+def test_condom_studies_left_out_are_in_the_log(ds):
+    """Every study that is shown but not counted has an entry in EXCLUDED_REFERENCES.md saying why (the project owner's decision)."""
+    log = (ds.root / "EXCLUDED_REFERENCES.md").read_text()
+    weak = [st for st in ds.config["condom_studies"]["studies"].values() if grade(st) == "weak"]
+    assert weak and all(f"`{st['source'].rstrip('+')}`" in log for st in weak)
+    cited = set(re.findall(r"`([a-z]+[a-z0-9_]*[0-9][a-z0-9_]*)`", log))
+    assert cited and cited <= set(ds.sources), cited - set(ds.sources)

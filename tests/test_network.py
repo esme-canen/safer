@@ -536,3 +536,16 @@ def test_symptomatic_share_by_pool(ds, nw):
     assert np.allclose(nw.natural_history("chlamydia", "het", "men", "genital", "2016")[1], other)
     # a higher share with symptoms means fewer untreated days, at any testing interval
     assert (m.untreated_days("chlamydia", "2016", "m", 365, pool="msm") < m.untreated_days("chlamydia", "2016", "m", 365)).all()
+
+
+def test_a_years_sex_divided_among_actual_partners(ds):
+    """`spread="partners"` gives each of a person's N partners the year's encounters / N; the default divides by the N^gamma
+    partnerships the model counts. Both agree at one partner a year, and MSM, who have no budget, do not change."""
+    kw = dict(n_draws=8, elasticity=0.5, max_iter=3000)
+    actual, counted = (Network(ds, NetOptions(spread=s, **kw)) for s in ("partners", "exposure"))
+    a, b = (nw.solve("het", "2016").st for nw in (actual, counted))
+    for x in (0.2, 1, 5, 40):
+        np.testing.assert_allclose(a.encounters(x) * x, a.budget[0] + a.budget[1] * x)
+        np.testing.assert_allclose(b.encounters(x) / a.encounters(x), x ** 0.5)
+    a, b = (nw.solve("msm", "2016") for nw in (actual, counted))
+    np.testing.assert_allclose(a.prev["chlamydia"]["men"], b.prev["chlamydia"]["men"])
