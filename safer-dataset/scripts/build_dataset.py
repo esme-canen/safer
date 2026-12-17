@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.35).
+"""Build the Safer STI risk parameter dataset (v0.36).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -622,7 +622,8 @@ P("per_act", G, "syphilis", "all", "all", "all", "pert", *[per_act_from_partners
   "(biased upward); Schroeter 28% and Moore 9% are lower bounds (contacts with signs or reactive serology excluded) (Garnett 1997 Tables 3-4; "
   "Stoltey 2015). No study recorded the number of acts (Garnett 1997). Gray 2010's 1-2% per act is the same ~60% spread over an assumed 50-100 "
   "acts a year in a regular partnership, not a separate measurement; if traced partnerships had more encounters than a new partner here, "
-  "per act is lower. Oral transmission documented.")
+  "per act is lower. NSFG's much more unequal spread of encounters (new_partner_encounters_log_sd, v0.36) would give 0.05, 0.23 and 0.50 instead, too close to change the row. "
+  "Oral transmission documented.")
 
 # Trichomoniasis (urogenital) --------------------------------------------------
 # No study has measured transmission per act. Two studies tested both people in ongoing partnerships and
@@ -1128,6 +1129,7 @@ P("qaly_loss_per_infection", G, "hbv", "all", "all", "all", "pert", 0.15, 0.29, 
 G = "behavior"
 # Partner counts per year are the scenario grid in strategies.yaml (scenarios.new_partners_per_year).
 P("acts_per_partnership", G, "all", "all", "all", "all", "lognormal", 0.45, ACTS_MEDIAN, ACTS_P975, "sexual encounters", "X", "",
+  "The simple calculation's assumption, for every pool and any number of partners. NSFG (v0.36, new_partner_encounters_log_sd) supports the median for heterosexual people with about five new partners a year but finds a far longer tail (97.5th percentile about 90), which the network calculation uses. "
   "Assumed number of encounters with each new/casual partner (median 3, 97.5th percentile 20; the 2.5th percentile 0.45 is implied; the model "
   "floors each partnership at one encounter, which puts ~13% of partnerships at exactly 1). Each encounter includes the profile's main act; other acts occur on a fraction of encounters (see act profiles in strategies.yaml).")
 P("p_partnership_includes_oral", G, "all", "all", "all", "all", "pert", 0.6, 0.8, 0.92, "probability", "C", "nsfg_2011_2019_behaviors", basis="derived",
@@ -1260,15 +1262,38 @@ P("casual_partnership_encounters_per_year", G, "all", "all", "msm", "all", "pert
   "jenness2022_partner_services_app;goodreau2017_disparities_app",
   "DERIVED as the main row, for casual (repeat, non-main) partnerships, mean age 133 weeks: 28 (Black-Black 23, Black with Hispanic "
   "or White 39). Atlanta studies: 0.75-1.13 a week (39-59 a year), which sets the upper end of the range.", basis="derived")
-# Heterosexual partner counts (NSFG) count every partner, ongoing ones included, so a year's encounters are spread over them.
-P("encounter_budget_per_year", G, "all", "all", "all", "all", "pert", 80.9, 86.6, 92.5, "sexual encounters per year", "B",
-  "althaus2015_sex_acts",
-  "Natsal-2 (Britain 2000, n = 2,824 heterosexual adults): sex acts in the last 4 weeks = 6.64 (6.20-7.09) + 0.17 (0.01-0.33) x new "
-  "partners in the last year (Althaus 2015, linear model); 6.64 x 365.25 / 28 = 86.6 a year. Used by the heterosexual system: "
-  "the year's encounters (this + encounters_per_new_partner x partners) are spread over the partnerships counted, partners^gamma (v0.31). Same encounter definition as "
-  "acts_per_partnership (each encounter includes the profile's main act).")
-P("encounters_per_new_partner", G, "all", "all", "all", "all", "pert", 0.13, 2.2, 4.3, "sexual encounters per new partner", "B",
-  "althaus2015_sex_acts", "Natsal-2: 0.17 (0.01-0.33) more acts in 4 weeks per new partner in the year, x 365.25 / 28 (Althaus 2015).")
+# Sex with new partners, heterosexual (v0.36), from NSFG microdata (scripts/derive_nsfg.py -> data/nsfg_partnerships.csv). Until
+# v0.35 a year's whole sex (Natsal-2, Althaus 2015) was divided among new partners, established ones' share included, and
+# the resulting average was used as a median.
+_NSFG_PUF = ("DERIVED from the NSFG public-use files 2006-2019 (about 29,000 women and 25,000 men aged 15-49 with a partner in the past year): first and "
+             "last sex with each of a person's three most recent partners of the past 12 months, and sex in the last 4 weeks (safer-dataset/scripts/derive_nsfg.py; "
+             "every figure is in data/nsfg_partnerships.csv). New = first sex in the past 12 months; established = earlier. ")
+P("new_partner_encounters_per_year", G, "all", "all", "all", "all", "pert", 40, 50, 61, "sexual encounters per year", "B", "nsfg_puf_2006_2019",
+  _NSFG_PUF + "Encounters in the first year with each of N new partners average (this + encounters_per_new_partner x N) / N: 65 (women) and 48 (men) with one new "
+  "partner, 34 and 20 with two, 20 and 19 with three, 19 and 13 with four, 14 and 14 with five or six. The two parts are fitted to those means (50, 40-61; "
+  "3.4, 0.5-6.8). The sex of people who also have an established partner is split between the two; giving new partners a fifth or a half of it "
+  "moves the means by under 10%. Extrapolated beyond six new partners, and to people with fewer than one a year, who have the one-partner mean. "
+  "Used by the heterosexual system and, by assumption, WSW. Same encounter definition as acts_per_partnership (each includes the profile's main act).", basis="derived")
+P("encounters_per_new_partner", G, "all", "all", "all", "all", "pert", 0.5, 3.4, 6.8, "sexual encounters per new partner", "B", "nsfg_puf_2006_2019",
+  "DERIVED with new_partner_encounters_per_year: the part of a year's sex with new partners that grows with their number. Natsal-2 gives 2.2 (0.1-4.3) for all "
+  "the year's sex (Althaus 2015).", basis="derived")
+P("new_partner_encounters_log_sd", G, "all", "all", "all", "all", "pert", 1.3, 1.7, 2.0, "standard deviation of log encounters", "C", "nsfg_puf_2006_2019",
+  _NSFG_PUF + "How unequal new partnerships are. Their lengths (Kaplan-Meier) and the frequency of sex at each stage put 60-70% of the sex in a fifth of the "
+  "partnerships among people with one new partner, 74-82% with two and 80-84% with three; a lognormal floored at one encounter has those shares at a log-sd of 1.1-1.3, "
+  "1.5-1.8 and 1.7-1.9. With five new partners a year this gives a mean of 13, a median of 3, a third of partners once only and 6% fifty times or more. Men and women "
+  "disagree about 'only once' (men with three new partners 38%, women 11%), less about first and last sex in the same month or only once (57%, 52%).", basis="derived")
+# Established partners of people by partners in the past year (v0.36): read only by NetOptions(overlap=True).
+_EST = (_NSFG_PUF + "Share with an established partner now (sex with them this month or last). In the 0-1 class such a partner is the year's only one, so these people "
+        "are exclusive by definition; in the others the partner overlaps with the year's new ones. Sex with an established partner went on for three months or more after a new "
+        "one began for 16% of people with two partners in the year and 32% with three or four; for 3-5% while living with a spouse or partner. "
+        "Not used by the model as it stands, in which people who are dating have new partners only: NetOptions(overlap=True).")
+for cls, v, q, extra in [("p0_1", 0.69, "B", ""), ("p2", 0.30, "B", ""), ("p3_4", 0.31, "B", ""), ("p5_9", 0.31, "C", " Women 26%, men 36%."),
+                         ("p10plus", 0.31, "X", " Too few people to say for ten or more: the value for five to nine.")]:
+    P(f"ongoing_partners_established_{cls}", G, "all", "all", "all", "all", "pert", round(0.85 * v, 3), v, round(1.15 * v, 3), "established partners per person", q,
+      "nsfg_puf_2006_2019", _EST + extra, basis="extrapolated" if cls == "p10plus" else "derived")
+P("established_partnership_encounters_per_year", G, "all", "all", "all", "all", "pert", 75, 86, 95, "sexual encounters per year", "B", "nsfg_puf_2006_2019;althaus2015_sex_acts",
+  _NSFG_PUF + "People whose only partner of the year is established: 87 a year (women), 85 (men), from 93 and 83 in 2006-10 to 80 and 78 in 2017-19. "
+  "Natsal-2: 87 (6.64 in 4 weeks, Althaus 2015). Read only by NetOptions(overlap=True).", basis="derived")
 
 _NSFG = ("DERIVED from NSFG 2006-2008, ages 15-44, opposite-sex partners in the last 12 months, renormalised to people who have ever had sex "
          "(women: none 6.1%, one 69.0%, two 7.6%, three 2.5%, four or more 2.9%; men: 6.6%, 62.5%, 8.6%, 3.9%, 6.0%). ")
@@ -1281,15 +1306,15 @@ for who, vals in [("wsm", [("p0_1", 0.83, 0.852, 0.87, "B"), ("p2", 0.075, 0.086
     for cls, lo, mo, hi, q in vals:
         P(f"activity_share_{cls}", G, "all", "all", who, "all", "pert", lo, mo, hi, "share of women" if who == "wsm" else "share of men",
           q, "chandra2011_nsfg;nsfg_keystats_2015_2019", _NSFG + (_TAIL if cls in ("p3_4", "p5_9", "p10plus") else ""), basis="derived")
-for cls, lo, mo, hi, note in [
-        ("p0_1", 0.05, 0.15, 0.3, "people with no partner or one partner in a year start a new partnership only every several years"),
-        ("p2", 1.0, 1.5, 2.0, "two partners in a year: one or both are new"),
-        ("p3_4", 2.2, 3.0, 4.0, "three or four partners in a year, most of them new"),
-        ("p5_9", 4.5, 6.0, 8.0, "five to nine partners in a year, nearly all new"),
-        ("p10plus", 10, 15, 30, "ten or more partners in a year; open-ended, so the mean is a guess")]:
-    P(f"new_partners_per_year_{cls}", G, "all", "all", "all", "all", "pert", lo, mo, hi, "new partners per year", "X", "",
-      f"Assumed: heterosexual classes are defined by partners in the last 12 months (NSFG), which counts ongoing partners too; {note}. "
-      "Men's and women's rates are then scaled to balance (men report more partners than women).", basis="assumed")
+_NEWP = (_NSFG_PUF + "The classes are defined by partners in the past 12 months, which counts established ones too, so this is the mean number who were new: {v}. "
+         "Partners beyond the three described are taken to be new. Men's and women's rates are then scaled to balance (men report more partners than women). "
+         "Assumed to hold for WSW. Until v0.35 these rows were assumed (0.15, 1.5, 3, 6).")
+for cls, lo, mo, hi, v in [("p0_1", 0.08, 0.105, 0.14, "women 0.10, men 0.11"), ("p2", 1.0, 1.12, 1.3, "women 1.08, men 1.17"),
+                           ("p3_4", 2.1, 2.3, 2.6, "women 2.29, men 2.31"), ("p5_9", 4.8, 5.2, 5.8, "women 5.22, men 5.24")]:
+    P(f"new_partners_per_year_{cls}", G, "all", "all", "all", "all", "pert", lo, mo, hi, "new partners per year", "B", "nsfg_puf_2006_2019", _NEWP.format(v=v), basis="derived")
+P("new_partners_per_year_p10plus", G, "all", "all", "all", "all", "pert", 10, 15, 30, "new partners per year", "X", "", basis="assumed",
+  notes="Assumed: ten or more partners in a year, nearly all new; open-ended, so the mean is a guess. NSFG describes 31 such women (mean 19 partners) and codes men's "
+        "counts as seven or more. Men's and women's rates are then scaled to balance.")
 
 # Women who have sex with women (v0.21): female partners a year among women in the WSW system.
 for cls, lo, mo, hi in [("p0_1", 0.5, 0.62, 0.75), ("p2", 0.1, 0.16, 0.22), ("p3_4", 0.06, 0.11, 0.16),
@@ -1327,15 +1352,14 @@ P("partner_exposure_elasticity", G, "all", "all", "msm", "all", "pert", 0.1, 0.3
   "diagnosis rates) where PrEPX observed 2.47. Not fitted: the Health in Men incidence gradient, which is flatter than the model at every gamma scanned (0.05 and up). Nor the hazard ratios by number of partners in EXPLORE (v0.31): HIV prefers 0.57 (0.30-0.85), HSV-2 0.16 (0.05-0.40). It is a "
   "cross-sectional pattern between people, not the effect of one person adding partners. The network appendix repeats the fit (§A2).",
   basis="derived")
-P("partner_exposure_elasticity", G, "all", "all", "all", "all", "pert", 0.35, 0.5, 0.7, "exponent gamma", "C", "torrone2014_ct_nhanes;sonnenberg2013_natsal3",
-  "DERIVED by fitting the network model, with a year's encounters spread over the partnerships counted (encounter_budget_per_year) and people "
+P("partner_exposure_elasticity", G, "all", "all", "all", "all", "pert", 0.38, 0.53, 0.7, "exponent gamma", "C", "torrone2014_ct_nhanes;sonnenberg2013_natsal3",
+  "DERIVED by fitting the network model, with the encounters and new partners NSFG finds (new_partner_encounters_per_year, new_partners_per_year_*) and people "
   "changing activity class at the rate measured in the Dunedin cohort (activity_class_turnover_per_year), to the ratio of chlamydia prevalence "
-  "between partner bands in NHANES 2007-2012 and Natsal-3: gamma 0.50 (95% 0.35-0.65; uniform prior on 0.05-1). Until v0.30 the movement rate was an assumed 1 a year and "
+  "between partner bands in NHANES 2007-2012 and Natsal-3: gamma 0.53 (95% 0.40-0.65; uniform prior on 0.05-1; 0.50 before v0.36). Until v0.30 the movement rate was an assumed 1 a year and "
   "the same fit gave 0.67: the two trade off, and the surveys cannot tell them apart. Not fitted: Natsal-3 high-risk HPV among women (prefers 0.72, "
-  "0.50-0.95), chlamydia incidence by new partners reported in two cohorts of young women (walker2012_ct_incidence, "
-  "aghaizu2014_ct_incidence: 0.58, 0.35-0.85). Not applied, since v0.32, to infections a partner can give you only once (HSV-2, HIV, hepatitis B; `caught_once` in network.yaml), which count distinct partners (gamma = 1). Used for "
-  "heterosexual people and, by assumption, for WSW. The heterosexual classes' new partners a year are themselves assumed "
-  "(new_partners_per_year_*), and gamma partly corrects for that. The network appendix repeats the fit (section A2).", basis="derived")
+  "0.55-0.95), chlamydia incidence by new partners reported in two cohorts of young women (walker2012_ct_incidence, "
+  "aghaizu2014_ct_incidence: 0.60, 0.45-0.75), and herpes by lifetime partners in NHANES 2005-2008 (0.52, 0.45-0.60). From v0.32 to v0.35 it was not applied to HSV-2, HIV and hepatitis B (`caught_once`); since v0.36 it is. Used for "
+  "heterosexual people and, by assumption, for WSW. The network appendix repeats the fit (section A2).", basis="derived")
 
 # Behaviour by activity class. Shares are population averages; screening_class_or tilts them towards the more active classes.
 P("screened_share", G, "all", "2026", "msm", "all", "pert", 0.38, 0.475, 0.57, "share screening at least yearly", "C", "amis2019",
@@ -1734,6 +1758,7 @@ SOURCES = [
     ("bankole1999", "Bankole A, Darroch JE, Singh S. Determinants of trends in condom use in the United States, 1988-1995. Fam Plann Perspect 1999;31:264-71.", "https://www.guttmacher.org/node/13720"),
     ("nasrullah2017", "Nasrullah M, et al. Factors associated with condom use among sexually active US adults, NSFG 2006-2010 and 2011-2013. J Sex Med 2017;14:541-50.", "https://pubmed.ncbi.nlm.nih.gov/28364979/"),
     ("copen2017", "Copen CE. Condom use during sexual intercourse among women and men aged 15-44 in the United States: 2011-2015 NSFG. NHSR 105, 2017.", "https://www.cdc.gov/nchs/data/nhsr/nhsr105.pdf"),
+    ("nsfg_puf_2006_2019", "National Center for Health Statistics. National Survey of Family Growth, public-use data files 2006-2010, 2011-2013, 2013-2015, 2015-2017 and 2017-2019 (female and male respondent files). Analysed by scripts/derive_nsfg.py.", "https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Datasets/NSFG/"),
     ("nsfg_2011_2019_behaviors", "Sexual behaviors with opposite-sex partners, NSFG 2011-2013 to 2017-2019 (Tables 1-2).", "https://pmc.ncbi.nlm.nih.gov/articles/PMC10581427"),
     ("ridgway1996_lcr", "Ridgway GL, et al. Comparison of the ligase chain reaction with cell culture for the diagnosis of C. trachomatis infection in women. J Clin Pathol 1996.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC500342"),
     ("lcr_military_1998", "Use of LCR with urine versus cervical culture for detection of C. trachomatis in an asymptomatic military population. J Clin Microbiol.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC104818"),

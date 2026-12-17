@@ -21,7 +21,7 @@ def run(nw):
                                                       ("insertive_vaginal", "wsm", "het", "men"), ("wsw", "wsw", "wsw", "women")])
 def test_matches_the_network_models_own_person(nw, run, profile, pool, system, side):
     """In each population's own role the numbers are `Equilibrium.annual_risk`'s."""
-    you = {"ongoing": "population"} if system == "msm" else {}
+    you = {"ongoing": "casual"} if system == "msm" else {}
     want = nw.solve(system, "2026").annual_risk(side, 5, BIO, **you)
     got = run.metrics(run.cell(profile, "2026", BIO, pool), 5)
     for mine, theirs in [("p_any", "any"), ("p_any_ex_hpv", "any_ex_hpv"), ("p_curable", "curable"), ("infections", "infections"), ("qaly", "qaly")]:

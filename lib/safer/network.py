@@ -23,17 +23,21 @@ every type that is consistent with that type's own acquisition rate:
                 equal exposure; cohorts and surveys show far less (partner_exposure_elasticity:
                 one value for MSM, about 0.3, and one for the other systems, about 0.5).
                 c_a is used both for acquiring and for offering partnerships (rho above).
-                Infections a system lists under `caught_once` (v0.32; heterosexual and WSW: HSV-2,
-                HIV, hepatitis B) have gamma = 1: a partner can give you them only once, so every
-                partner counts, and the year's encounters are divided by N (`Equilibrium.st_of`).
-                `NetOptions(caught_once=False)`: the same gamma as the rest.
+                `NetOptions(caught_once=True)` gives the infections a system lists under `caught_once`
+                (HSV-2, HIV, hepatitis B) gamma = 1, since a partner can give you them only once
+                (`Equilibrium.st_of`). It was the default from v0.32 to v0.35.
     partnership what one new partnership is depends on what the system's classes count (v0.28,
                 `new_partner_encounters` in network.yaml). MSM: one-time partners, so one
-                encounter. Heterosexual and WSW: every partner in the year, so a year's encounters
-                are spread over the partnerships counted: a median of (encounter_budget_per_year
-                + encounters_per_new_partner x N) / N^gamma, the smaller of the two people's, so that
-                someone's exposure times the encounters in each adds up to the year's encounters.
+                encounter. Heterosexual and WSW (v0.36): the encounters a survey finds for someone
+                with N new partners, a mean of (new_partner_encounters_per_year +
+                encounters_per_new_partner x N) / N with each, very unequally spread (lognormal,
+                new_partner_encounters_log_sd), the smaller of the two people's.
                 `NetOptions(budget=False)`: the strategy model's partnership for everyone.
+    roles       In those two systems people in the lowest class are settled: most have one
+                established partner and no new one, by the survey's definition of the class, so
+                such couples are exclusive and can give each other nothing new. Everyone else is
+                dating: new partners only. `NetOptions(overlap=True)` adds the established partners
+                that some people who are dating also have.
     acquisition lam[t, x] = kappa * (c_a * E_partner type t' [ 1 - prod_j (1 - pi[t', j] * T[x <- j] ) ]
                                      + ongoing[t, x])
                 T[x <- j]: probability that a partnership infects your site x given the partner's
@@ -130,13 +134,13 @@ class NetOptions:
     # How many encounters a partnership has (December 2026; network appendix §A2). Each system says what its partner
     # counts measure, in network.yaml.
     budget: bool = True                    # encounters with a new partner follow the system's `new_partner_encounters`: a
-                                           # number (MSM: one-time partners, one encounter each), or `budget` (a year's
-                                           # encounters spread over that year's partnerships, `Structure.encounters`, the
-                                           # smaller of the two people's).
+                                           # number (MSM: one-time partners, one encounter each), or `by_partner_count` (what
+                                           # a survey finds for that many new partners, `Structure.encounters`, the smaller of
+                                           # the two people's).
                                            # False (the model before v0.28): the acts_per_partnership row for every partnership
-    spread: str = "exposure"               # what the year's encounters are divided by under `budget`: "exposure", the N^gamma
-                                           # partnerships the model counts (v0.31), so no sex is lost; "partners", the N
-                                           # partners a person actually has (the rule before v0.31)
+    overlap: bool = False                  # established partners held alongside new ones, as the survey finds them, in systems that
+                                           # list the kind under `overlap` (heterosexual, WSW; v0.36). False: people are either
+                                           # settled or dating
     ongoing: bool = True                   # the system's `ongoing` partnership kinds are held alongside new partners
                                            # (ongoing_partners_<kind>_<class> each, <kind>_partnership_encounters_per_year),
                                            # each partner passing on what they catch from their own new partners.
@@ -146,9 +150,10 @@ class NetOptions:
                                            # the activity_class_turnover_per_year row, in systems with `class_turnover: true` in
                                            # network.yaml (heterosexual, WSW). A number fixes it in every system, a dict by system
                                            # (systems left out keep their own setting); 0 is the model before v0.29
-    caught_once: bool = True               # infections a system lists under `caught_once` (heterosexual, WSW: HSV-2, HIV, HBV) count
-                                           # distinct partners, gamma = 1, whatever `elasticity` says (v0.32): one partner can give
-                                           # them to you only once. False: the same curve as every other infection
+    caught_once: bool = False              # True: infections a system lists under `caught_once` (heterosexual, WSW: HSV-2, HIV, HBV)
+                                           # count distinct partners, gamma = 1, whatever `elasticity` says: one partner can give them
+                                           # to you only once. The default from v0.32 to v0.35; with encounters as the survey finds them
+                                           # (v0.36) herpes by lifetime partners fits far better on the same curve as the rest
     visit_events: bool = True              # a cohort whose hazard ratio came from a time-to-event analysis of "any STI"
                                            # (`hazard_ratio_counts: visits` in network.yaml: PrEPX) is compared on the chance of a
                                            # visit with one diagnosis or more (v0.29). False: on summed diagnosis rates
@@ -180,26 +185,28 @@ class Structure:
     joint: np.ndarray    # (A, A', D) share of partnerships between class a of sides[0] and a' of its partner side
     eps: np.ndarray      # (D,)
     half: float | None = None   # NetOptions.saturation
-    enc: dict | None = None     # side -> (A, D) median encounters with a new partner, by class (a budget)
+    enc: dict | None = None     # side -> (A, D) median encounters with a new partner, by class
     enc_fixed: float | None = None  # every new partnership has exactly this many encounters
-    budget: tuple | None = None     # ((D,) encounters a year, (D,) extra per new partner)
+    budget: tuple | None = None     # ((D,) encounters a year with new partners, (D,) extra for each of them)
+    enc_sd: np.ndarray | None = None    # (D,) standard deviation of log encounters between new partnerships
     ongoing: dict | None = None     # kind -> side -> (A, D) ongoing partners of that kind per person
     ongoing_rate: dict | None = None    # kind -> (D,) encounters a year in one such partnership
     mix_ongoing: dict | None = None     # kind -> side -> (A, A', D) P(an ongoing partner's class | own class)
-    spread: str = "exposure"        # what a year's encounters are divided by: see `encounters`
+    exclusive: dict = field(default_factory=dict)   # kind -> index of the class whose members, as partners of that kind, have no one else
     turnover: np.ndarray | None = None  # (D,) rate a year at which people change activity class; None: they do not
 
-    def encounters(self, partners):
-        """Median encounters in each partnership for someone with this many new partners a year: the year's
-        encounters, d1 + d2 x partners, over the partnerships their exposure is counted as (`curve`,
-        N^gamma). Exposure x encounters is then the year's encounters whatever gamma is (v0.31;
-        before, the year was divided by the partner count N while only N^gamma partnerships counted,
-        so sex was lost as partners were added). `NetOptions(spread="partners")` divides by N: the
-        encounters a person has with each actual partner, at the cost of that sum."""
+    def mean_encounters(self, partners):
+        """Mean encounters in the first year with each new partner of someone who has this many a year:
+        (d1 + d2 x partners) / partners. Below one a year, the mean of someone with one: a person who
+        meets someone every few years does not have more sex with them for it."""
         d1, d2 = self.budget
-        if self.spread == "partners":
-            return (d1 + d2 * partners) / partners
-        return (d1 + d2 * partners) * self.curve(1.0) / self.curve(partners)
+        n = np.maximum(partners, 1.0)
+        return (d1 + d2 * n) / n
+
+    def encounters(self, partners):
+        """The median that goes with `mean_encounters`: partnerships are lognormal with log-sd `enc_sd`,
+        so most are brief and a few hold most of the sex."""
+        return self.mean_encounters(partners) * np.exp(-self.enc_sd ** 2 / 2)
 
     def curve(self, partners):
         """Exposure, in standard partnerships a year, of someone with this many new partners a year
@@ -340,14 +347,16 @@ class Network:
         st = Structure(system, era, sides, partner, classes, names, share, rate, partners, gamma, beh, mix, joint, eps, half)
         rule = sysm.get("new_partner_encounters")
         if self.opt.budget and rule is not None:
-            if rule == "budget":
-                st.spread = self.opt.spread
-                st.budget = (g("encounter_budget_per_year"), g("encounters_per_new_partner"))
+            if rule == "by_partner_count":
+                st.budget = (g("new_partner_encounters_per_year"), g("encounters_per_new_partner"))
+                st.enc_sd = g("new_partner_encounters_log_sd")
                 st.enc = {s: st.encounters(partners[s]) for s in sides}
             else:
                 st.enc_fixed = float(rule)
-        kinds = sysm.get("ongoing", [])
-        if self.opt.ongoing and kinds:
+        overlap = sysm.get("overlap", []) if self.opt.overlap else []
+        kinds = (sysm.get("ongoing", []) if self.opt.ongoing else []) + overlap
+        st.exclusive = {kind: classes.index(sysm["exclusive_class"]) for kind in overlap}
+        if kinds:
             # Ongoing partnerships of each kind form between classes in proportion to the number each
             # class holds, with the same like-with-like share as new partnerships.
             st.ongoing, st.ongoing_rate, st.mix_ongoing = {}, {}, {}
@@ -502,7 +511,7 @@ class Network:
         return unaware, aware
 
     def log_escape(self, k, system, side, era, strategy=_COND, condom_scale=1.0, encounters=None, any_site=False, median=None,
-                   profile=None) -> np.ndarray:
+                   log_sd=None, profile=None) -> np.ndarray:
         """(X, J, D) log(1 - T[x <- j]) for a person on `side` using `strategy`, from partners on the
         partner side; x over this side's compartments, j over the partner side's. `any_site`
         gives (1, J, D) instead: T = P(infected at one site or more), which is what a person's
@@ -511,7 +520,7 @@ class Network:
         receptive, say). Sites those acts do not touch, his or the partner's, transmit nothing."""
         sd = self.side_cfg(system, side)
         out = self.model.partnership_transmission(k, era, profile or sd["profile"], sd["partner_pool"], strategy, self.by_site(k, system),
-                                                  condom_scale, encounters, median)
+                                                  condom_scale, encounters, median, log_sd)
         xs = ["any"] if any_site else self.compartments(k, system, side)
         js = self.compartments(k, system, sd["partner_side"])
         if set(out) != set(js) and not (profile and set(out) <= set(js)):
@@ -650,7 +659,7 @@ class Equilibrium:
         if key not in self._L:
             median = None if pair is None else self._pair_median(side, *pair, k)
             self._L[key] = self.network.log_escape(k, self.system, side, self.era, strat, scale, any_site=any_site, median=median,
-                                                   encounters=self.st.enc_fixed)
+                                                   encounters=self.st.enc_fixed, log_sd=self.st.enc_sd)
         return self._L[key]
 
     def _parts(self, k, side) -> tuple:
@@ -741,24 +750,30 @@ class Equilibrium:
         from their other ongoing partners is left out: with a multiplier it compounds along chains
         of partners, and without one some survey targets cannot be reached (both were tried).
         (A, B, X, D) for the population's types; for one person (`own`, with `own_class` (A, D)
-        weights) (X, D). `counts`: "population" (the numbers held in the person's class) or a
-        number of ongoing partners, split between kinds as in the population."""
+        weights) (X, D). `counts`: "population" (the numbers held in the person's class), the name
+        of a kind (those of that kind only: "casual"), or a number of ongoing partners, split between
+        kinds as in the population."""
         st, s2 = self.st_of(k), self.st.partner[side]
 
         def from_partners(b_own, site_flag, kind):
-            acc = 0.0
+            acc, inc = 0.0, inc2
+            if kind in st.exclusive:                                                       # these partners have no one else
+                inc = inc2.copy()
+                inc[st.exclusive[kind]] = 0.0
             for b2i, b2 in enumerate(st.behaviours[s2]):
-                acc = acc + np.einsum("ajd,xjd->axd", st.beh[s2][:, b2i][:, None, :] * inc2[:, b2i],
+                acc = acc + np.einsum("ajd,xjd->axd", st.beh[s2][:, b2i][:, None, :] * inc[:, b2i],
                                       self._pass_on(k, side, b_own, b2, weight2, site_flag, kind, profile))
             return acc                                                                     # (A', X, D)
 
         total = 0.0
         for kind, n in st.ongoing.items():
+            if isinstance(counts, str) and counts not in ("population", kind):
+                continue
             mix = st.mix_ongoing[kind][side]
             if own is None:
                 per = np.stack([np.einsum("aed,exd->axd", mix, from_partners(b, False, kind)) for b in st.behaviours[side]], axis=1)
                 total = total + n[side][:, None, None, :] * per
-            elif counts == "population":
+            elif isinstance(counts, str):
                 total = total + np.einsum("ad,ad,aed,exd->xd", own_class, n[side], mix, from_partners(own, any_site, kind))
             else:
                 held = sum((st.share[side] * m[side]).sum(0) for m in st.ongoing.values())
@@ -1053,7 +1068,8 @@ class Equilibrium:
         key = ("strategy", k, side, own, any_site, profile, partners.tobytes() if isinstance(partners, np.ndarray) else partners)
         if key not in self._L:
             self._L[key] = np.stack([self.network.log_escape(k, self.system, side, self.era, own, any_site=any_site,
-                                                             median=self._pair_median(side, partners, a2, k), profile=profile) for a2 in A])
+                                                             median=self._pair_median(side, partners, a2, k), log_sd=st.enc_sd,
+                                                             profile=profile) for a2 in A])
         return [self._L[key]] * len(st.behaviours[s2]), interval
 
     def _partner_state(self, k, side, days_since_test=None, conversation=True) -> np.ndarray:
@@ -1144,6 +1160,9 @@ class Equilibrium:
         a cohort whose assays were ahead of their time). Whom they meet is interpolated between the
         activity classes that bracket their partner count."""
         nw = self.network
+        kinds = {kind for s in self.net["systems"].values() for kind in s.get("ongoing", []) + s.get("overlap", [])}
+        if isinstance(ongoing, str) and ongoing not in kinds | {"population"}:
+            raise ValueError(f"ongoing={ongoing!r}: give 'population', a number or one of {sorted(kinds)}")
         own_interval = (self.net["behaviours"][own] if own in self.net["behaviours"] else nw.model.cfg["strategies"][own])["testing_interval_days"]
         interval = own_interval if interval == "own" else interval
         who.setdefault("own_class", self.st.class_weights(side, partners))
@@ -1157,9 +1176,10 @@ class Equilibrium:
         # With one multiplier per site there is no unique any-site rate: use the multiplier averaged
         # over sites by their share of transmission, kept between the largest site rate and their sum.
         lam_any = expo * k_eff * self.per_partner(k, side, own, any_site=True, **who)[0]
-        if self.st.ongoing is not None and ongoing and k in self.inflow:
-            # ongoing partners: "population" (as many of each kind as the person's class holds) or a
-            # number, each passing on what they catch from their own new partners. Not for imported
+        held = self.st.ongoing or {}
+        if held and ongoing and (not isinstance(ongoing, str) or ongoing == "population" or ongoing in held) and k in self.inflow:
+            # ongoing partners: "population" (as many of each kind as the person's class holds), one kind of
+            # them by name ("casual": someone with no main partner) or a number, each passing on what they catch from their own new partners. Not for imported
             # infections, whose level is set by the survey alone.
             s2 = self.st.partner[side]
             wu, wa = self.w[k][s2]

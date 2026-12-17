@@ -2,6 +2,40 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.36
+
+Dating and settled relationships are separate, and how often people have sex with a new partner is measured. The project owner asked for a plausible number of sex acts per partner for heterosexual people that tells "established relationship" sex from "dating" sex; said non-monogamy with a long-term partner should not be a basic assumption; and chose separate dating and settled roles. The survey, the derivations, the ranges and the model rules are Claude's choices and have not been reviewed.
+
+**Data.**
+
+- **`scripts/derive_nsfg.py`** (new) and **`data/nsfg_partnerships.csv`** (new, 112 rows): the US National Survey of Family Growth's public-use files, 2006–2019. They give the months of first and last sex with each person's three most recent partners, and how often the person had sex in the last four weeks. No published table splits sex between new and established partners, so the script does.
+- **Encounters with each new partner**, in place of a year's total sex divided among the year's partners (Natsal-2's `encounter_budget_per_year`, gone; that total is mostly the sex of settled couples):
+  - `new_partner_encounters_per_year` 40 / 50 / 61 and `encounters_per_new_partner` 0.5 / 3.4 / 6.8: with *N* new partners in a year, (50 + 3.4 *N*) ÷ *N* encounters with each on average.
+  - `new_partner_encounters_log_sd` 1.3 / 1.7 / 2.0: how unequal partnerships are. At five new partners a year the mean is 13 and the median 3; a third of partners are seen once, and one in twenty fifty times or more. It was 43 encounters with each, all partnerships much alike.
+- **`new_partners_per_year_*`** for the heterosexual and WSW classes: from NSFG (0.105 / 1.12 / 2.3 / 5.2), in place of assumptions (0.15 / 1.5 / 3 / 6). The top class is still assumed.
+- **`ongoing_partners_established_*`** and **`established_partnership_encounters_per_year`** (new): established partners held alongside new ones, for a variant that is off by default.
+- **`partner_exposure_elasticity`** (heterosexual people and WSW) fitted again: 0.38 / 0.53 / 0.70 (was 0.35 / 0.5 / 0.7).
+- **Source**: one new (`nsfg_puf_2006_2019`; the survey's page is mirrored, the files themselves are downloaded by the script).
+- He 2016, the averages in Nordvik & Liljeros 2006 and Natsal-2's budget are in [EXCLUDED_REFERENCES.md](EXCLUDED_REFERENCES.md) for this purpose.
+
+**Model.**
+
+- *Roles.* In the heterosexual and WSW systems, people with at most one partner in the year are settled, in couples that are exclusive by the survey's definition of that class, and pass nothing on. Everyone else is dating and has new partners only. `NetOptions(overlap=True)` adds the established partners NSFG finds alongside new ones (about 30% of people with two or more partners have one).
+- *The person in the headline results* has no main or settled partner. For MSM that means one-time partners and the casual partners usual at that number, not main partners as well (`PersonRun(ongoing="casual")`). The MSM population is unchanged.
+- *Herpes, HIV and hepatitis B count partners like every other infection.* The rule that counted each partner in full for them (v0.32, adopted to fit herpes by lifetime partners in NHANES) is off: with measured encounters those ratios ask for a γ of 0.52, the value already used for chlamydia, and fit far worse at 1 (log-likelihood −57 against −8). `NetOptions(caught_once=True)` is the old rule.
+- `NetOptions(spread=)` is gone with the budget it belonged to.
+
+**What it changes.**
+
+- *Strategy notebook* (Tables 1.1, 1.2): 2026 biomedical ÷ the 2016 ideal in QALYs, perfect / realistic, with v0.35 in brackets:
+  - receptive vaginal 1.23 / 0.64 (0.91 / 0.62); insertive vaginal 1.21 / 0.75 (1.01 / 0.73);
+  - receptive anal 1.00 / 0.67 (1.13 / 0.66); insertive anal 0.50 / 0.54 (0.61 / 0.61); versatile 0.80 / 0.65 (0.96 / 0.65);
+  - sex between women 0.62 (0.62).
+  - At perfect adherence the 2016 ideal is now more likely ahead for heterosexual people (in 81% of draws for women, 92% for men), as the simple calculation had it. With few encounters in most partnerships, condoms hold up better over a year.
+- *Network notebook* (Table 1.1): at 5 new partners a year, any infection except HPV: MSM in quarterly care 41% (57% with main partners as well, as before), women 36%, men 32%, WSW 13%. 20 partners ÷ 2: 1.8, 2.1, 2.1, 1.7 (heterosexual people were 3.0–3.4).
+- *Tests*: 51 of 58 within a factor of two (53). The two lost are herpes in people with one lifetime partner, 2.1 and 2.5 times the observed ratio, which the dropped rule had been adopted to fit. The other five misses are Health in Men, as before.
+- *A cost.* Multipliers for heterosexual people are larger: chlamydia 3.7 (1.4), gonorrhea 8.3 (4.0), syphilis 4.3 (3.1), trichomoniasis 11 (4.3); HSV-2's is 1.8 (0.7). With settled couples exclusive, the inputs alone would not keep gonorrhea or trichomoniasis going. Established partners alongside new ones halve both for women.
+
 ## v0.35
 
 Trichomoniasis: transmission per act is derived from two studies of couples instead of assumed, and its rise with partner count has a test for the first time. The project owner asked for both ("if it's possible to find quality references for trichomonaisis risk, I'd like to use them") and supplied the Bochner paper. The derivation, the ranges and the choice of what to count as a test are Claude's and have not been reviewed.

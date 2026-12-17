@@ -157,6 +157,9 @@ class Dataset:
         "mixing_assortativity": "Like-with-like mixing by partner count", "screened_share": "Share screening yearly or more",
         "quarterly_share": "Share screening quarterly", "doxypep_share_of_quarterly": "DoxyPEP use among quarterly screeners",
         "screening_class_or": "Screening odds per activity class", "ongoing_encounters_per_year": "Encounters a year with an ongoing partner",
+        "new_partner_encounters_per_year": "Encounters a year shared among new partners",
+        "encounters_per_new_partner": "Further encounters with each new partner",
+        "new_partner_encounters_log_sd": "Inequality of encounters between new partners",
         "prevalent_years_per_infection": "Years an infection stays in prevalence",
         "hiv_diagnosed_unsuppressed_share": "Share of diagnosed not virally suppressed",
         "hiv_unsuppressed_relative_transmission": "Transmission from diagnosed, unsuppressed people (relative)",
@@ -356,6 +359,15 @@ class Dataset:
                         errors.append(f"network system {sname}: {field_} entry {k!r} is not one of its pathogens")
             if sysm.get("class_turnover") and self.match("activity_class_turnover_per_year", population=next(iter(sysm["sides"].values()))["population"]) is None:
                 errors.append(f"network system {sname}: class_turnover needs a row activity_class_turnover_per_year")
+            rule = sysm.get("new_partner_encounters")
+            if rule not in (None, "by_partner_count") and not isinstance(rule, (int, float)):
+                errors.append(f"network system {sname}: new_partner_encounters must be a number or by_partner_count, not {rule!r}")
+            if sysm.get("overlap") and sysm.get("exclusive_class") not in sysm["classes"]:
+                errors.append(f"network system {sname}: overlap needs exclusive_class, one of its classes")
+            for kind in sysm.get("ongoing", []) + sysm.get("overlap", []):
+                for pid in [f"ongoing_partners_{kind}_{cls}" for cls in sysm["classes"]] + [f"{kind}_partnership_encounters_per_year"]:
+                    if any(self.match(pid, population=sd["population"]) is None for sd in sysm["sides"].values()):
+                        errors.append(f"network system {sname}: no row {pid}")
             if "site_pathogens" not in sysm:
                 errors.append(f"network system {sname}: needs site_pathogens (may be empty)")
             if set(sysm.get("site_pathogens", [])) & set(sysm.get("imported", [])):

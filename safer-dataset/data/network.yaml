@@ -17,10 +17,9 @@ eras: ["1996", "2006", "2016", "2026"]
 # tracked per anatomic site (an infection in the throat and one in the rectum are
 # separate), the others are one infection per person; its `imported` infections are not
 # sustained by sex within the system, so every type has the survey prevalence. Its
-# `caught_once` infections (v0.32) are ones a partner can give you only once, because they
-# last for life or leave immunity: exposure to them is the number of distinct partners,
-# not partners^gamma. MSM have none: their classes count one-time partners, and EXPLORE's
-# HSV-2 hazard ratio is far flatter than that rule would make it.
+# `caught_once` infections are ones a partner can give you only once, because they last for
+# life or leave immunity. NetOptions(caught_once=True) makes exposure to them the number of distinct
+# partners, not partners^gamma: the model's rule from v0.32 to v0.35, off since v0.36.
 pathogens: [chlamydia, gonorrhea, syphilis, trichomoniasis, hpv9v, hpv_other, hsv2, hiv, hbv]
 
 # Ages of the modelled population. Vaccine coverage rows describe a 25-year-old of each
@@ -105,9 +104,16 @@ systems:
     site_pathogens: [chlamydia, gonorrhea]
     imported: [hiv, hbv]
     caught_once: [hsv2, hiv, hbv]
-    # NSFG counts every partner in the last 12 months, ongoing ones included: a year's encounters (encounter_budget_per_year)
-    # are spread over them (v0.28, NetOptions.budget)
-    new_partner_encounters: budget
+    # Two roles (v0.36). Settled: people in the 0-1 class, most of whom have one established partner. Anyone with a new partner as
+    # well is in a higher class, so these couples are exclusive: they can give each other nothing new, and the model leaves their
+    # sex out. Dating: everyone else. They have new partners only, with the encounters NSFG finds for that number of them, many
+    # brief and a few long (rows new_partner_encounters_per_year, encounters_per_new_partner, new_partner_encounters_log_sd). People
+    # move between the two with `class_turnover`.
+    new_partner_encounters: by_partner_count
+    # NetOptions.overlap (off): established partners as NSFG finds them in every class (ongoing_partners_established_<class>). The ones
+    # in `exclusive_class` pass nothing on.
+    overlap: [established]
+    exclusive_class: p0_1
     # people change activity class (activity_class_turnover_per_year) and take their infections with them (v0.29, NetOptions.turnover)
     class_turnover: true
     sides:
@@ -130,9 +136,11 @@ systems:
     site_pathogens: []
     imported: [chlamydia, gonorrhea, syphilis, hiv, hbv]
     caught_once: [hsv2, hiv, hbv]
-    # the classes count every female partner in the last 12 months, as the heterosexual ones do; the heterosexual
-    # sex-act budget is assumed to hold (no survey of encounters between women by number of partners was found)
-    new_partner_encounters: budget
+    # roles and encounters as in the heterosexual system, by assumption (no survey of encounters between women by
+    # number of partners was found)
+    new_partner_encounters: by_partner_count
+    overlap: [established]
+    exclusive_class: p0_1
     class_turnover: true      # as in the heterosexual system, by assumption
     sides:
       women: {label: "WSW", population: wsw, partner_side: women, partner_pool: wsw, profile: wsw}

@@ -1,6 +1,7 @@
 import copy
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from safer import Dataset
@@ -204,9 +205,8 @@ def test_movement_between_classes_and_visit_events(ds, nw):
     for k in ("chlamydia", "hpv_other"):
         np.testing.assert_allclose(b.population_prevalence(k, "women", "genital"), a.population_prevalence(k, "women", "genital"), rtol=1e-5)     # same survey level
         assert 1 < spread(b, k) < spread(a, k)
-    # a lifelong infection ends up spread far more evenly over current activity classes (not quite evenly: people who are
-    # active now still catch it faster, since each distinct partner counts, v0.32)
-    assert 1 < spread(b, "hsv2") < 2 < 5 < spread(a, "hsv2")
+    # a lifelong infection ends up spread far more evenly over current activity classes
+    assert 1 < spread(b, "hsv2") < 2 < 2.5 < spread(a, "hsv2")
     # the mean prevalence people carry between classes is the population's: movement at a very high rate makes every class alike
     fast = Network(ds, NetOptions(n_draws=50, turnover={"het": 1e4}))
     assert fast.structure("wsw", "2016").turnover is not None and fast.structure("wsw", "2016").turnover.max() < 10     # a dict leaves other systems alone
@@ -278,9 +278,9 @@ def test_sex_act_budget_and_ongoing_partners(ds):
             # MSM: a one-time partner is one encounter; heterosexual: the busier of two people sets the number
             assert msm.st.enc_fixed == 1 and msm.st.enc is None
             enc = het.st.enc["women"]
-            # nobody's sex is lost or gained as partners are added: exposure x encounters is the year's encounters
+            # N new partners share d1 + d2 N encounters a year; fewer than one a year have the one-partner mean
             d1, d2 = het.st.budget
-            assert all(np.allclose(het.st.encounters(x) * het.st.curve(x), d1 + d2 * x) for x in (0.2, 1, 5, 40))
+            assert all(np.allclose(het.st.mean_encounters(x) * max(x, 1), d1 + d2 * max(x, 1)) for x in (0.2, 1, 5, 40))
             assert (np.diff(np.median(enc, axis=1)) < 0).all() and np.allclose(het._pair_median("women", ("class", 0), 4), np.minimum(enc[0], het.st.enc["men"][4]))
         if kw["ongoing"]:
             # MSM only. Ongoing partners add risk, a larger share of it (in the median) for men with few new
@@ -298,13 +298,13 @@ def test_sex_act_budget_and_ongoing_partners(ds):
 
 
 def test_caught_once_infections_count_distinct_partners(ds):
-    """`caught_once` in network.yaml (v0.32): HSV-2, HIV and hepatitis B count every partner in full in the heterosexual
-    and WSW systems, and nothing else changes. Checked against two models without the rule: in `linear` every infection
+    """NetOptions(caught_once=True), the rule of v0.32-v0.35, off since v0.36: HSV-2, HIV and hepatitis B count every partner in
+    full in the heterosexual and WSW systems, and nothing else changes. Checked against two models without the rule: in `linear` every infection
     counts partners in full (gamma = 1), in `plain` none does. With the rule, each infection must match one or the other."""
     fixed = dict(n_draws=60)
-    rule = Network(ds, NetOptions(elasticity=0.5, **fixed))
-    plain = Network(ds, NetOptions(elasticity=0.5, caught_once=False, **fixed))
-    linear = Network(ds, NetOptions(elasticity=1.0, caught_once=False, **fixed))
+    rule = Network(ds, NetOptions(elasticity=0.5, caught_once=True, **fixed))
+    plain = Network(ds, NetOptions(elasticity=0.5, **fixed))
+    linear = Network(ds, NetOptions(elasticity=1.0, **fixed))
     once = {"hsv2", "hiv", "hbv"}
     for system, side in [("het", "women"), ("het", "men"), ("wsw", "women")]:
         eq, eq_plain, eq_linear = (n.solve(system, "2016") for n in (rule, plain, linear))
@@ -323,10 +323,8 @@ def test_caught_once_infections_count_distinct_partners(ds):
             # route counts for more than twice as much (5 x 0.2^0.5)
             spread_out = 5 * eq.exposure(side, 0.2, k) / eq.exposure(side, 1.0, k)
             np.testing.assert_allclose(spread_out, 1.0 if k in once else 5 * 0.2 ** 0.5)
-            # either way the year's encounters are the survey's, however many partners share them
-            st = eq.st_of(k)
-            for x in (0.2, 1, 5, 40):
-                np.testing.assert_allclose(st.curve(x) * st.encounters(x), st.budget[0] + st.budget[1] * x)
+            # encounters with each partner are the survey's either way
+            np.testing.assert_array_equal(eq.st_of(k).encounters(5), eq.st.encounters(5))
     # MSM: the rule is not listed, so switching it changes nothing
     a, b = rule.solve("msm", "2016"), plain.solve("msm", "2016")
     assert not any(rule.caught_once(k, "msm") for k in a.pathogens)
@@ -538,14 +536,57 @@ def test_symptomatic_share_by_pool(ds, nw):
     assert (m.untreated_days("chlamydia", "2016", "m", 365, pool="msm") < m.untreated_days("chlamydia", "2016", "m", 365)).all()
 
 
-def test_a_years_sex_divided_among_actual_partners(ds):
-    """`spread="partners"` gives each of a person's N partners the year's encounters / N; the default divides by the N^gamma
-    partnerships the model counts. Both agree at one partner a year, and MSM, who have no budget, do not change."""
-    kw = dict(n_draws=8, elasticity=0.5, max_iter=3000)
-    actual, counted = (Network(ds, NetOptions(spread=s, **kw)) for s in ("partners", "exposure"))
-    a, b = (nw.solve("het", "2016").st for nw in (actual, counted))
-    for x in (0.2, 1, 5, 40):
-        np.testing.assert_allclose(a.encounters(x) * x, a.budget[0] + a.budget[1] * x)
-        np.testing.assert_allclose(b.encounters(x) / a.encounters(x), x ** 0.5)
-    a, b = (nw.solve("msm", "2016") for nw in (actual, counted))
-    np.testing.assert_allclose(a.prev["chlamydia"]["men"], b.prev["chlamydia"]["men"])
+def test_encounters_with_new_partners_are_the_surveys(ds):
+    """Heterosexual and WSW (v0.36): the distribution of encounters between new partnerships has the mean NSFG gives for that many
+    new partners (data/nsfg_partnerships.csv), and is as unequal."""
+    nw = Network(ds, NetOptions(n_draws=400))
+    t = pd.read_csv(ds.root / "data" / "nsfg_partnerships.csv")
+    seen = t[t.quantity == "mean encounters per new partner, first year"].set_index(["sex", "group"]).value
+    for system in ("het", "wsw"):
+        st = nw.structure(system, "2016")
+        for group, n in (("1", 1), ("2", 2), ("3", 3), ("4", 4), ("5-6", 5.4)):
+            mean = np.median(st.mean_encounters(n))
+            assert min(seen["f", group], seen["m", group]) * 0.75 < mean < max(seen["f", group], seen["m", group]) * 1.25, group
+        np.testing.assert_allclose(st.mean_encounters(0.1), st.mean_encounters(1))
+        nodes, w = nw.model.encounter_nodes(st.encounters(5), st.enc_sd)
+        assert 12 < np.median(nodes @ w) < 16 and 2 < np.median(st.encounters(5)) < 5
+        once, many = (nodes <= 1) @ w, (nodes >= 50) @ w
+        assert 0.2 < np.median(once) < 0.45 and 0.02 < np.median(many) < 0.12
+    assert nw.structure("msm", "2016").enc is None and nw.structure("msm", "2016").enc_sd is None
+    # without log_sd the spread is the acts_per_partnership row's, which the condom studies use
+    a, b = nw.model.encounter_nodes(3.0)[0], nw.model.encounter_nodes(3.0, 1.7)[0]
+    assert np.median(b.max(1)) > 3 * np.median(a.max(1))
+
+
+def test_settled_and_dating(ds):
+    """Heterosexual and WSW (v0.36): nobody holds an established partner alongside new ones unless `overlap` is on; then the partners
+    in the exclusive class pass nothing on, and the others do. MSM do not change, and a person can be given ongoing partners
+    of one kind."""
+    kw = dict(n_draws=40, elasticity=0.5)
+    base, over = (Network(ds, NetOptions(overlap=x, **kw)) for x in (False, True))
+    for system, side in (("het", "women"), ("wsw", "women")):
+        assert base.solve(system, "2016").st.ongoing is None
+        eq = over.solve(system, "2016")
+        st, k = eq.st, "trichomoniasis"
+        assert eq.converged and list(st.ongoing) == ["established"] and st.exclusive == {"established": 0}
+        np.testing.assert_allclose(eq.population_prevalence(k, side), over.survey_prevalence(k, system, "2016")[side]["any"], rtol=1e-4)
+        assert (eq.inflow[k][side] > 0).all()
+        # partners drawn only from the exclusive class bring nothing
+        s2 = st.partner[side]
+        inc = np.ones_like(eq.prev[k][s2])
+        only = np.zeros_like(inc)
+        only[0] = 1.0
+        one = np.ones((1, 1, 1, over.D))
+        assert not eq._ongoing_inflow(k, side, only, one).any() and eq._ongoing_inflow(k, side, inc, one).all()
+    # someone who is dating has no established partner, whatever the population around them does
+    single, dating, usual = (over.solve("het", "2016").person("chlamydia", "women", 5, "unscreened", ongoing=x)["lam_any"] for x in (0, "casual", "population"))
+    np.testing.assert_array_equal(single, dating)
+    assert (usual > single).all()
+    a, b = (nw.solve("msm", "2016") for nw in (base, over))
+    for k in a.pathogens:
+        np.testing.assert_array_equal(a.lam[k]["men"], b.lam[k]["men"])
+    lam = {x: a.person("gonorrhea", "men", 5, "quarterly", ongoing=x)["lam"] for x in (0, "casual", "main", "population")}
+    assert (lam[0] <= lam["casual"]).all() and (lam["casual"] <= lam["population"]).all() and (lam[0].sum(0) < lam["casual"].sum(0)).all()
+    np.testing.assert_allclose(lam["casual"] + lam["main"] - lam[0], lam["population"])
+    with pytest.raises(ValueError, match="ongoing"):
+        a.person("gonorrhea", "men", 5, "quarterly", ongoing="spouse")

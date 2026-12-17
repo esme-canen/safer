@@ -85,6 +85,7 @@ class Options:
     quad_nodes: int = 24
     era_coupling: str = "comonotonic"    # rows that differ only by era share a quantile; or "independent"
     acts_median: float | None = None     # override the acts_per_partnership median (between_partner mode)
+    acts_log_sd: float | None = None     # ... and its spread between partnerships, the standard deviation of log encounters
     vaccines: str = "per_person"         # or "per_act" (reference-model behaviour)
     hpv_prior_exposure: bool = False     # True: discount HPV VE by 9v-type risk acquired before vaccination
     pathogens: tuple | None = None       # restrict to these pathogens (e.g. the reference model's eight)
@@ -179,6 +180,8 @@ class Model:
             mu, sigma = lognormal_params(self.ds.rows[i])
             if self.opt.acts_median is not None:
                 mu = float(np.log(self.opt.acts_median))
+            if self.opt.acts_log_sd is not None:
+                sigma = float(self.opt.acts_log_sd)
             x, w = np.polynomial.hermite.hermgauss(self.opt.quad_nodes)
             n = np.maximum(np.exp(mu + np.sqrt(2) * sigma * x), self.opt.min_acts)
             self.n_nodes = n[None, :]                                  # (1, K)
@@ -495,25 +498,27 @@ class Model:
                     by_site[k] = by_site.get(k, 0) + v
         return risk, by_site
 
-    def encounter_nodes(self, median) -> tuple[np.ndarray, np.ndarray]:
+    def encounter_nodes(self, median, log_sd=None) -> tuple[np.ndarray, np.ndarray]:
         """Quadrature nodes (D, K) and weights (K,) for an encounter-count distribution with its own
-        median per draw (`median`, (D,) or a number) and the spread of the `acts_per_partnership`
-        row, with the same one-encounter floor. For the network model's sex-act budget, where the
-        number of encounters with a new partner depends on how many partners the two people have."""
+        median per draw (`median`, (D,) or a number) and its own spread (`log_sd`, likewise; default
+        the spread of the `acts_per_partnership` row), with the same one-encounter floor. For the
+        network model, where the number of encounters with a new partner depends on how many partners
+        the two people have."""
         if self.opt.acts != "between_partner":
             raise ValueError("encounter_nodes needs Options(acts='between_partner')")
-        return self._lognormal_nodes(median)
+        return self._lognormal_nodes(median, log_sd)
 
-    def _lognormal_nodes(self, median) -> tuple[np.ndarray, np.ndarray]:
-        """(D, K) encounter counts and (K,) weights: lognormal with this median and the spread of the
-        `acts_per_partnership` row, floored at Options.min_acts."""
-        _, sigma = lognormal_params(self.ds.rows[self.ds.match("acts_per_partnership")])
+    def _lognormal_nodes(self, median, log_sd=None) -> tuple[np.ndarray, np.ndarray]:
+        """(D, K) encounter counts and (K,) weights: lognormal with this median and log-sd (default: the
+        `acts_per_partnership` row's), floored at Options.min_acts."""
+        sigma = lognormal_params(self.ds.rows[self.ds.match("acts_per_partnership")])[1] if log_sd is None else log_sd
+        sigma = np.broadcast_to(np.asarray(sigma, float), (self.opt.n_draws,))
         x, w = np.polynomial.hermite.hermgauss(self.opt.quad_nodes)
         med = np.broadcast_to(np.asarray(median, float), (self.opt.n_draws,))
-        return np.maximum(med[:, None] * np.exp(np.sqrt(2) * sigma * x)[None, :], self.opt.min_acts), w / np.sqrt(np.pi)
+        return np.maximum(med[:, None] * np.exp(np.sqrt(2) * sigma[:, None] * x[None, :]), self.opt.min_acts), w / np.sqrt(np.pi)
 
     def partnership_transmission(self, pathogen, era, profile, pool, strategy, by_site: bool,
-                                 condom_use_scale: float = 1.0, encounters: float | None = None, median=None) -> dict:
+                                 condom_use_scale: float = 1.0, encounters: float | None = None, median=None, log_sd=None) -> dict:
         """Transmission over one partnership given that the partner is infected, for the network
         model: {partner source site: (P(you are infected at any site), {your exposure site: P})}.
 
@@ -523,14 +528,15 @@ class Model:
         `per_partner_risk` (acts, optional act groups, the encounter-count distribution,
         condoms, doxyPEP per exposure site), with partner prevalence set to 1.
         `encounters` fixes the number of encounters (e.g. 1 for a per-encounter probability);
-        `median` ((D,) or a number) keeps the encounter-count distribution and moves its median."""
+        `median` ((D,) or a number) moves the encounter-count distribution's median, and
+        `log_sd` replaces its spread."""
         D = self.opt.n_draws
         main_l, group_l, doxy, names = self.partnership_micro(pathogen, era, profile, pool, strategy, by_site, condom_use_scale)
         if encounters is not None and median is not None:
             raise ValueError("give encounters or median, not both")
         nodes, weights = (None, None) if encounters is None else (np.full((1, 1), float(encounters)), np.ones(1))
         if median is not None:
-            nodes, weights = self.encounter_nodes(median)
+            nodes, weights = self.encounter_nodes(median, log_sd)
         out = {}
         for src in names:
             sources = {s: (np.ones(D) if s == src else np.zeros(D)) for s in names}

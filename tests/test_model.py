@@ -378,6 +378,11 @@ def test_every_dataset_row_is_consulted(ds):
             eq = net.solve(system, era)
     eq.ongoing_partner("chlamydia", "women", "annual", "p2", "annual")
     used |= set(net.model.draws.used)
+    # established partners alongside new ones (v0.36, off by default)
+    net = Network(ds, NetOptions(n_draws=4, overlap=True))
+    for system in ("het", "wsw"):
+        net.solve(system, "2026")
+    used |= set(net.model.draws.used)
     # without the encounter rules (the model before v0.28) every new partnership draws on acts_per_partnership
     net = Network(ds, NetOptions(n_draws=4, budget=False, ongoing=False))
     for system in net.net["systems"]:

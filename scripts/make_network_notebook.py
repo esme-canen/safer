@@ -46,18 +46,20 @@ The companion notebook, [prevention_strategy.ipynb](prevention_strategy.ipynb), 
 > - absolute levels for heterosexual people, for women who have sex with women (WSW), or for hepatitis B. No cohort checks any of them. HIV and HSV-2 have one cohort, of MSM, where the model gives a half to two thirds of the infections seen (§5);
 > - what would happen to everyone's risk if behaviour changed. The model can pose that question and has not been tested on it.
 
-**In brief.** People are grouped by how many partners they have and by what they do (testing, condoms, PrEP, doxyPEP), in three populations: MSM, heterosexual women and men, and WSW. A partner count means what the surveys behind it measured. For MSM it is one-time partners, one encounter each, and men also have ongoing main and casual partners. For the others it is every new partner in a year, with a year's sex spread over them, and people change how many partners they have from time to time. For each of nine infections the model finds the prevalence in every group that is consistent with that group's own rate of acquiring it, and sets the overall level to survey prevalence. A person's risk then follows from who their partners are.
+**In brief.** People are grouped by how many partners they have and by what they do (testing, condoms, PrEP, doxyPEP), in three populations: MSM, heterosexual women and men, and WSW. A partner count means what the surveys behind it measured. For MSM it is one-time partners, one encounter each, and men in the population also have ongoing main and casual partners. For the others it is every new partner in a year, and people change how many partners they have from time to time.
+
+**Dating and settled.** Heterosexual people and WSW have two roles. People with at most one partner in the year are mostly *settled*: in a couple that is exclusive, which passes nothing on. Everyone else is *dating*, and has new partners only. They see a typical new partner about three times, though a few of those partnerships go on to hold much of the sex (appendix §A1, from a US survey). Affairs and open relationships are left for a later notebook; the appendix tests what they would change (Tables A2.4, A5.5). For each of nine infections the model finds the prevalence in every group that is consistent with that group's own rate of acquiring it, and sets the overall level to survey prevalence. A person's risk then follows from who their partners are.
 
 **Reading the numbers.** Values are medians with 90% intervals over 4,000 draws of the uncertain inputs. Risk is given three ways: any infection, any infection except HPV (which is common and usually harmless, and swamps the rest), and any curable infection. For HPV, HSV-2, HIV and hepatitis B it is the chance of *acquiring* the infection, for someone who does not carry it and who asks partners about their status. Ratios between kinds of partner are more reliable than the percentages.
 
-## Summary (dataset v0.35, default seed)
+## Summary (dataset v0.36, default seed)
 
-1. **Risk rises more slowly than partner count, most of all for MSM.** People with 20 new partners a year have about 1.5 times (MSM) or 3–3.4 times (heterosexual) the risk of people with 2, not ten times (Figure 1.1, Table 1.1).
-2. **For MSM, ongoing partners carry more of the risk than one-time partners.** A man in quarterly care with five one-time partners a year has a 57% chance of an infection other than HPV, and 20% if he has no ongoing partners (Figure 1.1). One ongoing partner who has other partners gives about 28% a year for a curable infection; five one-time partners give 20% (Figure 3.1).
-3. **Who your partners are matters as much as how many.** For heterosexual people, if every partner has at most one partner a year, risk is about 0.3 times the usual; if every partner has ten or more, about 3 times. For MSM the spread across partners' one-time partner counts is 0.67 to 2.1 (Figure 2.1).
+1. **Risk rises more slowly than partner count.** People with 20 new partners a year have about twice the risk of people with 2 (1.8 times for MSM, 2.1 for heterosexual people), not ten times (Figure 1.1, Table 1.1).
+2. **For MSM, casual partners seen more than once carry about half of the risk.** A man in quarterly care with five one-time partners a year and the casual partners usual at that number has a 41% chance of an infection other than HPV. With the one-time partners alone it is 20%; with a main partner who also has others, 57% on average (Table 1.1).
+3. **Who your partners are matters as much as how many.** For heterosexual people, if every partner has at most one partner a year, risk is about 0.3 times the usual; if every partner has ten or more, about 1.7–1.8 times. For MSM the spread across partners' one-time partner counts is 0.67 to 2.1 (Figure 2.1).
 4. **A partner's recent negative test is worth a lot, and wears off within a year.** Tested a week ago: a quarter of the usual risk or less. Tested a year ago: 88–98% of it. No routine test covers HPV or HSV-2 (Figure 2.1).
-5. **Harm ranks the infections differently.** HIV is about 60–70% of the lifetime harm for MSM though it is among the rarest infections; chlamydia is about 60% of the harm for women (Figure 1.3).
-6. **How far to trust it.** The model is within a factor of two of 53 of the 58 published figures it was not fitted to. The five misses are all from one cohort of MSM. For HIV and herpes among MSM the rise with partner count fits, and the level is a half to two thirds of observed. Inputs were corrected after seeing where an earlier version failed, and three of the passes come from changing how herpes exposure is counted, so the tests are weaker than they look (§5).
+5. **Harm ranks the infections differently.** HIV is 53–72% of the lifetime harm for MSM though it is among the rarest infections; chlamydia is about 64% of the harm for women without doxyPEP (Figure 1.3).
+6. **How far to trust it.** The model is within a factor of two of 51 of the 58 published figures it was not fitted to. Five misses are from one cohort of MSM, and two are the herpes of people with one lifetime partner, which the model puts too high. For HIV and herpes among MSM the rise with partner count fits, and the level is a half to two thirds of observed. Inputs were corrected after seeing where an earlier version failed, so the tests are weaker than they look (§5).
 ''')
 
 SETUP = r'''
@@ -101,9 +103,10 @@ panels = [(system, side) for system, sysm in net["systems"].items() for side in 
 NP = len(panels)
 # what a system's activity classes count
 CLASS_UNIT = {"msm": "one-time partners a year", "het": "partners in the last 12 months", "wsw": "female partners in the last 12 months"}
-# MSM also hold ongoing main and casual partners: "you" hold as many as men with your number of one-time partners usually do.
-# (The other systems' partner counts include ongoing partners already.) §2 and §3 look at new partners alone.
-YOU = {"msm": dict(ongoing="population"), "het": {}, "wsw": {}}
+# "You" are dating: new partners and nobody settled. MSM also see some casual partners again, as many as men with that many one-time
+# partners usually do; WITH_MAIN adds the main partner some of them have. §2 and §3 look at new partners alone.
+YOU = {"msm": dict(ongoing="casual"), "het": {}, "wsw": {}}
+WITH_MAIN = dict(ongoing="population")
 
 
 def low1(text):
@@ -117,7 +120,7 @@ md(r'''
 
 Figure 1.1 gives the chance of acquiring at least one infection in a year, for people with a given number of new partners. The top row counts all nine infections and the bottom row leaves HPV out.
 
-What a new partner is differs by population. For MSM the count is of one-time partners, and the solid lines include the ongoing main and casual partners that men with that many one-time partners usually have: about one in all for men with few one-time partners, about three for men with fifty or more (appendix Table A1.1). The dashed line is one-time partners alone. For heterosexual people and WSW the count is every new partner in the year, and the more partners someone has, the fewer encounters they have with each.
+What a new partner is differs by population. For MSM the count is of one-time partners, and the solid lines include the casual partners, seen more than once, that men with that many one-time partners usually have: about one for every two men with few one-time partners, more than two each for men with fifty or more (appendix Table A1.1). The dashed line is one-time partners alone. For heterosexual people and WSW the count is every new partner in the year of someone who is dating, and the more partners someone has, the fewer encounters they have with each. Nobody here has a main or settled partner.
 
 Each line is what the person does themselves:
 
@@ -125,13 +128,13 @@ Each line is what the person does themselves:
 - **Quarterly testing, no condoms**: PrEP-style care, with oral PrEP at typical adherence.
 - **Quarterly testing and doxyPEP**, no condoms.
 
-**What it shows.** The curves are nearly flat for MSM and rise faster for heterosexual people. People with twenty new partners a year have 1.5 times the risk of any infection except HPV of people with two, for MSM in quarterly care, and 3.0–3.4 times for heterosexual women and men (Table 1.1). At five partners that risk is about 57% a year for MSM in quarterly care, 29% with doxyPEP as well, and 31–37% for heterosexual men and women with no routine testing. Nearly all of it is curable.
+**What it shows.** People with twenty new partners a year have about twice the risk of any infection except HPV of people with two: 1.8 times for MSM in quarterly care and 2.1 for heterosexual women and men (Table 1.1). At five partners that risk is about 41% a year for MSM in quarterly care, 18% with doxyPEP as well, and 32–36% for heterosexual men and women with no routine testing. Nearly all of it is curable.
 
-**For MSM, more than half of the risk comes from ongoing partners.** With five one-time partners a year and no ongoing partners the figure is 20%, not 57% (the dashed line; Table 1.1, last MSM rows).
+**For MSM, about half of the risk comes from casual partners.** With five one-time partners a year and nobody seen twice the figure is 20%, not 41% (the dashed line). Some men also have a main partner. With the number of main partners usual at that count, about one for every two men, it is 57% (Table 1.1, last MSM rows). That figure takes those main partners to have other partners of their own, which is how the survey found the average, and does not describe an exclusive couple.
 
-**How to read the left end.** The level at one partner is far above what the inputs alone give for a single new partnership (the strategy notebook's simple calculation, its Table 8.1), for three reasons. An MSM with one one-time partner a year usually has an ongoing partner as well. A heterosexual person with one new partner a year has most of a year's sex with that partner. And to reproduce survey prevalence the model multiplies the rate of acquiring most infections (§6), which stands in for whatever it leaves out. Read the curves as "people like this get infected this often", not as the cost of one more partner.
+**How to read the left end.** The level at one partner is far above what the inputs alone give for a single new partnership (the strategy notebook's simple calculation, its Table 8.1), for three reasons. An MSM with one one-time partner a year often has a casual partner as well. A heterosexual person with one new partner a year has sex with them about 50 times on average. And to reproduce survey prevalence the model multiplies the rate of acquiring most infections (§6), which stands in for whatever it leaves out. Read the curves as "people like this get infected this often", not as the cost of one more partner.
 
-For WSW every input that sets transmission between women is an assumption, and no cohort checks the result: about 14% a year for any infection except HPV at five partners, and 2.9 times as much at twenty partners as at two.
+For WSW every input that sets transmission between women is an assumption, the number of encounters is taken from heterosexual people, and no cohort checks the result: about 13% a year for any infection except HPV at five partners, and 1.7 times as much at twenty partners as at two.
 ''')
 
 code(r'''
@@ -139,7 +142,7 @@ NS = np.array([1, 2, 3, 5, 7, 10, 15, 20, 30, 50, 75, 100])
 LINES = [("unscreened", SLOTS[0], "no routine testing, condoms at survey rate"), ("quarterly", SLOTS[1], "quarterly testing, no condoms"),
          ("quarterly_doxy", SLOTS[2], "quarterly testing + doxyPEP, no condoms")]
 ALONE = "quarterly"     # for MSM, this line is also drawn without ongoing partners (dashed)
-curve, alone = {}, {}
+curve, alone, with_main = {}, {}, {}
 fig, axes = plt.subplots(2, NP, figsize=(4.5 * NP, 7.6), sharey=True, sharex=True)
 for (system, s) in panels:
     eq = eqs[(system, ERA)]
@@ -147,6 +150,7 @@ for (system, s) in panels:
         curve[(system, s, own)] = [eq.annual_risk(s, n, own, **YOU[system]) for n in NS]
     if YOU[system]:
         alone[(system, s)] = [eq.annual_risk(s, n, ALONE) for n in NS]
+        with_main[(system, s)] = [eq.annual_risk(s, n, ALONE, **WITH_MAIN) for n in NS]
 for row_axes, (key, name) in zip(axes, MEASURES[:2]):
     for ax, (system, s) in zip(row_axes, panels):
         for own, color, label in LINES:
@@ -156,7 +160,7 @@ for row_axes, (key, name) in zip(axes, MEASURES[:2]):
         if (system, s) in alone:
             r = np.stack([c[key] for c in alone[(system, s)]])
             ax.plot(NS, 100 * np.median(r, axis=1), color=dict((o, c) for o, c, _ in LINES)[ALONE], lw=1.6, ls="--",
-                    label="… quarterly testing, one-time partners only (no ongoing partners)")
+                    label="… quarterly testing, one-time partners only (no casual partners)")
         ax.set_xscale("log"); ax.set_xticks([1, 3, 10, 30, 100], ["1", "3", "10", "30", "100"])
         ax.set_title(f"{SIDE[(system, s)]}: {name}", loc="left", fontsize=10); ax.set_ylim(0, 100)
     row_axes[0].set_ylabel("chance in a year, %")
@@ -165,7 +169,7 @@ for ax, (system, s) in zip(axes[-1], panels):
 h, l = axes[0][0].get_legend_handles_labels()
 fig.legend(h, l, frameon=False, fontsize=8.5, ncol=2, loc="lower center", bbox_to_anchor=(0.5, -0.06))
 fig.suptitle(f"Figure 1.1. Annual risk of acquiring at least one infection, by number of new partners, {ERA}: median and 90% interval. "
-             "MSM: with the ongoing partners usual at that number", x=0.01, ha="left")
+             "MSM: with the ongoing casual partners usual at that number", x=0.01, ha="left")
 plt.tight_layout(); plt.show()
 
 at = lambda system, s, own, n: curve[(system, s, own)][list(NS).index(n)]
@@ -179,15 +183,16 @@ for (system, s) in panels:
             row["20 partners ÷ 2 partners"] = mi(at(system, s, own, 20)[key] / at(system, s, own, 2)[key])
             rows.append(row)
     if (system, s) in alone:
-        for key, name in MEASURES:
-            a_ = lambda n: alone[(system, s)][list(NS).index(n)][key]
-            rows.append({"who": SIDE[(system, s)], "what they do": dict((o, l) for o, _, l in LINES)[ALONE] + "; one-time partners only", "chance of": name,
-                         **{f"{n} partner" + ("s" if n > 1 else ""): mi(a_(n), pct=True, digits=0) for n in (1, 2, 5, 15, 50)},
-                         "20 partners ÷ 2 partners": mi(a_(20) / a_(2))})
+        for other, what in ((alone, "one-time partners only"), (with_main, "with main partners as well")):
+            for key, name in MEASURES:
+                a_ = lambda n: other[(system, s)][list(NS).index(n)][key]
+                rows.append({"who": SIDE[(system, s)], "what they do": dict((o, l) for o, _, l in LINES)[ALONE] + "; " + what, "chance of": name,
+                             **{f"{n} partner" + ("s" if n > 1 else ""): mi(a_(n), pct=True, digits=0) for n in (1, 2, 5, 15, 50)},
+                             "20 partners ÷ 2 partners": mi(a_(20) / a_(2))})
 display(pd.DataFrame(rows).set_index(["who", "what they do", "chance of"]).style.set_caption(
     f"Table 1.1. Chance of acquiring at least one infection in a year, by number of new partners a year, {ERA}: median (90% interval). Last column: "
-    "paired ratio of 20 partners to 2. MSM: new partners are one-time partners, and the person also has the ongoing partners usual for men with "
-    "that many (the last MSM rows leave those out). For HPV, HSV-2, HIV and hepatitis B the person is assumed not to carry the infection already."))
+    "paired ratio of 20 partners to 2. MSM: new partners are one-time partners, and the person also has the ongoing casual partners usual for men with "
+    "that many. The last MSM rows leave those out, or add the main partners usual for such men. For HPV, HSV-2, HIV and hepatitis B the person is assumed not to carry the infection already."))
 
 rows = []
 for (system, s) in panels:
@@ -218,7 +223,7 @@ table_1_3 = pd.DataFrame(rows).set_index(["who", "what they do"]).style.set_capt
 ''')
 
 md(r'''
-**Which infections, and how much harm** (Figures 1.2, 1.3). Gonorrhea, chlamydia and HPV are the commonest for MSM; HPV, trichomoniasis and chlamydia for heterosexual people. Weighted by quality-adjusted life years (QALYs) lost per infection, the order changes: HIV is 57–73% of the harm for MSM and syphilis 14–29%, and chlamydia is about 60% of the harm for women without doxyPEP (Table 1.3).
+**Which infections, and how much harm** (Figures 1.2, 1.3). Gonorrhea, chlamydia and HPV are the commonest for MSM; HPV, trichomoniasis and chlamydia for heterosexual people. Weighted by quality-adjusted life years (QALYs) lost per infection, the order changes: HIV is 53–72% of the harm for MSM and syphilis 13–32%, and chlamydia is about 64% of the harm for women without doxyPEP (Table 1.3).
 ''')
 
 code(r'''
@@ -265,13 +270,13 @@ display(table_1_3)
 md(r'''
 ## 2. Who your partners are
 
-Here the person is held fixed, at five new partners a year, and their partners are changed. For MSM these are five one-time partners, and ongoing partners are left out of this section. Each row of Figure 2.1 replaces *all* their partners with one kind and gives the ratio of expected infections (HPV left out) to the usual mix.
+Here the person is held fixed, at five new partners a year, and their partners are changed. For MSM these are five one-time partners, and casual partners are left out of this section. Each row of Figure 2.1 replaces *all* their partners with one kind and gives the ratio of expected infections (HPV left out) to the usual mix.
 
-- **Their partner count.** For heterosexual people, partners who themselves have at most one partner a year carry about 0.3 times the usual risk (0.29 for women, 0.35 for men), partners with five to nine about 1.5–1.8 times, and partners with ten or more about 2.6–2.9 times. For MSM the spread is narrower: 0.67 for partners with at most one one-time partner a year, 2.1 for partners with fifty or more. For WSW it is narrow too: 0.55 for partners with at most one female partner a year, 1.5 for partners with ten or more.
+- **Their partner count.** For heterosexual people, partners who themselves have at most one partner a year carry about 0.3 times the usual risk (0.29 for women, 0.35 for men), partners with five to nine about 1.5–1.6 times, and partners with ten or more about 1.7–1.8 times. The rise flattens at the top because such partners see each person only a few times. For MSM the range is 0.67 for partners with at most one one-time partner a year to 2.1 for partners with fifty or more. For WSW it is 0.54 for partners with at most one female partner a year, and about 1 for the rest.
 - **Their routine** (MSM). Partners in quarterly care: 0.69. With doxyPEP as well: 0.31. With no routine testing: 1.30. Measured in QALYs the spread is wider, because undiagnosed HIV sits with partners who do not test.
-- **Their last negative test.** A week ago: 0.13–0.25. Ninety days ago: 0.52–0.81. A year ago: 0.88–0.98. This is the model's version of "we both got tested first". The test is a routine panel (chlamydia, gonorrhea, syphilis, trichomoniasis, HIV); it clears what it finds, and afterwards the partner drifts back towards their group's usual prevalence.
+- **Their last negative test.** A week ago: 0.13–0.25. Ninety days ago: 0.51–0.81. A year ago: 0.88–0.98. This is the model's version of "we both got tested first". The test is a routine panel (chlamydia, gonorrhea, syphilis, trichomoniasis, HIV); it clears what it finds, and afterwards the partner drifts back towards their group's usual prevalence.
 
-A test does not cover HPV or HSV-2. With every partner tested a week ago, the chance of *any* infection is still about 27% a year for MSM (from five one-time partners) and 41–42% for heterosexual people (Table 2.1).
+A test does not cover HPV or HSV-2. With every partner tested a week ago, the chance of *any* infection is still about 27% a year for MSM (from five one-time partners) and 43% for heterosexual people (Table 2.1).
 ''')
 
 code(r'''
@@ -323,11 +328,11 @@ md(r'''
 
 Three kinds of exposure for the same person (Figure 3.1). Risk here is the chance of acquiring at least one of the infections from that one source.
 
-- **Five new partners a year** from the usual mix (§1; for MSM, five one-time partners and no ongoing ones).
-- **One ongoing partner who has other partners**, with sex about weekly (an assumption). Each curable infection the partner picks up elsewhere can be passed on before it is found or clears. For the lasting infections the figure is the first year together: the partner may already carry the infection without knowing, or acquire it during the year. This is one partner of a stated kind, worked out on its own; the ongoing partners in §1 are the usual mix for a man's activity class, at the rates of sex the ARTnet survey found.
+- **Five new partners a year** from the usual mix (§1; for MSM, five one-time partners and nobody seen twice).
+- **One ongoing partner who has other partners**, with sex about weekly (an assumption). Each curable infection the partner picks up elsewhere can be passed on before it is found or clears. For the lasting infections the figure is the first year together: the partner may already carry the infection without knowing, or acquire it during the year. This is one partner of a stated kind, worked out on its own; the casual partners in §1 are the usual mix for a man's activity class, at the rates of sex the ARTnet survey found.
 - **One member of a closed group**, where nobody has outside partners. Only an infection they brought in can reach you, and if they tested negative on joining, only what the test missed.
 
-**What it shows.** For MSM in quarterly care, one ongoing partner who has 5–9 one-time partners a year and does not test gives about 28% a year for a curable infection, more than the 20% from five one-time partners. For heterosexual people the same comparison gives 19–29% against 31–36%. For HSV-2, HIV or hepatitis B, one ongoing partner carries far more risk for MSM in the first year than five one-time partners (3.7% against 0.2%), because repeated sex with someone who carries an infection passes it on far more surely. For heterosexual people, whose new partnerships already involve repeated sex in this model, it is the other way round (women: 1.2% against 2.0%). A closed-group member gives MSM 5.3% once for a curable infection if untested and 0.5% if tested on joining. The test removes almost none of the HPV and HSV-2 risk: the routine panel has no test for them.
+**What it shows.** For MSM in quarterly care, one ongoing partner who has 5–9 one-time partners a year and does not test gives about 28% a year for a curable infection, more than the 20% from five one-time partners. For heterosexual people the same comparison gives 17–26% against 32–36%. For HSV-2, HIV or hepatitis B, one ongoing partner carries far more risk for MSM in the first year than five one-time partners (3.7% against 0.2%), because repeated sex with someone who carries an infection passes it on far more surely. For heterosexual people the two are about the same (1.1% against 1.0% for women). A closed-group member gives MSM 5.4% once for a curable infection if untested and 0.5% if tested on joining. The test removes almost none of the HPV and HSV-2 risk: the routine panel has no test for them.
 ''')
 
 code(r'''
@@ -393,17 +398,14 @@ md(r'''
 
 **Who has how many partners** (Figure 4.1). Most people have few new partners in a year, and a small group has many. If every partnership counted equally, that small group would supply most of everyone's partners.
 
-**It does not work out that way** (Figure 4.2). In PrEPX, a cohort of 2,981 MSM on PrEP in Melbourne, men with more than 50 casual partners in six months had 2.5 times the hazard of an STI diagnosis of men with 1–5. If each partner added the same exposure, the model would give about 10 times. So the model has a parameter for this, the exposure elasticity γ: someone with *N* new partners a year has the exposure of *N*^γ partnerships. It has one value for each kind of partner count. For MSM it is fitted to the PrEPX hazard ratios (γ = 0.3, range 0.1–0.5). For heterosexual people it is fitted to the ratio of chlamydia prevalence between partner bands in two national surveys (γ = 0.5, range 0.35–0.7), and WSW take the same value. The data sets used in neither fit do not all agree (appendix Table A2.2, Figure A2.1):
+**It does not work out that way** (Figure 4.2). In PrEPX, a cohort of 2,981 MSM on PrEP in Melbourne, men with more than 50 casual partners in six months had 2.5 times the hazard of an STI diagnosis of men with 1–5. If each partner added the same exposure, the model would give about 10 times. So the model has a parameter for this, the exposure elasticity γ: someone with *N* new partners a year has the exposure of *N*^γ partnerships. It has one value for each kind of partner count. For MSM it is fitted to the PrEPX hazard ratios (γ = 0.3, range 0.1–0.5). For heterosexual people it is fitted to the ratio of chlamydia prevalence between partner bands in two national surveys (γ = 0.53, range 0.38–0.7), and WSW take the same value. How do the data sets used in neither fit compare (appendix Table A2.2, Figure A2.1)?
 
-- chlamydia incidence by new partners in two small cohorts of young women prefers about the heterosexual value (0.56), and HPV among women in a British survey a higher one (0.72);
-- herpes by *lifetime* partners in a US survey prefers a much higher one (0.92), close to every partner counting in full;
-- among MSM, HIV incidence in the EXPLORE cohort prefers a higher value than the one used (0.57) and herpes incidence in the same cohort a lower one (0.16). In the Health in Men cohort, risk rises more slowly with partner count than the model can reproduce at any γ.
+- Chlamydia incidence by new partners in two small cohorts of young women prefers about the heterosexual value (0.60), and so does herpes by *lifetime* partners in a US survey (0.52). HPV among women in a British survey prefers a higher one (0.72).
+- Among MSM, HIV incidence in the EXPLORE cohort prefers a higher value than the one used (0.56) and herpes incidence in the same cohort a lower one (0.16). In the Health in Men cohort, risk rises more slowly with partner count than the model can reproduce at any γ.
 
-**One exception.** Some infections a partner can give you only once, because they last for life or leave immunity: HSV-2, HIV and hepatitis B. For heterosexual people and WSW the model counts every partner in full for these (γ = 1), with the year's sex spread over the partners. γ describes a rate of repeated infection and treatment. Applied to herpes it gave someone with one lifetime partner the exposure of about four, and the model's herpes then rose much too slowly with lifetime partners. The rule was adopted after seeing that misfit (§5). It is not used for MSM, whose counts are of one-time partners, because it would make herpes rise far faster than EXPLORE found. Nor is it used for HPV, where the model's rise among men is already steeper than the survey's (appendix Table A4.1).
+**Three likely reasons are already in the model, and γ is still needed.** People with many partners have fewer encounters with each: for heterosexual people and WSW the number follows a US survey, and MSM have one encounter per one-time partner. Some people with few new partners still have ongoing ones: MSM hold main and casual partners by activity class. And a partner count describes a year, not a person: heterosexual people and WSW change activity class about once every two years in the model and take their infections with them, so prevalence is flatter across partner counts than the risk of acquiring an infection is. The third accounts for part of the heterosexual γ (without it the surveys prefer 0.4); the first two change the best-fitting values little (appendix Table A2.4, Figure A2.2).
 
-**Three likely reasons are already in the model, and γ is still needed.** People with many partners have fewer encounters with each: the model spreads a year's sex over the year's partners (heterosexual people and WSW) and gives MSM one encounter per one-time partner. People with few new partners still have ongoing ones: MSM hold main and casual partners by activity class. And a partner count describes a year, not a person: heterosexual people and WSW change activity class about once every two years in the model and take their infections with them, so prevalence is flatter across partner counts than the risk of acquiring an infection is. The third accounts for part of the heterosexual γ (without it the surveys prefer 0.35); the first two change the best-fitting values little (appendix Table A2.4, Figure A2.2).
-
-**How often people change class matters for §1, and rests on one study.** The rate comes from a birth cohort of New Zealanders followed from age 18 to 26, in which most people with five or more partners in a year were no longer in that group three to five years later. The surveys fit equally well with less movement and a lower γ, or more movement and a higher one. Those versions disagree on how fast risk rises with partner count: a woman with twenty partners a year expects 2.9 times the infections of a woman with two if nobody changes class, 4.2 times in the model as used, and 7.5 times if people change twice a year (appendix Table A2.5, Figure A2.3).
+**How often people change class matters for §1, and rests on one study.** The rate comes from a birth cohort of New Zealanders followed from age 18 to 26, in which most people with five or more partners in a year were no longer in that group three to five years later. The surveys fit about equally well with less movement and a lower γ, or more movement and a higher one. Those versions disagree on how fast risk rises with partner count: a woman with twenty partners a year expects 1.8 times the infections of a woman with two if nobody changes class, 2.7 times in the model as used, and 6.1 times if people change twice a year (appendix Table A2.5, Figure A2.3).
 
 **What γ is not.** It is a pattern between people, with no mechanism behind it. The candidates left are less of the riskiest sex with each partner and partner counts reported with error. If you add partners and change nothing else, your own risk may rise faster than these curves.
 ''')
@@ -466,14 +468,14 @@ md(r'''
 
 Figure 5.1 sets the model beside every published figure it can be compared with, and Table 5.1 counts how close it comes. Only figures the model was **not** fitted to count as tests: incidence by body site in four cohorts of MSM, diagnoses and prevalence in two US surveys of MSM, the ratio of HPV prevalence between partner bands in a British survey, the ratio of trichomoniasis prevalence between partner bands in a US survey, the ratio of chlamydia incidence between women by new partners in two cohorts, herpes by lifetime partners in a US survey, and HIV and herpes incidence in a fifth cohort of MSM. The appendix has every row (Table A4.1).
 
-- **53 of the 58 tests are within a factor of two**, and the model's interval overlaps the observed one in 38 of the 39 that report an interval.
-- **The five misses are one cohort**, Health in Men (Sydney, 2001–07): urethral chlamydia at 0.41–0.61 of observed, under half in three of five partner bands, and rectal gonorrhea under a third in two of five (appendix Table A4.1). Most of that cohort's diagnoses were reported by the men themselves between study visits.
-- **Herpes by lifetime partners passes because the model was changed to fit it.** With herpes exposure on the same curve as the curable infections, three of these six ratios failed. Counting every partner in full (§4) brings all six inside a factor of two (0.69–1.8 of observed), and no other test changes (appendix Table A5.2). The rule has a reason behind it and no fitted number, but it was chosen with this survey in view, so these six no longer test the model fairly. The *level* is low: people with two or more lifetime partners have 0.42–0.61 of the herpes the survey found. That comparison assumes 15 years of sex at a steady rate, because the model does not track lifetime partners.
-- **HIV and herpes among MSM have one check**, the EXPLORE cohort (six US cities, 1999–2003). How fast incidence rises with partner count is within a factor of two for both (0.61–0.88 of observed for HIV, 1.3 for herpes). The level is low: 0.56 of the observed incidence for HIV and 0.67 for herpes. The HIV interval does not reach the observed one.
-- **Three more passes come from another change made for the purpose.** Urethral chlamydia among MSM has the duration measured at their other sites, in place of a value for men in general. No study has measured it, and the change was made knowing it would bring the model's urethral chlamydia in PrEPX from about half of observed to level with it (appendix §A5, Table A5.1).
-- **The other eight heterosexual tests pass**: four HPV ratios in the British survey, three incidence ratios in the two cohorts of young women (0.52–1.3 of observed, the lowest only just inside), and the ratio of trichomoniasis prevalence between partner bands in NHANES 2013–2016 (0.85). The cohorts are small, 47 and 42 infections, and they are the only heterosexual data on incidence. The trichomoniasis ratio is the only check on how that infection rises with partner count, and the only one that was not available when the model was built; three studies that counted new infections instead are too flawed to use (appendix §A4).
+- **51 of the 58 tests are within a factor of two**, and the model's interval overlaps the observed one in 37 of the 39 that report an interval.
+- **Five of the seven misses are one cohort**, Health in Men (Sydney, 2001–07): urethral chlamydia at 0.41–0.61 of observed, under half in three of five partner bands, and rectal gonorrhea under a third in two of five (appendix Table A4.1). Most of that cohort's diagnoses were reported by the men themselves between study visits.
+- **The other two are herpes in people with one lifetime partner.** In NHANES 2005–08 they have about a quarter of the herpes of people with 2–4 lifetime partners; in the model they have 0.6 of it. The other four ratios, up to ten or more lifetime partners, are close (0.89–1.3 of observed). The level is somewhat low: people with two or more lifetime partners have 0.66–0.89 of the herpes the survey found. The comparison assumes 15 years of sex at a steady rate, because the model does not track lifetime partners, and people with one lifetime partner are the ones that assumption suits least. Counting every partner in full for herpes would bring both inside a factor of two, put women with ten or more partners outside it instead, and fit the six ratios far worse as a set (appendix Tables A5.2 and A2.1, at γ = 1), so the model does not.
+- **HIV and herpes among MSM have one check**, the EXPLORE cohort (six US cities, 1999–2003). How fast incidence rises with partner count is within a factor of two for both (0.61–0.89 of observed for HIV, 1.3 for herpes). The level is low: 0.56 of the observed incidence for HIV and 0.67 for herpes. The HIV interval does not reach the observed one.
+- **Three passes come from a change made for the purpose.** Urethral chlamydia among MSM has the duration measured at their other sites, in place of a value for men in general. No study has measured it, and the change was made knowing it would bring the model's urethral chlamydia in PrEPX from about half of observed to level with it (appendix §A5, Table A5.1).
+- **The other eight heterosexual tests pass**: four HPV ratios in the British survey, three incidence ratios in the two cohorts of young women (0.53–1.0 of observed, the lowest only just inside), and the ratio of trichomoniasis prevalence between partner bands in NHANES 2013–2016 (0.84). The cohorts are small, 47 and 42 infections, and they are the only heterosexual data on incidence. The trichomoniasis ratio is the only check on how that infection rises with partner count, and the only one that was not available when the model was built; three studies that counted new infections instead are too flawed to use (appendix §A4).
 - **Men who test carry more infection than men who do not** in the model (1.1–1.3 times); a US survey found slightly less (0.7–1.0; appendix Table A4.1). Who tests, by partner count, is assumed.
-- **The tests ask for little of the model's structure.** Without people changing activity class the model passes 49 of the 58, with standard new partnerships in every population 48, and without any of the three additions 51. Without ongoing partners it passes 54, one more than the model as used (appendix Table A5.5). Ongoing partners and the encounter rules are in the model because the surveys they come from say that is what a partner count measures.
+- **The tests ask for little of the model's structure.** Without people changing activity class the model passes 46 of the 58, with standard new partnerships in every population 49, and without ongoing partners, or without any of the three additions, 52, one more than the model as used (appendix Table A5.5). Giving heterosexual people who date the established partners the survey finds lowers it to 49. Ongoing partners and the encounter rules are in the model because the surveys they come from say that is what a partner count measures.
 - **The fit is not a fair test.** An earlier version was several-fold off for syphilis and for many of these figures. The inputs were then corrected, each from a published measurement, but which inputs to revisit was guided by where the model failed (appendix §A5). EXPLORE was added late and nothing was adjusted to it, so it is the nearest thing here to a fair test: all six of its figures pass, with the levels low.
 - **Nothing checks hepatitis B**, the heterosexual level (which can only be compared with another model), or any WSW result. The heterosexual surveys' chlamydia ratios set γ, so they no longer test anything.
 ''')
@@ -560,12 +562,14 @@ md(r'''
 
 The full list, grouped, is in [docs/network_model.md](docs/network_model.md), with the open questions.
 
-- **The exposure elasticity has no mechanism** (§4). It describes differences between people. It was fitted on curable infections and is applied to the others too, except herpes, HIV and hepatitis B outside MSM, where each partner counts in full. The mechanisms in the model do not account for it among MSM, and for heterosexual people only in part.
+- **The exposure elasticity has no mechanism** (§4). It describes differences between people. It was fitted on curable infections and is applied to the others too. The mechanisms in the model do not account for it among MSM, and for heterosexual people only in part.
 - **How often people change activity class rests on one birth cohort** (about once every two years, range 0.3–0.8 a year, for heterosexual people and WSW; none for MSM). It trades off against γ, and the two together set how fast heterosexual risk rises with partner count (§4).
-- **The calibration multiplier has no clean reading.** To reproduce survey prevalence the model multiplies the acquisition rate of the curable infections by about 1.4–4 for heterosexual people and 2–16 for MSM, and by very different amounts at different body sites (for MSM about 2–6 at the urethra and 20–37 at the rectum). For HSV-2 among heterosexual people it divides by about 1.5 (appendix §A3). That is why the levels here are above the strategy notebook's, and why the two notebooks disagree on one comparison (§1). The size of the multiplier comes mostly from the exposure elasticity, and little of it from how careful the model assumes people are (appendix Tables A2.4 and A3.5).
-- **Herpes among heterosexual people has no independent check left.** How its exposure is counted was chosen to fit the one survey there is (§4, §5), and the model puts its level below that survey's.
-- **Trichomoniasis rests on thin inputs.** It is the commonest curable infection here for heterosexual people. How long it lasts comes from a few small studies, its chance of passing per act is assumed, and no cohort checks its level.
-- **Ongoing partners and the sex-act budget rest on a few published tables.** The number of ongoing partners by activity class is derived from summary tables of one online survey of US MSM; the budget comes from one British survey and is assumed to hold for WSW. An ongoing partner passes on only what he catches from his one-time partners: chains through other ongoing partners are left out.
+- **The calibration multiplier has no clean reading.** To reproduce survey prevalence the model multiplies the acquisition rate of the curable infections by about 4–11 for heterosexual people and 2–16 for MSM, and by very different amounts at different body sites (for MSM about 2–6 at the urethra and 19–37 at the rectum) (appendix §A3). That is why the levels here are above the simple calculation's. Much of it goes with the exposure elasticity, and little with how careful the model assumes people are (appendix Table A3.5).
+- **For heterosexual gonorrhea and trichomoniasis the multiplier is large** (about 8 and 11). With most new partners seen a few times and settled couples exclusive, the inputs alone would not keep these infections going. Giving some people an established partner as well halves the gap for women (appendix Table A2.4). So something is missing here, and overlapping relationships are one candidate.
+- **Herpes among heterosexual people has one check**, by lifetime partners, and the model gives people with one lifetime partner too much of it (§5).
+- **Trichomoniasis rests on thin inputs.** It is the commonest curable infection here for heterosexual people. How long it lasts comes from a few small studies, its chance of passing per act is worked out from two studies of couples, and no cohort checks its level.
+- **Encounters and ongoing partners rest on one survey each.** Encounters with a new partner come from the US National Survey of Family Growth, which asks about each person's three most recent partners, so it says little about people with more than about seven a year; WSW are assumed to be the same. The number of ongoing partners by activity class is derived from summary tables of one online survey of US MSM. An ongoing partner passes on only what he catches from his one-time partners: chains through other ongoing partners are left out.
+- **Settled couples are exclusive here.** In the same US survey, 16–17% of people with two partners in the year and 32% of those with three or four had sex with an established partner for three months or more after a new one began, though few were living with them (appendix Table A1.2). Leaving that out is a choice, made so that affairs and overlapping relationships can be modelled properly later.
 - **Levels were made to fit by correcting inputs after seeing the misfit** (§5), and the syphilis level for MSM rests on diagnoses men reported themselves.
 - **No cohort checks the heterosexual level, hepatitis B or WSW**, and the one that checks HIV and herpes among MSM finds the model's level low. For WSW every input that sets transmission is an assumption.
 - **MSM do not change group.** HSV-2 or HIV acquired in a busy period stays for life, so the model's gradient of those infections by current one-time partner count is probably too steep for MSM.

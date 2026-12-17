@@ -8,7 +8,7 @@ share inputs and draws and differ in the calculation:
   compounds over the partner count, and nothing is fitted to anything.
 - `PersonRun`, the network calculation: partners have the prevalence of the people someone with that many
   partners meets, exposure rises more slowly than the partner count, a partnership has the encounters that
-  partner count implies, MSM also have the ongoing partners usual for their partner count, and the level is
+  partner count implies, MSM also have the ongoing casual partners usual for their partner count, and the level is
   calibrated to the survey prevalence (`network.Equilibrium.person`).
 
 `PersonRun.simple()` gives the first for the same cells and draws, so every comparison can be shown both ways.
@@ -27,15 +27,17 @@ KNOWN_AND_IN_POOL = ("hsv2", "hbv")     # infections a partner may know about an
 
 
 class PersonRun(Run):
-    """`network`: a `Network`; its systems are solved when a cell first needs them. `ongoing`: what an MSM
-    person has besides new partners: "population" (the main and casual partners usual for their partner
-    count), 0 for none, or a number. `drop`: act groups left out of the person's own partnerships, for
+    """The person is dating (v0.36): they have new partners and no settled relationship.
+
+    `network`: a `Network`; its systems are solved when a cell first needs them. `ongoing`: what an MSM
+    person has besides new (one-time) partners: "casual" (the ongoing casual partners usual for their
+    partner count), "population" (main partners as well, the default before v0.36), 0 for none, or a number. `drop`: act groups left out of the person's own partnerships, for
     what-if runs (a group name from strategies.yaml such as "oral", or "main"); the population keeps them.
     `calibrated=False` leaves the calibration multipliers out of the person's risk (the populations stay as
     solved), and `always_ask=True` gives every strategy the sexual-health conversation; both are for
     showing what each contributes. Runs that share a `network` share its solved populations."""
 
-    def __init__(self, network: Network, cells: list[Cell] | None = None, ongoing="population", drop: tuple = (),
+    def __init__(self, network: Network, cells: list[Cell] | None = None, ongoing="casual", drop: tuple = (),
                  calibrated: bool = True, always_ask: bool = False):
         own = [s for s in network.model.cfg["strategies"] if not s.startswith("net_")]      # not the network's internal ones
         super().__init__(network.model, dict.fromkeys(network.model.cells(strategies=own) if cells is None else cells))
