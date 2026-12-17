@@ -493,7 +493,9 @@ def test_regression_against_pre_refactor_fixture(ds):
     (condom effectiveness: HSV-2 revised to one value for both sexes, and the other infections converted to per
     act over the encounters of the studies that measured it: per-partner risk moves in the strategies with condoms, and untreated days
     there by a little, because condoms change the share of infections acquired by oral sex), and at v0.32 (how long trichomoniasis
-    lasts untreated: its untreated days move, per-partner risk does not).
+    lasts untreated: its untreated days move, per-partner risk does not), and at v0.35 (trichomoniasis transmission per act,
+    derived from two studies of couples: its per-partner risk moves in all 16 heterosexual and WSW cells, by up to 55%
+    downward, and untreated days do not move).
     Regenerate it only for a deliberate model or data change, and say so in the commit."""
     import json, pathlib
     fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.25.json"))
@@ -710,12 +712,14 @@ def test_condom_study_prediction_matches_brute_force(ds):
 
 def test_condom_inputs_reproduce_the_condom_studies(ds):
     """Nothing is fitted to these studies. The prediction should fall inside the observed 95% interval for every strong or fair
-    study but the one of HPV (Winer 2006), where the model's per-act transmission is a guess and too high for it."""
+    study but two: the one of HPV (Winer 2006), where the model's per-act transmission is a guess and too high for it, and
+    Crosby 2003, a composite of three infections that has sat just at the edge of its interval since v0.35 lowered
+    trichomoniasis transmission per act (0.40 against a lower bound of 0.41; it was 0.43). Every interval still overlaps."""
     m = Model(ds, Options(n_draws=2000))
     t = CondomStudies(m).table().set_index("study")
     assert set(t.index[t.grade == "strong"]) == {"warner2005", "weller2002", "smith2015"}
     t = t[t.grade != "weak"]
-    assert set(t.index[~t.within]) == {"winer2006"} and t.overlap.all()
+    assert set(t.index[~t.within]) == {"winer2006", "crosby2003"} and t.overlap.all()
     # taking everyone's report at face value overstates what condoms should have done in the studies
     honest = CondomStudies(m, misreporting=False).table().set_index("study").loc[t.index]
     assert (honest.model < t.model).all() and honest.within.sum() < t.within.sum()

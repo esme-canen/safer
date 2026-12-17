@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.34).
+"""Build the Safer STI risk parameter dataset (v0.35).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -625,8 +625,30 @@ P("per_act", G, "syphilis", "all", "all", "all", "pert", *[per_act_from_partners
   "per act is lower. Oral transmission documented.")
 
 # Trichomoniasis (urogenital) --------------------------------------------------
-P("per_act", G, "trichomoniasis", "all", "all", "vaginal_receptive;vaginal_insertive", "pert", 0.05, 0.2, 0.5, U, "X", "sena2007", basis="assumed",
-  notes="No per-act estimate. Per-partnership: 71.7% (66-77%) of male partners of infected women were infected (Sena 2007).")
+# No study has measured transmission per act. Two studies tested both people in ongoing partnerships and
+# reported how often the partner of an infected person was infected too. v0.35 inverts that share through
+# the steady state the network model itself uses for an ongoing partnership, which is the only quantity
+# a cross-sectional concordance can speak to: prevalence = lam*D/(1 + lam*D), lam = per-act x acts a year.
+# Both studies measured infection in the male partner, so the men's untreated duration row below is used.
+def _trich_per_act(partner_share: float, duration_years: float, acts_per_year: float) -> float:
+    return partner_share / (1 - partner_share) / duration_years / acts_per_year
+
+_TV_SENA = _trich_per_act(177 / 247, 0.11, 3 * 52)       # Sena 2007, men's duration at its mode
+_TV_BOCHNER = _trich_per_act(195 / 857, 0.11, 4 * 12)    # Bochner 2017, the same
+_TV_PER_ACT = (round(_trich_per_act(195 / 857, 0.25, 4 * 12), 3),      # Bochner at the longest duration
+               round(math.sqrt(_TV_SENA * _TV_BOCHNER), 2),            # the two central values, geometric mean
+               round(_trich_per_act(177 / 247, 0.05, 3 * 52), 2))      # Sena at the shortest duration
+P("per_act", G, "trichomoniasis", "all", "all", "vaginal_receptive;vaginal_insertive", "pert", *_TV_PER_ACT,
+  U, "C", "sena2007;bochner2017", basis="derived",
+  notes=f"Derived: no per-act estimate exists. Two studies tested both people in ongoing partnerships. Sena 2007: 177 of 247 male "
+        f"partners of women with trichomoniasis were infected (71.7%, 66.0-77.3%), the women reporting about 3 acts a week with that "
+        f"partner; condoms were used almost never by 169 of 245. Bochner 2017: among 7,531 African HIV-serodiscordant couples, 195 of "
+        f"the 857 women with trichomoniasis had an infected partner (22.8%), with a median of 4 acts in the prior month. Inverting each "
+        f"through prevalence = lam*D/(1 + lam*D) at the men's untreated duration (0.11 y) gives {_TV_SENA:.2f} and {_TV_BOCHNER:.3f} per "
+        f"act; the mode here is their geometric mean and the range is each at the end of the duration row that favours it. Two biases "
+        f"run opposite ways: some of these men were the source of the woman's infection, not the recipient, which pushes the estimate up, "
+        f"while a third of Bochner's couples reported any unprotected sex in the month, so counting all their acts pushes it down (at a "
+        f"third of the acts Bochner's value would be 0.17, close to Sena's). Replaces an assumed 0.05/0.2/0.5 (v0.34 and earlier).")
 P("per_act", G, "trichomoniasis", "all", "all", "anal_receptive;anal_insertive;fellatio_giving;fellatio_receiving;cunnilingus_giving;cunnilingus_receiving",
   "point", "", 0.0, "", U, "C", "", basis="definitional", notes="Negligible outside penile-vaginal (and vulva-to-vulva, not modeled) contact.")
 
@@ -669,7 +691,7 @@ P("per_act", G, "hbv", "all", "all", "fellatio_giving;cunnilingus_giving;fellati
 # good share of their risk and those needing secretions (HIV, HBV, chlamydia, gonorrhea) little;
 # a shared toy carries the partner's vaginal fluid, so the secretion-borne infections keep more.
 _WSW_BASE = {"hiv": (0.0006, 0.0008, 0.0011), "gonorrhea": (0.21, 0.5, 0.79), "chlamydia": (0.04, 0.10, 0.17),
-             "trichomoniasis": (0.05, 0.2, 0.5), "hpv9v": (0.01, 0.2, 0.6), "hpv_other": (0.01, 0.2, 0.6),
+             "trichomoniasis": _TV_PER_ACT, "hpv9v": (0.01, 0.2, 0.6), "hpv_other": (0.01, 0.2, 0.6),
              "hbv": (0.0001, 0.003, 0.02), "syphilis": tuple(per_act_from_partnership(x) for x in _SYPH_PARTNERSHIP)}
 _WSW_FACTOR = {   # (fingers, vulva to vulva, shared toy), each (low, mode, high)
     "hiv":            ((0, 0.002, 0.01), (0, 0.01, 0.05), (0, 0.05, 0.2)),
@@ -1545,6 +1567,19 @@ _S = "torrone2014_ct_nhanes"
 T("nhanes_2007_2012", "prevalence_pct", "chlamydia", "genital", 1.4, 1.1, 1.7, band=(1, 1), recall=12, sex="both", source=_S, notes="One sex partner in the last year (n=3,727).")
 T("nhanes_2007_2012", "prevalence_pct", "chlamydia", "genital", 3.2, 2.2, 4.2, band=(2, ""), recall=12, sex="both", source=_S, notes="Two or more sex partners in the last year (n=1,686).")
 
+# NHANES 2013-2016 (US, ages 14-59, urine NAAT): trichomoniasis in women by partners in the past year (Flagg 2019 Table 2).
+# A test of the heterosexual gradient for trichomoniasis, which until v0.35 had none. The criterion for counting it, set
+# before the model's value was computed: a national probability sample, a nucleic-acid test, and partners counted over a
+# stated period, so the bands can be mapped onto the model's activity classes. The same table's bands by LIFETIME partners
+# (0-2 0.63%, 3-5 1.97%, 6+ 3.28%) are not entered: trichomoniasis clears, so a prevalent infection reflects recent partners,
+# and the model has no counterpart for a lifetime count of a clearing infection (the measure used for HSV-2 serology assumes
+# the infection lasts).
+_S = "flagg2019"
+T("nhanes_2013_2016", "prevalence_pct", "trichomoniasis", "genital", 1.44, 1.05, 1.97, band=(0, 1), recall=12, sex="f", source=_S,
+  notes="Women reporting 0-1 sex partners in the past 12 months (n=3,381; Table 2).")
+T("nhanes_2013_2016", "prevalence_pct", "trichomoniasis", "genital", 6.39, 4.33, 9.34, band=(2, ""), recall=12, sex="f", source=_S,
+  notes="Women reporting 2 or more sex partners in the past 12 months (n=542; Table 2). The paper's prevalence ratio of 4.43 (3.04-6.47) is the ratio of these two crude figures.")
+
 # Natsal-3 (Britain, 2010-12, ages 16-44, urine NAAT), Table 2.
 _S = "sonnenberg2013_natsal3"
 for sex, vals in [("f", [((0, 1), 1.1, 0.7, 1.6), ((2, 2), 3.2, 1.7, 5.7), ((3, ""), 3.7, 2.1, 6.3)]),
@@ -1825,6 +1860,8 @@ SOURCES = [
     ("crosby2003_condoms", "Crosby RA, DiClemente RJ, Wingood GM, Lang D, Harrington KF. Value of consistent condom use: a study of sexually transmitted disease prevention among African American adolescent females. Am J Public Health 2003;93(6):901-2.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC1447864"),
     ("crosby2012_condoms", "Crosby RA, Charnigo RA, Weathers C, Caliendo AM, Shrier LA. Condom effectiveness against non-viral sexually transmitted infections: a prospective study using electronic daily diaries. Sex Transm Infect 2012;88(7):484-9.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC3502658"),
     ("gallo2007_condoms", "Gallo MF, Steiner MJ, Warner L, et al. Self-reported condom use is associated with reduced risk of chlamydia, gonorrhea, and trichomoniasis. Sex Transm Dis 2007;34(10):829-33.", "https://doi.org/10.1097/OLQ.0b013e318073bd71"),
+    # v0.35: trichomoniasis transmission per act, from concordance within couples
+    ("bochner2017", "Bochner AF, Baeten JM, Rustagi AS, Nakku-Joloba E, Lingappa JR, Mugo NR, et al. A cross-sectional analysis of Trichomonas vaginalis infection among heterosexual HIV-1 serodiscordant African couples. Sex Transm Infect 2017;93(7):520-9.", ""),
 ]
 
 

@@ -201,6 +201,10 @@ cohorts:
     label: "NHANES 2007–2012, US ages 14–39: chlamydia prevalence"
     system: het
     era: "2016"
+  nhanes_2013_2016:
+    label: "NHANES 2013–2016, US ages 14–59: trichomoniasis prevalence in women by partners in the past year"
+    system: het
+    era: "2016"
   natsal3:
     label: "Natsal-3, Britain 2010–12, ages 16–44: chlamydia prevalence"
     system: het

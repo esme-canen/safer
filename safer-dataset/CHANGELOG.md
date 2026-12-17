@@ -2,6 +2,22 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.35
+
+Trichomoniasis: transmission per act is derived from two studies of couples instead of assumed, and its rise with partner count has a test for the first time. The project owner asked for both ("if it's possible to find quality references for trichomonaisis risk, I'd like to use them") and supplied the Bochner paper. The derivation, the ranges and the choice of what to count as a test are Claude's and have not been reviewed.
+
+- **`per_act` for trichomoniasis (vaginal acts)**: 0.025 / 0.09 / 0.32 per act (grade C, derived), in place of an assumed 0.05 / 0.2 / 0.5 (grade X). No study measures transmission per act. Two studies tested both people in ongoing partnerships: Sena 2007 (177 of 247 male partners of women with trichomoniasis infected, about 3 acts a week, condoms almost never used by most) and Bochner 2017 (195 of the 857 infected women in 7,531 African HIV-serodiscordant couples had an infected partner, median 4 acts in the prior month). Each is inverted through the steady state the network model itself uses for an ongoing partnership, at the men's untreated duration: 0.15 and 0.056 per act. The mode is their geometric mean and the range is each at the end of the duration row that favours it. Both have biases, running opposite ways: some of these men infected the woman rather than the reverse (pushes it up), and a third of Bochner's couples reported any unprotected sex that month, so counting all their acts pushes it down (at a third of the acts Bochner gives 0.17, near Sena's).
+- The three **sex-between-women** trichomoniasis rows, which are multiples of the vaginal value, follow it down.
+- **`nhanes_2013_2016`** (new cohort, 2 validation targets): trichomoniasis in women by partners in the past 12 months, NHANES 2013–2016 with a nucleic-acid test (Flagg 2019 Table 2): 1.44% (1.05–1.97) at 0–1 partners, 6.39% (4.33–9.34) at 2 or more. The ratio of the two bands is the test; the levels are not, since the overall level is what the model is calibrated to. The criterion for counting it was set before the model's value was computed: a national probability sample, a nucleic-acid test, and partners counted over a stated period. The same table's bands by *lifetime* partners are not entered: trichomoniasis clears, so a prevalent infection reflects recent partners.
+- **Sources**: one new (Bochner 2017; no open copy, the project owner supplied it).
+- The risk fixture and the reference output are regenerated.
+
+**What it changes.**
+
+- *The new test passes.* Observed prevalence ratio 4.4 (2.7–7.3) between women with two or more partners in the past year and women with 0–1; the model gives 3.8 (2.5–6.2), and its band levels are 1.3% and 5.1% against the observed 1.4% and 6.4%. Trichomoniasis had no test of its gradient before; the three studies that bear on it are in [EXCLUDED_REFERENCES.md](EXCLUDED_REFERENCES.md) with their flaws, and this one is better designed than all three.
+- *The condom studies* (strategy appendix, Tables A7.3–A7.6): lower per-act transmission means a condom over many encounters prevents a larger share of trichomoniasis, so the predicted effect grows. Crosby 2003, a composite of three infections, moves from just inside its observed interval to just outside (0.40 against a lower bound of 0.41; it was 0.43), so the model is inside the interval of seven of the nine strong and fair studies instead of eight. Every interval still overlaps.
+- *Strategy model*: a heterosexual person's trichomoniasis risk per partner falls by up to 55%; untreated days are unchanged.
+
 ## v0.34
 
 The model now has to reproduce the condom studies. Until v0.33 each infection's condom effect came *from* studies of people who say they always use condoms; now it comes from how often a single use fails, and those studies are the test. The project owner asked for this, agreed to allow for over-reported condom use, and asked that studies unlikely to be valid be left out or count for less. The values, the ranges and the design questions are Claude's choices and have not been reviewed.

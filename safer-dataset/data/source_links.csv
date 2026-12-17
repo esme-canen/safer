@@ -225,3 +225,4 @@ sanchez2003_condoms,10.1097/00007435-200304000-00001,12671544,,,,none,2026-12-16
 crosby2003_condoms,10.2105/ajph.93.6.901,12773349,PMC1447864,,,none,2026-12-16,"PMC has it, but not to scripts (retry with --retry when Europe PMC is up, or save it by hand)",
 crosby2012_condoms,10.1136/sextrans-2012-050618,23002192,PMC3502658,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=3502658&tool=safer-dataset,xml,open,2026-12-16,,
 gallo2007_condoms,10.1097/olq.0b013e318073bd71,17579339,,,,manual,2026-12-16,PDF added by hand (library copy),
+bochner2017,10.1136/sextrans-2016-053034,28377421,,,,manual,2026-12-16,PDF added by hand (library copy),
