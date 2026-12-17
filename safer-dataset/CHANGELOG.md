@@ -2,6 +2,18 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.37
+
+Intervals for Health in Men's partner bands, and a closer look at its urethral chlamydia. The project owner asked which tests still fail and why, approved adding the intervals and searching for how the urethral diagnoses were confirmed, and suggested two explanations to check: chlamydia cured by gonorrhea treatment, and infections that clear in six weeks. How it is done is Claude's choice and has not been reviewed. No parameter changed, so no result moves.
+
+- **`validation_targets.csv`**: the 20 Health in Men rows by partner band have 95% intervals. The paper gives rates without them, but hazard ratios with them. The person-years in each band that reproduce all 15 published hazard-ratio intervals (within 1.5%) give the number of infections behind each rate, and the interval is the exact Poisson one. A test repeats the check. (Earlier notes said the paper reported no interval; that is true of the rates only.) Its Table 3 labels the one-partner band as the reference, but the ratios are against 2–5 partners.
+- **Network appendix, Table A5.6** (new): three explanations for the model giving about half of Health in Men's urethral chlamydia, each also compared with PrEPX.
+  - *Clearing in six weeks* closes the gap, but puts PrEPX at 1.9 times observed, and small studies of untreated men have most infections lasting longer.
+  - *Cured by gonorrhea treatment* covers about a tenth of the gap.
+  - *Reported, but not laboratory-confirmed* could cover nearly all of it, and has the most indirect support. No paper found says whether the reports were checked.
+- The seven failing tests are described as three problems. The count is unchanged: the self-reported diagnoses still count as tests, because dropping them after seeing them fail would flatter the model.
+- Papers read for this and not used are in [EXCLUDED_REFERENCES.md](EXCLUDED_REFERENCES.md), sections 3 and 4.
+
 ## v0.36
 
 Dating and settled relationships are separate, and how often people have sex with a new partner is measured. The project owner asked for a plausible number of sex acts per partner for heterosexual people that tells "established relationship" sex from "dating" sex; said non-monogamy with a long-term partner should not be a basic assumption; and chose separate dating and settled roles. The survey, the derivations, the ranges and the model rules are Claude's choices and have not been reviewed.

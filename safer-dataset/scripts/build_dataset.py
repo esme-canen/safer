@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.36).
+"""Build the Safer STI risk parameter dataset (v0.37).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -42,6 +42,7 @@ import math
 import pathlib
 
 import numpy as np
+from scipy.stats import chi2
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -1513,6 +1514,27 @@ for k, site, n in [("chlamydia", "rectal", 185), ("chlamydia", "urethral", 65), 
       notes=f"{n} of 2,981 diagnosed at the enrolment visit (Table 1). Context, not a test: see the comment in build_dataset.py.")
 
 # Health in Men (Sydney, 2001-07): 1,427 HIV-negative gay men; yearly NAAT screening plus self-reported diagnoses between visits.
+# The paper gives each partner band's rate without an interval, but intervals for the hazard ratios between bands. Those depend on
+# the number of cases in each band (the variance of a log hazard ratio is about 1/a + 1/b), and cases = rate x person-years, with
+# the same person-years for all four infections. One set of five person-years reproduces all 15 published intervals to within 1%
+# (tests/test_model.py), and its cases add up to fewer than each whole-cohort total, as they should (men without casual partners are
+# in no band). The interval of each rate is then the exact Poisson one for that many cases (v0.37).
+HIM_PERSON_YEARS = (182, 686, 454, 790, 179)        # 1, 2-5, 6-10, 11-50, 51+ casual partners in the last 6 months
+# published 95% intervals of the unadjusted hazard ratios (Tables 2-5): (reference band, {band: (low, high)}). Table 3 prints 1 partner
+# as the reference, but its ratios are the rates divided by the rate at 2-5 partners, so that is the reference used here.
+HIM_HAZARD_RATIOS = {
+    ("gonorrhea", "urethral"): (1, {2: (0.98, 3.46), 3: (1.33, 3.97), 4: (1.10, 4.95)}),
+    ("chlamydia", "urethral"): (1, {0: (0.34, 1.55), 2: (0.92, 2.22), 3: (1.25, 2.63), 4: (1.69, 4.43)}),
+    ("gonorrhea", "rectal"): (0, {1: (0.17, 1.47), 2: (0.56, 4.01), 3: (0.71, 4.58), 4: (0.39, 4.18)}),
+    ("chlamydia", "rectal"): (0, {1: (0.54, 4.51), 2: (0.98, 8.00), 3: (1.26, 9.59), 4: (1.95, 16.59)})}
+
+
+def poisson_interval(cases, person_years):
+    """Exact 95% interval of a rate per 100 person-years, for a (possibly fractional) number of cases."""
+    low = chi2.ppf(0.025, 2 * cases) / 2 if cases > 0 else 0.0
+    return tuple(round(100 * x / person_years, 2) for x in (low, chi2.ppf(0.975, 2 * cases + 2) / 2))
+
+
 _S = "jin2007_him"
 for k, site, overall, bands in [
         ("gonorrhea", "urethral", (3.49, 2.86, 4.21), (0.00, 2.56, 4.68, 6.03, 6.10)),
@@ -1520,9 +1542,10 @@ for k, site, overall, bands in [
         ("gonorrhea", "rectal", (2.96, 2.38, 3.62), (2.77, 1.42, 4.22, 4.98, 3.32)),
         ("chlamydia", "rectal", (4.98, 4.23, 5.82), (2.19, 3.40, 6.00, 7.47, 11.80))]:
     T("him", "incidence_per_100py", k, site, *overall, source=_S, notes="Combined interval and study-visit diagnoses per 100 person-years, whole cohort (Table 1).")
-    for band, v in zip([(1, 1), (2, 5), (6, 10), (11, 50), (51, "")], bands):
-        T("him", "incidence_per_100py", k, site, v, band=band, recall=6, source=_S,
-          notes="By casual partners in the past 6 months (Tables 2-5); no interval or person-years reported per band.")
+    for band, v, py in zip([(1, 1), (2, 5), (6, 10), (11, 50), (51, "")], bands, HIM_PERSON_YEARS):
+        T("him", "incidence_per_100py", k, site, v, *poisson_interval(v * py / 100, py), band=band, recall=6, source=_S,
+          notes=f"By casual partners in the past 6 months (Tables 2-5). Interval DERIVED: about {v * py / 100:.0f} cases in {py} person-years, "
+                "worked out from the published hazard-ratio intervals (see HIM_PERSON_YEARS in build_dataset.py).")
 
 # Health in Men, first test (2003, n=1,210): the cohort's own prevalence. The network model is re-calibrated to these for the comparison
 # with this cohort (measure local_prevalence_pct), so that a Sydney cohort of 2001-07 is not judged against US prevalence of 2017.

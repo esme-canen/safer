@@ -749,3 +749,21 @@ def test_condom_studies_left_out_are_in_the_log(ds):
     assert weak and all(f"`{st['source'].rstrip('+')}`" in log for st in weak)
     cited = set(re.findall(r"`([a-z]+[a-z0-9_]*[0-9][a-z0-9_]*)`", log))
     assert cited and cited <= set(ds.sources), cited - set(ds.sources)
+
+
+def test_health_in_men_band_intervals_reproduce_the_published_hazard_ratios():
+    """The partner bands' intervals are derived (build_dataset.py): the cases they imply must reproduce every hazard-ratio
+    interval the paper prints, and cannot exceed the cases in the whole cohort."""
+    import ast                                             # the script writes files when imported, so only read its constants
+    tree = ast.parse((DEFAULT_DATASET / "scripts" / "build_dataset.py").read_text())
+    const = {n.targets[0].id: ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+             and getattr(n.targets[0], "id", "") in ("HIM_PERSON_YEARS", "HIM_HAZARD_RATIOS")}
+    targets = [t for t in Dataset.load().targets if t["cohort"] == "him" and t["measure"] == "incidence_per_100py" and t["partners_low"] != ""]
+    assert all(float(t["low"]) <= float(t["value"]) <= float(t["high"]) for t in targets)
+    whole = {("gonorrhea", "urethral"): 105, ("chlamydia", "urethral"): 223, ("gonorrhea", "rectal"): 89, ("chlamydia", "rectal"): 150}
+    for key, (ref, others) in const["HIM_HAZARD_RATIOS"].items():
+        rate = [float(t["value"]) for t in targets if (t["pathogen"], t["site"]) == key]
+        cases = np.array(rate) * np.array(const["HIM_PERSON_YEARS"]) / 100
+        assert cases.sum() < whole[key]
+        for band, (lo, hi) in others.items():
+            assert np.sqrt(1 / cases[band] + 1 / cases[ref]) == pytest.approx(np.log(hi / lo) / (2 * 1.96), rel=0.015)

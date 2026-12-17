@@ -784,11 +784,12 @@ The model as used passes 51 of the 58. So does one multiplier per infection, whi
 
 In the last column every partner counts in full for HSV-2, HIV and hepatitis B, for heterosexual people and WSW (`caught_once`). A partner can give you these only once, so there is a reason for it, and an earlier version of the model used it. It passes one test more, 52: herpes in people with one lifetime partner comes inside a factor of two, and in women with ten or more it goes outside. But it puts all six ratios too high (median 1.8 times the observed ones, against 1.2), and they prefer a γ of 0.52, which is the one the model already uses (Table A2.2), to a γ of 1 (log-likelihood −8 against −57, Table A2.1). So the model has one exposure curve for every infection.
 
-**What still does not fit.** Seven of the 58 tests are outside a factor of two, five of them in one cohort of MSM, and some that are inside lean one way.
+**What still does not fit.** Seven of the 58 tests are outside a factor of two. They are three problems, not seven: urethral chlamydia in Health in Men (three partner bands), rectal gonorrhea in the same cohort (two bands), and herpes in people with one lifetime partner (women and men). Some tests that are inside lean one way.
 
-- **Urethral chlamydia in Health in Men** (0.41–0.61 of observed, three of five bands under half; Table A5.3, Figure A5.3). Health in Men's own figures leave little room: 0.92% of men had it at baseline and 7.4 per 100 were diagnosed each year, so an infection can have lasted no more than about six weeks on average. In the model it lasts about two months for a man tested yearly, with the shorter duration of dataset v0.30. Nine in ten of those diagnoses were reported by the men between the study's yearly tests: 7.0 per 100 person-years, against 0.83 found by the study's own urine tests. For anal chlamydia the two routes found about the same (2.2 and 2.75). Either urethral chlamydia in these men was found and treated within weeks, which a mostly symptomless infection is not, or many of the reported diagnoses were urethritis treated as chlamydia without a positive test. In PrEPX every diagnosis is a laboratory result, and there the model now matches the urethral chlamydia diagnoses (1.02 of observed, Table A5.4). No measurement of how long urethral chlamydia lasts among MSM was found. A study that retested people between screening and treatment (van Liere 2019) cannot supply one: its ten-day clearance rate would mean five months for vaginal infections, which longer follow-up puts at over a year. Men also learn of an infection when a partner tests positive and tells them. That route was tried outside this notebook and does little for urethral chlamydia: the infections a urethral one comes from, at the rectum and throat, are seldom diagnosed, so few men would be told.
-- **Rectal gonorrhea in Health in Men** (two of five bands under half, and two more under two thirds). Two thirds of its anal gonorrhea diagnoses were made between study visits. The model can find an infection only through symptoms (about 4% of rectal infections) or the cohort's yearly test. Men also tested elsewhere and were treated as contacts of partners with gonorrhea, and neither is modelled. Halving the cohort's testing interval was tried in an earlier version: rectal gonorrhea fitted and rectal chlamydia then overshot by as much.
-- **Herpes in people with one lifetime partner** (NHANES 2005–08). They have 0.60 (women) and 0.58 (men) of the prevalence of people with two to four lifetime partners in the model, and 0.29 and 0.23 in the survey, so both ratios miss by a little over twofold. The other four are within 30% (0.89–1.3). The model's figure assumes 15 years of sex at a steady rate and today's prevalence among partners. Someone with one lifetime partner is mostly someone in one couple, often with a partner who has had nobody else, and the model has no such couples: their one partner is drawn from everyone. The level is 0.66–0.89 of the survey's for people with two or more lifetime partners (Table A4.1).
+- **Urethral chlamydia in Health in Men** (0.41–0.61 of observed, three of five bands under half; Table A5.3, Figure A5.3). This is the surprising one. Each band's interval reaches the model's, two of them only just, but all five bands are low, so chance does not explain it. Health in Men's own figures leave little room: 0.92% of men had it at baseline and 7.4 per 100 were diagnosed each year, so an infection can have lasted no more than about six weeks on average. In the model it lasts about two months for a man tested yearly, with the shorter duration of dataset v0.30. Nine in ten of those diagnoses were reported by the men between the study's yearly tests: 7.0 per 100 person-years, against 0.83 found by the study's own urine tests. For anal chlamydia the two routes found about the same (2.2 and 2.75). In PrEPX every diagnosis is a laboratory result, and there the model matches the urethral chlamydia diagnoses (1.02 of observed, Table A5.4). So the likeliest explanation is that many of the men's reports were not laboratory-confirmed chlamydia, though nothing found proves it. Table A5.6 at the end of this section tries that and two others: infections that clear by themselves in six weeks, and chlamydia cured by the antibiotics given for gonorrhea.
+- **How long urethral chlamydia lasts among MSM has still not been measured.** Men in general have been followed in a few small studies (Table A5.6). A study that retested people between screening and treatment (van Liere 2019) found 9% of urine infections gone in a median of ten days, which would mean three to four months, close to the model's value, but the same method gives five months for vaginal infections, which longer follow-up puts at over a year. Men also learn of an infection when a partner tests positive and tells them. That route was tried outside this notebook and does little for urethral chlamydia: the infections a urethral one comes from, at the rectum and throat, are seldom diagnosed, so few men would be told.
+- **Rectal gonorrhea in Health in Men** (two of five bands under half, and two more under two thirds). This one is expected. Two thirds of the cohort's anal gonorrhea diagnoses were made between study visits. The model can find an infection only through symptoms (about 4% of rectal infections) or the cohort's yearly test, and gonorrhea has mostly cleared by then. Men also tested elsewhere and were treated as contacts of partners with gonorrhea, and neither is modelled. Halving the cohort's testing interval was tried in an earlier version: rectal gonorrhea fitted and rectal chlamydia then overshot by as much. The two failing bands also rest on few infections, about 5 in men with one partner and 19 in men with 6–10. The paper gives no interval for each band's rate, so the ones here are derived from its hazard ratios.
+- **Herpes in people with one lifetime partner** (NHANES 2005–08). This one is expected too, and partly an artefact. They have 0.60 (women) and 0.58 (men) of the prevalence of people with two to four lifetime partners in the model, and 0.29 and 0.23 in the survey, so both ratios miss by a little over twofold. The other four are within 30% (0.89–1.3). The model's figure assumes 15 years of sex at a steady rate and today's prevalence among partners. One partner in 15 years is far less than one a year, and there the exposure curve, (new partners)^γ, counts more than the partners there were: one partner counts as about 3.6 and three as about 6, so the two groups come out too alike. Someone with one lifetime partner is also mostly someone in one couple, often with a partner who has had nobody else, and the model has no such couples: their one partner is drawn from everyone. The level is 0.66–0.89 of the survey's for people with two or more lifetime partners (Table A4.1).
 - **EXPLORE** is inside a factor of two on all six rows and low on the level: 0.56 of the observed HIV incidence and 0.67 of the HSV-2 incidence. The model's 2006 population stands for 1999–2003, when fewer people with HIV were suppressed, and the cohort recruited men who had had anal sex with a man in the past year. The HIV hazard ratios are low too (0.61 for the top two bands), and the HSV-2 one high (1.3).
 - **HPV ratios among men in Natsal-3** (1.6–1.7 times observed: inside a factor of two, and on the high side). The survey measured men's HPV in urine, which finds little of it, and found nearly the same prevalence in every partner band (8–11%); the model's rises from 21% to 48% (Table A4.1).
 - **Tested against untested men** (NHBS 2017; all four within a factor of two, all four on the same side). In the model, men who test carry 1.1–1.3 times the rectal and throat infection of men who do not, because testing goes with having more partners and most tests do not sample those sites. The survey found slightly less in tested men (0.71–0.96, each interval including 1). With every test covering every site the model came closer to this ratio and gave 1.6 times the survey's diagnoses; with measured swab coverage it overshoots the ratio and gives 1.1 times the gonorrhea diagnoses and, since urethral chlamydia was shortened, 1.5 times the chlamydia diagnoses (Table A5.1). Both cannot be right at once in this model, so something about who tests is wrong: probably testing is less concentrated among the most active men than the assumed behaviour shares make it.
@@ -946,6 +947,68 @@ ADDITIONS = {"the model as used": (ds, dict()),
 t55, total55 = against_tests(ADDITIONS, "A5.5", "The versions of Table A2.4, each at the γ that best fits "
                              "its population's gradient data.")
 variants_figure(t55, total55, "Figure A5.4. The model with and without its three additions against the test targets (Table A5.5)")
+''')
+
+md(r'''
+**Three explanations for Health in Men's urethral chlamydia** (Table A5.6). The model gives about half of it, and more testing cannot close the gap: if every infection in the model were found, the three lowest bands would still be a quarter to a third short. Each row below changes one thing.
+
+- **Infections that clear by themselves in about six weeks** would bring all five bands within about a quarter of observed. Two things count against it. Where every diagnosis is a laboratory result, in PrEPX, the model would go from level with the observed rate to nearly twice it. And untreated men have been followed: 7 of 21 had cleared the infection after four weeks (Paavonen 1980), but 8 of 9 found by screening still had it after six months (van den Brule 2002; both as tabulated by Lewis 2017). If all infections cleared in six weeks on average, about one in a hundred would last that long. A third or so clearing quickly and the rest lasting for months fits those studies better. Lewis 2017 does not say whether any of these men had sex with men.
+- **Chlamydia cured by the antibiotics given for gonorrhea** is real but too small. In an Edinburgh clinic 12% of men who have sex with men and had gonorrhea also had chlamydia in the urethra (McMillan 2005, doi 10.1258/0956462053888925; abstract only). Applied to this cohort's urethral gonorrhea that is less than one infection per 100 men a year, even if each is counted as a chlamydia diagnosis. An infection treated without being noticed would not be in the men's reports at all.
+- **Treatment reported as a diagnosis** could be large enough. Men treated for gonorrhea, or for urethritis of unknown cause, were commonly given a drug for chlamydia as well. If every man with urethral gonorrhea had also reported chlamydia, four of the five bands would be within a fifth of observed. The band with one partner would not move, because nobody in it had urethral gonorrhea. That is an upper limit, not an estimate.
+
+The last explanation has the most support. Urethral chlamydia was 3.2 times as common as rectal in what the men reported, and 0.3 times as common in the study's own tests (Table 1 of the paper), against 0.35 in PrEPX. In Zhuhai, 151 men tested weekly for 12 weeks had 37 chlamydia infections between them, all in the rectum or throat (Lyu 2024, doi 10.3389/fpubh.2024.1348686). In Melbourne fewer than a third of men with urethritis not caused by gonorrhea had chlamydia, and men who have sex with men were the less likely to (Rane 2014, doi 10.1128/JCM.00899-14). None of this is proof: three papers from Health in Men were read, and none says whether the men's reports were checked against a clinic's records. The model is left as it is.
+''')
+
+code(r'''
+# What would close the gap in Health in Men's urethral chlamydia, and what each explanation does to PrEPX, where diagnoses are laboratory results
+URETHRAL_CT = {"param_id": "untreated_duration_years", "pathogen": "chlamydia", "population": "msm"}
+clears = lambda weeks: ds.with_rows([(URETHRAL_CT, row(*(weeks * f / 52.18 for f in (0.7, 1.0, 1.3))))])
+COINFECTED = 0.12        # share of MSM with gonorrhea who had urethral chlamydia too (McMillan 2005: 32 of 268)
+
+def urethral_rates(data):
+    """(diagnoses, all infections) per 100 person-years and draw: {"him": one row per partner band, "prepx": the whole cohort}, and the untreated duration"""
+    n6, out = Network(data, NetOptions(n_draws=V_DRAWS)), {}
+    for cohort, kw in (("him", dict(local="him")), ("prepx", {})):
+        c = net["cohorts"][cohort]
+        eq6 = n6.solve(c["system"], c["era"], **kw)
+        def rates(partners):
+            p = eq6.person("chlamydia", "men", partners, c["behaviour"], interval=c["testing_interval_days"], conversation=False,
+                           test_era=c.get("test_era"), ongoing="population")
+            i = p["sites"].index("urethral")
+            return 100 * np.stack([p["diagnosed"][i], p["incidence"][i]])
+        if cohort == "him":
+            out[cohort] = np.stack([rates(eq6._band_partners(t)) for t in HIM_CT])                     # (band, diagnosed or all, draw)
+        else:
+            bands = [(eq6._band_partners(t), float(t["value"]) / 100) for t in ds.targets if t["cohort"] == cohort and t["measure"] == "cohort_share"]
+            out[cohort] = sum(w * rates(n) for n, w in bands)
+    return out, n6.natural_history("chlamydia", "msm", "men", "urethral", "2006")[0] / 365.0
+
+him_rows = lambda k: [t for t in ds.targets if t["cohort"] == "him" and t["measure"] == "incidence_per_100py" and t["pathogen"] == k
+                      and t["site"] == "urethral" and t["partners_low"] != ""]
+HIM_CT = him_rows("chlamydia")
+HIM_NG = np.array([float(t["value"]) for t in him_rows("gonorrhea")])
+obs_him = np.array([float(t["value"]) for t in HIM_CT])
+PX = {k: next(float(t["value"]) for t in ds.targets if t["cohort"] == "prepx" and t["measure"] == "incidence_per_100py" and t["pathogen"] == k
+              and t["site"] == "urethral" and t["partners_low"] == "") for k in ("chlamydia", "gonorrhea")}
+used6, dur6 = urethral_rates(ds)
+lasting = lambda d, years: f"{np.median(np.exp(-years / d)):.0%}"
+rows = []
+def explain(name, him_, prepx_, d):
+    rows.append({"": name, **{f"{t['partners_low']}{'–' + str(t['partners_high']) if t['partners_high'] not in ('', t['partners_low']) else '' if t['partners_high'] else '+'}": f"{v:.2f}"
+                              for t, v in zip(HIM_CT, np.median(him_, axis=1) / obs_him)},
+                 "PrEPX, laboratory diagnoses": "–" if prepx_ is None else f"{np.median(prepx_) / PX['chlamydia']:.2f}",
+                 "untreated men still infected after 4 weeks": lasting(d, 4 / 52.18), "after 6 months": lasting(d, 0.5)})
+explain("the model as used", used6["him"][:, 0], used6["prepx"][0], dur6)
+explain("every infection is found", used6["him"][:, 1], used6["prepx"][1], dur6)
+for weeks in (12, 6):
+    r6, d6 = urethral_rates(clears(weeks))
+    explain(f"infections clear by themselves in {weeks} weeks on average", r6["him"][:, 0], r6["prepx"][0], d6)
+explain("chlamydia found in 12% of men treated for urethral gonorrhea", used6["him"][:, 0] + COINFECTED * HIM_NG[:, None], used6["prepx"][0] + COINFECTED * PX["gonorrhea"], dur6)
+explain("every man with urethral gonorrhea reports chlamydia too (upper limit)", used6["him"][:, 0] + HIM_NG[:, None], None, dur6)
+display(pd.DataFrame(rows).set_index("").style.set_caption(
+    f"Table A5.6. Urethral chlamydia, model ÷ observed diagnoses, under three explanations for the gap in Health in Men ({V_DRAWS} draws). Columns 1 to 51+: "
+    "Health in Men, by casual partners in six months. The last two columns are what each row says about untreated infections; observed: 14 of 21 men "
+    "still infected after 4 weeks, and 8 of 9 after 6 months (Lewis 2017, Table 1)."))
 ''')
 
 md(r'''
