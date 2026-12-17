@@ -104,7 +104,13 @@ Research questions and model weaknesses, the most important first. Things the pr
    - condom effectiveness by number of encounters, or at least the encounters people had in the studies of HIV, trichomoniasis and syphilis;
    - oral-sex transmission of HPV and gonorrhea that is consistent with what consistent condom users were seen to avoid.
 
-   A test that needs no new data: require the model to reproduce the condom studies, each with its own follow-up and number of encounters.
+   The model is to reproduce the condom studies, each with its own follow-up, encounters and comparison group ([TODO.md](../TODO.md)). A first look, in trial runs that are in no notebook, found:
+   - **Reporting matters as much as condoms.** The model reads a study's "consistent users" as people who used a condom every time. Semen tests say many did not: 15–30% of US adolescents who reported always using condoms tested positive (Rosenbaum 2014). With measured misreporting included, the studies and a better condom are compatible; without it they are not.
+   - **How much protection a condom use gives is uncertain, depending on what is counted as failure.** Semen exposure followed 3.5% of uses in a randomised trial (Macaluso 2007, abstract only), problems were reported in 9% of uses in Project RESPECT (Warner 2008) and errors in 24% in a diary study (Crosby 2012).
+   - **The perfect-adherence result for heterosexual people changes sides within the plausible range** of these two inputs (protection per use and encounters per partner). The realistic-adherence result does not.
+   - Condom errors do not clearly cluster in some users: Warner 2008 fits independent errors, Crosby 2012 may not.
+
+   "Perfect adherence" also needs a definition: a condom at every act, with ordinary errors, or used correctly too. Realistic condom use rests on self-report as well, and is probably overstated.
 2. **Weak inputs that decide results** (appendix §A5).
    - HPV transmission per act: the couple studies cited imply far less than the value used.
    - HSV-2 transmission per act: two measurements thirty-fold apart, and the values for anal sex are extrapolated. Condom effectiveness against it: 30–90% per act.

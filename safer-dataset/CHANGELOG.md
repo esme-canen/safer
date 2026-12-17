@@ -12,7 +12,7 @@ The strategy notebook now reads one person's risk off the network model's popula
   - `swab_share_routine` (MSM): the 2006 values, assumed.
   - `prevalent_years_per_infection` (HIV): PERT 12 / 15 / 19 years, derived from 650,000–900,000 people living with HIV in 1992 (Karon 1996) and about 49,000–58,000 new infections a year (Hall 2008).
   - `hiv_diagnosed_unsuppressed_share`: PERT 0.8 / 0.93 / 1.0, assumed. Combination treatment had only just been licensed.
-- **Source** (one new): Karon 1996, JAMA 276:126–31, read as its PubMed abstract only. No open copy was found.
+- **Source** (one new): Karon 1996, JAMA 276:126–31, read as its PubMed abstract only when the row was made; the full paper, read since, confirms the figure. No open copy was found.
 - No existing row changed.
 
 **What it changes.**

@@ -298,7 +298,7 @@ The open research questions for each model are in `docs/network_model.md` and `d
 
 **Sources still secondhand (primary-source queue, v0.17):**
 
-- `karon1996_hiv_prevalence` (v0.33; JAMA 276:126–31, PMID 8656504) was read as its PubMed abstract only: no open copy, ask the user.
+- Condom studies for `docs/strategy_model.md`, open question 1, not yet dataset sources: Macaluso 2007 (PMID 17420182), Macaluso 1999 (10494936), Rose 2009 (19124705), Warner 2005 (15800269), Ahmed 2001 (11684937), Paz-Bailey 2005 (15939852) and Sanchez 2003 (12671544) were read as PubMed abstracts only; no copy a script may fetch, ask the user. Open in PMC: Rosenbaum (PMC4929791), PSA among women in HIV-discordant couples (PMC4006961).
 - `report_syph_serology` (Tuddenham 2020 / Park 2020, CID 71 Suppl 1), `report_hbv_vaccine` (ACIP), `report_cdc_windows` (CDC window periods), `nis_teen_2018` and `nis_hbv_coverage` (marked "from memory": the NIS MMWRs).
 - `cdc_hiv_2006_npr` → Campsmith 2010 JAIDS; `kff_hiv_basics` → the CDC surveillance it summarises; `hbv_china_model2025` → its ref [59]; `prep_demo_sites` (via aidsmap) → the US PrEP Demonstration Project and SPARK papers; `weller_davis2002` → the Cochrane review (10.1002/14651858.CD003255).
 - CDC's 16% symptomatic share for chlamydia in men (`chesson2021_cost+`; Kreisel 2021's ref 4, a population screening study) was not checked; since v0.23 it applies to non-MSM men only. Price 2013 (women's chlamydia duration, 1.35 y against CDC's 398 d) is still unread. van Liere 2019 (Sex Transm Infect 95:505) was read as an abstract only and is not a dataset source.
