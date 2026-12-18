@@ -122,3 +122,44 @@ def test_a_second_run_can_add_the_same_strategy(nw):
         r.add_strategies(extra)
         never = r.cell("receptive_vaginal", "2016", "condoms_never", "msw")
         assert np.all(r.metrics(never, 5)["p_curable"] > r.metrics(Cell("receptive_vaginal", "msw", "2016", "ideal_1996_perfect"), 5)["p_curable"])
+
+
+def test_rates_worked_out_in_other_processes_are_the_same(tmp_path, monkeypatch):
+    """`precompute` gives the arrays `rates` gives, and leaves the same dataset rows recorded as consulted, in the
+    same order, whether the results come from worker processes or from the directory another program left them in."""
+    from safer.network import solve_many
+    monkeypatch.setenv("SAFER_SOLVE_CACHE", str(tmp_path))
+    ds = Dataset.load()
+    extra = {"what_if": dict(base=BIO, label="what if", doxypep=False)}
+    cells = [Cell("receptive_vaginal", "msw", "2026", BIO), Cell("insertive_vaginal", "wsm", "2026", "ideal_2016_realistic"),
+             Cell("versatile_anal", "msm", "2026", BIO), Cell("receptive_anal", "msm", "2026", "none"), Cell("wsw", "wsw", "2026", "none")]
+
+    def everything(precompute):
+        """the rates of several kinds of run on one network, asked for in a fixed order, and the rows consulted"""
+        nw = Network(ds, NetOptions(n_draws=60))
+        solve_many([(nw, system, "2026") for system in nw.net["systems"]], shared=True)
+        runs = [PersonRun(nw), PersonRun(nw, drop=("oral",)), PersonRun(nw, ongoing=0, calibrated=False), PersonRun(nw, always_ask=True)]
+        runs[0].add_strategies(extra)
+        asked = [(r, c, n) for r in runs for c in cells for n in (2, 5)] + [(runs[0], Cell("receptive_vaginal", "msw", "2026", "what_if"), 5)]
+        if precompute:
+            for r in runs:
+                r.precompute([(c, n) for q, c, n in asked if q is r], workers=2)
+                assert len(r._ready) == sum(q is r for q, _, _ in asked)
+                assert all(isinstance(v, str) for v in r._ready.values()) == (precompute != "no directory")
+        out = []
+        for r, c, n in asked:
+            out.append(r.rates(c, n))
+            r.metrics(c, n)                 # what a notebook does between two cells: this consults rows of its own
+        return out, list(nw.model.draws.used)
+
+    monkeypatch.setenv("SAFER_WORKERS", "1")
+    here, rows_here = everything(False)
+    monkeypatch.delenv("SAFER_WORKERS")
+    for how in ("in workers", "from disk", "no directory"):
+        if how == "no directory":           # nothing is kept: the workers are handed the populations in temporary files
+            monkeypatch.delenv("SAFER_SOLVE_CACHE")
+        there, rows_there = everything(how)
+        assert rows_there == rows_here, how
+        for (lam, immune, shares), (lam2, immune2, shares2) in zip(here, there):
+            assert np.array_equal(lam, lam2) and np.array_equal(immune, immune2), how
+            assert len(shares) == len(shares2) and all(a.keys() == b.keys() and all(np.array_equal(a[s], b[s]) for s in a) for a, b in zip(shares, shares2)), how

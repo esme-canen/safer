@@ -288,6 +288,7 @@ class Network:
             extra.setdefault(_internal(doxy), self._strategy("internal", "realistic", None, doxy))
         self._source = ds       # as given: what another process needs to build the same network (`solve_many`)
         self.ds = ds.with_strategies(extra)
+        self._strategies = frozenset(self.ds.config["strategies"])     # before any what-if strategy is added (`PersonRun.add_strategies`)
         self.model = Model(self.ds, Options(n_draws=options.n_draws, seed=options.seed, overrides=options.overrides, **options.model))
         self.g = self.model.draws.get
         self.D = options.n_draws

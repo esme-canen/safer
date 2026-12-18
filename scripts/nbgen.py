@@ -11,13 +11,18 @@ then regenerate it. Each generator takes:
     --quick       write and execute <name>.quick.ipynb (gitignored) with SAFER_QUICK=1, which the
                   notebooks read to use fewer draws and smaller simulations; for checking a
                   change while editing, never for committing
+
+Solved populations and the person-level results read off them are kept between runs in .cache/solves/
+(gitignored; `solve_cache` below), so a run that changes neither the dataset nor lib/safer/ starts from them.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 
@@ -27,6 +32,34 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 QUICK_BANNER = ("> **Quick run** (`--quick`): fewer parameter draws and smaller simulations than the committed notebook. "
                 "Numbers here are for checking that a change works, not for the findings.")
+
+
+KEPT_VERSIONS = 2      # how many versions of the dataset and code keep their solved populations (about 2.5 GB each after a full run)
+
+
+def solve_cache() -> str | None:
+    """The directory where solved populations and person-level results are kept between runs, for the library's
+    SAFER_SOLVE_CACHE: .cache/solves/<version>/, where the version names the model's data files and the code in
+    lib/safer/. Everything in it is named by all it depends on (`Network._solve_key`), so nothing stale can be
+    read; the version only decides what to delete. The directories of all but the last `KEPT_VERSIONS` versions
+    used are removed. Delete .cache/solves/ at will.
+
+    SAFER_SOLVE_CACHE set to a directory uses that one as it is; set to `off`, nothing is kept (returns None)."""
+    given = os.environ.get("SAFER_SOLVE_CACHE")
+    if given is not None:
+        return None if given.strip().lower() in ("", "0", "off", "no", "none") else given
+    h = hashlib.sha256()
+    data = ROOT / "safer-dataset" / "data"
+    for f in sorted([*(ROOT / "lib" / "safer").glob("*.py"), *(data / n for n in ("parameters.csv", "strategies.yaml", "network.yaml", "validation_targets.csv"))]):
+        h.update(f.name.encode() + b"\0" + f.read_bytes())
+    base = ROOT / ".cache" / "solves"
+    here = base / h.hexdigest()[:16]
+    here.mkdir(parents=True, exist_ok=True)
+    os.utime(here)
+    others = sorted((d for d in base.iterdir() if d.is_dir() and d != here), key=lambda d: d.stat().st_mtime, reverse=True)
+    for old in others[KEPT_VERSIONS - 1:]:
+        shutil.rmtree(old, ignore_errors=True)
+    return str(here)
 
 
 class Notebook:
@@ -72,11 +105,16 @@ class Notebook:
         args = ap.parse_args()
         if args.text_only:
             return self._text_only()
-        path, cells, env = self.path, self.cells, None
+        path, cells, env = self.path, self.cells, dict(os.environ)
         if args.quick:
             path = self.path.with_suffix(".quick.ipynb")
             cells = [nbf.v4.new_markdown_cell(QUICK_BANNER)] + self.cells
-            env = {**os.environ, "SAFER_QUICK": "1"}
+            env["SAFER_QUICK"] = "1"
+        if args.execute or args.quick:
+            kept = solve_cache()
+            env.pop("SAFER_SOLVE_CACHE", None)
+            if kept:
+                env["SAFER_SOLVE_CACHE"] = kept
         nbf.write(self._new(cells), path)
         print(f"wrote {path.relative_to(ROOT)} ({len(cells)} cells)")
         if args.execute or args.quick:
