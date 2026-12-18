@@ -35,7 +35,7 @@ This notebook runs the same model on the same parameter draws as the main notebo
 | A5 | What made the levels fit, what still does not, and what was tried |
 | A6 | Which inputs drive the answers |
 | A7 | The agent-based check |
-| A8 | A test on cohorts the model had not seen: twelve figures from four studies chosen by design, against the model frozen beforehand |
+| A8 | A test on cohorts the model had not seen: eighteen figures from six studies chosen by design, against the model frozen beforehand |
 ''')
 
 code(SETUP)
@@ -1148,20 +1148,23 @@ md(r'''
 
 Nearly every correction to this model's inputs was chosen after seeing which of the tests in §A4 failed, so its score there flatters it. This section is the answer to that: studies that played no part in building the model, compared with the model as it stood before any of them was read. The rules were written before the comparison and are in [docs/fair_test.md](docs/fair_test.md), with the search, every candidate and the reason each was kept or left out. In short: studies were chosen by their design and not by what they found, every row of an included study is reported, and nothing in the model changes in response.
 
-Four studies met the criteria (Table A8.1):
+Six studies met the criteria, in two batches (Table A8.1). The second batch was supplied after the first had been reported, and how each of its studies would be compared was written down before it was run.
 
-- **Natsal-2** (Britain, 1999–2001): chlamydia in urine by partners in the past year, in women and in men. The two later surveys' chlamydia ratios set the heterosexual γ, so this is the least independent of the four.
+- **Natsal-2** (Britain, 1999–2001): chlamydia in urine by partners in the past year, in women and in men. The two later surveys' chlamydia ratios set the heterosexual γ, so this is the least independent of the six.
 - **NHANES 2003–06**, women, and **NHANES 2013–14**, men: high-risk HPV by partners in the past year. The surveys' type lists differ from the model's, so the levels are context and the ratios between partner bands are the test.
 - **AMPrEP** (Amsterdam, 2015–18): 367 people starting PrEP, tested at three body sites every three months. It is not a United States cohort, so by the rules the model's whole population is calibrated to the prevalence the cohort found at enrolment, as for Health in Men. Before the comparison this was noted as a poor design for people starting PrEP: they are the most active men, their prevalence is above their community's, and the model should come out too high. The same rates against the model calibrated to United States surveys are shown beside it and not scored.
+- **InvolveMENt** (Atlanta, 2010–14; second batch): 562 HIV-negative black and white MSM recruited at venues, not on PrEP, tested at study visits three to six months apart. It is a United States cohort, so the model's own calibration applies. Four rates: HIV, urethral and rectal chlamydia, and rectal gonorrhea. Half the cohort is Black by design; the model has no race, so the two groups are pooled.
+- **The Chlamydia Recall Study** (England, 2002–05; second batch): women aged 16–24 from clinics, chlamydia by new partners in six months, compared the way the two cohorts of young women in §A4 are. A rule written while the first batch was read says bands by new partners are not entered. It was meant for surveys that offer several counts, and before this comparison the study was ruled in, because the model has a counterpart for this design and leaving it out would flatter the model. Table A8.2 gives the count without it as well.
 
-That is twelve tests: four chlamydia ratios, three HPV ratios and five rates of diagnosis by body site.
+That is eighteen tests: six chlamydia ratios, three HPV ratios and nine rates of diagnosis.
 ''')
 
 code(r'''
 # The model as frozen (git tag fair-test-frozen), against every row of the cohorts chosen for the test
 fair = validation(FAIR)
 FAIR_LABEL = {"natsal2": "Natsal-2, Britain 1999–2001", "nhanes_2003_2006": "NHANES 2003–06, US women", "nhanes_2013_2014": "NHANES 2013–14, US men",
-              "amprep": "AMPrEP, Amsterdam 2015–18, calibrated to its enrolment prevalence", "amprep_us": "AMPrEP against United States calibration"}
+              "amprep": "AMPrEP, Amsterdam 2015–18, calibrated to its enrolment prevalence", "amprep_us": "AMPrEP against United States calibration",
+              "involvement": "InvolveMENt, Atlanta 2010–14", "recall_study": "Chlamydia Recall Study, England 2002–05"}
 fair["cohort_label"] = fair.cohort.map(FAIR_LABEL)
 fair["band"] = fair.band.str.replace("2–2", "2")                 # a band of exactly two partners
 # nothing here was fitted, so the chlamydia ratios are tests too; levels are context; the United States calibration is shown and not scored
@@ -1169,8 +1172,8 @@ fair["role"] = fair.role.where(fair.role != "sets γ", "test").where(fair.measur
 fair.loc[fair.cohort == "amprep_us", "role"] = "shown, not scored"
 display(show(fair).set_index(["cohort", "measure", "role", "infection", "site", "partners (band)"]).style.set_caption(
     "Table A8.1. The test on cohorts the model had not seen, every row: observed (95% interval) vs modelled (median and 90% interval over draws). "
-    "Partner bands are sex partners in the past 12 months. AMPrEP's rates are for the whole cohort, whose partner counts are spread over four "
-    "bands bounded by the reported quartiles."))
+    "Partner bands are sex partners in the past 12 months (the Recall Study: new partners in six months, against women with none). AMPrEP's and "
+    "InvolveMENt's rates are for the whole cohort, whose partner counts are spread over four bands bounded by the reported quartiles."))
 
 def scored(g):
     return {**tally(g), "median model ÷ observed": g.ratio.median(), "lowest": g.ratio.min(), "highest": g.ratio.max()}
@@ -1183,6 +1186,7 @@ rows = [{"set": "not seen before: by study", "group": label, **scored(g)} for la
 for name, t in [("not seen before", new_tests), ("already in the model (Table 5.1)", old_tests)]:
     rows += [{"set": name + ": by population", "group": label, **scored(g)} for label, g in t.groupby(population(t), sort=False)]
     rows.append({"set": name + ": by population", "group": "every population", **scored(t)})
+rows.insert(-4, {"set": "not seen before: by population", "group": "every population, without the Chlamydia Recall Study", **scored(new_tests[new_tests.cohort != "recall_study"])})
 unscored = fair[(fair.role == "shown, not scored") & np.isfinite(fair.ratio)]
 rows.append({"set": "shown, not scored", "group": FAIR_LABEL["amprep_us"], **scored(unscored)})
 display(pd.DataFrame(rows).rename(columns={"targets": "tests"}).set_index(["set", "group"]).style.format({"median model ÷ observed": "{:.2f}", "lowest": "{:.2f}", "highest": "{:.2f}"}).set_caption(
@@ -1192,9 +1196,13 @@ display(pd.DataFrame(rows).rename(columns={"targets": "tests"}).set_index(["set"
 
 # Figure A8.1: model ÷ observed for each test row, with the observed interval on the same scale
 f = fair[fair.role.isin(["test", "shown, not scored"]) & np.isfinite(fair.ratio)].reset_index(drop=True)
-colour = dict(zip(["natsal2", "nhanes_2003_2006", "nhanes_2013_2014", "amprep"], SLOTS)); colour["amprep_us"] = colour["amprep"]
+colour = dict(zip(["natsal2", "nhanes_2003_2006", "nhanes_2013_2014", "amprep", "involvement", "recall_study"], SLOTS)); colour["amprep_us"] = colour["amprep"]
 who = {"f": "women", "m": "men"}
-what = lambda r: ("HPV" if "hpv" in r.pathogen else r.pathogen) + (", " + who[r.sex] + ", " + r.band.replace(" vs ", " partners vs ") if r.sex in who else "" if r.site == "any" else ", " + r.site)
+def what(r):
+    k = "HPV" if "hpv" in r.pathogen else "HIV" if r.pathogen == "hiv" else r.pathogen
+    if r.measure == "incidence_ratio":
+        return f"{k}, {who[r.sex]}, {r.band} new partners vs none"
+    return k + (", " + who[r.sex] + ", " + r.band.replace(" vs ", " partners vs ") if r.sex in who else "" if r.site == "any" else ", " + r.site)
 fig, ax = plt.subplots(figsize=(8.6, 0.34 * len(f) + 1.9))
 ax.axvspan(0.5, 2, color=MUTED, alpha=0.12, lw=0); ax.axvline(1, color=MUTED, lw=1)
 ticks, names, y = [], [], 0
@@ -1219,14 +1227,16 @@ plt.show()
 ''')
 
 md(r'''
-**What it shows (Table A8.2, Figure A8.1).** Nine of the twelve tests are within a factor of two, and the model's interval overlaps the observed one in eleven. For the cohorts the model was built with, the counts are 51 of 58 and 55 of 58. Twelve tests are too few for the difference between those shares to mean much by itself. The pattern inside each study says more.
+**What it shows (Table A8.2, Figure A8.1).** Thirteen of the eighteen tests are within a factor of two, and the model's interval overlaps the observed one in sixteen. For the cohorts the model was built with, the counts are 51 of 58 and 55 of 58. Eighteen tests are few, and the pattern inside each study says more than the count.
 
 - **HPV by number of partners fits.** The three ratios are 0.84–1.03 of observed, in women and in men, in surveys a decade apart. In the British survey of §A4 the model's rise was too flat for women and too steep for men; these two do not repeat that.
-- **Chlamydia rises faster with partners in Natsal-2 than in the model.** All four ratios are below observed (0.44–0.69), and the one for men with five or more partners is outside a factor of two. The survey found about 31 infections in each sex, so the observed intervals are wide and each reaches the model's. Four of four on the same side still says something: the γ fitted to the two later surveys is too low for this one. The levels show where the gap is. The model gives people with no partner or one more chlamydia than the survey found (1.3 and 1.7 times), and the bands above them 0.57–1.15 of it.
-- **AMPrEP fits at the rectum and the throat, and is too high at the urethra.** All five rates are above observed, which is what this calibration was expected to do: 1.1 and 1.5 at the rectum, 1.2 at the throat, and 2.5 (gonorrhea) and 4.1 (chlamydia) at the urethra. The two urethral rows are the misses, and urethral chlamydia is the one test of the twelve whose intervals do not overlap. Against United States calibration the same rates are 1.0–1.3 of observed, urethral chlamydia 1.8, and syphilis 0.99. That comparison was set aside as unscored before it was run, so it does not count. It does show that most of the excess at the urethra comes from giving every man in the population the prevalence of men who are starting PrEP.
-- **The urethra is the model's weak site, in both directions.** In Health in Men the model has half the observed urethral chlamydia or less (§A5); here it has two to four times. A shorter infection at the urethra, which Health in Men asks for, means more diagnoses at a given prevalence and would move AMPrEP further off. So the two cohorts do not point to one correction, and this test is a reason not to shorten that duration.
+- **Chlamydia rises faster with partners than the model's, in both studies of it.** In Natsal-2 all four ratios are below observed (0.44–0.69), and the one for men with five or more partners is outside a factor of two. In the Recall Study women with 1–3 new partners in six months are at 0.60 of the observed ratio and women with more than 3 at 0.23, the second miss; that band has five infections and a very wide interval. Add the two cohorts of §A4 and eight of the nine chlamydia ratios the model was not fitted to are below observed, with the ninth level. The γ fitted to the two later surveys is too low for the rest of the evidence. In Natsal-2 the levels show where the gap is: the model gives people with no partner or one more chlamydia than the survey found (1.3 and 1.7 times), and the bands above them 0.57–1.15 of it.
+- **HIV among MSM is the worst miss: 0.18 of observed in InvolveMENt.** The model gives 0.7 new infections per 100 person-years and the cohort had 3.8; the intervals are far apart. The cohort is half Black by design, and the paper reports 6.5 per 100 person-years among its Black men and 1.7 among its white men (Kelley 2015, Table 1), so even the lower of the two is more than twice the model's. With EXPLORE (0.56, §A4) this is the second cohort, and the later one, in which the model has too little HIV.
+- **Chlamydia and gonorrhea among MSM fit at the rectum and throat and are too high at the urethra.** Every one of the eight rates is above observed. In InvolveMENt, on the model's own calibration, rectal chlamydia and gonorrhea are both at 1.5 and urethral chlamydia at 1.8. In AMPrEP, calibrated to its enrolment prevalence, the rectum and throat are at 1.1–1.5 and the urethra at 2.5 (gonorrhea) and 4.1 (chlamydia), the other two misses; urethral chlamydia there is one of the two tests whose intervals do not overlap, with InvolveMENt's HIV. Against United States calibration AMPrEP's rates are 1.0–1.3 of observed, urethral chlamydia 1.8, and syphilis 0.99. That comparison was set aside as unscored before it was run, so it does not count. It does show that most of AMPrEP's excess at the urethra comes from giving every man in the population the prevalence of men who are starting PrEP, and that what is left matches InvolveMENt.
+- **The urethra is the model's weak site, in both directions.** In Health in Men the model has half the observed urethral chlamydia or less (§A5); in PrEPX it is level; in these two cohorts it has 1.8 times on the model's own calibration. A shorter infection at the urethra, which Health in Men asks for, means more diagnoses at a given prevalence and would move the other three further off. So the cohorts do not point to one correction, and this test is a reason not to shorten that duration.
+- **Men at their first visit carry more than the model's version of the cohort does** (InvolveMENt's baseline prevalence: the model has 0.33–0.54 of it), as in PrEPX. The model's men have already been through the study's testing; the men at baseline had not.
 
-**What it does not cover.** No study of women who have sex with women met the criteria. Nothing here tests HIV, herpes, syphilis or trichomoniasis, or the heterosexual level; the heterosexual tests are all ratios between partner bands. Three candidates could not be obtained (a Californian PrEP cohort, an Atlanta cohort and an English cohort of young women) and will be run against the same frozen model if they are. The studies were screened by someone who had read their abstracts, and the model's record on the British survey's HPV was known, as the rules say.
+**What it does not cover.** No study of women who have sex with women met the criteria. Nothing here tests herpes, syphilis, trichomoniasis or the heterosexual level; the heterosexual tests are all ratios between partner bands. One candidate could not be obtained (a Californian PrEP cohort) and will be run against the same frozen model if it is. The studies were screened by someone who had read their abstracts, the model's record on similar data was known, and the second batch was run after the first had been seen, as [docs/fair_test.md](docs/fair_test.md) sets out.
 ''')
 
 

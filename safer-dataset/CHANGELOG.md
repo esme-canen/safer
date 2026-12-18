@@ -2,6 +2,41 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.42
+
+The fair test, second batch: two more studies the network model had not seen, and a faster strategy notebook. The project owner supplied the two papers ("the other two are in the incoming dir") and asked for the speed work ("parallelize the person-level calculations and keep the solved populations between runs"). How the studies are compared and how the speed-ups are done are Claude's work and the owner has not reviewed them. **No parameter changed and no earlier result moved.**
+
+**Order of events.** How each study would be compared was written into `docs/fair_test.md` first, with one ruling (below); the observed figures were committed (commit `70fb32c`) before any model value for them was computed; the comparison was then run once, with `lib/` as at the tag `fair-test-frozen`. The speed work changed `lib/` afterwards; the notebooks' values for these rows are the ones computed before it.
+
+**Data.**
+
+- **`data/validation_targets.csv`: 14 new rows (163 in all; 50 belong to the fair test).**
+  - `involvement` (`kelley2015_involvement`; partner counts, visit schedule and baseline infections from `sullivan2015_involvement`): 562 HIV-negative black and white MSM in Atlanta, 2010–14, recruited at venues, not on PrEP, 843 person-years. Four rates (HIV, urethral chlamydia, rectal chlamydia, rectal gonorrhea), each pooled over the two groups from cases and person-years, with exact Poisson intervals; four partner bands bounded by the reported quartiles; four baseline prevalences as context. A United States cohort, so it is scored against the model's own calibration. Urethral gonorrhea (9 infections) and syphilis (22) are under the size rule and not entered.
+  - `recall_study` (`lamontagne2007_recall`): women aged 16–24 from clinics in England, 2002–05, chlamydia by new male partners in six months. Two rate ratios against women with none, pooled over the three clinic settings (person-years = infections ÷ reported rate; `rate_ratio_interval` gives the exact interval). Compared as Walker 2012 is: each band as the mix of activity classes that would report that count.
+- **A ruling, made before the comparison.** A rule written while the first batch was read says bands by new partners are not entered. It was about surveys that offer several counts; this cohort's design has a counterpart in the model and was on the candidate list for that reason, and leaving it out would flatter the model. It counts; the tally without it is given too.
+- **`data/network.yaml`**: the two cohorts, marked `fair_test: true`.
+- **Sources** (243): the three above.
+
+**Result** (4,000 draws; network appendix Tables A8.1 and A8.2, Figure A8.1). Model's median ÷ observed:
+
+- **Second batch: 4 of 6 within a factor of two. Both batches: 13 of 18, intervals overlapping in 16 of 18** (12 of 16 without the Recall Study). The cohorts the model was built with: 51 of 58 and 55 of 58.
+- InvolveMENt: **HIV 0.18**, the largest miss of the test (the model gives 0.7 per 100 person-years, the cohort had 3.8); urethral chlamydia 1.80, rectal chlamydia 1.53, rectal gonorrhea 1.49. Baseline prevalence (context): 0.33–0.54.
+- Recall Study: 0.60 for 1–3 new partners against none; **0.23 for more than 3**, on five infections.
+
+**What it adds to v0.41's reading.**
+
+- HIV among MSM is too low in the model, in a second and later cohort and by more than in EXPLORE (0.56). The cohort is half Black by design, which raises its pooled rate, but the white men's rate (1.7) is still more than twice the model's.
+- Of the nine chlamydia ratios among heterosexual people that the model was not fitted to (six in this test, three in the cohorts of young women it already had), eight are below observed and one is level. The γ fitted to Natsal-3 and NHANES is too low for the rest.
+- Every chlamydia and gonorrhea rate among MSM in the test is above observed (eight of eight), most at the urethra: 1.8 in InvolveMENt, as in AMPrEP against United States calibration.
+
+**Speed (no output changes).**
+
+- **Person-level results in parallel** (`PersonRun.precompute` in `lib/safer/person.py`): the rates of many (cell, partner count) pairs are worked out in separate processes, each by a network and model that have done nothing else, and taken in when first asked for. The arrays are identical, and the dataset rows the calculation consults are recorded at the same moment and in the same order as before, which the sensitivity tables depend on (`test_rates_worked_out_in_other_processes_are_the_same`). `PersonRun.summary` and `pathogen_summary` use it; so does the strategy notebook's partner-count figure.
+- **Solved populations and person-level results kept between runs** in `.cache/solves/<version>/` (gitignored; `solve_cache` in `scripts/nbgen.py`). Each file is named by everything it depends on, so nothing stale can be read; the last two versions of the dataset and code are kept and older ones removed. `SAFER_SOLVE_CACHE=off` keeps nothing; a directory name uses that directory.
+- `make_notebooks.py` works out the person-level results both strategy notebooks start from before launching them, so neither computes them.
+- **Checked:** all four notebooks were executed twice, once from an empty directory and once from the kept one, and every output (tables, printed text, figure bytes) is identical to the previous commit's apart from §A8's new rows and the dataset's counts.
+- **What it bought, measured on the project's 8-core, 16 GB machine.** The strategy notebook alone, from the kept directory: 47 seconds (it took about 15 minutes in a joint run). All four together: 27 minutes from an empty directory and 28 from the kept one, as before. A joint run's time goes on solving populations that are not kept: the 60 behind the strategy appendix's structural variants (18 to 22 minutes in a joint run) and the scans and model versions in the network appendix. Those are up to 220 MB each, too many to keep.
+
 ## v0.41
 
 The fair test: four studies the network model had not seen, compared with the model as frozen beforehand. The project owner asked for it ("let's do the test against fresh cohorts") and supplied the papers. The rules, the choice of studies and how each is compared are Claude's work and the owner has not reviewed them. **No parameter changed and no earlier result moved**: this version adds validation targets, cohorts and sources only.

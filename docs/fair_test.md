@@ -1,6 +1,6 @@
 # A test of the network model on cohorts it has not seen
 
-**Result (18 December 2026): 9 of 12 tests within a factor of two, 11 of 12 intervals overlap; see "Results" below.**
+**Result (18 December 2026): 13 of 18 tests within a factor of two, 16 of 18 intervals overlap. The first batch of four studies gave 9 of 12; two studies supplied later gave 4 of 6. See "Results" and "Results of the second batch" below.**
 
 Written on 17 December 2026, before any of the cohorts below was compared with the model. The project's owner asked for the test; the rules are Claude's and have not been reviewed. Extended on 18 December 2026, after the candidate papers were read and still before any comparison: the frozen version, the section "Settled while reading the papers" and the screening results.
 
@@ -67,7 +67,7 @@ Not scored, as settled beforehand: AMPrEP against United States calibration give
 
 What follows from it is in [network_model.md](network_model.md) (limitations and open questions). Nothing in the model was changed in response. A later change to the heterosexual γ, the urethral inputs among MSM or anything else these rows bear on is a change made after this test, and these twelve rows stop being a fair test of it.
 
-Still to run against the same frozen model if copies are obtained: Hechter 2022, Kelley 2015 and Scott LaMontagne 2007.
+Still to run against the same frozen model if copies are obtained: Hechter 2022, Kelley 2015 and Scott LaMontagne 2007. (Kelley 2015 and Scott LaMontagne 2007 were supplied the same day: next two sections.)
 
 ## Two more studies: settled before their comparison
 
@@ -91,6 +91,35 @@ Written on 18 December 2026, after the twelve rows above were reported and befor
 - The model's record on similar data: low but inside a factor of two on the two earlier cohorts. Low ratios here would be no surprise.
 
 That is six more tests: four rates in InvolveMENt and two ratios in the Recall Study.
+
+## Results of the second batch
+
+Run on 18 December 2026 with dataset v0.42, which adds these two studies' observed figures and changes no parameter; `lib/` was as at the tag `fair-test-frozen` when the values were computed. The observed figures were committed first (commit `70fb32c`). Every row is in the network appendix, Table A8.1; counts from its Table A8.2.
+
+| Study | Test | Model ÷ observed | Within 2× | Intervals overlap |
+|---|---|---|---|---|
+| InvolveMENt | HIV | 0.18 | no | no |
+| | urethral chlamydia | 1.80 | yes | yes |
+| | rectal chlamydia | 1.53 | yes | yes |
+| | rectal gonorrhea | 1.49 | yes | yes |
+| Chlamydia Recall Study | 1–3 new partners in six months against none | 0.60 | yes | yes |
+| | more than 3 against none | 0.23 | no | yes |
+
+| | Tests | Within 2× | Intervals overlap |
+|---|---|---|---|
+| Second batch | 6 | 4 | 5 |
+| **Both batches** | **18** | **13** | **16** |
+| Both batches without the Recall Study (the earlier rule read literally) | 16 | 12 | 14 |
+| Heterosexual women and men | 9 | 7 | 9 |
+| MSM | 9 | 6 | 7 |
+| *Cohorts the model was built with* | *58* | *51* | *55* |
+
+- **HIV in InvolveMENt is the largest miss of the whole test.** The model gives 0.7 new infections per 100 person-years; the cohort had 3.8. The pooled rate is raised by the cohort's design (half Black, whose rate was 6.5), but the white men's 1.7 is still more than twice the model's. The model was already low on EXPLORE (0.56).
+- **Chlamydia and gonorrhea in InvolveMENt pass and are all high** (1.5–1.8), on the model's own calibration. Urethral chlamydia at 1.8 matches AMPrEP against United States calibration (1.8).
+- **The Recall Study's ratios are low**, like Natsal-2's and like the two cohorts of young women already in the model. The band of more than 3 new partners is a miss at 0.23, on five infections.
+- Men at InvolveMENt's baseline visit carried about two to three times what the model's version of the cohort carries under the study's testing (context rows, 0.33–0.54).
+
+Across both batches the errors lean one way by subject: every chlamydia ratio among heterosexual people is low (six of six), every chlamydia and gonorrhea rate among MSM is high (eight of eight), HIV among MSM is far too low, and HPV ratios fit.
 
 ## Screening
 
