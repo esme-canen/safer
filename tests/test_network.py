@@ -7,7 +7,7 @@ import pytest
 from safer import Dataset
 from safer.abm import AbmOptions, refit, simulate
 from safer.model import CURABLE, HPV_TYPES
-from safer.network import _COND, NetOptions, Network, gradient_weights, like_with_like
+from safer.network import _COND, NetOptions, Network, gradient_weights, like_with_like, solve_many
 
 
 @pytest.fixture(scope="module")
@@ -330,6 +330,60 @@ def test_caught_once_infections_count_distinct_partners(ds):
     assert not any(rule.caught_once(k, "msm") for k in a.pathogens)
     for k in a.pathogens:
         np.testing.assert_array_equal(a.lam[k]["men"], b.lam[k]["men"])
+
+
+def _arrays(x, path=""):
+    if isinstance(x, np.ndarray):
+        yield path, x
+    elif isinstance(x, dict):
+        for key, v in x.items():
+            yield from _arrays(v, f"{path}/{key!r}")
+    elif isinstance(x, (list, tuple)):
+        for i, v in enumerate(x):
+            yield from _arrays(v, f"{path}[{i}]")
+
+
+def test_solving_in_other_processes_gives_the_same_arrays(ds, tmp_path, monkeypatch):
+    """`solve_many` (separate processes, and the directory several programs share) must return exactly what
+    `Network.solve` computes here: the notebooks rely on it."""
+    opt = NetOptions(n_draws=24)
+    jobs = lambda n: [(n, "msm", "2016"), (n, "het", "2016"), (n, "wsw", "2026"), (n, "msm", "2006", "him")]
+    here = Network(ds, opt)
+    want = [here.solve(*j[1:]) for j in jobs(here)]
+
+    def same(got, network):
+        for a, b in zip(want, got):
+            assert b.network is network and b.st is network.structure(b.system, b.era)
+            assert a.iterations == b.iterations and a.converged == b.converged and a.local_cohort == b.local_cohort
+            for name in ("prev", "lam", "kappa", "kap", "w", "immune", "inflow", "_Q", "_L", "_cache"):
+                xa, xb = dict(_arrays(getattr(a, name))), dict(_arrays(getattr(b, name)))
+                assert xa.keys() == xb.keys(), name
+                assert all(np.array_equal(xa[key], xb[key], equal_nan=True) for key in xa), name
+
+    there = Network(ds, opt)
+    same(solve_many(jobs(there), workers=2), there)
+    assert list(there.model.draws.used) == list(here.model.draws.used)                     # the same rows count as consulted, in the same order
+    assert there.solve("msm", "2016") is there._solutions[("msm", "2016", None)]          # kept: not solved again
+
+    monkeypatch.setenv("SAFER_SOLVE_CACHE", str(tmp_path))
+    first = Network(ds, opt)
+    same(solve_many(jobs(first), workers=2, shared=True), first)
+    files = sorted(f.name for f in tmp_path.iterdir())
+    assert len(files) == len(want)
+    second = Network(ds, opt)
+    same(solve_many(jobs(second), workers=1, shared=True), second)                         # read back, nothing solved
+    assert list(second.model.draws.used) == list(here.model.draws.used)
+    assert sorted(f.name for f in tmp_path.iterdir()) == files
+    # a solution is named by what it depends on: other options or other data must not find it
+    assert Network(ds, NetOptions(n_draws=24, turnover=0))._solve_key("het", "2016", None) != first._solve_key("het", "2016", None)
+    row = {"param_id": "partner_exposure_elasticity", "population": "msm"}
+    changed = ds.with_rows([(row, {"mode": 0.31})])
+    assert Network(changed, opt)._solve_key("msm", "2016", None) != first._solve_key("msm", "2016", None)
+    assert Network(ds, opt)._solve_key("msm", "2016", None) == first._solve_key("msm", "2016", None)
+    # the ego layer works on a solution taken over from another process (last: it adds to the solutions' caches)
+    risk = lambda n: n.solve("msm", "2016").annual_risk("men", 5, "quarterly", ongoing="population")
+    for other in (there, second):
+        assert all(np.array_equal(risk(here)[key], risk(other)[key]) for key in risk(here))
 
 
 def test_more_partners_and_riskier_partners_mean_more_risk(nw):

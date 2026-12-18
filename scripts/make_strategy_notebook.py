@@ -93,6 +93,7 @@ from IPython.display import display, Markdown
 
 from safer import Dataset, Model, Options, Network, NetOptions, PersonRun, Cell, METRIC_LABELS, SHORT_LABELS
 from safer import analysis, plots
+from safer.network import solve_many
 from safer.plots import strategy_label, PROFILE_LABELS, PROFILE_SHORT, PATHOGEN_LABELS, PATHOGEN_COLORS, STRATEGY_COLORS, SLOTS, MUTED, INK, SURFACE, ci_rows, dot_legend, Interval
 
 plots.style()
@@ -113,7 +114,8 @@ code(SETUP)
 RUN = r'''
 t = time.time()
 nw = Network(ds, NetOptions(n_draws=N_DRAWS))            # the network notebook's populations, solved for each decade
-eqs = [nw.solve(system, era) for system in nw.net["systems"] for era in nw.net["eras"]]
+# solved in parallel processes (the same arrays as nw.solve one by one); a run of all four notebooks solves them once and shares them
+eqs = solve_many([(nw, system, era) for system in nw.net["systems"] for era in nw.net["eras"]], shared=True)
 run = PersonRun(nw)                                       # one person in them, by strategy: the calculation used throughout
 check = run.simple()                                      # the simple calculation, for the same cells and draws: the check
 model = run.model

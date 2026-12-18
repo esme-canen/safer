@@ -412,6 +412,11 @@ structural = {
     "PrEP on HIV only": variant(model={"prep_hbv": False}),
     "independent eras": variant(model={"era_coupling": "independent"}),
 }
+# The variants' populations are solved in parallel processes, two variants at a time (the same arrays as solving them one by
+# one), and let go once the variant's rows are in: kept, they would take several GB. One needed again is solved again when asked.
+VARIANT_NETWORKS = list({id(r.network): r.network for r in structural.values() if r.network is not nw}.values())
+def populations_of(network):
+    return [(network, run.place[pool][0], era) for pool in dict.fromkeys(pool for _, pool in SCENARIOS) for era in ("2016", "2026")]
 rows_ = []
 def compare(name, r, prof, pool, m_in, m_out=None):
     bio = r.metrics(r.cell(prof, "2026", BIO, pool), PARTNERS)[m_in]
@@ -419,10 +424,27 @@ def compare(name, r, prof, pool, m_in, m_out=None):
     rows_.append(dict(variant=name, profile=prof, metric=m_out or m_in,
                       bio_median=np.median(bio), bio_p05=np.quantile(bio, .05), bio_p95=np.quantile(bio, .95),
                       ratio_vs_2016=np.median(bio / i16), p_bio_better=analysis.p_lower(bio, i16)))
+by_variant = {}
+for i in range(0, len(VARIANT_NETWORKS), 2):
+    pair_ = VARIANT_NETWORKS[i:i + 2]
+    solve_many([job for network in pair_ for job in populations_of(network)])
+    for name, r in structural.items():
+        if r.network in pair_:
+            start = len(rows_)
+            for prof, pool in SCENARIOS:
+                for m in ("qaly", "p_any_ex_hpv"):
+                    compare(name, r, prof, pool, m)
+            by_variant[name] = rows_[start:]
+    for network in pair_:
+        network._solutions.clear()
 for name, r in structural.items():
-    for prof, pool in SCENARIOS:
-        for m in ("qaly", "p_any_ex_hpv"):
-            compare(name, r, prof, pool, m)
+    if r.network is nw:
+        start = len(rows_)
+        for prof, pool in SCENARIOS:
+            for m in ("qaly", "p_any_ex_hpv"):
+                compare(name, r, prof, pool, m)
+        by_variant[name] = rows_[start:]
+rows_ = [row for name in structural for row in by_variant[name]]            # in the order the variants are listed
 for prof, pool in SCENARIOS:
     compare("testing-linked QALYs", run, prof, pool, "qaly_duration_scaled", "qaly")
 display(pd.DataFrame(rows_).set_index(["profile", "metric", "variant"]).sort_index()

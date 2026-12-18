@@ -90,6 +90,13 @@ there is no age structure; a partnership's condom use is the mean of the two peo
 
 from __future__ import annotations
 
+import functools
+import hashlib
+import multiprocessing as mp
+import os
+import pathlib
+import pickle
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -279,6 +286,7 @@ class Network:
             extra[_internal(b["doxypep"], b["prep"])] = self._strategy("internal", "realistic", None, b["doxypep"], b["prep"])
         for doxy in (False, True):
             extra.setdefault(_internal(doxy), self._strategy("internal", "realistic", None, doxy))
+        self._source = ds       # as given: what another process needs to build the same network (`solve_many`)
         self.ds = ds.with_strategies(extra)
         self.model = Model(self.ds, Options(n_draws=options.n_draws, seed=options.seed, overrides=options.overrides, **options.model))
         self.g = self.model.draws.get
@@ -584,17 +592,151 @@ class Network:
         instead of the dataset's survey rows (only those infections are solved)."""
         key = (system, era, local)
         if key not in self._solutions:
-            st = self.structure(system, era)
-            once = self.structure(system, era, True) if self.opt.caught_once and self.net["systems"][system].get("caught_once") else None
-            eq = Equilibrium(self, st, once)
-            ks = self.net["systems"][system]["pathogens"]
-            if local is not None:
-                eq.local, eq.local_cohort = self.local_targets(local), local
-                ks = [k for k in ks if any(key[0] == k for key in eq.local)]
-            for k in sorted(ks, key=lambda k: self.imported(k, system)):      # imported ones borrow the fitted multipliers
-                eq._solve(k)
+            # The dataset rows this solve consults are noted on the solution, so that a process that takes it over
+            # (`_adopt`) records them as consulted too, in the same order: the sensitivity analysis lists those rows.
+            draws = self.model.draws
+            seen, draws.used = draws.used, {}
+            try:
+                st = self.structure(system, era)
+                once = self.structure(system, era, True) if self.opt.caught_once and self.net["systems"][system].get("caught_once") else None
+                eq = Equilibrium(self, st, once)
+                ks = self.net["systems"][system]["pathogens"]
+                if local is not None:
+                    eq.local, eq.local_cohort = self.local_targets(local), local
+                    ks = [k for k in ks if any(key[0] == k for key in eq.local)]
+                for k in sorted(ks, key=lambda k: self.imported(k, system)):      # imported ones borrow the fitted multipliers
+                    eq._solving = True
+                    try:
+                        eq._solve(k)
+                    finally:
+                        eq._solving, eq._pass = False, {}
+                eq._rows = list(draws.used)
+            finally:
+                for i, x in draws.used.items():
+                    seen.setdefault(i, x)
+                draws.used = seen
             self._solutions[key] = eq
         return self._solutions[key]
+
+    def cohort_populations(self, cohorts=None) -> list:
+        """The populations `Equilibrium.validate` needs for the cohorts named (all of them by default), as
+        jobs for `solve_many`: (network, system, era, local), each once."""
+        jobs = []
+        for name in (self.net["cohorts"] if cohorts is None else cohorts):
+            c = self.net["cohorts"][name]
+            local = self.opt.local_calibration and any(t["cohort"] == name and t["measure"] == "local_prevalence_pct" for t in self.ds.targets)
+            # validate() is asked of the survey-calibrated population, which passes a locally calibrated cohort on
+            for job in ((self, c["system"], c["era"], None), (self, c["system"], c["era"], name if local else None)):
+                if job not in jobs:
+                    jobs.append(job)
+        return jobs
+
+    def _adopt(self, eq: "Equilibrium", local: str | None = None) -> "Equilibrium":
+        """Take in an equilibrium solved by another process for a network built like this one."""
+        eq.network, eq.net = self, self.net
+        for i in eq._rows:
+            self.model.draws.row(i)
+        eq.st = self.structure(eq.system, eq.era)
+        if eq.st_once is not None:
+            eq.st_once = self.structure(eq.system, eq.era, True)
+        self._solutions[(eq.system, eq.era, local)] = eq
+        return eq
+
+    def _solve_key(self, system: str, era: str, local: str | None) -> str:
+        """Names a solution by everything it depends on: the dataset's contents, the options, the library's
+        code and the numerical libraries' versions. Two solves with the same name give the same arrays."""
+        if not hasattr(self, "_content_hash"):
+            src = self._source
+            self._content_hash = hashlib.sha256(pickle.dumps((src.rows, src.config, src.targets, self.opt), protocol=4)).hexdigest()
+        text = "|".join([_code_hash(), self._content_hash, system, era, str(local)])
+        return hashlib.sha256(text.encode()).hexdigest()[:32]
+
+
+@functools.lru_cache(maxsize=None)
+def _code_hash() -> str:
+    import platform, scipy
+    h = hashlib.sha256(f"{platform.python_version()} numpy {np.__version__} scipy {scipy.__version__} pandas {pd.__version__}".encode())
+    for f in sorted(pathlib.Path(__file__).parent.glob("*.py")):
+        h.update(f.name.encode() + b"\0" + f.read_bytes())
+    return h.hexdigest()
+
+
+def _solve_job(ds: Dataset, opt: NetOptions, system: str, era: str, local: str | None, path: str | None = None):
+    """One population solved in a worker process. With `path` the result is written there (and the
+    path returned), so the parent and other processes read it from disk."""
+    eq = Network(ds, opt).solve(system, era, local)
+    return _detached(eq) if path is None else _save(eq, path)
+
+
+def _detached(eq: "Equilibrium") -> "Equilibrium":
+    """A shallow copy without its network, which is not sent between processes: the receiving one
+    attaches its own (`Network._adopt`)."""
+    out = object.__new__(Equilibrium)
+    out.__dict__ = {**eq.__dict__, "network": None, "net": None}
+    return out
+
+
+def _save(eq: "Equilibrium", path: str) -> str:
+    tmp = f"{path}.{os.getpid()}.tmp"       # written whole, then renamed: a reader never sees part of a file
+    with open(tmp, "wb") as f:
+        pickle.dump(_detached(eq), f, protocol=pickle.HIGHEST_PROTOCOL)
+    os.replace(tmp, path)
+    return path
+
+
+def solve_many(jobs: list, workers: int | None = None, shared: bool = False) -> list:
+    """Solve several populations in separate processes and return their equilibria in order.
+
+    `jobs` is a list of (network, system, era) or (network, system, era, local). Each population
+    is solved by the same code on the same inputs as `network.solve(system, era, local)` and is
+    stored in its network, so later calls to `solve` find it: the arrays are identical to solving
+    one after another. SAFER_WORKERS sets the number of processes (1 solves everything in this
+    process); the default is half the machine's cores, since each solve holds a few hundred MB.
+
+    `shared=True`: if SAFER_SOLVE_CACHE names a directory, solutions are read from it and written
+    to it, named by everything they depend on (`Network._solve_key`), so several programs that
+    need the same populations solve them once (`scripts/make_notebooks.py`)."""
+    jobs = [tuple(j) + (None,) * (4 - len(j)) for j in jobs]
+    cache = os.environ.get("SAFER_SOLVE_CACHE") if shared else None
+    todo, paths = [], {}
+    for nw, system, era, local in jobs:
+        key = (id(nw), system, era, local)
+        if (system, era, local) in nw._solutions or key in paths:
+            continue
+        path = None
+        if cache:
+            os.makedirs(cache, exist_ok=True)
+            path = os.path.join(cache, nw._solve_key(system, era, local) + ".pkl")
+            if os.path.exists(path):
+                with open(path, "rb") as f:
+                    nw._adopt(pickle.load(f), local)
+                continue
+        paths[key] = path
+        todo.append((nw, system, era, local))
+    workers = min(len(todo), workers or int(os.environ.get("SAFER_WORKERS", 0)) or max(1, (os.cpu_count() or 2) // 2))
+    if workers <= 1:
+        for nw, system, era, local in todo:
+            eq = nw.solve(system, era, local)
+            path = paths[(id(nw), system, era, local)]
+            if path:
+                _save(eq, path)
+    elif todo:
+        # the slowest first (most pathogens solved, i.e. not imported), so a long solve is not left to the end
+        def weight(job):
+            nw, system, era, local = job
+            return -sum(not nw.imported(k, system) for k in nw.net["systems"][system]["pathogens"]) * nw.D
+        order = sorted(range(len(todo)), key=lambda i: weight(todo[i]))
+        with ProcessPoolExecutor(max_workers=workers, mp_context=mp.get_context("spawn")) as ex:
+            futures = {i: ex.submit(_solve_job, todo[i][0]._source, todo[i][0].opt, *todo[i][1:], paths[(id(todo[i][0]),) + todo[i][1:]])
+                       for i in order}
+            for i in range(len(todo)):
+                nw, system, era, local = todo[i]
+                out = futures[i].result()
+                if isinstance(out, str):
+                    with open(out, "rb") as f:
+                        out = pickle.load(f)
+                nw._adopt(out, local)
+    return [nw._solutions[(system, era, local)] for nw, system, era, local in jobs]
 
 
 def _condoms(net, behaviour) -> float:
@@ -622,6 +764,8 @@ class Equilibrium:
         self.residual = {}      # pathogen -> last iteration's largest change (solved infections only, not imported ones)
         self.inflow = {}        # pathogen -> side -> (A, B, X, D) acquisition rate from all ongoing partners (NetOptions.ongoing)
         self._cache = {}
+        self._pass, self._solving = {}, False   # `_pass_on` tables kept while one pathogen is being solved
+        self._rows = []                         # dataset rows consulted while solving (indices, in order)
         self.converged = True
         self.local, self.local_cohort = {}, None      # prevalence measured in a cohort's own setting (Network.solve(local=))
 
@@ -733,13 +877,21 @@ class Equilibrium:
         else:
             scale, strat = 1.0, own
         key = ("encounter1", k, side, strat, scale, any_site, kind, profile)
+        # The fixed point asks for the same table at every iteration (the weights change only for HIV), so the
+        # last one is kept while a pathogen is being solved (`_solve` empties `_pass`). Callers must not change it.
+        kept = self._pass.get((key, b2))
+        if kept is not None and (kept[0] is weight2 or np.array_equal(kept[0], weight2)):
+            return kept[1]
         if key not in self._L:
             self._L[key] = -nw.log_escape(k, self.system, side, self.era, strat, scale, encounters=1, any_site=any_site, profile=profile) \
                 * (st.ongoing_rate[kind] if kind is not None else nw.g("ongoing_encounters_per_year"))
         b2i = st.behaviours[s2].index(b2)
         dur = self._durations(k, s2)[b2i] * np.broadcast_to(weight2, (1, len(st.behaviours[s2]), 1, nw.D))[0, b2i]   # (J, D)
         x = self._L[key] * dur[None]
-        return x / (1 + x)
+        out = x / (1 + x)
+        if self._solving:
+            self._pass[(key, b2)] = (weight2, out)
+        return out
 
     def _ongoing_inflow(self, k, side, inc2, weight2, own=None, own_class=None, any_site=False, counts="population",
                         profile=None) -> np.ndarray:
@@ -754,15 +906,24 @@ class Equilibrium:
         of a kind (those of that kind only: "casual"), or a number of ongoing partners, split between
         kinds as in the population."""
         st, s2 = self.st_of(k), self.st.partner[side]
+        offered, done = {}, {}
 
         def from_partners(b_own, site_flag, kind):
-            acc, inc = 0.0, inc2
-            if kind in st.exclusive:                                                       # these partners have no one else
-                inc = inc2.copy()
-                inc[st.exclusive[kind]] = 0.0
+            # behaviours with the same condom use, doxyPEP and PrEP get the same table: computed once per call
+            like = (_condoms(self.net, b_own), self._recipient(b_own)) if b_own in self.net["behaviours"] else b_own
+            if (like, site_flag, kind) in done:
+                return done[(like, site_flag, kind)]
+            if kind not in offered:
+                inc = inc2
+                if kind in st.exclusive:                                                   # these partners have no one else
+                    inc = inc2.copy()
+                    inc[st.exclusive[kind]] = 0.0
+                offered[kind] = [st.beh[s2][:, b2i][:, None, :] * inc[:, b2i] for b2i in range(len(st.behaviours[s2]))]
+            acc = 0.0
             for b2i, b2 in enumerate(st.behaviours[s2]):
-                acc = acc + np.einsum("ajd,xjd->axd", st.beh[s2][:, b2i][:, None, :] * inc[:, b2i],
+                acc = acc + np.einsum("ajd,xjd->axd", offered[kind][b2i],
                                       self._pass_on(k, side, b_own, b2, weight2, site_flag, kind, profile))
+            done[(like, site_flag, kind)] = acc
             return acc                                                                     # (A', X, D)
 
         total = 0.0

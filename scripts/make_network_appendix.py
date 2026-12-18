@@ -40,12 +40,27 @@ This notebook runs the same model on the same parameter draws as the main notebo
 code(SETUP)
 
 code(r'''
+import itertools
 from safer.abm import simulate, refit, run_parallel, AbmOptions
+
+def solved(networks, populations, at_a_time=4):
+    """The networks given, each with its populations solved: `populations(network)` lists them as (system, era) or
+    (system, era, cohort calibrated to). They are solved a few networks at a time in parallel processes, which gives the
+    same arrays as solving them one after another. `networks` should be a generator, so that each network is made when
+    its turn comes and let go when the loop is done with it: together the scans' solutions would take several GB."""
+    networks = iter(networks)
+    while part := list(itertools.islice(networks, at_a_time)):
+        solve_many([(n, *p) for n in part for p in populations(n)])
+        while part:
+            yield part.pop(0)
+
+def cohort_populations(network):
+    return [job[1:] for job in network.cohort_populations()]
 
 ABM_SCALE = 0.25 if QUICK else 1.0                         # people simulated, as a share of the committed run's
 # The same model with one multiplier per infection and system instead of one per surveyed site and sex (§A3, §A5)
 nw_one = Network(ds, NetOptions(n_draws=N_DRAWS, calibrate="total"))
-eqs_one = {(system, ERA): nw_one.solve(system, ERA) for system in net["systems"]}
+eqs_one = dict(zip([(system, ERA) for system in net["systems"]], solve_many([(nw_one, system, ERA) for system in net["systems"]])))
 # The model before dataset v0.28: every new partnership a standard one (a median of three encounters), no ongoing partners,
 # nobody changing activity class. §A2 compares it with the model as used, and the simulation in §A7 can represent only this version.
 EARLIER = dict(budget=False, ongoing=False, turnover=0)
@@ -231,10 +246,13 @@ def incidence_cohorts(network):
     """the rows of the two cohorts of young women (chlamydia incidence by new partners reported), which sit in the 2006 era"""
     return pd.concat([network.solve(net["cohorts"][c]["system"], net["cohorts"][c]["era"]).validate(c) for c in ("walker2012", "aghaizu2014")], ignore_index=True)
 
-def scan_curve(**curve):
-    """One exposure curve against every gradient data set: (the PrEPX hazard-ratio rows, the Health in Men rows, a row of
-    Table A2.1 or A2.3). The populations are separate systems, so one run with the same curve in each serves both fits."""
-    n2 = Network(ds, NetOptions(n_draws=min(N_DRAWS, 300), **curve))
+SCAN_POPULATIONS = lambda n2: [("msm", "2016"), ("het", "2016"), ("msm", "2006"), ("msm", "2006", "him"), ("het", "2006")]
+curve_network = lambda **curve: Network(ds, NetOptions(n_draws=min(N_DRAWS, 300), **curve))
+
+def scan_curve(n2):
+    """One exposure curve (a network made by `curve_network`) against every gradient data set: (the PrEPX hazard-ratio rows,
+    the Health in Men rows, a row of Table A2.1 or A2.3). The populations are separate systems, so one run with the same
+    curve in each serves both fits."""
     prepx = n2.solve("msm", "2016").validate("prepx")
     het = n2.solve("het", "2016")
     natsal = het.validate("natsal3")
@@ -251,8 +269,8 @@ def scan_curve(**curve):
 
 GRID = np.round(np.arange(0.05, 1.0001, 0.05), 3)
 scan, hr_at = [], {}
-for gam in GRID:
-    hr_at[gam], him, row = scan_curve(elasticity=float(gam))
+for gam, n2 in zip(GRID, solved((curve_network(elasticity=float(gam)) for gam in GRID), SCAN_POPULATIONS)):
+    hr_at[gam], him, row = scan_curve(n2)
     scan.append({"γ": gam, **row})
 scan = pd.DataFrame(scan).set_index("γ")
 obs_slope = him_slope(him, "observed")
@@ -288,8 +306,9 @@ display(pd.DataFrame(fit).drop(columns=["system", "fitted"]).set_index("data set
 # The alternative curve: proportional at first, then levelling off
 best = float(scan.loc[GRID, PREPX].idxmax())
 sat = [{"curve": f"power, γ = {best:g} (best fit to PrEPX)", **scan.loc[best].to_dict()}]
-for h in [2, 4, 6, 8, 12, 20]:
-    sat.append({"curve": f"levelling off, half of the ceiling at {h} partners a year", **scan_curve(saturation=float(h))[2]})
+HALVES = [2, 4, 6, 8, 12, 20]
+for h, n2 in zip(HALVES, solved((curve_network(saturation=float(h)) for h in HALVES), SCAN_POPULATIONS)):
+    sat.append({"curve": f"levelling off, half of the ceiling at {h} partners a year", **scan_curve(n2)[2]})
 sat = pd.DataFrame(sat).set_index("curve")
 display(sat.style.format("{:.3g}").set_caption(
     "Table A2.3. The same comparison for a curve that levels off: exposure = N / (N + h), in every population. Columns as in Table A2.1 "
@@ -352,10 +371,9 @@ KAPPAS = [("MSM: chlamydia, rectal", "msm", "chlamydia", "men", "rectal"), ("MSM
           ("women: chlamydia", "het", "chlamydia", "women", "cervicovaginal"), ("women: gonorrhea", "het", "gonorrhea", "women", "cervicovaginal"),
           ("women: trichomoniasis", "het", "trichomoniasis", "women", "any"), ("women: HSV-2", "het", "hsv2", "women", "any")]
 
-def mechanism(system, gam, **kw):
-    """One version of the model in one system at one γ: (PrEPX hazard-ratio rows or None, fit to that system's gradient data,
-    median multipliers, converged). The populations are separate systems, so each is scanned on its own grid."""
-    n2 = Network(ds, NetOptions(n_draws=M_DRAWS, elasticity=float(gam), **kw))
+def mechanism(system, n2):
+    """One version of the model in one system at one γ (the network `n2`): (PrEPX hazard-ratio rows or None, fit to that
+    system's gradient data, median multipliers, converged). The populations are separate systems, so each is scanned on its own grid."""
     eq2 = n2.solve(system, "2016")
     if system == "msm":
         prepx = eq2.validate("prepx")
@@ -366,15 +384,20 @@ def mechanism(system, gam, **kw):
         fit_ = {CT: loglik(eq2.validate("nhanes_2007_2012"), "prevalence_ratio") + loglik(natsal, "prevalence_ratio", "chlamydia"),
                 HPV_F: loglik(natsal, "prevalence_ratio", "hpv9v+hpv_other", "f")}
     kap = {label: float(np.median(eq2.kap[k][side][eq2.comps[k][side].index(c)])) for label, sys_, k, side, c in KAPPAS if sys_ == system}
-    assert eq2.converged, (system, gam, kw)
+    assert eq2.converged, (system, n2.opt)
     return hr, fit_, kap
+
+def mechanisms(system, gammas, **kw):
+    """{γ: mechanism(...)} for one version of the model in one system, the populations solved in parallel"""
+    made = solved((Network(ds, NetOptions(n_draws=M_DRAWS, elasticity=float(gam), **kw)) for gam in gammas), lambda n2: [(system, "2016")], at_a_time=8)
+    return {gam: mechanism(system, n2) for gam, n2 in zip(gammas, made)}
 
 mech, best_g = {}, {}
 for name, kw in MECHANISMS.items():
-    runs = {system: {gam: mechanism(system, gam, **kw) for gam in grid} for system, grid in M_GRID.items()}
+    runs = {system: mechanisms(system, grid, **kw) for system, grid in M_GRID.items()}
     # each population takes the γ that best fits its own data
     best_g[name] = {"msm": max(M_GRID["msm"], key=lambda gam: runs["msm"][gam][1][PREPX]), "het": max(M_GRID["het"], key=lambda gam: runs["het"][gam][1][CT])}
-    mech[name] = {"msm": runs["msm"][best_g[name]["msm"]], "het": runs["het"][best_g[name]["het"]], "proportional": mechanism("msm", 1.0, **kw)}
+    mech[name] = {"msm": runs["msm"][best_g[name]["msm"]], "het": runs["het"][best_g[name]["het"]], "proportional": mechanisms("msm", [1.0], **kw)[1.0]}
 t24 = pd.DataFrame({name: {"MSM: γ that best fits PrEPX": best_g[name]["msm"],
                            HR_TOP: m["msm"][1][HR_TOP],
                            "… the same hazard ratio at γ = 1": m["proportional"][1][HR_TOP],
@@ -461,8 +484,9 @@ code(r'''
 RATES = [0.0, 0.5, 1.0, 2.0]
 WOMAN = OWN[("het", "women")]
 
-def moved(rate, gam):
-    n2 = Network(ds, NetOptions(n_draws=M_DRAWS, elasticity=float(gam), turnover={"het": rate}))
+MOVED_POPULATIONS = lambda n2: [("het", "2016"), ("het", "2006")]      # the surveys, and the two cohorts of young women
+
+def moved(n2):
     eq2 = n2.solve("het", "2016")
     natsal = eq2.validate("natsal3")
     return {"eq": eq2, "natsal": natsal, CT: loglik(eq2.validate("nhanes_2007_2012"), "prevalence_ratio") + loglik(natsal, "prevalence_ratio", "chlamydia"),
@@ -480,7 +504,8 @@ def consequences(eq2, natsal):
 
 ridge, t25 = {}, {}
 for rate in RATES:
-    ridge[rate] = {gam: moved(rate, gam) for gam in M_GRID["het"]}
+    made = solved((Network(ds, NetOptions(n_draws=M_DRAWS, elasticity=float(gam), turnover={"het": rate})) for gam in M_GRID["het"]), MOVED_POPULATIONS, at_a_time=8)
+    ridge[rate] = {gam: moved(n2) for gam, n2 in zip(M_GRID["het"], made)}
     gam = max(ridge[rate], key=lambda g_: ridge[rate][g_][CT])
     r = ridge[rate][gam]
     t25["nobody moves" if rate == 0 else f"{rate:g} a year"] = {"γ that best fits the surveys' chlamydia ratios": f"{gam:g}", "… their log-likelihood (fitted)": r[CT],
@@ -679,8 +704,8 @@ CAUTION = {"the model as used": {}, "nobody uses condoms": dict(overrides=NO_CON
            "symptoms never lead to treatment": dict(overrides=NO_CARE), "none of the three": dict(overrides={**NO_CONDOMS, **NO_TESTS, **NO_CARE}),
            "every partner adds equal exposure (γ = 1)": dict(elasticity=1.0)}
 t35 = {}
-for name, kw in CAUTION.items():
-    n2 = Network(ds, NetOptions(n_draws=K_DRAWS, **kw))
+made = solved((Network(ds, NetOptions(n_draws=K_DRAWS, **kw)) for kw in CAUTION.values()), lambda n2: [("msm", "2016"), ("het", "2016")], at_a_time=6)
+for name, n2 in zip(CAUTION, made):
     eq2 = {"msm": n2.solve("msm", "2016"), "het": n2.solve("het", "2016")}
     assert all(e.converged for e in eq2.values()), name
     t35[name] = {label: float(np.median(eq2[system].kap[k][side][eq2[system].comps[k][side].index(c)])) for label, system, k, side, c in KAPPAS}
@@ -808,8 +833,8 @@ def against_tests(variants, table_no, caption):
     """Median model ÷ observed for each group of test targets under several versions of the model,
     given as {name: (dataset, NetOptions arguments)}. Returns the numbers and the within-2× counts."""
     vv = []
-    for vname, (data, kw) in variants.items():
-        n3 = Network(data, NetOptions(n_draws=V_DRAWS, **kw))
+    made = solved((Network(data, NetOptions(n_draws=V_DRAWS, **kw)) for data, kw in variants.values()), cohort_populations, at_a_time=2)
+    for vname, n3 in zip(variants, made):
         t = pd.concat([n3.solve(c["system"], c["era"]).validate(name) for name, c in net["cohorts"].items()], ignore_index=True)
         t = t[np.isfinite(t.model) & (t.observed > 0) & (role_of(t) == "test")]
         vv.append(t.assign(variant=vname, ratio=t.model / t.observed))

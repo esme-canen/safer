@@ -74,7 +74,7 @@ import matplotlib.pyplot as plt
 from IPython.display import display
 
 from safer import Dataset, analysis, plots
-from safer.network import Network, NetOptions
+from safer.network import Network, NetOptions, solve_many
 from safer.plots import PATHOGEN_LABELS, PATHOGEN_COLORS, SLOTS, MUTED, INK, INK_2, SURFACE, ci_rows, dot_legend, mi
 
 plots.style()
@@ -88,7 +88,11 @@ nw = Network(ds, NetOptions(n_draws=N_DRAWS))
 net = nw.net
 t0 = time.time()
 # 1996 is for the strategy notebook, which follows the decades; nothing here uses it
-eqs = {(system, era): nw.solve(system, era) for system in net["systems"] for era in net["eras"] if era != "1996"}
+populations = [(system, era) for system in net["systems"] for era in net["eras"] if era != "1996"]
+# solved in parallel processes (the same arrays as nw.solve one by one), with the populations the validation cohorts need;
+# a run of all four notebooks solves them once and shares them
+solve_many([(nw, *p) for p in populations] + nw.cohort_populations(), shared=True)
+eqs = {p: nw.solve(*p) for p in populations}
 print(f"dataset: {len(ds.rows)} rows, {len(ds.targets)} validation targets; {N_DRAWS} draws; "
       f"{len(eqs)} equilibria solved in {time.time() - t0:.0f} s; all converged: {all(e.converged for e in eqs.values())}")
 CURABLE = ("chlamydia", "gonorrhea", "syphilis", "trichomoniasis")
