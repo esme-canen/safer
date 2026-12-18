@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.39).
+"""Build the Safer STI risk parameter dataset (v0.40).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -697,20 +697,53 @@ _HPV_NOTE = (
     f"assumed 0.01 / 0.2 / 0.6 (v0.38 and earlier), which rested on a simulation's median of 40% per act (Burchell 2006).")
 P("per_act", G, "hpv9v", "all", "all", "vaginal_receptive;vaginal_insertive", "pert", *_HPV_PER_ACT, U, "C",
   "burchell2010_hpv_couples;malagon2021_hpv;burchell2011", basis="derived", notes=_HPV_NOTE)
-P("per_act", G, "hpv9v", "all", "all", "anal_receptive;anal_insertive", "pert", *_HPV_PER_ACT, U, "X", "burchell2010_hpv_couples;malagon2021_hpv",
-  basis="extrapolated",
-  notes="Extrapolated: set equal to the vaginal value, which is derived from heterosexual couples (see that row). No study gives "
-        "anal transmission per act. Among teenage MSM anal HPV rose from 10% with no receptive partner to 47% with four or more "
-        "(Zou 2014, abstract only), which suggests receptive anal sex passes it on more easily than this.")
+# Anal sex (v0.40): from the HYPER cohort (Melbourne, 2010-13: 200 men aged 16-20 who have sex with men, tested at the anus,
+# penis and mouth at 0, 3, 6 and 12 months; Zou 2015). The paper estimates transmission per partner for the four
+# quadrivalent types: new infections divided by the partners estimated to carry the type (partners x prevalence).
+# Pooled over the four types, definite or possible infections (its Table 3): penis to anus 47 infections among 85
+# partners estimated infected, anus to penis 15 among 303. Until v0.39 both roles took the vaginal value.
+_HYPER_TO_ANUS = (0.34, 47 / 85, 0.86)        # per partner: lowest single type, pooled, highest single type (definite infections)
+_HYPER_TO_PENIS = (0.008, 15 / 303, 0.142)    # per partner: lowest single type with an infection, pooled, highest
+# Per act over the model's standard partnership, as for syphilis. The high end of the receptive value is the pooled
+# figure taken as one encounter per partner; the high end of the insertive one, its highest single type over the partnership.
+_HPV_ANAL_RECEPTIVE = (round(per_act_from_partnership(_HYPER_TO_ANUS[0]), 2), round(per_act_from_partnership(_HYPER_TO_ANUS[1]), 2), round(_HYPER_TO_ANUS[1], 2))
+_HPV_ANAL_INSERTIVE = (per_act_from_partnership(_HYPER_TO_PENIS[0]), per_act_from_partnership(_HYPER_TO_PENIS[1]), per_act_from_partnership(_HYPER_TO_PENIS[2]))
+_HYPER_NOTE = (
+    "Derived from the HYPER cohort of 200 men aged 16-20 who have sex with men (Zou 2015): no study measures anal transmission per "
+    "act. The paper divides new type-specific infections by the number of partners estimated to carry the type (partners in the "
+    "period x prevalence), for HPV 6, 11, 16 and 18. ")
+P("per_act", G, "hpv9v", "all", "all", "anal_receptive", "pert", *_HPV_ANAL_RECEPTIVE, U, "C", "zou2015_hyper;zou2014_hyper", basis="derived",
+  notes=_HYPER_NOTE +
+        f"Penis to anus: 47 definite or possible infections among 85 partners estimated infected, {_HYPER_TO_ANUS[1]:.0%} per partner "
+        f"(26 of 42 for definite infections alone; single types 34-86%). Converted to a value per act over the model's standard "
+        f"partnership (median {ACTS_MEDIAN} encounters), as the syphilis row is: {_HPV_ANAL_RECEPTIVE[1]:.0%}. Low: the lowest single "
+        f"type, {_HYPER_TO_ANUS[0]:.0%} per partner. High: the pooled figure if each partner was met once. The cohort did not report "
+        f"encounters per partner. Biases: the partners' prevalence is borrowed from men in a vaccine trial who had five or fewer "
+        f"lifetime partners (Goldstone 2011), so it is probably too low and the estimate too high; a positive swab soon after sex "
+        f"may be virus deposited and not an infection, which also pushes it up; some of the sex was with condoms (over 40% of the men "
+        f"used them inconsistently), which pushes the value for an act without one down. Supported by the cohort's "
+        f"baseline (Zou 2014): anal HPV in 10% of men with no receptive anal partner and 47% of those with four or more. Used for "
+        f"receptive anal sex whoever the partners are; the pooled 9v types take the value measured for four of them. Replaces the "
+        f"vaginal value ({_HPV_PER_ACT[1]:.1%}), carried over in v0.39.")
+P("per_act", G, "hpv9v", "all", "all", "anal_insertive", "pert", *_HPV_ANAL_INSERTIVE, U, "C", "zou2015_hyper", basis="derived",
+  notes=_HYPER_NOTE +
+        f"Anus to penis: 15 definite or possible infections among 303 partners estimated infected, {_HYPER_TO_PENIS[1]:.1%} per partner "
+        f"(4 of 150 for definite infections alone; single types 0.8-14%, and two of the four had no definite infection). Converted to "
+        f"a value per act over the model's standard partnership (median {ACTS_MEDIAN} encounters): {_HPV_ANAL_INSERTIVE[1]:.1%}. Low "
+        f"and high: the lowest and highest single type. Here the partners' anal prevalence is the cohort's own at baseline. Close to "
+        f"the vaginal value ({_HPV_PER_ACT[1]:.1%}), which it replaces. Biases as in the receptive row, except the borrowed prevalence.")
 P("per_act", G, "hpv9v", "all", "all", "fellatio_giving;cunnilingus_giving;fellatio_receiving;cunnilingus_receiving", "pert", *_HPV_ORAL, U, "X",
   "burchell2010_hpv_couples;malagon2021_hpv", basis="assumed",
   notes=f"Assumed: {_HPV_ORAL_FACTOR:g} times the vaginal value (the ratio of the two modes before v0.39, when both were guesses). "
         "No estimate of oral HPV transmission per act or per partner was found.")
-for acts, vals in (("vaginal_receptive;vaginal_insertive", _HPV_PER_ACT), ("anal_receptive;anal_insertive", _HPV_PER_ACT),
+for acts, vals in (("vaginal_receptive;vaginal_insertive", _HPV_PER_ACT),
                    ("fellatio_giving;cunnilingus_giving;fellatio_receiving;cunnilingus_receiving", _HPV_ORAL)):
     P("per_act", G, "hpv_other", "all", "all", acts, "pert", *vals, U, "X", "burchell2010_hpv_couples;malagon2021_hpv", basis="extrapolated",
       notes="Extrapolated: set equal to the 9v-type value for these acts. In the couples that value comes from, high-risk and "
             "low-risk types were shared about equally often (43% and 39%; Burchell 2010), and transmission rates differed little by type.")
+for act, vals in (("anal_receptive", _HPV_ANAL_RECEPTIVE), ("anal_insertive", _HPV_ANAL_INSERTIVE)):
+    P("per_act", G, "hpv_other", "all", "all", act, "pert", *vals, U, "X", "zou2015_hyper", basis="extrapolated",
+      notes="Extrapolated: set equal to the 9v-type value for this act, which was estimated for HPV 6, 11, 16 and 18 (Zou 2015).")
 
 # Hepatitis B -----------------------------------------------------------------
 _HBV = ("No direct per-act estimate exists. Undiagnosed partners are mostly CHRONIC carriers (often HBeAg-negative, low viral load), "
@@ -1779,6 +1812,8 @@ SOURCES = [
     ("sena2007", "Sena AC, et al. Trichomonas vaginalis infection in male sexual partners. Clin Infect Dis 2007;44:13-22.", "https://doi.org/10.1086/511144"),
     ("burchell2006", "Burchell AN, et al. Chapter 6: Epidemiology and transmission dynamics of genital HPV infection. Vaccine 2006;24 Suppl 3:S52-61.", ""),
     ("burchell2010_hpv_couples", "Burchell AN, Tellier PP, Hanley J, Coutlee F, Franco EL. Human papillomavirus infections among couples in new sexual relationships. Epidemiology 2010;21:31-37.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC8313299"),
+    ("zou2015_hyper", "Zou H, Tabrizi SN, Grulich AE, Hocking JS, Bradshaw CS, Cornall AM, Morrow A, Prestage G, Law MG, Garland SM, Chen MY, Fairley CK. Site-specific human papillomavirus infection in adolescent men who have sex with men (HYPER): an observational cohort study. Lancet Infect Dis 2015;15:65-73.", "https://doi.org/10.1016/S1473-3099(14)70994-6"),
+    ("zou2014_hyper", "Zou H, Tabrizi SN, Grulich AE, Garland SM, Hocking JS, Bradshaw CS, Morrow A, Prestage G, Cornall AM, Fairley CK, Chen MY. Early acquisition of anogenital human papillomavirus among teenage men who have sex with men. J Infect Dis 2014;209:642-651.", "https://doi.org/10.1093/infdis/jit626"),
     ("malagon2021_hpv", "Malagon T, MacCosham A, Burchell AN, El-Zein M, Tellier PP, Coutlee F, Franco EL. Sex- and type-specific genital human papillomavirus transmission rates between heterosexual partners: a Bayesian reanalysis of the HITCH cohort. Epidemiology 2021;32:368-377.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC8012224"),
     ("burchell2011", "Burchell AN, et al. Genital transmission of HPV in recently formed heterosexual couples. J Infect Dis 2011;204:1723-9.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC3203235"),
     ("chesson2014_hpv", "Chesson HW, et al. The estimated lifetime probability of acquiring HPV in the United States. Sex Transm Dis 2014;41:660-4.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6745688"),

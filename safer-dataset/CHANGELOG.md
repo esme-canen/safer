@@ -2,6 +2,42 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.40
+
+HPV transmission per act of anal sex comes from data. This finishes, for anal sex, what the project owner asked for at v0.39 ("the HPV numbers to be based on data instead of a guess"); they supplied the two papers. How the per-act values are derived, their ranges, and the use of the same values for heterosexual anal sex are Claude's choices and have not been reviewed.
+
+**Data.**
+
+- **`per_act`, `hpv9v`, receptive anal sex: PERT 10% / 22% / 55%; insertive anal sex: 0.2% / 1.1% / 3.4%** (grade C, derived), in place of the vaginal value (0.3% / 1.6% / 4.5%) carried over in v0.39. From the HYPER cohort in Melbourne: 200 men aged 16–20 who have sex with men, tested at the anus, penis and mouth four times in a year (`zou2015_hyper`).
+  - *What the paper estimates.* Transmission per partner, for HPV 6, 11, 16 and 18: new infections divided by the number of partners estimated to carry the type. Pooled over the four types and counting definite and possible infections (its Table 3): 47 infections at the anus among 85 partners estimated infected (55%), and 15 at the penis among 303 (5.0%).
+  - *Per act.* Over this model's standard partnership (a median of three encounters), as for syphilis: 22% and 1.1%. Receptive range: the lowest single type (34% per partner, 10% per act) to the pooled figure if every partner was met once (55%). Insertive range: the lowest and highest single type.
+  - *What it rests on.* The cohort did not test partners. For transmission to the anus, how common each type is on partners' penises is borrowed from young men with five or fewer lifetime partners in a vaccine trial, which is probably too low and so puts the estimate too high. A positive anal swab a few days after sex can be deposited virus. Some of the sex was with condoms, which pushes the other way. The cohort did not report encounters per partner.
+  - *Support.* At enrolment anal HPV was found in 10% of the men with no receptive anal partner and 47% of those with four or more (`zou2014_hyper`).
+- **`hpv_other`** takes the same two values (grade X, extrapolated). **Heterosexual anal sex** uses the same rows, by assumption: nothing was found for it. **Oral sex** is unchanged: an assumed quarter of the vaginal value.
+- **Sources**: two new (`zou2015_hyper`, `zou2014_hyper`), from copies the project owner supplied. 235 sources, 473 rows.
+- **`EXCLUDED_REFERENCES.md`**: Zou 2014 is taken up (its entry stays).
+
+**What moved** (4,000 draws; the tables named are in the notebooks).
+
+- *The rectal multiplier for HPV falls from 77 to 25* for the vaccine types among MSM, and from 18 to 5.7 for the others; at the urethra it falls from 4.7 to 1.7, and at the throat it rises from 6 to 16 (network appendix Table A3.2). Over the sites, 7.9 and 4.1 in 2016 (were 11.7 and 6.2; Table A3.1). The change was made after seeing the 77, so this is calibration and not a test.
+- *More HPV for MSM, most for receptive partners.* At five one-time partners a year plus the usual casual ones, an MSM person in quarterly care has a 64% chance of any infection (was 57%); any infection except HPV is unchanged at 41% (network notebook Tables 1.1 and 1.2). In the strategy notebook a receptive MSM person under biomedical has 8.1% a year for the vaccine types (was 5.1%) and 28% for the others (15%); an insertive one 1.1% and 6.0% (1.3% and 7.3%) (Table 4.1).
+- *The headline moves a little for MSM.* 2026 biomedical ÷ the 2016 ideal, QALYs, perfect adherence, simple calculation in brackets: receptive anal 1.04 (1.01), biomedical ahead in 43% of draws (was 0.98, 53%); versatile 0.82 (0.75), 80% (0.79, 83%); insertive anal 0.49 (0.37). Heterosexual people and WSW: receptive vaginal 1.24 (1.39), insertive vaginal 1.23 (1.36), WSW 0.55 (0.52). Realistic adherence: 0.54–0.73 in every scenario and every draw, as before (strategy notebook Tables 1.1 and 1.2).
+- *With one-time partners only*, where a condom matters most against an infection that passes this easily, receptive MSM go from 0.76 to 0.95 and versatile from 0.57 to 0.67 (strategy appendix Table A6.4).
+- *Vaccine-type HPV is a larger share of MSM harm*: 8–10% of QALYs lost for receptive and versatile MSM under biomedical at perfect adherence (was 4–5%; strategy notebook Table 3.1).
+- *Per-act against per-person vaccine protection now differ for receptive anal sex*: 6.9% against 3.4% a year for the vaccine types under biomedical in the simple calculation (strategy appendix Table A6.1). At 1.6% per act the two were nearly the same.
+- *Heterosexual people*: women's HPV risk per partner rises by a tenth to a quarter through the anal sex in some partnerships; the chance of any infection at five partners is 54% for women (was 53%) and 52% for men. Imported infections' multipliers fall slightly with HPV's: heterosexual HIV and hepatitis B 4.6–4.8 (were 4.7–4.9), hepatitis B among MSM 4.5–4.7 (5.1–5.3).
+- *The network model's tests*: 51 of 58 within a factor of two, the same seven misses; every structural version passes as many as before. Natsal-3 HPV ratios: women 0.86 and 0.63, men 1.68 and 1.44. HPV among women prefers a γ of 0.78.
+- *The condom studies* are unchanged (both HPV studies are of vaginal sex).
+
+**Costs and caveats, to be reported with any claim about the model.**
+
+- The per-partner figures are estimates, not observations: the partners were never tested.
+- Even at the new value HPV needs a multiplier of 25 at the rectum among MSM and 16 at the throat, where the per-act value is assumed.
+- Heterosexual anal sex takes values measured among teenage men who have sex with men.
+- Oral sex is still not measured.
+
+**Tests.** The risk fixture (`tests/fixtures/risk_regression_v0.25.json`) is regenerated: per-partner risk moved for the two HPV pathogens only, in all 40 cells (receptive anal 4.3–6.5 times, versatile 2.3–3.3, insertive anal 0.73–0.89, receptive vaginal 1.10–1.27, insertive vaginal unchanged to two figures), and no untreated days moved. The largest gap from the reference model on QALYs is 10.9%, inside the 12% allowed.
+
 ## v0.39
 
 HPV transmission per act of vaginal sex comes from data. The project owner asked for the HPV numbers "to be based on data instead of a guess". Which studies, how the per-act value is derived from them, the range, and what was done with anal and oral sex are Claude's choices and have not been reviewed.

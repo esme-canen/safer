@@ -257,7 +257,7 @@ By default, vaccines protect **per person**: a share VE of vaccinees cannot be i
 
 Tables A6.1 and A6.2 use the simple calculation (§A7), where each variant needs no new populations. Two alternatives, which together are the reference model's treatment:
 
-- **Per act**: VE multiplies each act's transmission probability, like a condom. HPV passes in about 1.6% of acts and most partners are seen a few times, so this protects nearly as well: it would matter only over long partnerships.
+- **Per act**: VE multiplies each act's transmission probability, like a condom. For vaginal sex, where HPV passes in about 1.6% of acts and most partners are seen a few times, this protects nearly as well. For receptive anal sex, where it passes in about 22% of acts, it does not: without condoms the vaccine-type risk is twice the default's (6.9% against 3.4% a year under biomedical; Table A6.1).
 - **Prior-exposure discount**: VE is multiplied by (1 − the share of 9v-type risk already acquired at vaccination age). This answers a different question: the protection of someone vaccinated at that age, counting types they may already have had. The prior-exposure fractions are grade X; the dataset's default age is 25.
 
 **Infections the person already has (not modelled).** Results are for someone susceptible: new HPV infections are not discounted for types the person already carries, or has cleared with some natural immunity. A rough bound, from the literature rather than this notebook:
@@ -266,7 +266,7 @@ Tables A6.1 and A6.2 use the simple calculation (§A7), where each variant needs
 - Natural immunity after clearance is partial in women and weak or absent in men.
 - Together these would block perhaps 10–20% of 9v-type risk in women, less in men, and more in people with many past partners.
 
-The discount scales every strategy's HPV risk by about the same factor. Someone carrying a type can't newly acquire it, vaccinated or not. The vaccine still protects against types a person has cleared: trial efficacy in women seropositive but DNA-negative for a type was high. So the discount lowers absolute HPV risk and P(any), but moves strategy comparisons only by HPV's share of the burden times that factor (§3 of the main notebook). HPV is 15–33% of the insertive-vaginal QALYs and at most about 6% of the MSM QALYs (Table 3.1 of the main notebook), so comparisons move by at most a few percent.
+The discount scales every strategy's HPV risk by about the same factor. Someone carrying a type can't newly acquire it, vaccinated or not. The vaccine still protects against types a person has cleared: trial efficacy in women seropositive but DNA-negative for a type was high. So the discount lowers absolute HPV risk and P(any), but moves strategy comparisons only by HPV's share of the burden times that factor (§3 of the main notebook). HPV is 15–33% of the insertive-vaginal QALYs and at most about 12% of the MSM QALYs (Table 3.1 of the main notebook), so comparisons move by at most a few percent.
 
 Other pathogens need no discount:
 
@@ -304,7 +304,7 @@ md(r'''
 
 These are what-if strategies added in memory; the dataset files are unchanged. Each inherits its base strategy's era and pool. Adherence is not a variant: every ideal runs at both levels (§1 and §2 of the main notebook, §A3 here). Table A6.3 has the numbers and Figure A6.1 draws them.
 
-- **Lenacapavir in place of oral PrEP** matters most for MSM who would not take pills as prescribed: at realistic adherence it lowers biomedical's QALYs lost to 0.26–0.47 times, because the model has an injection working as well as in its trials, with no daily pill to miss. At perfect adherence the gain is smaller and less sure (0.79–0.93). It has no activity against hepatitis B, so it raises hepatitis B six- to sevenfold at perfect adherence, from a very low level. For heterosexual people and WSW it hardly changes QALYs lost.
+- **Lenacapavir in place of oral PrEP** matters most for MSM who would not take pills as prescribed: at realistic adherence it lowers biomedical's QALYs lost to 0.28–0.47 times, because the model has an injection working as well as in its trials, with no daily pill to miss. At perfect adherence the gain is smaller and less sure (0.80–0.93). It has no activity against hepatitis B, so it raises hepatitis B six- to sevenfold at perfect adherence, from a very low level. For heterosexual people and WSW it hardly changes QALYs lost.
 - **Leaving doxyPEP out** of biomedical multiplies QALYs lost by 1.7–2.0 in most scenarios and 2.7 for insertive MSM.
 - **Leaving PrEP out** of the 2016 MSM ideal multiplies them by 1.3–2.2.
 ''')
@@ -371,12 +371,12 @@ Table A6.4 gives 2026 biomedical under each choice, and Figure A6.2 the headline
 
 **What moves the headline.** For heterosexual people at perfect adherence the 2016 ideal is ahead in the model as used (1.24 for women, 1.23 for men), and in nearly every variant.
 
-- *Encounters.* With twice as many the ratios are 1.10 and 1.16, with half as many 1.38 and 1.30, and with the standard partnerships 1.53 and 1.49.
-- *Condom failure* moves them further: 0.98 and 1.06 at the top of its range, 1.52 and 1.36 at the bottom.
+- *Encounters.* With twice as many the ratios are 1.11 and 1.16, with half as many 1.38 and 1.30, and with the standard partnerships 1.53 and 1.49.
+- *Condom failure* moves them further: 0.98 and 1.07 at the top of its range, 1.52 and 1.36 at the bottom.
 - *Credit for testing* is the one choice that puts biomedical clearly ahead for women (0.68); for men it does not (1.19).
-- *Established partners, herpes counting in full and movement between classes* hardly matter (1.22–1.30 for women, 1.27–1.31 for men).
+- *Established partners, herpes counting in full and movement between classes* hardly matter (1.22–1.31 for women, 1.27–1.31 for men).
 
-For MSM it is who comes with the one-time partners, and the credit given to testing. With nobody seen twice biomedical is more likely ahead (0.76 receptive, 0.57 versatile). With main partners as well the 2016 ideal is more likely ahead for receptive partners (1.14) and the two are level for versatile ones (0.96). With testing-linked QALYs the 2016 ideal, which tests as often, is ahead for both (1.63 and 1.30). Nothing moves sex between women.
+For MSM it is who comes with the one-time partners, and the credit given to testing. With nobody seen twice biomedical does better: level for receptive partners (0.95) and ahead for versatile ones (0.67). With main partners as well the 2016 ideal is more likely ahead for receptive partners (1.16) and the two are level for versatile ones (0.97). With testing-linked QALYs the 2016 ideal, which tests as often, is ahead for both (1.74 and 1.37). Nothing moves sex between women.
 
 **Known-positive partners.** The no-prevention baseline has no sexual-health conversation, so partners who know they have HSV-2 or hepatitis B are in its pool. Table A6.5 shows what they add. HPV partners are never excluded: most people don't know their HPV status, and knowing it rarely changes who people have sex with. Some people avoid partners with visible genital warts (HPV 6 and 11); that is not modelled.
 ''')
@@ -496,7 +496,7 @@ Figure A7.1 and Table A7.1 move from one to the other a step at a time, for the 
 
 **For heterosexual people** the steps are small and the 2016 ideal stays ahead throughout. For women the ratio goes from 1.4 in the simple calculation to 1.2 with the survey's encounters and stays there; for men from 1.4 to 1.3, and to 1.2 once calibrated. What calibration changes most is the level: the chance of any infection except HPV goes from about 3% a year to 15–19%, nearly all of it curable infections.
 
-**For MSM** two steps pull in opposite directions. One encounter per partner favours biomedical (0.60 for receptive partners), because over one encounter there is little HIV and a lot of syphilis. Casual partners, with many encounters each, bring the HIV back (0.89, and 0.98 once calibrated).
+**For MSM** two steps pull in opposite directions. One encounter per partner favours biomedical (0.63 for receptive partners), because over one encounter there is little HIV and a lot of syphilis. Casual partners, with many encounters each, bring the HIV back (0.91, and 1.0 once calibrated).
 
 ''')
 

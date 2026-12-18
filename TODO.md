@@ -1,7 +1,7 @@
 # Things to add in the future
 
 - Perfect vs realistic adherence for doxypep
-- HPV transmission per act from data instead of a guess (decided 17 December 2026). Done for vaginal sex at dataset v0.39 (Claude's note: about 1.6% per act, from couples in one Montreal cohort). Still to do: anal sex, which needs Zou 2015 (doi 10.1016/S1473-3099(14)70994-6) and Zou 2014 (doi 10.1093/infdis/jit626), and oral sex, for which nothing was found.
+- HPV transmission per act from data instead of a guess (decided 17 December 2026). Done for vaginal sex at dataset v0.39 (Claude's note: about 1.6% per act, from couples in one Montreal cohort). Done for anal sex at v0.40 (Claude's note: about 22% per act for the receptive partner and 1.1% for the insertive one, from Zou 2015's per-partner estimates in one Melbourne cohort of young men). Still to do: oral sex, for which nothing was found.
 - Once we have a model that validates against the real-world data, look to whether there are unnecessary parameters and it can be simplified
   - Candidates noted for that pass (Claude's notes, counts as at dataset v0.36; the evidence and table references are in docs/network_model.md, open question 3):
     - MSM: one encounter per one-time partner, and ongoing main and casual partners (14 rows). One more test passes without ongoing partners (52 of 58 against 51).

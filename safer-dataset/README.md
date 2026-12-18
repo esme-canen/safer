@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.39)
+# Safer — STI risk parameter dataset (v0.40)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -14,8 +14,8 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 |---|---|
 | `CHANGELOG.md` | What each dataset version changed, newest first |
 | `EXCLUDED_REFERENCES.md` | References considered for some part of the model and not used, what for and why, above all those that contradict the model. Kept up to date with every version. |
-| `data/parameters.csv` | 471 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 233 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
+| `data/parameters.csv` | 473 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 235 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
 | `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `data/network.yaml` | Network model configuration: systems and sides, which infections each system has (by site, or imported), activity classes, behaviour types, validation cohorts (v0.13; all nine infections since v0.19). Since v0.23 each behaviour names the row giving the share of its tests that include rectal and throat swabs (`swabs`), and a system lists the sites this applies to (`partial_swab_sites`: MSM only); since v0.28 what a new partnership is (`new_partner_encounters`: one encounter for MSM; `by_partner_count`, from NSFG, elsewhere since v0.36) and a system's ongoing partner kinds (`ongoing`); since v0.36 the established partners that heterosexual people and WSW can be given alongside new ones (`overlap`, off by default) and the class whose couples are exclusive (`exclusive_class`); since v0.29 whether people change activity class (`class_turnover`: heterosexual and WSW), since v0.32 the infections a partner can give you only once (`caught_once`: HSV-2, HIV and hepatitis B, heterosexual and WSW), for which exposure can be made the number of distinct partners (the default until v0.35, off since), and for a cohort how its hazard ratios were counted (`hazard_ratio_counts: visits` for PrEPX) and, for `incidence_ratio` targets, the reference group (`ratio_reference`) |
@@ -179,7 +179,7 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 46 |
 | B | Surveillance, large cohort, meta-analysis, good model fit | 90 |
-| C | Weak, old, single-site, derived or extrapolated | 153 |
+| C | Weak, old, single-site, derived or extrapolated | 155 |
 | X | Our conjecture or a scenario choice | 182 |
 
 The `basis` column says how each value was obtained:
@@ -187,7 +187,7 @@ The `basis` column says how each value was obtained:
 | Basis | Meaning | Rows |
 |---|---|---|
 | measured | Taken directly from a source, possibly with a range we set | 107 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 118 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 120 |
 | extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 97 |
 | assumed | No usable source; our judgment (the note says why) | 109 |
 | scenario | Project choices (age at vaccination, HIV disclosure) | 2 |
@@ -199,7 +199,7 @@ The `basis` column says how each value was obtained:
 
 ## Biggest gaps
 
-1. **Per-act transmission for HBV and syphilis, and for HPV outside vaginal sex.** These are essentially guesses. HPV in vaginal sex left this list in v0.39: it is derived (grade C) from how often young couples in one Montreal cohort shared a type, about 1.6% per act (0.3–4.5%) where the guess had been 20%. The values for anal and oral sex are still that value carried over, or a quarter of it. Syphilis is observed only per partnership (about 60%); its per-act value depends on how many encounters the traced partnerships had, which no study recorded. Trichomoniasis left this list in v0.35: it is now derived (grade C) from the share of infected people's ongoing partners who were infected in two studies, but through this model's own steady state and with the same dependence on an assumed number of encounters. HBV per-act values are extrapolated from one fitted model plus reasoning about chronic carriers. Gonorrhea and chlamydia per-act values rest on 1970s partner studies and model fits.
+1. **Per-act transmission for HBV and syphilis, and for HPV in oral sex.** These are essentially guesses. HPV in vaginal sex left this list in v0.39: it is derived (grade C) from how often young couples in one Montreal cohort shared a type, about 1.6% per act (0.3–4.5%) where the guess had been 20%. HPV in anal sex left it in v0.40: about 22% per act for the receptive partner (10–55%) and 1.1% for the insertive one (0.2–3.4%), derived (grade C) from per-partner estimates in one Melbourne cohort of teenage men, which rest on a prevalence among partners borrowed from another study and on this model's encounters per partner. The value for oral sex is still an assumed quarter of the vaginal one. Syphilis is observed only per partnership (about 60%); its per-act value depends on how many encounters the traced partnerships had, which no study recorded. Trichomoniasis left this list in v0.35: it is now derived (grade C) from the share of infected people's ongoing partners who were infected in two studies, but through this model's own steady state and with the same dependence on an assumed number of encounters. HBV per-act values are extrapolated from one fitted model plus reasoning about chronic carriers. Gonorrhea and chlamydia per-act values rest on 1970s partner studies and model fits.
 2. **Encounters per new partnership.** Measured since v0.36 for heterosexual people, from NSFG (see 10 below), and used by the network calculation. The simple calculation still assumes a lognormal with median 3 for every pool; the survey agrees with that median at about five new partners a year and finds a much longer tail. Nothing measures it for WSW.
 3. **QALYs per infection are fixed.** They don't respond to time untreated. HPV and HBV values are derived (grade C), not directly estimated.
 4. **The 1996 partner pool** (no NHANES STI testing before 1999–2001) and **the 2026 partner pool** (no national STI surveys retrieved after 2018).

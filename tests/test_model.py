@@ -503,7 +503,9 @@ def test_regression_against_pre_refactor_fixture(ds):
     derived from two studies of couples: its per-partner risk moves in all 16 heterosexual and WSW cells, by up to 55%
     downward, and untreated days do not move), and at v0.39 (HPV transmission per act, derived from couples in the
     HITCH cohort in place of a guess: per-partner risk of both HPV pathogens falls to 9-17% of its earlier value in all
-    40 cells, and nothing else moves).
+    40 cells, and nothing else moves), and at v0.40 (HPV transmission per act of anal sex, derived from a cohort of
+    young men in place of the vaginal value: per-partner risk of both HPV pathogens moves in all 40 cells, 4.3-6.5 times
+    up for receptive anal sex and to 0.73-0.89 for insertive, and nothing else moves).
     Regenerate it only for a deliberate model or data change, and say so in the commit."""
     import json, pathlib
     fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.25.json"))
