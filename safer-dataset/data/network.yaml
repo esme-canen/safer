@@ -291,3 +291,21 @@ cohorts:
     behaviour: quarterly
     testing_interval_days: 91
     fair_test: true
+  # Second batch (v0.42): two candidates supplied after the first twelve rows were reported; same frozen model.
+  involvement:
+    label: "InvolveMENt, Atlanta 2010–14: HIV-negative black and white MSM, not on PrEP, tested at study visits 3 to 6 months apart"
+    system: msm
+    side: men
+    era: "2016"
+    behaviour: annual
+    testing_interval_days: 146     # visits at 3, 6, 12, 18 and 24 months (Sullivan 2015)
+    fair_test: true
+  recall_study:
+    label: "Chlamydia Recall Study, England 2002–05: women aged 16–24 from clinics, chlamydia by new partners in six months"
+    system: het
+    side: women
+    era: "2006"
+    behaviour: unscreened
+    testing_interval_days: 182
+    ratio_reference: [0, 0]
+    fair_test: true

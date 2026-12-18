@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.41).
+"""Build the Safer STI risk parameter dataset (v0.42).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -1832,10 +1832,56 @@ for k, site, n, missing in [("chlamydia", "rectal", 24, 13), ("chlamydia", "uret
       notes=FAIR + f"{n} of {367 - missing} diagnosed at PrEP initiation (Table 1). Used to calibrate the model for this cohort, not as a test. Interval: exact binomial, computed here.")
 
 
+# ---- Two more studies for the fair test, supplied after the first twelve rows were reported (v0.42). How each is compared was
+# written into docs/fair_test.md before these rows were run.
+FAIR2 = "Fair test (docs/fair_test.md), second batch, entered before its comparison. "
+
+
+def rate_ratio_interval(k1, py1, k0, py0):
+    """A rate ratio k1/py1 over k0/py0 with its exact 95% interval: given the total, the events in the first group are binomial."""
+    low, high = (x / 100 for x in binomial_interval(k1, k1 + k0))
+    return tuple(round(x, 2) for x in (k1 / py1 / (k0 / py0), low / (1 - low) * py0 / py1, high / (1 - high) * py0 / py1))
+
+
+# InvolveMENt, Atlanta 2010-14 (Kelley 2015, Table 1: cases / person-years for black and for white men). The model has no race, so
+# the two are pooled. Outcomes with fewer than 30 infections are not entered (urethral gonorrhea 9, syphilis 22).
+_K, _S = "kelley2015_involvement", "sullivan2015_involvement"
+for k, site, (cb, pb), (cw, pw) in [("hiv", "any", (24, 369.2), (8, 473.9)), ("chlamydia", "urethral", (17, 361.0), (14, 466.0)),
+                                    ("chlamydia", "rectal", (34, 313.7), (22, 402.3)), ("gonorrhea", "rectal", (30, 319.3), (15, 407.3))]:
+    cases, py = cb + cw, round(pb + pw, 1)
+    T("involvement", "incidence_per_100py", k, site, round(100 * cases / py, 2), *poisson_interval(cases, py), source=_K,
+      notes=FAIR2 + f"DERIVED by pooling: {cb} cases in {pb} person-years among black men and {cw} in {pw} among white men (Table 1). "
+            "Half the cohort is black by design, and their rates are higher. Interval: exact Poisson, computed here.")
+for band in [(1, 4), (4, 6), (6, 10), (10, "")]:
+    T("involvement", "cohort_share", "", "", 25.0, band=band, recall=12, source=_S,
+      notes=FAIR2 + "Quartile bands built from the reported median 6 (quartiles 4 and 10) male sex partners in the previous 12 months at baseline, 558 men (Table 1).")
+for k, site, n, d in [("chlamydia", "urethral", 16, 561), ("chlamydia", "rectal", 19, 210), ("gonorrhea", "urethral", 6, 561), ("gonorrhea", "rectal", 11, 210)]:
+    T("involvement", "enrolment_prevalence_pct", k, site, round(100 * n / d, 2), *binomial_interval(n, d), source=_S,
+      notes=FAIR2 + f"{n} of {d} men positive at the baseline visit (Table 1). Context, not a test. Interval: exact binomial, computed here.")
+
+# The Chlamydia Recall Study, England 2002-05 (Scott LaMontagne 2007, Table 3: women (infections) and rate per 100 person-years by
+# new male partners per six months, in each of three settings). Settings are pooled; person-years = infections / rate. The clinic
+# group with more than 3 new partners has 5 women, no infection and no rate: its person-years are the other settings' per woman.
+_L = "lamontagne2007_recall"
+_RECALL = {"none": [(4, 2.6), (3, 1.7), (4, 3.1)], "1-3": [(4, 8.1), (9, 9.1), (14, 14.5)], "more than 3": [(1, 58.5), (4, 134.0)]}
+_recall_py = {b: sum(100 * n / r for n, r in rows) for b, rows in _RECALL.items()}
+_recall_py["more than 3"] += 5 * _recall_py["more than 3"] / (3 + 5)        # 3 and 5 women in the two settings with a rate
+_recall_n = {b: sum(n for n, _ in rows) for b, rows in _RECALL.items()}
+for b, band in [("1-3", (1, 3)), ("more than 3", (4, ""))]:
+    T("recall_study", "incidence_ratio", "chlamydia", "genital", *rate_ratio_interval(_recall_n[b], _recall_py[b], _recall_n["none"], _recall_py["none"]),
+      band=band, recall=6, sex="f", source=_L,
+      notes=FAIR2 + f"DERIVED: rate ratio for new chlamydia, {b} new male partners per six months vs none, pooled over general practice, family planning "
+            f"and genitourinary medicine clinics: {_recall_n[b]} infections in about {_recall_py[b]:.0f} person-years vs {_recall_n['none']} in about "
+            f"{_recall_py['none']:.0f} (Table 3; person-years = infections / reported rate). Interval: exact, computed here. Women aged 16-24, negative at baseline.")
+
+
 SOURCES = [
     ("fenton2001_natsal2", "Fenton KA, et al. Sexual behaviour in Britain: reported sexually transmitted infections and prevalent genital Chlamydia trachomatis infection. Lancet 2001;358:1851-54.", "https://doi.org/10.1016/S0140-6736(01)06886-6"),
     ("hariri2011_hpv_nhanes", "Hariri S, Unger ER, Sternberg M, Dunne EF, Swan D, Patel S, Markowitz LE. Prevalence of genital human papillomavirus among females in the United States, the National Health and Nutrition Examination Survey, 2003-2006. J Infect Dis 2011;204:566-73.", "https://doi.org/10.1093/infdis/jir341"),
     ("gargano2017_hpv_men", "Gargano JW, Unger ER, Liu G, Steinau M, Meites E, Dunne E, Markowitz LE. Prevalence of genital human papillomavirus in males, United States, 2013-2014. J Infect Dis 2017;215:1070-79.", "https://doi.org/10.1093/infdis/jix057"),
+    ("kelley2015_involvement", "Kelley CF, Vaughan AS, Luisi N, et al. The effect of high rates of bacterial sexually transmitted infections on HIV incidence in a cohort of black and white men who have sex with men in Atlanta, Georgia. AIDS Res Hum Retroviruses 2015;31:587-92.", "https://doi.org/10.1089/AID.2015.0013"),
+    ("sullivan2015_involvement", "Sullivan PS, Rosenberg ES, Sanchez TH, et al. Explaining racial disparities in HIV incidence in black and white men who have sex with men in Atlanta, GA: a prospective observational cohort study. Ann Epidemiol 2015;25:445-54.", "https://doi.org/10.1016/j.annepidem.2015.03.006"),
+    ("lamontagne2007_recall", "Scott LaMontagne D, Baster K, Emmett L, et al. Incidence and reinfection rates of genital chlamydial infection among women aged 16-24 years attending general practice, family planning and genitourinary medicine clinics in England: a prospective cohort study by the Chlamydia Recall Study Advisory Group. Sex Transm Infect 2007;83:292-303.", "https://doi.org/10.1136/sti.2006.022053"),
     ("hoornenborg2019_amprep", "Hoornenborg E, Coyer L, Achterbergh RCA, et al. Sexual behaviour and incidence of HIV and sexually transmitted infections among men who have sex with men using daily and event-driven pre-exposure prophylaxis in AMPrEP: 2 year results from a demonstration study. Lancet HIV 2019;6:e447-55.", "https://doi.org/10.1016/S2352-3018(19)30136-5"),
     ("vandenelshout2024_amprep", "van den Elshout MAM, et al. Sexual behaviour and incidence of sexually transmitted infections among men who have sex with men (MSM) using daily and event-driven pre-exposure prophylaxis (PrEP): four-year follow-up of the Amsterdam PrEP (AMPrEP) demonstration project cohort. PLoS Med 2024;21:e1004328.", "https://doi.org/10.1371/journal.pmed.1004328"),
     ("giuliano2011_him", "Giuliano AR, Lee JH, Fulp W, et al. Incidence and clearance of genital human papillomavirus infection in men (HIM): a cohort study. Lancet 2011;377:932-40.", "https://pubmed.ncbi.nlm.nih.gov/21367446/"),

@@ -69,6 +69,29 @@ What follows from it is in [network_model.md](network_model.md) (limitations and
 
 Still to run against the same frozen model if copies are obtained: Hechter 2022, Kelley 2015 and Scott LaMontagne 2007.
 
+## Two more studies: settled before their comparison
+
+Written on 18 December 2026, after the twelve rows above were reported and before the model's value for any row below had been computed. Two of the three candidates that could not be obtained earlier were supplied (Kelley 2015, Scott LaMontagne 2007); Hechter 2022 is still missing. Both were read against the criteria, and both meet them. The model is the same frozen one.
+
+**InvolveMENt, Atlanta 2010–14** (Kelley 2015; partner counts, visit schedule and baseline infections from Sullivan 2015, the same cohort's HIV paper): 562 HIV-negative black and white MSM recruited at venues, followed for up to two years, 843 person-years.
+
+- A level in a United States population within five years of 2016, so the model's own calibration applies and the rows are scored against it.
+- Rows, by the size rule: HIV (32 infections), urethral chlamydia (31), rectal chlamydia (56), rectal gonorrhea (45). Left out: urethral gonorrhea (9) and syphilis (22).
+- Black and white men are pooled, cases and person-years summed, because the model has no race. Half the cohort is Black by design and HIV incidence among them was nearly four times that of the white men (6.5 against 1.7 per 100 person-years), so the pooled HIV rate is above what a representative sample would give. Race-stratified sampling is not among the selections the criteria exclude, so the row counts.
+- In the model: men not on PrEP who test once a year when left to themselves (`annual`, as for EXPLORE and Health in Men), tested by the study every 146 days (visits at 3, 6, 12, 18 and 24 months). Partner counts as four bands bounded by the quartiles of male partners in the past 12 months (median 6, quartiles 4 and 10).
+- Infections found at the baseline visit are entered as context, as PrEPX's are.
+- The model's record on similar data: HIV among MSM is about half of EXPLORE's. A low HIV row here would be no surprise.
+
+**The Chlamydia Recall Study, England 2002–05** (Scott LaMontagne 2007): women aged 16–24 from general practice, family planning and genitourinary medicine clinics, negative at the start, urine tested every six months; 43 new infections among those with a partner history.
+
+- A gradient: incidence by new male partners per six months (none, 1–3, more than 3). The ratios to women with none are the test, two rows. No level is entered: it is not a United States population.
+- **This needs a ruling, made here before the comparison.** "Settled while reading the papers" says bands by new partners are not entered because "the model's classes have no direct counterpart". That was written about surveys that offer several counts, and for this design the reason does not hold: two cohorts already in the model (Walker 2012, Aghaizu 2014) are compared by new partners over a few months, each band as the mix of activity classes that would report that count. The cohort was on the candidate list for that reason. So it counts, compared the same way. Leaving it out would also be the choice that flatters the model, whose ratios for those two cohorts are 0.53–1.0 of observed. The tally is given both with and without it.
+- The three settings are pooled: events summed, and person-years taken as events ÷ the reported rate. The clinic group with more than 3 new partners had 5 women, no infections and no rate; its person-years are taken as the other two settings' per woman (0.59 each). The band has 5 infections in about 8 person-years, so its interval is very wide.
+- In the model: the 2006 population, women who do not otherwise test, tested every 182 days, as for Walker 2012.
+- The model's record on similar data: low but inside a factor of two on the two earlier cohorts. Low ratios here would be no surprise.
+
+That is six more tests: four rates in InvolveMENt and two ratios in the Recall Study.
+
 ## Screening
 
 Every candidate in the table below that could be obtained was read against the criteria on 18 December 2026.
