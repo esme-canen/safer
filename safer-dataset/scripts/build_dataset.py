@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.40).
+"""Build the Safer STI risk parameter dataset (v0.41).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -42,7 +42,7 @@ import math
 import pathlib
 
 import numpy as np
-from scipy.stats import chi2
+from scipy.stats import beta, chi2
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -1753,8 +1753,91 @@ for sex, vals in [("f", [((0, 1), 12.1, 10.6, 13.7), ((2, 2), 26.1, 20.3, 32.9),
                 "type list differs slightly from the model's (no types 6 and 11), and urine detects less than a genital swab in men. "
                 "Compare the gradient across partner bands, not the level.")
 
+# ---- The fair test (docs/fair_test.md): cohorts and surveys the network model had not seen (v0.41). Every figure below was
+# entered from the papers on 18 December 2026, before the model's value for any of them was computed, and the model
+# (dataset v0.40, git tag fair-test-frozen) does not change in response to them. The cohorts carry `fair_test: true` in
+# network.yaml, which keeps them out of the standing tally; the network appendix reports them on their own (section A8).
+FAIR = "Fair test (docs/fair_test.md), entered before any comparison. "
+
+
+def binomial_interval(k, n):
+    """Exact (Clopper-Pearson) 95% interval of a share, in %."""
+    return (round(100 * (beta.ppf(0.025, k, n - k + 1) if k else 0.0), 2), round(100 * beta.ppf(0.975, k + 1, n - k), 2))
+
+
+def combined(parts):
+    """A survey's bands merged into one: [(n, value, low, high), ...] -> (value, low, high), weighted by sample size, with the
+    variance from each band's reported 95% interval. Used for the people with no partner and with one partner in the past
+    year, whom the model has in one activity class."""
+    n = sum(x[0] for x in parts)
+    v = sum(x[0] * x[1] for x in parts) / n
+    se = math.sqrt(sum((x[0] / n * (x[3] - x[2]) / 3.92) ** 2 for x in parts))
+    return round(v, 1), round(v - 1.96 * se, 1), round(v + 1.96 * se, 1)
+
+
+# Natsal-2 (Britain, 1999-2001; urine LCR, ages 18-44), Fenton 2001, Tables 2 and 3: C trachomatis by number of sexual partners in
+# the past year. Unweighted bases 1034 / 291 / 95 men and 1671 / 265 / 56 women; 2.2% of 1,474 men and 1.5% of 2,055 women overall.
+_S = "fenton2001_natsal2"
+for sex, vals in [("m", [((0, 1), 1.1, 0.6, 2.1), ((2, 4), 4.3, 2.2, 8.1), ((5, ""), 8.7, 3.4, 20.6)]),
+                  ("f", [((0, 1), 0.9, 0.6, 1.5), ((2, 4), 4.4, 2.6, 7.5), ((5, ""), 4.7, 1.7, 12.3)])]:
+    for band, v, lo, hi in vals:
+        T("natsal2", "prevalence_pct", "chlamydia", "genital", v, lo, hi, band=band, recall=12, sex=sex, source=_S,
+          notes=FAIR + "By number of sexual partners in the past year (Tables 2 and 3). Britain, not the US, so the level is context; "
+                       "the ratios between bands are the test.")
+
+# NHANES 2003-06, women (Hariri 2011, Table 1): high-risk HPV (23 types, Linear Array on self-collected cervicovaginal swabs) by
+# sex partners in the past 12 months, ages 18-59. Bands 0 and 1 are merged (see `combined`).
+_S = "hariri2011_hpv_nhanes"
+_HARIRI = [((0, 1), *combined([(308, 24.0, 18.6, 30.4), (2007, 27.1, 24.4, 30.1)])), ((2, 2), 49.4, 41.9, 56.9), ((3, ""), 54.1, 47.2, 60.8)]
+for band, v, lo, hi in _HARIRI:
+    T("nhanes_2003_2006", "prevalence_pct", "hpv9v;hpv_other", "genital", v, lo, hi, band=band, recall=12, sex="f", source=_S,
+      notes=FAIR + "High-risk HPV by sex partners in the past 12 months (Table 1; n = 308 with none, 2,007 with one, 240 with two, 224 "
+                   "with three or more)." + (" Merged here from the bands 0 (24.0%, 18.6-30.4) and 1 (27.1%, 24.4-30.1), weighted by sample size." if band == (0, 1) else "")
+                   + " The survey counts 23 types as high-risk and the model's two groups hold 16, so the level is context; the ratios between bands are the test.")
+
+# NHANES 2013-14, men (Gargano 2017, Table 1): high-risk HPV (14 types) on penile swabs by sex partners in the past 12 months, ages 14-59.
+_S = "gargano2017_hpv_men"
+for band, v, lo, hi in [((0, 1), *combined([(445, 9.6, 6.5, 14.1), (1057, 21.3, 18.6, 24.3)])), ((2, ""), 39.8, 34.8, 44.9)]:
+    T("nhanes_2013_2014", "prevalence_pct", "hpv9v;hpv_other", "genital", v, lo, hi, band=band, recall=12, sex="m", source=_S,
+      notes=FAIR + "High-risk HPV on penile swabs by sex partners in the past 12 months (Table 1; n = 445 with none, 1,057 with one, 402 "
+                   "with two or more)." + (" Merged here from the bands 0 (9.6%, 6.5-14.1) and 1 (21.3%, 18.6-24.3), weighted by sample size." if band == (0, 1) else "")
+                   + " The survey's 14 high-risk types are the model's two groups without types 6 and 11, so the level is context; the ratio between bands is the test.")
+
+# AMPrEP (Amsterdam, 2015-18): 367 people starting PrEP (365 MSM, 2 transgender women), tested every 3 months at three sites;
+# 681.7 person-years in the first two years (Hoornenborg 2019). The paper states four rates in its text; the others are its
+# Table 2's positive tests over the person-years. Pharyngeal chlamydia (29 positive tests) is below the test's 30 and is not entered.
+AMPREP_PY = 681.7
+_S, _E = "hoornenborg2019_amprep", "vandenelshout2024_amprep"
+_AMPREP = [("chlamydia", "rectal", 33.1, None), ("chlamydia", "urethral", None, 75),
+           ("gonorrhea", "rectal", 34.1, None), ("gonorrhea", "urethral", None, 64), ("gonorrhea", "pharyngeal", 24.9, None)]
+for cohort, extra in (("amprep", []), ("amprep_us", [("syphilis", "any", 12.2, None)])):
+    for k, site, rate, tests in _AMPREP + extra:
+        cases = tests if rate is None else rate * AMPREP_PY / 100
+        v = round(100 * cases / AMPREP_PY, 1)
+        T(cohort, "incidence_per_100py", k, site, v, *poisson_interval(cases, AMPREP_PY), source=_S,
+          notes=FAIR + ("Diagnoses per 100 person-years in the first two years, as the paper's text gives it. " if tests is None else
+                        f"DERIVED: {tests} positive tests (Table 2) in {AMPREP_PY} person-years; positive tests run a few percent above infections. ")
+                + f"Interval DERIVED: exact Poisson for about {cases:.0f} events, too narrow where people were infected more than once."
+                + (" Compared with a population calibrated to US surveys: shown, not scored." if cohort == "amprep_us" else ""))
+    for band in [(1, 6), (6, 12), (12, 25), (25, "")]:
+        T(cohort, "cohort_share", "", "", 25.0, band=band, recall=3, source=_E,
+          notes=FAIR + "Quartile bands built from the reported median 12 (IQR 6-25) anal sex partners in the past 3 months at enrolment (Table 1).")
+# AMPrEP at enrolment (van den Elshout 2024, Table 1). The fair test's rules, written before the papers were read, have a cohort
+# outside the US calibrated to its own prevalence at enrolment, as Health in Men is. People starting PrEP carry more than their
+# community does, so this should put the model too high (docs/fair_test.md says so before the comparison); `amprep_us` is the
+# same cohort against US calibration.
+for k, site, n, missing in [("chlamydia", "rectal", 24, 13), ("chlamydia", "urethral", 14, 11), ("chlamydia", "pharyngeal", 8, 13),
+                            ("gonorrhea", "rectal", 24, 12), ("gonorrhea", "urethral", 3, 11), ("gonorrhea", "pharyngeal", 18, 12)]:
+    T("amprep", "local_prevalence_pct", k, site, round(100 * n / (367 - missing), 2), *binomial_interval(n, 367 - missing), source=_E,
+      notes=FAIR + f"{n} of {367 - missing} diagnosed at PrEP initiation (Table 1). Used to calibrate the model for this cohort, not as a test. Interval: exact binomial, computed here.")
+
 
 SOURCES = [
+    ("fenton2001_natsal2", "Fenton KA, et al. Sexual behaviour in Britain: reported sexually transmitted infections and prevalent genital Chlamydia trachomatis infection. Lancet 2001;358:1851-54.", "https://doi.org/10.1016/S0140-6736(01)06886-6"),
+    ("hariri2011_hpv_nhanes", "Hariri S, Unger ER, Sternberg M, Dunne EF, Swan D, Patel S, Markowitz LE. Prevalence of genital human papillomavirus among females in the United States, the National Health and Nutrition Examination Survey, 2003-2006. J Infect Dis 2011;204:566-73.", "https://doi.org/10.1093/infdis/jir341"),
+    ("gargano2017_hpv_men", "Gargano JW, Unger ER, Liu G, Steinau M, Meites E, Dunne E, Markowitz LE. Prevalence of genital human papillomavirus in males, United States, 2013-2014. J Infect Dis 2017;215:1070-79.", "https://doi.org/10.1093/infdis/jix057"),
+    ("hoornenborg2019_amprep", "Hoornenborg E, Coyer L, Achterbergh RCA, et al. Sexual behaviour and incidence of HIV and sexually transmitted infections among men who have sex with men using daily and event-driven pre-exposure prophylaxis in AMPrEP: 2 year results from a demonstration study. Lancet HIV 2019;6:e447-55.", "https://doi.org/10.1016/S2352-3018(19)30136-5"),
+    ("vandenelshout2024_amprep", "van den Elshout MAM, et al. Sexual behaviour and incidence of sexually transmitted infections among men who have sex with men (MSM) using daily and event-driven pre-exposure prophylaxis (PrEP): four-year follow-up of the Amsterdam PrEP (AMPrEP) demonstration project cohort. PLoS Med 2024;21:e1004328.", "https://doi.org/10.1371/journal.pmed.1004328"),
     ("giuliano2011_him", "Giuliano AR, Lee JH, Fulp W, et al. Incidence and clearance of genital human papillomavirus infection in men (HIM): a cohort study. Lancet 2011;377:932-40.", "https://pubmed.ncbi.nlm.nih.gov/21367446/"),
     ("cdc_std_2018", "CDC. Sexually Transmitted Disease Surveillance 2018. Atlanta: US Department of Health and Human Services; 2019 (35,063 primary and secondary syphilis cases: 30,034 men, 4,995 women).", "https://stacks.cdc.gov/view/cdc/79370"),
     ("spicknall2021_syph", "Spicknall IH, Kreisel KM, Weinstock HS. Estimates of the prevalence and incidence of syphilis in the United States, 2018. Sex Transm Dis 2021;48:247-52.", "https://doi.org/10.1097/OLQ.0000000000001364"),

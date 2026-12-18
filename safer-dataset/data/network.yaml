@@ -255,3 +255,39 @@ cohorts:
     behaviour: annual
     testing_interval_days: 182
     ratio_reference: {hiv: [0, 1], hsv2: [0, 5]}
+  # ---- The fair test (docs/fair_test.md, v0.41): cohorts and surveys the model had not seen, entered from the papers before any
+  # comparison. `fair_test: true` keeps them out of the standing tally and the comparisons of model versions; the network
+  # appendix reports them on their own. The model they are run against is dataset v0.40 (git tag fair-test-frozen).
+  natsal2:
+    label: "Natsal-2, Britain 1999–2001, ages 18–44: chlamydia prevalence by partners in the past year"
+    system: het
+    era: "2006"
+    fair_test: true
+  nhanes_2003_2006:
+    label: "NHANES 2003–06, US women aged 18–59: high-risk HPV by partners in the past year"
+    system: het
+    era: "2006"
+    fair_test: true
+  nhanes_2013_2014:
+    label: "NHANES 2013–14, US men aged 14–59: high-risk HPV by partners in the past year"
+    system: het
+    era: "2016"
+    fair_test: true
+  # AMPrEP twice: calibrated to its own prevalence at enrolment (what the test's rules ask for, and what is scored), and against
+  # the population calibrated to US surveys (shown, not scored), which is how PrEPX is compared.
+  amprep:
+    label: "AMPrEP, Amsterdam 2015–18: MSM starting PrEP, tested quarterly; model calibrated to prevalence at enrolment"
+    system: msm
+    side: men
+    era: "2016"
+    behaviour: quarterly
+    testing_interval_days: 91
+    fair_test: true
+  amprep_us:
+    label: "AMPrEP, Amsterdam 2015–18, against US calibration: the same diagnoses, model calibrated to US surveys"
+    system: msm
+    side: men
+    era: "2016"
+    behaviour: quarterly
+    testing_interval_days: 91
+    fair_test: true

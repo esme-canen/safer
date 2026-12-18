@@ -1,4 +1,9 @@
 source_id,doi,pmid,pmcid,fulltext_url,fulltext_kind,status,checked,note,alt_urls
+fenton2001_natsal2,10.1016/s0140-6736(01)06886-6,11741624,,,,manual,2026-12-18,PDF added by hand (library copy),
+hariri2011_hpv_nhanes,10.1093/infdis/jir341,21791659,,,,manual,2026-12-18,PDF added by hand (library copy),
+gargano2017_hpv_men,10.1093/infdis/jix057,28170037,,,,manual,2026-12-18,PDF added by hand (library copy),
+hoornenborg2019_amprep,10.1016/s2352-3018(19)30136-5,31178284,,,,manual,2026-12-18,PDF added by hand (library copy),
+vandenelshout2024_amprep,10.1371/journal.pmed.1004328,38718068,PMC11111007,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=11111007&tool=safer-dataset,xml,open,2026-12-18,,
 giuliano2011_him,10.1016/s0140-6736(10)62342-2,21367446,PMC3231998,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=3231998&tool=safer-dataset,xml,open,2026-12-11,,
 cdc_std_2018,,,,https://stacks.cdc.gov/view/cdc/79370,,web,2026-12-12,,
 spicknall2021_syph,10.1097/olq.0000000000001364,33492091,,,,none,2026-12-11,no open copy found: add one to the cache by hand,
