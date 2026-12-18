@@ -1,6 +1,6 @@
 # A test of the network model on cohorts it has not seen
 
-Written on 17 December 2026, before any of the cohorts below was compared with the model. The project's owner asked for the test; the rules are Claude's and have not been reviewed.
+Written on 17 December 2026, before any of the cohorts below was compared with the model. The project's owner asked for the test; the rules are Claude's and have not been reviewed. Extended on 18 December 2026, after the candidate papers were read and still before any comparison: the frozen version, the section "Settled while reading the papers" and the screening results.
 
 ## Why
 
@@ -8,7 +8,7 @@ Nearly every correction to the network model's inputs since dataset v0.22 was ch
 
 ## Rules
 
-1. **The model is frozen.** Predictions come from dataset v0.39 and the code at the git tag `fair-test-frozen`. Nothing in the inputs or the structure changes in response to a result until the whole test has been reported. A change made afterwards is marked as made after this test.
+1. **The model is frozen.** Predictions come from dataset v0.40 and the code at the git tag `fair-test-frozen`. (This document first said v0.39. The owner had asked for HPV's transmission per act to come from data first; the vaginal value was done in v0.39 and the anal one in v0.40, both before the tag and before any cohort here was compared.) Nothing in the inputs or the structure changes in response to a result until the whole test has been reported. A change made afterwards is marked as made after this test.
 2. **Cohorts are chosen by design, not by result.** A cohort is included if it meets every criterion below, whatever it found. Abstracts state results, so whoever screens them has seen some; the criteria are about design only and are fixed here.
 3. **Every row is kept.** Each included cohort's rows are entered in `validation_targets.csv` with a note saying they belong to this test, and each is reported, pass or fail. A cohort found unusable after it was read (the paper lacks the numbers) goes in `EXCLUDED_REFERENCES.md` with the reason.
 4. **Scoring is the existing one.** A row passes if the model's median is within a factor of two of the observed value; the count of rows whose intervals overlap is given beside it. Results are reported by cohort and by population, next to the same figures for the cohorts already in the model.
@@ -27,6 +27,47 @@ A cohort or survey counts if all of these hold.
 - **Enough in the paper.** Rates, or counts with person-time, by band; or prevalence by band with denominators or intervals.
 
 What a row is for follows the existing rules (the network notebook's Table 5.1): ratios between partner bands and incidence under a stated schedule are tests; a prevalence level from another country or period is context, and only its ratios are tests.
+
+## Settled while reading the papers
+
+Written on 18 December 2026. The papers' own figures had been read by then; no model value for any row below had been computed.
+
+- **Which model decade a cohort is compared with.** The nearest of the decades validation already uses: 2006 for data collected up to 2010, 2016 for 2011–2020, 2026 after that. The model's 1996 populations were built for the strategy notebook's comparison of decades and have never been set against data, so a survey from 1999–2001 goes to 2006, as EXPLORE (1999–2003) already does.
+- **The lowest partner band.** The model's lowest activity class is people with no partner or one in the past year. Where a survey reports those two groups separately they are combined, weighted by sample size, with the interval from the two reported intervals.
+- **Which partner bands.** The number of sex partners in the past year, as for the surveys already in the model. Bands by new partners, by concurrent partners or by partners without a condom are not entered: the model's classes have no direct counterpart.
+- **HPV.** The surveys' "high-risk HPV" is compared with either of the model's two HPV groups at the genital site, as for Natsal-3. The type lists differ (the 2003–06 survey counts 23 types as high-risk, the 2013–14 one 14, the model 16 of which two are low-risk), so levels are context and the ratios between bands are the test.
+- **A cohort calibrated to its own prevalence.** The rule above says a cohort outside the United States counts if it reports prevalence at enrolment, "so that the model can be calibrated to that as it is for Health in Men". For a cohort of people starting PrEP that is a worse design than it looked when the rule was written: the men who enrol are the most active, so their prevalence is above their community's, and calibrating the whole population to it should make the model too high. PrEPX, the same kind of cohort, is compared with a population calibrated to United States surveys, and its enrolment prevalence is shown as context. The rule stands as written and decides what is scored. The comparison under United States calibration is shown beside it, unscored, so the reader can see how much the choice matters.
+- **Partner counts in a cohort that reports only a median and quartiles**: four bands of a quarter each, bounded by the quartiles, as for ExGen and the DoxyPEP trial.
+- **Intervals.** Where a paper gives a rate without an interval, the exact Poisson interval for the number of positive tests is used, as for Health in Men's bands. Repeat infections in the same person make it too narrow.
+- **The model's record on similar data is known**, and that cannot be undone. On Natsal-3 its HPV ratios among women are 0.63–0.86 of observed and among men 1.4–1.7 times; Natsal-3's and NHANES's chlamydia ratios were fitted. So HPV ratios that are low for women and high for men in the surveys below would be no surprise, and Natsal-2's chlamydia is the least independent of the new tests.
+
+## Screening
+
+Every candidate in the table below that could be obtained was read against the criteria on 18 December 2026.
+
+**Included** (12 test rows):
+
+| Cohort or survey | Compared with | Rows that are tests | Other rows |
+|---|---|---|---|
+| Natsal-2, Britain 1999–2001, ages 18–44 (Fenton 2001): chlamydia in urine by partners in the past year, about 31 infections in men and 31 in women | heterosexual, 2006 | 4: bands 2–4 and 5+ against 0–1, each sex | 6 levels (another country: context) |
+| NHANES 2003–06, women aged 18–59 (Hariri 2011): high-risk HPV by partners in the past 12 months | heterosexual, 2006 | 2: bands 2 and 3+ against 0–1 | 3 levels (context) |
+| NHANES 2013–14, men aged 14–59 (Gargano 2017): high-risk HPV on penile swabs by partners in the past 12 months | heterosexual, 2016 | 1: 2+ against 0–1 | 2 levels (context) |
+| AMPrEP, Amsterdam 2015–18 (Hoornenborg 2019; van den Elshout 2024): 367 people starting PrEP, tested every three months at three sites, 682 person-years | MSM, 2016, quarterly testing, calibrated to prevalence at enrolment | 5: diagnoses per 100 person-years of anal, urogenital chlamydia and anal, urogenital, pharyngeal gonorrhea | 6 enrolment prevalences (calibrated to); the same 5 rates and syphilis under United States calibration (unscored) |
+
+Left out of AMPrEP's test rows, for reasons of design: pharyngeal chlamydia (29 positive tests, under the 30 the size rule asks for) and syphilis (the model sets syphilis from diagnoses a year, not from a prevalence, so it cannot be calibrated to the five cases found at enrolment; shown under United States calibration only).
+
+**Do not meet the criteria** (each has an entry in `EXCLUDED_REFERENCES.md`):
+
+- Add Health wave III (Miller 2004, Miller 2005) and NHANES 1999–2008 chlamydia (Datta 2012): prevalence with no bands by number of partners.
+- NHANES 2003–04 HPV (Dunne 2007): the same participants as part of Hariri 2011, and any-type HPV only.
+- HPTN 061 (Koblin 2013): 28 HIV infections.
+- AMPrEP trajectories (Jongen 2023): groups by STI trajectory, no partner bands; the cohort is included through the two papers above.
+- Engage (Lambert 2026): the outcome mixes laboratory and self-reported diagnoses, and only adjusted ratios are given.
+- SPANC (Wong 2022): bands are receptive anal partners with and without condoms, not partners.
+- EPIC-NSW (McManus 2020): test positivity per quarter, with no person-time rates and no prevalence at enrolment by site.
+- US PrEP Demonstration Project (Liu 2016) and the Seattle PrEP clinic (Montaño 2019): shares of participants diagnosed, with no person-time rates by site.
+
+**Not yet read**, because no copy could be obtained: Kaiser Permanente Southern California (Hechter 2022), InvolveMENt (Kelley 2015) and the English cohort of young women (Scott LaMontagne 2007). If obtained they are judged by the same criteria and run against the same frozen model.
 
 ## How cohorts are found
 
