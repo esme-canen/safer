@@ -56,6 +56,8 @@ grant2014_iprex_ole,10.1016/s1473-3099(14)70847-3,25065857,PMC6107918,https://eu
 uspstf2020_hbv,10.1001/jama.2020.22980,33320230,,https://jamanetwork.com/journals/jama/articlepdf/2774056/jama_krist_2020_us_200022_1607124635.71626.pdf,pdf,manual,2026-12-11,HTML saved by hand from jamanetwork.com (MHTML converted),
 sena2007,10.1086/511144,17143809,,,,manual,2026-12-11,PDF added by hand (library copy),
 burchell2006,10.1016/j.vaccine.2006.05.031,16950018,,,,manual,2026-12-11,PDF added by hand (library copy),
+burchell2010_hpv_couples,10.1097/ede.0b013e3181c1e70b,19907332,PMC8313299,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=8313299&tool=safer-dataset,xml,open,2026-12-17,,
+malagon2021_hpv,10.1097/ede.0000000000001324,33625158,PMC8012224,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=8012224&tool=safer-dataset,xml,open,2026-12-17,,
 burchell2011,10.1093/infdis/jir644,21984739,PMC3203235,https://pmc.ncbi.nlm.nih.gov/articles/PMC3203235/,html,manual,2026-12-10,"full text saved from the PMC website, which usually blocks scripts; resolve leaves manual rows alone",
 chesson2014_hpv,10.1097/olq.0000000000000193,25299412,PMC6745688,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=6745688&tool=safer-dataset,xml,open,2026-12-10,,
 datta2007,10.7326/0003-4819-147-2-200707170-00007,17638719,,,,manual,2026-12-11,PDF added by hand (library copy),

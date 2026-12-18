@@ -104,8 +104,9 @@ def test_matches_reference_model(ds):
         rel = shown[f"{col}_median"] / shown[f"p_{k}_median"] - 1
         # two HSV-2 refinements the reference model lacks (assay correction, less infectious unaware partners) stay on here
         assert rel.between(-0.25, 0).all() if k == "hsv2" else rel.abs().max() < 0.05, k
-    # the totals carry the HSV-2 difference, more so where condoms and doxyPEP remove most of the rest
-    for col, tol in (("p_any_median", 0.05), ("p_any_ex_hpv_median", 0.10), ("qaly_median", 0.10)):
+    # the totals carry the HSV-2 difference, more so where condoms and doxyPEP remove most of the rest. The QALY tolerance
+    # was 0.10 until v0.39, when HPV transmission per act fell and HSV-2 became a larger share of QALYs (largest gap 0.107).
+    for col, tol in (("p_any_median", 0.05), ("p_any_ex_hpv_median", 0.10), ("qaly_median", 0.12)):
         assert (m[col] / m[col + "_ref"] - 1).abs().max() < tol, col
 
 
@@ -500,7 +501,9 @@ def test_regression_against_pre_refactor_fixture(ds):
     there by a little, because condoms change the share of infections acquired by oral sex), and at v0.32 (how long trichomoniasis
     lasts untreated: its untreated days move, per-partner risk does not), and at v0.35 (trichomoniasis transmission per act,
     derived from two studies of couples: its per-partner risk moves in all 16 heterosexual and WSW cells, by up to 55%
-    downward, and untreated days do not move).
+    downward, and untreated days do not move), and at v0.39 (HPV transmission per act, derived from couples in the
+    HITCH cohort in place of a guess: per-partner risk of both HPV pathogens falls to 9-17% of its earlier value in all
+    40 cells, and nothing else moves).
     Regenerate it only for a deliberate model or data change, and say so in the commit."""
     import json, pathlib
     fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.25.json"))
@@ -717,14 +720,15 @@ def test_condom_study_prediction_matches_brute_force(ds):
 
 def test_condom_inputs_reproduce_the_condom_studies(ds):
     """Nothing is fitted to these studies. The prediction should fall inside the observed 95% interval for every strong or fair
-    study but two: the one of HPV (Winer 2006), where the model's per-act transmission is a guess and too high for it, and
-    Crosby 2003, a composite of three infections that has sat just at the edge of its interval since v0.35 lowered
-    trichomoniasis transmission per act (0.40 against a lower bound of 0.41; it was 0.43). Every interval still overlaps."""
+    study but one: Crosby 2003, a composite of three infections that has sat just at the edge of its interval since v0.35
+    lowered trichomoniasis transmission per act (0.40 against a lower bound of 0.41; it was 0.43). Every interval still
+    overlaps. Until v0.38 the study of HPV (Winer 2006) was a second miss: HPV transmission per act was a guess, and too high
+    for it. v0.39 derives that input from couples in the HITCH cohort and adds the same cohort's condom result (Malagon 2021)."""
     m = Model(ds, Options(n_draws=2000))
     t = CondomStudies(m).table().set_index("study")
-    assert set(t.index[t.grade == "strong"]) == {"warner2005", "weller2002", "smith2015"}
+    assert set(t.index[t.grade == "strong"]) == {"warner2005", "weller2002", "smith2015", "malagon2021"}
     t = t[t.grade != "weak"]
-    assert set(t.index[~t.within]) == {"winer2006", "crosby2003"} and t.overlap.all()
+    assert set(t.index[~t.within]) == {"crosby2003"} and t.overlap.all()
     # taking everyone's report at face value overstates what condoms should have done in the studies
     honest = CondomStudies(m, misreporting=False).table().set_index("study").loc[t.index]
     assert (honest.model < t.model).all() and honest.within.sum() < t.within.sum()

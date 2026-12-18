@@ -95,7 +95,7 @@ for i, (prof, pool) in enumerate(SCENARIOS, 1):
 md(r'''
 The log axis hides how much each strategy does: a fivefold cut is a short hop. Figures A2.7–A2.12 show the same strategies as **remaining risk**: each strategy's risk as a share of no prevention in the same era and pool (paired ratio, median and 90% interval), on a linear axis. 0% means the infection is eliminated, 100% (the vertical line) means no effect, and values above 100% mean the strategy carries more risk than the baseline, which has age-cohort vaccination. Both sides of each ratio are in the same era, so changes in the partner pool do not enter.
 
-Against no prevention in the same era, perfect condom use alone (the 1996 ideal) cuts HIV risk by about 80% and HSV-2 by about half or a little more. For heterosexual people it cuts trichomoniasis by about three quarters and chlamydia by a little over half, but HPV by a little under 40% and gonorrhea and syphilis by less than a third, because oral sex carries part of the risk; §A7c compares these figures with what condom studies measured. For MSM, condoms cut HPV and chlamydia by 70–80%. DoxyPEP does the most against chlamydia and syphilis, PrEP against HIV (and, for people the vaccine does not protect, hepatitis B), and the vaccines against hepatitis B and the vaccine types of HPV.
+Against no prevention in the same era, perfect condom use alone (the 1996 ideal) cuts HIV risk by about 80% and HSV-2 by about half or a little more. For heterosexual people it cuts trichomoniasis by about three quarters and chlamydia and HPV by a little over half, but gonorrhea and syphilis by less than a third, because oral sex carries part of the risk; §A7c compares these figures with what condom studies measured. For MSM, condoms cut HPV and chlamydia by 70–80%. DoxyPEP does the most against chlamydia and syphilis, PrEP against HIV (and, for people the vaccine does not protect, hepatitis B), and the vaccines against hepatitis B and the vaccine types of HPV.
 ''')
 
 code(r'''
@@ -257,7 +257,7 @@ By default, vaccines protect **per person**: a share VE of vaccinees cannot be i
 
 Tables A6.1 and A6.2 use the simple calculation (§A7), where each variant needs no new populations. Two alternatives, which together are the reference model's treatment:
 
-- **Per act**: VE multiplies each act's transmission probability, like a condom. HPV's per-act risk is high, so several encounters with an infected partner wear this protection down and it protects much less.
+- **Per act**: VE multiplies each act's transmission probability, like a condom. HPV passes in about 1.6% of acts and most partners are seen a few times, so this protects nearly as well: it would matter only over long partnerships.
 - **Prior-exposure discount**: VE is multiplied by (1 − the share of 9v-type risk already acquired at vaccination age). This answers a different question: the protection of someone vaccinated at that age, counting types they may already have had. The prior-exposure fractions are grade X; the dataset's default age is 25.
 
 **Infections the person already has (not modelled).** Results are for someone susceptible: new HPV infections are not discounted for types the person already carries, or has cleared with some natural immunity. A rough bound, from the literature rather than this notebook:
@@ -266,7 +266,7 @@ Tables A6.1 and A6.2 use the simple calculation (§A7), where each variant needs
 - Natural immunity after clearance is partial in women and weak or absent in men.
 - Together these would block perhaps 10–20% of 9v-type risk in women, less in men, and more in people with many past partners.
 
-The discount scales every strategy's HPV risk by about the same factor. Someone carrying a type can't newly acquire it, vaccinated or not. The vaccine still protects against types a person has cleared: trial efficacy in women seropositive but DNA-negative for a type was high. So the discount lowers absolute HPV risk and P(any), but moves strategy comparisons only by HPV's share of the burden times that factor (§3 of the main notebook). HPV is 25–42% of the insertive-vaginal QALYs and at most about 7% of the MSM QALYs (Table 3.1 of the main notebook), so comparisons move by at most a few percent.
+The discount scales every strategy's HPV risk by about the same factor. Someone carrying a type can't newly acquire it, vaccinated or not. The vaccine still protects against types a person has cleared: trial efficacy in women seropositive but DNA-negative for a type was high. So the discount lowers absolute HPV risk and P(any), but moves strategy comparisons only by HPV's share of the burden times that factor (§3 of the main notebook). HPV is 15–33% of the insertive-vaginal QALYs and at most about 6% of the MSM QALYs (Table 3.1 of the main notebook), so comparisons move by at most a few percent.
 
 Other pathogens need no discount:
 
@@ -304,8 +304,8 @@ md(r'''
 
 These are what-if strategies added in memory; the dataset files are unchanged. Each inherits its base strategy's era and pool. Adherence is not a variant: every ideal runs at both levels (§1 and §2 of the main notebook, §A3 here). Table A6.3 has the numbers and Figure A6.1 draws them.
 
-- **Lenacapavir in place of oral PrEP** matters most for MSM who would not take pills as prescribed: at realistic adherence it lowers biomedical's QALYs lost to 0.27–0.47 times, because the model has an injection working as well as in its trials, with no daily pill to miss. At perfect adherence the gain is smaller and less sure (0.79–0.93). It has no activity against hepatitis B, so it raises hepatitis B six- to sevenfold at perfect adherence, from a very low level. For heterosexual people and WSW it hardly changes QALYs lost.
-- **Leaving doxyPEP out** of biomedical multiplies QALYs lost by 1.5–2.0 in most scenarios and 2.7 for insertive MSM.
+- **Lenacapavir in place of oral PrEP** matters most for MSM who would not take pills as prescribed: at realistic adherence it lowers biomedical's QALYs lost to 0.26–0.47 times, because the model has an injection working as well as in its trials, with no daily pill to miss. At perfect adherence the gain is smaller and less sure (0.79–0.93). It has no activity against hepatitis B, so it raises hepatitis B six- to sevenfold at perfect adherence, from a very low level. For heterosexual people and WSW it hardly changes QALYs lost.
+- **Leaving doxyPEP out** of biomedical multiplies QALYs lost by 1.7–2.0 in most scenarios and 2.7 for insertive MSM.
 - **Leaving PrEP out** of the 2016 MSM ideal multiplies them by 1.3–2.2.
 ''')
 
@@ -369,14 +369,14 @@ Table A6.4 gives 2026 biomedical under each choice, and Figure A6.2 the headline
 - **Independent eras**: the default couples rows that differ only by era (they share a quantile, as if era estimates share their systematic error, e.g. one survey method); this variant draws each era independently, which widens cross-era intervals and pulls P(beats) toward 50%.
 - **Testing-linked QALYs** (*conjecture*): the burden of curable infections scales with expected time untreated, relative to symptom-driven care alone. This credits screening in health terms. The published QALYs per infection already reflect typical US care, so treat it as an upper bound on testing's health value.
 
-**What moves the headline.** For heterosexual people at perfect adherence the 2016 ideal is ahead in the model as used (1.23 for women, 1.21 for men), and in nearly every variant.
+**What moves the headline.** For heterosexual people at perfect adherence the 2016 ideal is ahead in the model as used (1.24 for women, 1.23 for men), and in nearly every variant.
 
-- *Encounters.* With twice as many the ratios are 1.10 and 1.12, with half as many 1.38 and 1.30, and with the standard partnerships 1.52 and 1.39.
-- *Condom failure* moves them further: 0.98 and 1.06 at the top of its range, 1.51 and 1.33 at the bottom.
-- *Credit for testing* is the one choice that puts biomedical clearly ahead for women (0.69); for men it does not (1.17).
-- *Established partners, herpes counting in full and movement between classes* hardly matter (1.22–1.31 for women, 1.25–1.30 for men).
+- *Encounters.* With twice as many the ratios are 1.10 and 1.16, with half as many 1.38 and 1.30, and with the standard partnerships 1.53 and 1.49.
+- *Condom failure* moves them further: 0.98 and 1.06 at the top of its range, 1.52 and 1.36 at the bottom.
+- *Credit for testing* is the one choice that puts biomedical clearly ahead for women (0.68); for men it does not (1.19).
+- *Established partners, herpes counting in full and movement between classes* hardly matter (1.22–1.30 for women, 1.27–1.31 for men).
 
-For MSM it is who comes with the one-time partners, and the credit given to testing. With nobody seen twice biomedical is more likely ahead (0.83 receptive, 0.61 versatile). With main partners as well the 2016 ideal is more likely ahead for receptive partners (1.13) and the two are level for versatile ones (0.96). With testing-linked QALYs the 2016 ideal, which tests as often, is ahead for both (1.64 and 1.32). Nothing moves sex between women.
+For MSM it is who comes with the one-time partners, and the credit given to testing. With nobody seen twice biomedical is more likely ahead (0.76 receptive, 0.57 versatile). With main partners as well the 2016 ideal is more likely ahead for receptive partners (1.14) and the two are level for versatile ones (0.96). With testing-linked QALYs the 2016 ideal, which tests as often, is ahead for both (1.63 and 1.30). Nothing moves sex between women.
 
 **Known-positive partners.** The no-prevention baseline has no sexual-health conversation, so partners who know they have HSV-2 or hepatitis B are in its pool. Table A6.5 shows what they add. HPV partners are never excluded: most people don't know their HPV status, and knowing it rarely changes who people have sex with. Some people avoid partners with visible genital warts (HPV 6 and 11); that is not modelled.
 ''')
@@ -472,9 +472,9 @@ Figure A7.1 and Table A7.1 move from one to the other a step at a time, for the 
 3. **Casual partners**, for MSM.
 4. **Calibration.** The person's risk is multiplied by the factor that makes the model reproduce survey prevalence.
 
-**For heterosexual people** the steps are small and the 2016 ideal stays ahead throughout. For women the ratio goes from 1.4 in the simple calculation to 1.2 with the survey's encounters and stays there; for men from 1.5 to 1.3, and to 1.2 once calibrated. What calibration changes most is the level: the chance of any infection except HPV goes from about 3% a year to 15–19%, nearly all of it curable infections.
+**For heterosexual people** the steps are small and the 2016 ideal stays ahead throughout. For women the ratio goes from 1.4 in the simple calculation to 1.2 with the survey's encounters and stays there; for men from 1.4 to 1.3, and to 1.2 once calibrated. What calibration changes most is the level: the chance of any infection except HPV goes from about 3% a year to 15–19%, nearly all of it curable infections.
 
-**For MSM** two steps pull in opposite directions. One encounter per partner favours biomedical (0.63 for receptive partners), because over one encounter there is little HIV and a lot of syphilis. Casual partners, with many encounters each, bring the HIV back (0.91, and 1.00 once calibrated).
+**For MSM** two steps pull in opposite directions. One encounter per partner favours biomedical (0.60 for receptive partners), because over one encounter there is little HIV and a lot of syphilis. Casual partners, with many encounters each, bring the HIV back (0.89, and 0.98 once calibrated).
 
 ''')
 
@@ -601,11 +601,13 @@ The model's condom input is a measurement of single uses: the share that leave t
 
 Each study gets its own number of encounters with an infected partner and its own comparison group. Studies are graded on three questions about their design: were partners known to be infected, or each person compared with themselves; were the infections new; was condom use asked about for the same period. Three yeses are strong, two fair. The rest are shown and not counted, and the [log of references not used](safer-dataset/EXCLUDED_REFERENCES.md) says why for each. The questions were written after the model's misses were known.
 
-**The model reproduces seven of the nine strong and fair studies** (Table A7.3, Figure A7.3), including all three strong ones, with nothing fitted to them. With every report taken at its word it reproduces four. Asked the other way round, the studies want 16% of uses to fail (5–27%), which covers the measured rate (Table A7.4).
+**The model reproduces nine of the ten strong and fair studies** (Table A7.3, Figure A7.3), including all four strong ones, with nothing fitted to them. With every report taken at its word it reproduces five. Asked the other way round, the studies want 16% of uses to fail (6–27%), which covers the measured rate (Table A7.4).
 
-**The clear counted miss is HPV** (Winer 2006). The model gives consistent users 0.64 of the comparison group's risk, where the study found 0.30 (0.10–0.60). Its HPV transmission per act, about 20%, is a guess. At 2–5% it would predict 0.34–0.42 (Table A7.5), and couple studies also point lower. The second miss, Crosby 2003 (chlamydia, gonorrhea and trichomoniasis together in adolescent girls), sits just outside its interval: the model predicts more protection than the study found, and it moved from just inside when trichomoniasis transmission per act was lowered. Its figures are quoted from another paper, not read in the original. Of the seven weak results the model agrees with five. The two it misses found less protection than it predicts: chlamydia in Paz-Bailey 2005 and trichomoniasis in Ahmed 2001, where infections may have been older than the condom use.
+**HPV has two studies, and the model is inside both intervals.** For university women (Winer 2006) it gives consistent users 0.34 of the comparison group's risk, where the study found 0.30 (0.10–0.60). For couples in which one partner was known to carry a type the other did not (Malagón 2021) it gives 0.44, where the study found 0.22 (0.05–0.61): less protection than observed, inside a wide interval. Both depend on HPV's transmission per act, because the more easily an infection passes, the less a condom that sometimes fails protects over many encounters. The value is about 1.6% (0.3–4.5%), worked out from how many infections those same couples shared. Their condom use entered that only as an average, so the comparison of couples who always and never used condoms is separate information: a test of the condom input, though not of the per-act value. An earlier guess of about 20% predicted 0.63 and 0.84 (Table A7.5).
 
-**Over a year with five new partners** (Table A7.6), a condom every time cuts a heterosexual person's HIV and trichomoniasis by nearly 80%, chlamydia by about 60%, HPV by a little over 40% and gonorrhea by about a third. Two things keep these below the 90% of a single act. Oral sex, which condoms do not cover, takes a share, most for gonorrhea, syphilis and HPV. And over the few partnerships that go on for many encounters the failures add up: with twice the encounters the figures fall by up to 8 points.
+**The one counted miss is Crosby 2003** (chlamydia, gonorrhea and trichomoniasis together in adolescent girls), which sits just outside its interval: the model predicts more protection than the study found. Its figures are quoted from another paper, not read in the original. Of the seven weak results the model agrees with five. The two it misses found less protection than it predicts: chlamydia in Paz-Bailey 2005 and trichomoniasis in Ahmed 2001, where infections may have been older than the condom use.
+
+**Over a year with five new partners** (Table A7.6), a condom every time cuts a heterosexual person's HIV and trichomoniasis by nearly 80%, chlamydia and HPV by about 60% and gonorrhea by about a third. Two things keep these below the 90% of a single act. Oral sex, which condoms do not cover, takes a share, most for gonorrhea, syphilis and HPV. And over the few partnerships that go on for many encounters the failures add up: with twice the encounters the figures fall by up to 7 points.
 
 **Why it matters.** Condoms are the 2016 ideal's main tool, and how often they fail is the input that most affects the perfect-adherence comparison for heterosexual people (Table A6.4).
 
@@ -655,14 +657,18 @@ display(pd.DataFrame(rows_).set_index("").style.set_caption(
     "Table A7.4. The share of condom uses that leave the partner exposed: as measured, and as the condom studies would have it, starting from no view about it "
     "(uniform between 1% and 50%). Medians for the input, means for the fits, 95% intervals. Fit: log-likelihood, comparable only between rows with the same studies."))
 
-# the one miss among the counted studies: what it predicts at other per-act values for HPV
+# the two HPV studies at other per-act values for HPV (oral sex kept at a quarter of the vaginal value, as in the dataset)
+ORAL = "fellatio_giving;cunnilingus_giving;fellatio_receiving;cunnilingus_receiving"
+HPV_STUDIES = {"winer2006": "Winer 2006 (observed 0.30, 0.10–0.60)", "malagon2021": "Malagón 2021 (observed 0.22, 0.05–0.61)"}
 hpv = {}
-for a in (0.02, 0.05, 0.1, 0.2):
-    edits = [(dict(param_id="per_act", pathogen=k, act="vaginal_receptive;vaginal_insertive"), dict(dist="point", low="", mode=a, high="")) for k in ("hpv9v", "hpv_other")]
-    hpv[f"{a:.0%} per act"] = rr(*np.quantile(CondomStudies(Model(ds.with_rows(edits), Opts())).predicted["winer2006"], [.5, .05, .95]))
-hpv["the dataset's input, " + f"{np.median(model.draws.get('per_act', 'hpv9v', act='vaginal_receptive')):.0%}"] = rr(*t73.set_index("study").loc["winer2006", ["model", "model_p05", "model_p95"]])
-display(pd.DataFrame({"predicted risk ratio, Winer 2006 (observed 0.30, 0.10–0.60)": hpv}).style.set_caption(
-    "Table A7.5. The HPV study under other values for HPV transmission per act: median and 90% interval."))
+for a, label in ((0.003, "0.3% per act (the low end)"), (0.016, "1.6% (the mode)"), (0.045, "4.5% (the high end)"), (0.2, "20% (the guess used before)")):
+    edits = [(dict(param_id="per_act", pathogen=k, act=acts), dict(dist="point", low="", mode=a * f, high=""))
+             for k in ("hpv9v", "hpv_other") for acts, f in (("vaginal_receptive;vaginal_insertive", 1.0), (ORAL, 0.25))]
+    pred = CondomStudies(Model(ds.with_rows(edits), Opts())).predicted
+    hpv[label] = {HPV_STUDIES[st]: rr(*np.quantile(pred[st], [.5, .05, .95])) for st in HPV_STUDIES}
+hpv["the dataset's input"] = {HPV_STUDIES[st]: rr(*t73.set_index("study").loc[st, ["model", "model_p05", "model_p95"]]) for st in HPV_STUDIES}
+display(pd.DataFrame(hpv).T.style.set_caption(
+    "Table A7.5. The two HPV studies under other values for HPV transmission per act: predicted risk ratio, median and 90% interval."))
 ''')
 
 code(r'''

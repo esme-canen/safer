@@ -2,6 +2,38 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.39
+
+HPV transmission per act of vaginal sex comes from data. The project owner asked for the HPV numbers "to be based on data instead of a guess". Which studies, how the per-act value is derived from them, the range, and what was done with anal and oral sex are Claude's choices and have not been reviewed.
+
+**Data.**
+
+- **`per_act`, `hpv9v` and `hpv_other`, vaginal sex: PERT 0.3% / 1.6% / 4.5%** (grade C, derived), in place of 1% / 20% / 60% (a guess). From the HITCH cohort of young couples in Montreal, recruited within six months of starting to have sex:
+  - *The mode.* 42% (36–47%) of the type-specific infections found in either partner were found in both, after a median of 63 encounters, 52% of them with a condom (`burchell2010_hpv_couples`). If each type starts in one partner, the chance it has passed in *n* unprotected acts is 1 − (1 − *p*)^*n*, which gives 1.6% per act. Condoms are taken at the model's own effectiveness.
+  - *The high end.* Couples seen within two months (about 12 encounters) already shared 25% of infections: 4.5% per act. Couples at five to six months (about 112) shared 68%: 1.9%.
+  - *The low end.* Among couples who still differed at enrolment, 4.2 transmissions per 100 person-months followed (`malagon2021_hpv`), at four acts a week (`burchell2011`): 0.3% per act. These are the infections that had not passed in the first months, so they understate a new partnership.
+  - What the derivation leaves out: a type that both partners brought to the relationship counts as passed (too high), and an infection that passed and cleared in one partner counts as not passed (too low). Infections detected a day or two after sex were commoner (49% shared against 29–35%), so some "shared" infections are deposits, not infections.
+- **Anal sex takes the same values (grade X, extrapolated) and oral sex a quarter of them (0.075% / 0.4% / 1.1%, assumed)**, the same share of the mode as before. The acts between women scale from the new value. Nothing was found for oral sex; two papers on anal HPV among young men (Zou 2014, Zou 2015) are to be read.
+- **`condom_studies.yaml`**: one more result, the seventeenth. Malagón 2021 compared HITCH couples who always and never used condoms: rate ratio 0.22 (0.05–0.61). Partner known to be infected, new infections, condom use for the same period: strong on all three questions. It is from the cohort the per-act value comes from; the value does not use the comparison.
+- **Sources**: two new (`burchell2010_hpv_couples`, `malagon2021_hpv`), both with open copies. 233 sources.
+- **`EXCLUDED_REFERENCES.md`**: Burchell 2011 is taken up (its entry stays). New entries: a simulation that puts the value near 40% per act (Burchell 2006, abstract only), which contradicts the new one; Winer 2008; Hernandez 2008; Zou 2014.
+
+**What moved** (4,000 draws; the tables named are in the notebooks).
+
+- *HPV risk falls, and "any infection" with it.* At five new partners a year the chance of any infection is 57% for MSM in quarterly care (was 61%), 53% for women (60%), 52% for men (59%) and 38% for WSW (41%); any infection except HPV is unchanged for MSM and heterosexual people (network notebook, Table 1.2).
+- *The headline hardly moves.* 2026 biomedical ÷ the 2016 ideal, QALYs, perfect adherence, with the simple calculation in brackets: receptive vaginal 1.24 (1.38), the 2016 ideal ahead in 81% of draws; insertive vaginal 1.23 (1.36), 92%; receptive anal 0.98 (0.99); insertive anal 0.49 (0.38); versatile 0.79 (0.73); WSW 0.55 (0.52). Realistic adherence: 0.54–0.73 in every scenario and every draw (strategy notebook, Tables 1.1 and 1.2).
+- *Condoms do more against HPV*, because a condom that sometimes fails protects more the less easily an infection passes: a condom every time cuts a heterosexual person's HPV by 59% over a year (was 43%; strategy appendix Table A7.6), and adding condoms to biomedical cuts HPV to 0.45 of biomedical's for heterosexual people (was 0.62) and to 0.18–0.23 for MSM (0.25–0.30).
+- *The condom studies.* The model is inside the observed interval of nine of the ten strong and fair studies (was seven of nine): Winer 2006, which it missed, now fits (0.34 against 0.30), and the new study fits (0.44 against 0.22, 0.05–0.61). The one miss is Crosby 2003. With every report believed it is five of ten (strategy appendix Tables A7.3 and A7.5).
+- *The network model's tests*: 51 of 58 within a factor of two, as before. The four Natsal-3 HPV ratios still pass: women 0.86 and 0.62 of observed (were 0.88 and 0.75), men 1.68 and 1.43 (1.67 and 1.67). HPV among women now prefers a γ of 0.79 (was 0.72). The version in which nobody changes class passes 47 (was 46).
+
+**Costs, to be reported with any claim about the model.**
+
+- **HPV now needs a multiplier.** With the guess the inputs reproduced HPV prevalence nearly unaided (κ 0.8–2). With the measured value κ is about 4–6 for heterosexual people, 3–6 for WSW and 5–13 for MSM, and 77 for the vaccine types at the rectum (network appendix Tables A3.1 and A3.2). So transmission between new couples, as HITCH measured it, does not keep HPV as common as surveys find in this model; and the anal value, carried over from vaginal sex, is probably too low.
+- **Imported infections moved, for no reason of their own.** They take the geometric mean of their system's fitted multipliers, which HPV's raised: heterosexual HIV and hepatitis B from 3.4 to 4.7–4.9, hepatitis B among MSM from 3.0 to 5.1–5.3, and the five imported infections among WSW from 1.8 to 3.5–3.6. A WSW person's chance of any infection except HPV at five partners rose from 13% to 16%, and the WSW headline ratio moved from 0.62 to 0.55. The rule is now listed as a limitation (docs/network_model.md).
+- The anal and oral values are still not measured.
+
+**Tests.** The risk fixture (`tests/fixtures/risk_regression_v0.25.json`) is regenerated: per-partner risk moved for the two HPV pathogens only, in all 40 cells, and no untreated days moved. The reference-model comparison allows 12% on QALYs (was 10%): the largest gap is 10.7%, because the known HSV-2 difference weighs more now that HPV is a smaller share. The condom test expects the new strong study and one miss.
+
 ## v0.38
 
 Three papers on urethral chlamydia and coinfection, supplied by the project owner after v0.37, read in full. No parameter value changed, so no result moves. What to make of them is Claude's judgement and has not been reviewed.

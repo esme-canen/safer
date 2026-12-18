@@ -160,6 +160,15 @@ studies:
     encounters: [15, 26, 45]
     comparison_unprotected: [0.95, 0.98, 1.0]
     note: Hazard ratio, 100% against under 5% of acts; web diaries every two weeks.
+  malagon2021:
+    label: "Malagón 2021: partner known infected, HPV"
+    source: malagon2021_hpv
+    design: {known_exposure: true, new_infections: true, same_period: true}
+    effect: {measure: RR, value: 0.22, low: 0.05, high: 0.61}
+    mix: {hpv9v|f: 106, hpv9v|m: 60, hpv_other|f: 106, hpv_other|m: 60}
+    encounters: [45, 90, 150]
+    comparison_unprotected: [0.97, 0.99, 1.0]
+    note: Rate ratio, condoms always against never, for a type the partner carried and the person did not (HITCH; 5 transmissions in 407 person-months against 83 in 2,085). About five months between visits at a median of four acts a week. Added in v0.39, with the HPV transmission value that is derived from the same couples at enrolment.
   ahmed2001_syphilis:
     label: "Ahmed 2001: Rakai, syphilis antibodies"
     source: ahmed2001_condoms

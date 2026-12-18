@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.38).
+"""Build the Safer STI risk parameter dataset (v0.39).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -655,19 +655,62 @@ P("per_act", G, "trichomoniasis", "all", "all", "anal_receptive;anal_insertive;f
   "point", "", 0.0, "", U, "C", "", basis="definitional", notes="Negligible outside penile-vaginal (and vulva-to-vulva, not modeled) contact.")
 
 # HPV (9v types pooled) --------------------------------------------------------
-P("per_act", G, "hpv9v", "all", "all", "vaginal_receptive;vaginal_insertive", "pert", 0.01, 0.2, 0.6, U, "X", "burchell2006;burchell2011;chesson2014_hpv", basis="assumed",
-  notes="Per-act not measurable. Burchell 2006 reports one simulation estimate, a median of 40% per coital act (range 5-100%), and a fitted "
-        "60% per partner; per primary partnership 49% over 3 yrs. The cited couple transmission rate (3.5-4.0 per "
-        "100 person-months at typical coital frequency) implies only ~0.5-1% per act under independence, so the mode may be far too high: "
-        "the lower bound is widened to 1% and this row is a top research priority. Early acts of a new partnership probably carry more risk than the couple average.")
-P("per_act", G, "hpv9v", "all", "all", "anal_receptive;anal_insertive", "pert", 0.01, 0.2, 0.6, U, "X", "", basis="extrapolated",
-  notes="Extrapolated: set equal to the (itself assumed) vaginal per-act value; anal HPV acquisition data are not per-act.")
-P("per_act", G, "hpv9v", "all", "all", "fellatio_giving;cunnilingus_giving;fellatio_receiving;cunnilingus_receiving", "pert", 0.01, 0.05, 0.15, U, "X", "", basis="assumed",
-  notes="Assumed: oral HPV acquisition (genital->oral more than reverse); no per-act estimate.")
-for acts, (lo, mo, hi) in (("vaginal_receptive;vaginal_insertive", (0.01, 0.2, 0.6)), ("anal_receptive;anal_insertive", (0.01, 0.2, 0.6)),
-                           ("fellatio_giving;cunnilingus_giving;fellatio_receiving;cunnilingus_receiving", (0.01, 0.05, 0.15))):
-    P("per_act", G, "hpv_other", "all", "all", acts, "pert", lo, mo, hi, U, "X", "", basis="extrapolated",
-      notes="Extrapolated: set equal to the (itself assumed) 9v-type per-act value for these acts; no type-specific transmission data.")
+# v0.39: derived from the HITCH cohort (Montreal, 2005-11: women 18-24 and their male partners, together for no
+# more than six months, both tested for 36 types). Until v0.38 the value was a guess (PERT 0.01 / 0.2 / 0.6).
+# At enrolment, the share of a couple's type-specific infections that both partners carried is the chance that
+# the type had been passed on by then (Burchell 2010). With a constant chance per act it is 1 - (1 - p)^n over
+# the n acts so far that were as exposed as an act without a condom, the model's own rule for a partnership.
+_HITCH_CONDOMS = ((0.09, 0.0), (0.26, 0.13), (0.28, 0.505), (0.18, 0.875), (0.19, 1.0))   # Burchell 2010, Table 1: share of couples, share of acts
+_HITCH_CONDOM_SHARE = sum(w * u for w, u in _HITCH_CONDOMS)                                 # 0.52 of acts with a condom
+_CONDOM_MODE = 0.91                                                                          # the condom_effectiveness row's mode
+
+def _hpv_per_act(shared: float, encounters: float, condom_share: float = _HITCH_CONDOM_SHARE) -> float:
+    return 1 - (1 - shared) ** (1 / (encounters * (1 - condom_share * _CONDOM_MODE)))
+
+# The follow-up of couples still discordant for a type (Malagon 2021): person-months by condom use (its Table 3,
+# men and women) give the share of acts with a condom; 4 acts a week is the median at follow-up (Burchell 2011).
+_HITCH_FOLLOWUP_PM = ((2085, 0.0), (898, 0.13), (548, 0.505), (472, 0.875), (407, 1.0))
+_HITCH_FOLLOWUP_CONDOMS = sum(m * u for m, u in _HITCH_FOLLOWUP_PM) / sum(m for m, _ in _HITCH_FOLLOWUP_PM)
+_HPV_FOLLOWUP = 0.042 / (4 * 52 / 12 * (1 - _HITCH_FOLLOWUP_CONDOMS * _CONDOM_MODE))
+_HPV_ALL, _HPV_EARLY, _HPV_LATE = _hpv_per_act(0.42, 63), _hpv_per_act(0.25, 12), _hpv_per_act(0.68, 112)
+_HPV_PER_ACT = (round(_HPV_FOLLOWUP, 3), round(_HPV_ALL, 3), round(_HPV_EARLY, 3))
+_HPV_ORAL_FACTOR = 0.25
+_HPV_ORAL = tuple(float(f"{x * _HPV_ORAL_FACTOR:.2g}") for x in _HPV_PER_ACT)
+_HPV_NOTE = (
+    f"Derived from the HITCH cohort: no study measures transmission per act. Young couples who had been together a median of "
+    f"3.9 months and 63 vaginal sex encounters (Burchell 2010): of 583 type-specific infections in 169 couples, both partners "
+    f"carried the type in 42% (36-47%); 25% in couples with under two months of vaginal sex (1-24 encounters) and 68% at 5-6 "
+    f"months (100-124 encounters). Read as the chance that a type one partner brought had been passed on, and inverted through "
+    f"1 - (1 - p)^n with n the encounters times the share as exposed as an unprotected act ({_HITCH_CONDOM_SHARE:.0%} of acts "
+    f"were with a condom, from the paper's Table 1; condom effectiveness at its mode, {_CONDOM_MODE}), the three give "
+    f"{_HPV_ALL:.1%}, {_HPV_EARLY:.1%} (at 12 encounters) and {_HPV_LATE:.1%} per act: roughly constant over the first six "
+    f"months. Mode: the overall figure. High: the couples in their first two months. Low: the same cohort's couples still "
+    f"discordant for a type at enrolment, followed on (Malagon 2021): 4.2 transmissions per 100 person-months (3.1-5.3) at a "
+    f"median of 4 acts a week (Burchell 2011) and {_HITCH_FOLLOWUP_CONDOMS:.0%} of acts with a condom, or {_HPV_FOLLOWUP:.2%} "
+    f"per act; lower because couples in which a type passes easily had already shared it, and because the first partner's "
+    f"infection clears (the rate was 6.1 times higher where it persisted). Biases: sex in the two days before the visit "
+    f"raised the shared proportion (49% against 29-35%), probably virus deposited and not an infection, which would put the "
+    f"mode near 1.2%; both partners bringing the same type by chance adds a few points; clearance of either infection takes "
+    f"some away. One value for both directions: at enrolment types were as often in the man only as in the woman only "
+    f"(odds ratio 1.1, 0.8-1.4), and on follow-up women passed types to men 1.6 times as fast (1.0-2.5). A type-specific "
+    f"value, used here for the pooled types: a partner with any of them carries a little over one on average. Replaces an "
+    f"assumed 0.01 / 0.2 / 0.6 (v0.38 and earlier), which rested on a simulation's median of 40% per act (Burchell 2006).")
+P("per_act", G, "hpv9v", "all", "all", "vaginal_receptive;vaginal_insertive", "pert", *_HPV_PER_ACT, U, "C",
+  "burchell2010_hpv_couples;malagon2021_hpv;burchell2011", basis="derived", notes=_HPV_NOTE)
+P("per_act", G, "hpv9v", "all", "all", "anal_receptive;anal_insertive", "pert", *_HPV_PER_ACT, U, "X", "burchell2010_hpv_couples;malagon2021_hpv",
+  basis="extrapolated",
+  notes="Extrapolated: set equal to the vaginal value, which is derived from heterosexual couples (see that row). No study gives "
+        "anal transmission per act. Among teenage MSM anal HPV rose from 10% with no receptive partner to 47% with four or more "
+        "(Zou 2014, abstract only), which suggests receptive anal sex passes it on more easily than this.")
+P("per_act", G, "hpv9v", "all", "all", "fellatio_giving;cunnilingus_giving;fellatio_receiving;cunnilingus_receiving", "pert", *_HPV_ORAL, U, "X",
+  "burchell2010_hpv_couples;malagon2021_hpv", basis="assumed",
+  notes=f"Assumed: {_HPV_ORAL_FACTOR:g} times the vaginal value (the ratio of the two modes before v0.39, when both were guesses). "
+        "No estimate of oral HPV transmission per act or per partner was found.")
+for acts, vals in (("vaginal_receptive;vaginal_insertive", _HPV_PER_ACT), ("anal_receptive;anal_insertive", _HPV_PER_ACT),
+                   ("fellatio_giving;cunnilingus_giving;fellatio_receiving;cunnilingus_receiving", _HPV_ORAL)):
+    P("per_act", G, "hpv_other", "all", "all", acts, "pert", *vals, U, "X", "burchell2010_hpv_couples;malagon2021_hpv", basis="extrapolated",
+      notes="Extrapolated: set equal to the 9v-type value for these acts. In the couples that value comes from, high-risk and "
+            "low-risk types were shared about equally often (43% and 39%; Burchell 2010), and transmission rates differed little by type.")
 
 # Hepatitis B -----------------------------------------------------------------
 _HBV = ("No direct per-act estimate exists. Undiagnosed partners are mostly CHRONIC carriers (often HBeAg-negative, low viral load), "
@@ -693,7 +736,7 @@ P("per_act", G, "hbv", "all", "all", "fellatio_giving;cunnilingus_giving;fellati
 # good share of their risk and those needing secretions (HIV, HBV, chlamydia, gonorrhea) little;
 # a shared toy carries the partner's vaginal fluid, so the secretion-borne infections keep more.
 _WSW_BASE = {"hiv": (0.0006, 0.0008, 0.0011), "gonorrhea": (0.21, 0.5, 0.79), "chlamydia": (0.04, 0.10, 0.17),
-             "trichomoniasis": _TV_PER_ACT, "hpv9v": (0.01, 0.2, 0.6), "hpv_other": (0.01, 0.2, 0.6),
+             "trichomoniasis": _TV_PER_ACT, "hpv9v": _HPV_PER_ACT, "hpv_other": _HPV_PER_ACT,
              "hbv": (0.0001, 0.003, 0.02), "syphilis": tuple(per_act_from_partnership(x) for x in _SYPH_PARTNERSHIP)}
 _WSW_FACTOR = {   # (fingers, vulva to vulva, shared toy), each (low, mode, high)
     "hiv":            ((0, 0.002, 0.01), (0, 0.01, 0.05), (0, 0.05, 0.2)),
@@ -1735,6 +1778,8 @@ SOURCES = [
     ("uspstf2020_hbv", "US Preventive Services Task Force. Screening for hepatitis B virus infection in adolescents and adults: recommendation statement. JAMA 2020;324:2415-22.", "https://doi.org/10.1001/jama.2020.22980"),
     ("sena2007", "Sena AC, et al. Trichomonas vaginalis infection in male sexual partners. Clin Infect Dis 2007;44:13-22.", "https://doi.org/10.1086/511144"),
     ("burchell2006", "Burchell AN, et al. Chapter 6: Epidemiology and transmission dynamics of genital HPV infection. Vaccine 2006;24 Suppl 3:S52-61.", ""),
+    ("burchell2010_hpv_couples", "Burchell AN, Tellier PP, Hanley J, Coutlee F, Franco EL. Human papillomavirus infections among couples in new sexual relationships. Epidemiology 2010;21:31-37.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC8313299"),
+    ("malagon2021_hpv", "Malagon T, MacCosham A, Burchell AN, El-Zein M, Tellier PP, Coutlee F, Franco EL. Sex- and type-specific genital human papillomavirus transmission rates between heterosexual partners: a Bayesian reanalysis of the HITCH cohort. Epidemiology 2021;32:368-377.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC8012224"),
     ("burchell2011", "Burchell AN, et al. Genital transmission of HPV in recently formed heterosexual couples. J Infect Dis 2011;204:1723-9.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC3203235"),
     ("chesson2014_hpv", "Chesson HW, et al. The estimated lifetime probability of acquiring HPV in the United States. Sex Transm Dis 2014;41:660-4.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6745688"),
     ("datta2007", "Datta SD, et al. Gonorrhea and chlamydia in the United States among persons 14 to 39 years of age, 1999 to 2002. Ann Intern Med 2007;147:89-96.", ""),
