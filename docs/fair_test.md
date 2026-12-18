@@ -1,5 +1,7 @@
 # A test of the network model on cohorts it has not seen
 
+**Result (18 December 2026): 9 of 12 tests within a factor of two, 11 of 12 intervals overlap; see "Results" below.**
+
 Written on 17 December 2026, before any of the cohorts below was compared with the model. The project's owner asked for the test; the rules are Claude's and have not been reviewed. Extended on 18 December 2026, after the candidate papers were read and still before any comparison: the frozen version, the section "Settled while reading the papers" and the screening results.
 
 ## Why
@@ -41,6 +43,32 @@ Written on 18 December 2026. The papers' own figures had been read by then; no m
 - **Intervals.** Where a paper gives a rate without an interval, the exact Poisson interval for the number of positive tests is used, as for Health in Men's bands. Repeat infections in the same person make it too narrow.
 - **The model's record on similar data is known**, and that cannot be undone. On Natsal-3 its HPV ratios among women are 0.63–0.86 of observed and among men 1.4–1.7 times; Natsal-3's and NHANES's chlamydia ratios were fitted. So HPV ratios that are low for women and high for men in the surveys below would be no surprise, and Natsal-2's chlamydia is the least independent of the new tests.
 
+## Results
+
+Run on 18 December 2026 with dataset v0.41, which adds the four studies' observed figures to v0.40 and changes no parameter; `lib/` is as at the tag `fair-test-frozen`. The observed figures were committed before the model's value for any of them was computed. Every row is in the network appendix, Table A8.1; the counts below are from its Table A8.2 and Figure A8.1. Ratios are the model's median ÷ the observed value.
+
+| Study | Tests | Within 2× | Intervals overlap | Model ÷ observed |
+|---|---|---|---|---|
+| Natsal-2: chlamydia ratios between partner bands | 4 | 3 | 4 | 0.44–0.69 |
+| NHANES 2003–06, women: HPV ratios | 2 | 2 | 2 | 0.98, 1.03 |
+| NHANES 2013–14, men: HPV ratio | 1 | 1 | 1 | 0.84 |
+| AMPrEP: diagnoses by body site, calibrated to enrolment prevalence | 5 | 3 | 4 | 1.1–4.1 |
+| **All** | **12** | **9** | **11** | |
+| Heterosexual women and men | 7 | 6 | 7 | |
+| MSM | 5 | 3 | 4 | |
+| *Cohorts the model was built with (network notebook, Table 5.1)* | *58* | *51* | *55* | |
+
+The three misses:
+
+- **Natsal-2, men with five or more partners against none or one: 0.44.** All four Natsal-2 ratios are below observed. The model's chlamydia rises more slowly with partners than this survey's, mostly because it gives people with no partner or one more chlamydia than the survey found (1.3 and 1.7 times). The survey has about 31 infections in each sex and its intervals are wide.
+- **AMPrEP, urethral chlamydia: 4.1**, the one row whose intervals do not overlap, and **urethral gonorrhea: 2.5.** All five AMPrEP rows are above observed (rectal 1.1 and 1.5, pharyngeal gonorrhea 1.2), the direction expected of this calibration before the run.
+
+Not scored, as settled beforehand: AMPrEP against United States calibration gives 1.0–1.3 for five rows (syphilis 0.99) and 1.8 for urethral chlamydia, all six within a factor of two.
+
+What follows from it is in [network_model.md](network_model.md) (limitations and open questions). Nothing in the model was changed in response. A later change to the heterosexual γ, the urethral inputs among MSM or anything else these rows bear on is a change made after this test, and these twelve rows stop being a fair test of it.
+
+Still to run against the same frozen model if copies are obtained: Hechter 2022, Kelley 2015 and Scott LaMontagne 2007.
+
 ## Screening
 
 Every candidate in the table below that could be obtained was read against the criteria on 18 December 2026.
@@ -71,7 +99,19 @@ Left out of AMPrEP's test rows, for reasons of design: pharyngeal chlamydia (29 
 
 ## How cohorts are found
 
-A structured search, not a systematic review: PubMed queries for each population and design, listed with the results in the network appendix when the test is reported, plus the cohorts already named as candidates in `docs/network_model.md` (open questions 5 and 10) before this was written: United States MSM cohorts with incidence by body site, the Amsterdam cohort, the iPrEx placebo arm, heterosexual clinic cohorts, and HPV by number of partners in United States surveys. Every hit that meets the criteria is included, up to about a dozen cohorts; if there are more, the largest are taken for each population.
+A structured search, not a systematic review: PubMed queries for each population and design (listed below), plus the cohorts already named as candidates in `docs/network_model.md` (open questions 5 and 10) before this was written: United States MSM cohorts with incidence by body site, the Amsterdam cohort, the iPrEx placebo arm, heterosexual clinic cohorts, and HPV by number of partners in United States surveys. Every hit that meets the criteria is included, up to about a dozen cohorts; if there are more, the largest are taken for each population.
+
+**The queries**, run on PubMed on 17 December 2026, sorted by relevance; the first 14 hits of each were screened by title and abstract.
+
+1. `(chlamydia OR gonorrhea OR trichomonas) AND incidence AND ("number of partners" OR "number of sex partners" OR "new partners") AND cohort AND (women OR heterosexual) AND (United States OR United Kingdom OR Australia OR Netherlands) NOT review[pt]`
+2. `National Longitudinal Study of Adolescent Health AND (chlamydia OR trichomoniasis OR gonorrhea) AND prevalence AND young adults`
+3. `NHANES AND (papillomavirus OR herpes simplex virus type 2 OR chlamydia) AND prevalence AND "sex partners" AND ("past year" OR "past 12 months")`
+4. `Natsal AND chlamydia AND prevalence AND partners AND urine`
+5. `(women who have sex with women OR lesbian) AND (trichomonas OR papillomavirus OR herpes OR bacterial STI) AND ("number of female" OR "female sex partners" OR "female partners") AND (prevalence OR incidence)`
+6. `men who have sex with men AND (chlamydia OR gonorrhea) AND incidence AND "number of partners" AND (rectal OR urethral OR pharyngeal) AND cohort`
+7. `pre-exposure prophylaxis AND men who have sex with men AND sexually transmitted infections AND incidence AND (rectal OR pharyngeal) AND United States AND cohort NOT review[pt]`
+8. `Amsterdam AND men who have sex with men AND (chlamydia OR gonorrhoea OR syphilis) AND incidence AND (partners OR determinants) AND cohort`
+9. `men who have sex with men AND HIV incidence AND "number of" AND partners AND (placebo OR cohort) AND (iPrEx OR HPTN OR vaccine trial OR Amsterdam)`
 
 ## Candidates
 

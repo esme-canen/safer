@@ -35,6 +35,7 @@ This notebook runs the same model on the same parameter draws as the main notebo
 | A5 | What made the levels fit, what still does not, and what was tried |
 | A6 | Which inputs drive the answers |
 | A7 | The agent-based check |
+| A8 | A test on cohorts the model had not seen: twelve figures from four studies chosen by design, against the model frozen beforehand |
 ''')
 
 code(SETUP)
@@ -55,7 +56,7 @@ def solved(networks, populations, at_a_time=4):
             yield part.pop(0)
 
 def cohort_populations(network):
-    return [job[1:] for job in network.cohort_populations()]
+    return [job[1:] for job in network.cohort_populations(STANDING)]
 
 ABM_SCALE = 0.25 if QUICK else 1.0                         # people simulated, as a share of the committed run's
 # The same model with one multiplier per infection and system instead of one per surveyed site and sex (§A3, §A5)
@@ -835,7 +836,7 @@ def against_tests(variants, table_no, caption):
     vv = []
     made = solved((Network(data, NetOptions(n_draws=V_DRAWS, **kw)) for data, kw in variants.values()), cohort_populations, at_a_time=2)
     for vname, n3 in zip(variants, made):
-        t = pd.concat([n3.solve(c["system"], c["era"]).validate(name) for name, c in net["cohorts"].items()], ignore_index=True)
+        t = pd.concat([n3.solve(net["cohorts"][name]["system"], net["cohorts"][name]["era"]).validate(name) for name in STANDING], ignore_index=True)
         t = t[np.isfinite(t.model) & (t.observed > 0) & (role_of(t) == "test")]
         vv.append(t.assign(variant=vname, ratio=t.model / t.observed))
     vv = pd.concat(vv, ignore_index=True)
@@ -1140,6 +1141,92 @@ lo_, hi_ = ax.get_ylim(); ax.set_ylim(min(lo_, 0.8), max(hi_, 1.2)); ax.legend(f
 ax.set_title("Figure A7.1. Prevalence by activity class after re-fitting κ,\nrelative to the model's pattern (Table A7.2, class columns)", loc="left")
 plt.tight_layout(); plt.show()
 print(f"simulations: {time.time() - t0:.0f} s")
+''')
+
+md(r'''
+## A8. A test on cohorts the model had not seen
+
+Nearly every correction to this model's inputs was chosen after seeing which of the tests in §A4 failed, so its score there flatters it. This section is the answer to that: studies that played no part in building the model, compared with the model as it stood before any of them was read. The rules were written before the comparison and are in [docs/fair_test.md](docs/fair_test.md), with the search, every candidate and the reason each was kept or left out. In short: studies were chosen by their design and not by what they found, every row of an included study is reported, and nothing in the model changes in response.
+
+Four studies met the criteria (Table A8.1):
+
+- **Natsal-2** (Britain, 1999–2001): chlamydia in urine by partners in the past year, in women and in men. The two later surveys' chlamydia ratios set the heterosexual γ, so this is the least independent of the four.
+- **NHANES 2003–06**, women, and **NHANES 2013–14**, men: high-risk HPV by partners in the past year. The surveys' type lists differ from the model's, so the levels are context and the ratios between partner bands are the test.
+- **AMPrEP** (Amsterdam, 2015–18): 367 people starting PrEP, tested at three body sites every three months. It is not a United States cohort, so by the rules the model's whole population is calibrated to the prevalence the cohort found at enrolment, as for Health in Men. Before the comparison this was noted as a poor design for people starting PrEP: they are the most active men, their prevalence is above their community's, and the model should come out too high. The same rates against the model calibrated to United States surveys are shown beside it and not scored.
+
+That is twelve tests: four chlamydia ratios, three HPV ratios and five rates of diagnosis by body site.
+''')
+
+code(r'''
+# The model as frozen (git tag fair-test-frozen), against every row of the cohorts chosen for the test
+fair = validation(FAIR)
+FAIR_LABEL = {"natsal2": "Natsal-2, Britain 1999–2001", "nhanes_2003_2006": "NHANES 2003–06, US women", "nhanes_2013_2014": "NHANES 2013–14, US men",
+              "amprep": "AMPrEP, Amsterdam 2015–18, calibrated to its enrolment prevalence", "amprep_us": "AMPrEP against United States calibration"}
+fair["cohort_label"] = fair.cohort.map(FAIR_LABEL)
+fair["band"] = fair.band.str.replace("2–2", "2")                 # a band of exactly two partners
+# nothing here was fitted, so the chlamydia ratios are tests too; levels are context; the United States calibration is shown and not scored
+fair["role"] = fair.role.where(fair.role != "sets γ", "test").where(fair.measure != "prevalence_pct", "level: context")
+fair.loc[fair.cohort == "amprep_us", "role"] = "shown, not scored"
+display(show(fair).set_index(["cohort", "measure", "role", "infection", "site", "partners (band)"]).style.set_caption(
+    "Table A8.1. The test on cohorts the model had not seen, every row: observed (95% interval) vs modelled (median and 90% interval over draws). "
+    "Partner bands are sex partners in the past 12 months. AMPrEP's rates are for the whole cohort, whose partner counts are spread over four "
+    "bands bounded by the reported quartiles."))
+
+def scored(g):
+    return {**tally(g), "median model ÷ observed": g.ratio.median(), "lowest": g.ratio.min(), "highest": g.ratio.max()}
+
+POPULATION = {"msm": "MSM", "het": "heterosexual women and men", "wsw": "women who have sex with women"}
+population = lambda t: t.cohort.map(lambda c: POPULATION[net["cohorts"][c]["system"]])
+new_tests = fair[(fair.role == "test") & np.isfinite(fair.ratio)]
+old_tests = val[(val.role == "test") & np.isfinite(val.ratio)]
+rows = [{"set": "not seen before: by study", "group": label, **scored(g)} for label, g in new_tests.groupby("cohort_label", sort=False)]
+for name, t in [("not seen before", new_tests), ("already in the model (Table 5.1)", old_tests)]:
+    rows += [{"set": name + ": by population", "group": label, **scored(g)} for label, g in t.groupby(population(t), sort=False)]
+    rows.append({"set": name + ": by population", "group": "every population", **scored(t)})
+unscored = fair[(fair.role == "shown, not scored") & np.isfinite(fair.ratio)]
+rows.append({"set": "shown, not scored", "group": FAIR_LABEL["amprep_us"], **scored(unscored)})
+display(pd.DataFrame(rows).rename(columns={"targets": "tests"}).set_index(["set", "group"]).style.format({"median model ÷ observed": "{:.2f}", "lowest": "{:.2f}", "highest": "{:.2f}"}).set_caption(
+    "Table A8.2. How close the model comes to the cohorts it had not seen, beside the same count for the cohorts it was built with. "
+    "‘Within 2×’: the model's median is within a factor of two of the observed value. ‘Intervals overlap’: the model's 90% interval and the "
+    "observed 95% interval share some value. The last row is the comparison the rules left unscored."))
+
+# Figure A8.1: model ÷ observed for each test row, with the observed interval on the same scale
+f = fair[fair.role.isin(["test", "shown, not scored"]) & np.isfinite(fair.ratio)].reset_index(drop=True)
+colour = dict(zip(["natsal2", "nhanes_2003_2006", "nhanes_2013_2014", "amprep"], SLOTS)); colour["amprep_us"] = colour["amprep"]
+who = {"f": "women", "m": "men"}
+what = lambda r: ("HPV" if "hpv" in r.pathogen else r.pathogen) + (", " + who[r.sex] + ", " + r.band.replace(" vs ", " partners vs ") if r.sex in who else "" if r.site == "any" else ", " + r.site)
+fig, ax = plt.subplots(figsize=(8.6, 0.34 * len(f) + 1.9))
+ax.axvspan(0.5, 2, color=MUTED, alpha=0.12, lw=0); ax.axvline(1, color=MUTED, lw=1)
+ticks, names, y = [], [], 0
+for cohort, g in f.groupby("cohort", sort=False):
+    for r in g.itertuples():
+        ax.plot([r.obs_low / r.observed, r.obs_high / r.observed], [y + 0.26] * 2, color=INK_2, lw=3, alpha=0.4, solid_capstyle="butt")
+        ax.errorbar(r.ratio, y, xerr=[[r.ratio - r.model_p05 / r.observed], [r.model_p95 / r.observed - r.ratio]], fmt="o", ms=6.5, color=colour[cohort],
+                    mfc=colour[cohort] if r.role == "test" else SURFACE, mew=1.6, elinewidth=1.2)
+        ticks.append(y); names.append(what(r)); y += 1
+    ax.text(0.115, y - len(g) - 0.75, FAIR_LABEL[cohort], color=colour[cohort], fontsize=8.5, fontweight="bold", va="center", ha="left")
+    y += 1.4
+ax.set_yticks(ticks, names, fontsize=8.5); ax.set_ylim(y - 1, -1.5)
+ax.set_xscale("log"); ax.set_xlim(0.11, 9)
+ax.set_xticks([0.125, 0.25, 0.5, 1, 2, 4, 8], ["⅛", "¼", "½", "1", "2", "4", "8"]); ax.minorticks_off()
+ax.set_xlabel("model ÷ observed (log scale)")
+h = [plt.Line2D([], [], color=INK, marker="o", ms=6.5, lw=1.2, label="test: model ÷ observed, median and 90% interval"),
+     plt.Line2D([], [], color=INK, marker="o", ms=6.5, lw=1.2, mfc=SURFACE, mew=1.6, label="shown, not scored"),
+     plt.Line2D([], [], color=INK_2, lw=3, alpha=0.4, label="observed 95% interval ÷ observed value")]
+ax.legend(handles=h, frameon=False, fontsize=8.5, loc="upper center", bbox_to_anchor=(0.5, -0.09), ncol=3)
+ax.set_title("Figure A8.1. The model against cohorts it had not seen (Table A8.1). Grey band: within 2×", loc="left")
+plt.show()
+''')
+
+md(r'''
+**What it shows (Table A8.2, Figure A8.1).** Nine of the twelve tests are within a factor of two, and the model's interval overlaps the observed one in eleven. For the cohorts the model was built with, the counts are 51 of 58 and 55 of 58. Twelve tests are too few for the difference between those shares to mean much by itself. The pattern inside each study says more.
+
+- **HPV by number of partners fits.** The three ratios are 0.84–1.03 of observed, in women and in men, in surveys a decade apart. In the British survey of §A4 the model's rise was too flat for women and too steep for men; these two do not repeat that.
+- **Chlamydia rises faster with partners in Natsal-2 than in the model.** All four ratios are below observed (0.44–0.69), and the one for men with five or more partners is outside a factor of two. The survey found about 31 infections in each sex, so the observed intervals are wide and each reaches the model's. Four of four on the same side still says something: the γ fitted to the two later surveys is too low for this one. The levels show where the gap is. The model gives people with no partner or one more chlamydia than the survey found (1.3 and 1.7 times), and the bands above them 0.57–1.15 of it.
+- **AMPrEP fits at the rectum and the throat, and is too high at the urethra.** All five rates are above observed, which is what this calibration was expected to do: 1.1 and 1.5 at the rectum, 1.2 at the throat, and 2.5 (gonorrhea) and 4.1 (chlamydia) at the urethra. The two urethral rows are the misses, and urethral chlamydia is the one test of the twelve whose intervals do not overlap. Against United States calibration the same rates are 1.0–1.3 of observed, urethral chlamydia 1.8, and syphilis 0.99. That comparison was set aside as unscored before it was run, so it does not count. It does show that most of the excess at the urethra comes from giving every man in the population the prevalence of men who are starting PrEP.
+- **The urethra is the model's weak site, in both directions.** In Health in Men the model has half the observed urethral chlamydia or less (§A5); here it has two to four times. A shorter infection at the urethra, which Health in Men asks for, means more diagnoses at a given prevalence and would move AMPrEP further off. So the two cohorts do not point to one correction, and this test is a reason not to shorten that duration.
+
+**What it does not cover.** No study of women who have sex with women met the criteria. Nothing here tests HIV, herpes, syphilis or trichomoniasis, or the heterosexual level; the heterosexual tests are all ratios between partner bands. Three candidates could not be obtained (a Californian PrEP cohort, an Atlanta cohort and an English cohort of young women) and will be run against the same frozen model if they are. The studies were screened by someone who had read their abstracts, and the model's record on the British survey's HPV was known, as the rules say.
 ''')
 
 

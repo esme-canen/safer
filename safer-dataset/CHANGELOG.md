@@ -2,6 +2,48 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.41
+
+The fair test: four studies the network model had not seen, compared with the model as frozen beforehand. The project owner asked for it ("let's do the test against fresh cohorts") and supplied the papers. The rules, the choice of studies and how each is compared are Claude's work and the owner has not reviewed them. **No parameter changed and no earlier result moved**: this version adds validation targets, cohorts and sources only.
+
+**Order of events**, which is the point of the exercise:
+
+1. The rules were written on 17 December 2026 (`docs/fair_test.md`), and extended on 18 December while the papers were read.
+2. The model was frozen at git tag `fair-test-frozen` (dataset v0.40, after the HPV per-act values the owner had asked for first).
+3. The studies' observed figures were entered and committed (commit `ba601b7`) before the model's value for any of them was computed.
+4. The comparison was run once. `lib/` is unchanged since the tag.
+
+**Data.**
+
+- **`data/validation_targets.csv`: 36 new rows (149 in all)**, each noted as belonging to the fair test.
+  - `natsal2` (`fenton2001_natsal2`): chlamydia in urine by partners in the past year, Britain 1999–2001, ages 18–44; three bands for each sex.
+  - `nhanes_2003_2006` (`hariri2011_hpv_nhanes`): high-risk HPV among women aged 18–59 by partners in the past 12 months; three bands. People with no partner and with one are combined, weighted by sample size (`combined` in `build_dataset.py`), because the model's lowest activity class holds both.
+  - `nhanes_2013_2014` (`gargano2017_hpv_men`): high-risk HPV on penile swabs among men aged 14–59; two bands, combined the same way.
+  - `amprep` (`hoornenborg2019_amprep`, `vandenelshout2024_amprep`): 367 people starting PrEP in Amsterdam, 2015–18, tested at three sites every three months over 682 person-years. Five rates of diagnosis by site, six prevalences at enrolment (`local_prevalence_pct`, exact binomial intervals: `binomial_interval`), and the cohort's partner counts as four bands bounded by the reported quartiles. The two urethral rates are positive tests ÷ person-years, with exact Poisson intervals.
+  - `amprep_us`: the same rates and syphilis with no local prevalence, so the model stays calibrated to United States surveys. Shown and not scored, as settled before the comparison.
+- **`data/network.yaml`**: the five cohorts, each marked `fair_test: true`. The notebooks keep them out of the standing validation (Table 5.1 and appendix Table A4.1 are unchanged) and report them in the network appendix's new §A8.
+- **Sources** (240): the five above. Four are library copies; van den Elshout 2024 is open.
+- **`EXCLUDED_REFERENCES.md`**, new section 7: the fourteen candidates that did not meet the criteria, with what each found and why, and the two AMPrEP outcomes left out (pharyngeal chlamydia, 29 positive tests; syphilis, which cannot be calibrated to a prevalence).
+
+**Result** (4,000 draws; network appendix Tables A8.1 and A8.2, Figure A8.1). Model's median ÷ observed:
+
+- **9 of 12 tests within a factor of two; the intervals overlap in 11 of 12.** The cohorts the model was built with: 51 of 58 and 55 of 58.
+- Natsal-2 chlamydia ratios: 0.69 and 0.44 for men (2–4 and 5+ partners against 0–1), 0.57 and 0.67 for women. One miss, and all four low. The levels: 1.3 and 1.7 times observed in the lowest band, 0.57–1.15 above it.
+- NHANES HPV ratios: 0.98 and 1.03 for women, 0.84 for men. All pass. Levels 0.81–0.85 for women, 1.0 and 1.2 for men.
+- AMPrEP, calibrated to its enrolment prevalence: rectal chlamydia 1.08, urethral chlamydia 4.08, rectal gonorrhea 1.53, urethral gonorrhea 2.45, pharyngeal gonorrhea 1.17. Two misses, both urethral, and all five high. Urethral chlamydia is the one row whose intervals do not overlap.
+- Not scored: against United States calibration the six rates are 1.16, 1.84, 1.02, 1.31, 1.02 and syphilis 0.99.
+
+**What it says about the model.**
+
+- The heterosexual gradient for chlamydia is flatter than Natsal-2's. The γ of 0.53 was fitted to Natsal-3 and NHANES; the two cohorts of young women and HPV among women already asked for more.
+- HPV by partner count holds up in two surveys the model had not seen, for both sexes.
+- The urethra among MSM is wrong in both directions: half of observed in Health in Men, level in PrEPX, and two to four times in AMPrEP. A shorter urethral infection would help the first and hurt the others, so this is a reason to leave that duration alone.
+- Calibrating a whole population to the prevalence of people starting PrEP was expected to put the model too high, and did. The rule was written before that was thought through, and it decided what was scored.
+
+**Limits of the test.** Twelve rows. No study of WSW met the criteria; nothing tests HIV, herpes, syphilis, trichomoniasis or the heterosexual level. Three candidates could not be obtained (Hechter 2022, Kelley 2015, Scott LaMontagne 2007). Whoever screened the studies had read their abstracts, and the model's record on Natsal-3's HPV was known.
+
+**Notebooks.** The network appendix gains §A8 (Tables A8.1, A8.2, Figure A8.1); the network notebook's §5 and summary report the count. The shared setup cell defines `STANDING` and `FAIR`, and `validation(cohorts)` builds the table for either.
+
 ## v0.40
 
 HPV transmission per act of anal sex comes from data. This finishes, for anal sex, what the project owner asked for at v0.39 ("the HPV numbers to be based on data instead of a guess"); they supplied the two papers. How the per-act values are derived, their ranges, and the use of the same values for heterosexual anal sex are Claude's choices and have not been reviewed.

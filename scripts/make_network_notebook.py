@@ -52,14 +52,14 @@ The companion notebook, [prevention_strategy.ipynb](prevention_strategy.ipynb), 
 
 **Reading the numbers.** Values are medians with 90% intervals over 4,000 draws of the uncertain inputs. Risk is given three ways: any infection, any infection except HPV (which is common and usually harmless, and swamps the rest), and any curable infection. For HPV, HSV-2, HIV and hepatitis B it is the chance of *acquiring* the infection, for someone who does not carry it and who asks partners about their status. Ratios between kinds of partner are more reliable than the percentages.
 
-## Summary (dataset v0.40, default seed)
+## Summary (dataset v0.41, default seed)
 
 1. **Risk rises more slowly than partner count.** People with 20 new partners a year have about twice the risk of people with 2 (1.8 times for MSM, 2.1 for heterosexual people), not ten times (Figure 1.1, Table 1.1).
 2. **For MSM, casual partners seen more than once carry about half of the risk.** A man in quarterly care with five one-time partners a year and the casual partners usual at that number has a 41% chance of an infection other than HPV. With the one-time partners alone it is 20%; with a main partner who also has others, 57% on average (Table 1.1).
 3. **Who your partners are matters as much as how many.** For heterosexual people, if every partner has at most one partner a year, risk is about 0.3 times the usual; if every partner has ten or more, about 1.7–1.8 times. For MSM the spread across partners' one-time partner counts is 0.67 to 2.1 (Figure 2.1).
 4. **A partner's recent negative test is worth a lot, and wears off within a year.** Tested a week ago: a quarter of the usual risk or less. Tested a year ago: 87–98% of it. No routine test covers HPV or HSV-2 (Figure 2.1).
 5. **Harm ranks the infections differently.** HIV is 54–73% of the lifetime harm for MSM though it is among the rarest infections; chlamydia is about 65% of the harm for women without doxyPEP (Figure 1.3).
-6. **How far to trust it.** The model is within a factor of two of 51 of the 58 published figures it was not fitted to. The seven misses are three problems: urethral chlamydia and rectal gonorrhea in one cohort of MSM, which the model puts too low, and herpes in people with one lifetime partner, which it puts too high. For HIV and herpes among MSM the rise with partner count fits, and the level is a half to two thirds of observed. Inputs were corrected after seeing where an earlier version failed, so the tests are weaker than they look (§5).
+6. **How far to trust it.** The model is within a factor of two of 51 of the 58 published figures it was not fitted to. The seven misses are three problems: urethral chlamydia and rectal gonorrhea in one cohort of MSM, which the model puts too low, and herpes in people with one lifetime partner, which it puts too high. For HIV and herpes among MSM the rise with partner count fits, and the level is a half to two thirds of observed. Inputs were corrected after seeing where an earlier version failed, so the tests are weaker than they look. On twelve figures from four studies it had not seen, it is within a factor of two of nine (§5).
 ''')
 
 SETUP = r'''
@@ -86,6 +86,9 @@ ERA = "2026"
 ds = Dataset.load()
 nw = Network(ds, NetOptions(n_draws=N_DRAWS))
 net = nw.net
+# the cohorts of the test on data the model had not seen (docs/fair_test.md) are reported apart, in the appendix's §A8
+FAIR = [name for name, c in net["cohorts"].items() if c.get("fair_test")]
+STANDING = [name for name in net["cohorts"] if name not in FAIR]
 t0 = time.time()
 # 1996 is for the strategy notebook, which follows the decades; nothing here uses it
 populations = [(system, era) for system in net["systems"] for era in net["eras"] if era != "1996"]
@@ -482,15 +485,13 @@ Figure 5.1 sets the model beside every published figure it can be compared with,
 - **The other eight heterosexual tests pass**: four HPV ratios in the British survey, three incidence ratios in the two cohorts of young women (0.53–1.0 of observed, the lowest only just inside), and the ratio of trichomoniasis prevalence between partner bands in NHANES 2013–2016 (0.84). The cohorts are small, 47 and 42 infections, and they are the only heterosexual data on incidence. The trichomoniasis ratio is the only check on how that infection rises with partner count, and the only one that was not available when the model was built; three studies that counted new infections instead are too flawed to use (appendix §A4).
 - **Men who test carry more infection than men who do not** in the model (1.1–1.3 times); a US survey found slightly less (0.7–1.0; appendix Table A4.1). Who tests, by partner count, is assumed.
 - **The tests ask for little of the model's structure.** Without people changing activity class the model passes 47 of the 58, with standard new partnerships in every population 49, and without ongoing partners, or without any of the three additions, 52, one more than the model as used (appendix Table A5.5). Giving heterosexual people who date the established partners the survey finds lowers it to 49. Ongoing partners and the encounter rules are in the model because the surveys they come from say that is what a partner count measures.
-- **The fit is not a fair test.** An earlier version was several-fold off for syphilis and for many of these figures. The inputs were then corrected, each from a published measurement, but which inputs to revisit was guided by where the model failed (appendix §A5). EXPLORE was added late and nothing was adjusted to it, so it is the nearest thing here to a fair test: all six of its figures pass, with the levels low.
+- **The fit above is not a fair test.** An earlier version was several-fold off for syphilis and for many of these figures. The inputs were then corrected, each from a published measurement, but which inputs to revisit was guided by where the model failed (appendix §A5).
+- **On studies it had not seen, the model does somewhat worse: 9 of 12 within a factor of two**, with 11 of 12 intervals overlapping (appendix §A8, Table A8.2 and Figure A8.1). The model was frozen, then four studies were chosen by their design and compared with it. HPV by number of partners in two US surveys fits (0.84–1.03 of the observed ratios). Chlamydia in an earlier British survey rises faster with partners than the model's (all four ratios at 0.44–0.69, one miss). In an Amsterdam cohort of people starting PrEP the model is close at the rectum and throat (1.1–1.5) and too high at the urethra (2.5 and 4.1, both misses). The urethra is where the model was already weakest, in the other direction.
 - **Nothing checks hepatitis B**, the heterosexual level (which can only be compared with another model), or any WSW result. The heterosexual surveys' chlamydia ratios set γ, so they no longer test anything.
 ''')
 
 VALIDATION = r'''
 # Every validation target beside the model's value, with what each row is for
-val = pd.concat([eqs[(c["system"], c["era"])].validate(name) for name, c in net["cohorts"].items()], ignore_index=True)
-val["cohort_label"] = val.cohort.map(lambda c: net["cohorts"][c]["label"].split(":")[0])
-val["ratio"] = val.model / val.observed.where(val.observed > 0)
 UNIT = {"incidence_per_100py": "diagnoses per 100 person-years", "infections_per_100py": "infections per 100 person-years (all counted)",
         "diagnosed_past_year_pct": "% diagnosed in the past year", "quarterly_share": "% of quarterly visits with a diagnosis",
         "hazard_ratio": "hazard ratio vs lowest band", "local_prevalence_pct": "prevalence in the cohort's setting, %",
@@ -510,9 +511,17 @@ def role_of(t):
     role = t.measure.map(ROLE).fillna("test")
     return role.where(~((t.measure == "prevalence_ratio") & (t.pathogen == "chlamydia")), "sets γ")
 
-val["role"] = role_of(val)
-# do the model's 90% interval and the observed 95% interval overlap? (only where the source gives an interval)
-val["overlap"] = np.where(val.obs_low.notna() & np.isfinite(val.model), (val.model_p95 >= val.obs_low) & (val.model_p05 <= val.obs_high), np.nan)
+def validation(cohorts):
+    """the model beside every target of the cohorts named"""
+    v = pd.concat([eqs[(net["cohorts"][c]["system"], net["cohorts"][c]["era"])].validate(c) for c in cohorts], ignore_index=True)
+    v["cohort_label"] = v.cohort.map(lambda c: net["cohorts"][c]["label"].split(":")[0])
+    v["ratio"] = v.model / v.observed.where(v.observed > 0)
+    v["role"] = role_of(v)
+    # do the model's 90% interval and the observed 95% interval overlap? (only where the source gives an interval)
+    v["overlap"] = np.where(v.obs_low.notna() & np.isfinite(v.model), (v.model_p95 >= v.obs_low) & (v.model_p05 <= v.obs_high), np.nan)
+    return v
+
+val = validation(STANDING)
 
 
 def tally(g):
