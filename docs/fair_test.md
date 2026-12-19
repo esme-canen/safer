@@ -121,6 +121,22 @@ Run on 18 December 2026 with dataset v0.42, which adds these two studies' observ
 
 Across both batches the errors lean one way by subject: every chlamydia ratio among heterosexual people is low (six of six), every chlamydia and gonorrhea rate among MSM is high (eight of eight), HIV among MSM is far too low, and HPV ratios fit.
 
+## After the test: refitting the heterosexual γ
+
+**Written on 18 December 2026, before the refit was run.** The rules above say nothing in the model changes *in response to a result while the test is being run*. The test is now reported, and what to do about its misses was left to the project owner, who decided to change one thing: refit the exposure elasticity for heterosexual people (`partner_exposure_elasticity`, the `all` row, which WSW share by assumption) with Natsal-2 added to the data it is fitted to.
+
+**Why this and nothing else.** A held-out result is taken as a reason to change the model only where independent studies err in the same direction and an existing parameter, refitted by a rule fixed beforehand, can answer it. The heterosexual gradient meets that: eight of the nine chlamydia ratios by partner count that the model had not been fitted to are below observed, in four studies (Natsal-2, the Recall Study, Walker 2012, Aghaizu 2014). γ is one number, fitted until now to five ratios. HIV among MSM does not (both cohorts recruited men at higher risk than the national population the model is calibrated to), and nor does the urethra among MSM (too low in one cohort, level in another, too high in two). Those stay as tests and nothing is changed for them.
+
+**The rules for the refit.**
+
+1. **What it is fitted to:** the nine ratios of chlamydia prevalence between bands of partners in the past year in three national probability samples: NHANES 2007–12 (one ratio), Natsal-3 (four) and Natsal-2 (four). Natsal-2 is added because it is the same kind of measurement as the two the value was already fitted to. Nothing else is added: the cohorts with chlamydia *incidence* by new partners (Walker 2012, Aghaizu 2014, the Recall Study), the HPV ratios and herpes by lifetime partners stay out of the fit, so the fit and its tests are separated by kind of measurement.
+2. **How:** exactly as before (network appendix §A2). The same likelihood (each observed ratio log-normal around the model's, with the standard error its 95% interval implies, averaged over draws), the same grid (γ from 0.05 to 1 in steps of 0.05, uniform prior), the same number of draws, people changing activity class at the sampled rate, and every other input as in the frozen model.
+3. **The dataset row:** a PERT whose mode is the posterior mean to two decimals, and whose ends are the posterior's 95% range widened by half a grid step (0.025) at each end, to two decimals. It is adopted whatever it turns out to be, and whether or not any test improves.
+4. **Nothing else changes:** not the MSM value, not the movement rate, no other input, no structure.
+5. **Leave one survey out.** For each of the three surveys, γ's posterior is computed from the other two, and the left-out survey's ratios are predicted as the posterior-weighted geometric mean of the model's ratios over the grid. Reported: the γ each pair of surveys prefers, model ÷ observed for each left-out ratio, and how many are within a factor of two. This is the out-of-sample score for the fitted ratios, since none of the nine is a test any more.
+6. **What becomes of the fair test.** The result above stands as the test of the model as frozen, and the appendix goes on showing it: the frozen model is the current dataset with the old γ row put back, shown beside the refitted one. From here on Natsal-2's four ratios are fitted rows. Five other rows of the test are heterosexual and move with γ (three HPV ratios in NHANES, two in the Recall Study): they were seen before the refit, which was made in the direction the Recall Study's would favour, so they are not independent evidence for the refitted model. The nine MSM rows do not depend on this value. Hechter 2022, not yet read, is kept for the refitted model.
+7. **Reported whatever the outcome:** γ before and after; the leave-one-out table; the tests passed by the cohorts the model was built with, before and after; and every headline number that moves (risk by partner count for heterosexual people and WSW, and the strategy comparisons).
+
 ## Screening
 
 Every candidate in the table below that could be obtained was read against the criteria on 18 December 2026.
