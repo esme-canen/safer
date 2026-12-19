@@ -1,4 +1,4 @@
-# Where the results stand (dataset v0.42)
+# Where the results stand (dataset v0.43)
 
 Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo root is the starting point and points here. One place for the current headline numbers of both models, so that nobody has to piece them together from the changelog.
 
@@ -6,8 +6,8 @@ Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo r
 
 **Strategy comparison: 2026 biomedical ÷ 2016 ideal, QALYs, each in its own decade** (strategy notebook Tables 1.1, 1.2; appendix A6.4, A7.1). Network calculation, simple calculation in brackets.
 
-- Realistic adherence: 0.54–0.73 in every scenario and every draw. Biomedical does less harm for everyone.
-- Perfect adherence: receptive vaginal 1.24 (1.39), the 2016 ideal ahead in 81% of draws; insertive vaginal 1.23 (1.36), 92%; receptive anal 1.04 (1.01), biomedical ahead in 43%; versatile 0.82 (0.75), 80%; insertive anal 0.49 (0.37); WSW 0.55 (0.52).
+- Realistic adherence: 0.54–0.74 in every scenario and every draw. Biomedical does less harm for everyone.
+- Perfect adherence: receptive vaginal 1.24 (1.39), the 2016 ideal ahead in 81% of draws; insertive vaginal 1.25 (1.36), 93%; receptive anal 1.04 (1.01), biomedical ahead in 43%; versatile 0.82 (0.75), 80%; insertive anal 0.49 (0.37); WSW 0.55 (0.52).
 - The two calculations agree on direction. They differ most for receptive and versatile MSM at realistic adherence.
 - What could still turn the result for women: condom failure at 24% of uses (0.98) and crediting testing in QALYs (0.68). Twice the encounters does not (1.11).
 - MSM with one-time partners only: receptive 0.95, versatile 0.67; with main partners as well 1.16 and 0.97.
@@ -18,19 +18,20 @@ Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo r
 
 **Network model: risk at 5 new partners a year** (network notebook Table 1.1).
 
-- Any infection: MSM in quarterly care 64%, women 54%, men 52%, WSW 38%. Any except HPV: 41%, 36%, 32%, 16%.
+- Any infection: MSM in quarterly care 64%, women 62%, men 59%, WSW 42%. Any except HPV: 41%, 42%, 36%, 18%.
 - For MSM that is five one-time partners plus the usual casual ones; with the one-time partners alone 20%, with main partners as well 57% (any except HPV).
-- 20 ÷ 2 partners, any except HPV: about twice (1.8 MSM, 2.1 heterosexual).
+- 20 ÷ 2 partners, any except HPV: about twice (1.8 MSM, 2.3 women, 2.4 men, 2.1 WSW).
+- The heterosexual γ is 0.59 (0.48–0.73), fitted to nine chlamydia prevalence ratios in three surveys (NHANES 2007–12, Natsal-3, Natsal-2; appendix Table A2.2). The surveys disagree: alone they prefer 0.45, 0.62 and 0.72. Fitted without each survey in turn, the model comes within 2× on 7 of its 9 left-out ratios. Until v0.43 it was 0.53 (0.38–0.70) from the first two; the refit, its rules and what it moved are in `docs/fair_test.md`, "After the test".
 - For MSM the partners of the most active carry only 1.2–1.6 times the average prevalence (appendix Table A3.3).
 
-**Standing tests** (network notebook Table 5.1; appendix Tables A4.1, A5.5, A5.6): 51 of 58 within 2×, and the model's interval overlaps the observed one in 55 of 58. The seven misses are **three problems; describe them that way:**
+**Standing tests** (network notebook Table 5.1; appendix Tables A4.1, A5.5, A5.6): 52 of 58 within 2×, and the model's interval overlaps the observed one in 55 of 58. The six misses are **three problems; describe them that way:**
 
 1. Health in Men urethral chlamydia (three bands; surprising). Its self-reported urethral chlamydia diagnoses are eight times its own urine-test diagnoses and imply a six-week infection; reports that were not laboratory-confirmed could cover nearly all of the gap, and no paper found says whether they were checked.
 2. Health in Men rectal gonorrhea (two bands; expected: no testing between yearly visits in the model).
-3. NHANES herpes with one lifetime partner (both sexes; expected, partly *N*^γ below one partner a year).
+3. NHANES herpes among men with one lifetime partner (2.4×; women are just inside at 2.0×; expected, partly *N*^γ below one partner a year).
 
 - EXPLORE passes all six of its tests, low on level (HIV incidence 0.56 of observed, HSV-2 0.67).
-- Structural versions, each at its own best γ: without ongoing partners 52, none of the three additions 52, `caught_once` 52, one multiplier per infection 51, levelling-off curve 51, established partners 49, standard new partnerships 49, sorting 49, nobody changes class 47, venue weighting 47. **Of the three additions only movement is asked for by the tests**; the MSM additions change the multipliers and the make-up of a man's risk, not the fit.
+- Structural versions, each at its own best γ: the model as used 52; without ongoing partners 53, `caught_once` 52, one multiplier per infection 52, none of the three additions 51, levelling-off curve 51, sorting 51, established partners 50, standard new partnerships 49, venue weighting 48, nobody changes class 47. **Of the three additions only movement is asked for by the tests**; the MSM additions change the multipliers and the make-up of a man's risk, not the fit.
 - The diagnoses fit and the tested ÷ untested prevalence ratio (NHBS 2017) cannot both be met: who tests, by activity class, is assumed and probably too concentrated among the most active.
 
 **The fair test** (network appendix Tables A8.1, A8.2, Figure A8.1; `docs/fair_test.md`). The model was frozen at git tag `fair-test-frozen` (v0.40); each batch's observed figures were committed (`ba601b7`, `70fb32c`) before any model value was computed; one run each. **13 of 18 tests within 2×, 16 of 18 intervals overlap** (without the Recall Study 12 of 16 and 14 of 16). Model ÷ observed:
@@ -40,19 +41,20 @@ Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo r
 - AMPrEP, calibrated to its own enrolment prevalence: rectal chlamydia 1.08, rectal gonorrhea 1.53, pharyngeal gonorrhea 1.17; urethral chlamydia 4.08 and urethral gonorrhea 2.45 miss. All five high.
 - InvolveMENt (Kelley 2015; black and white MSM in Atlanta): HIV incidence **0.18**, the largest miss, intervals not overlapping (the cohort is 57% black men, whose incidence was 6.5 per 100 person-years; the model's MSM HIV comes from a national prevalence and one γ). Urethral chlamydia 1.80, rectal chlamydia 1.53, rectal gonorrhea 1.49: pass, all high.
 - Chlamydia Recall Study (Scott LaMontagne 2007): 1–3 new partners against none 0.60 (pass), more than 3 against none 0.23 (miss; a wide observed interval).
+- **After the test, the heterosexual γ was refitted with Natsal-2 added** (v0.43; the user's decision, by rules written before the refit; appendix Table A8.3). Frozen → refitted, model ÷ observed: Natsal-2 0.44–0.69 → 0.58–0.90 (all four now within 2×, and now fitted rows, not tests); NHANES HPV 0.84–1.03 → 0.92–1.16; Recall Study 0.60 → 0.70 and 0.23 → 0.32 (still a miss). All six chlamydia ratios are still below observed. The 13 of 18 stands for the frozen model, which the appendix reproduces as the current dataset with the old γ row put back; the MSM rows are the same under both.
 - **These rows are a fair test only of the model as frozen.** Any later change to the heterosexual γ, the MSM urethral inputs or anything else they bear on is a change made after the test: say so, and don't count the rows as independent evidence for the changed model. Later `lib/` changes for speed have to leave every output identical.
 - Hechter 2022 has no copy yet (`TODO.md`): judge it by the same criteria and run it against the same frozen model. No WSW study met the criteria; nothing in the test covers herpes, syphilis, trichomoniasis or the heterosexual level. Candidates that failed the criteria: `EXCLUDED_REFERENCES.md`, section 7.
 
-**Multipliers (κ), a cost to report** (network appendix Tables A3.1, A3.2). Heterosexual: chlamydia 3.7, gonorrhea 8.3, syphilis 4.3, trichomoniasis 11, HSV-2 1.9, HPV about 4–6. MSM: HPV 4–9 over the sites, vaccine types 25 at the rectum, 16 at the throat, 1.7 at the urethra. WSW HPV 3–6. Imported infections: heterosexual 4.6–4.8, MSM hepatitis B 4.5–4.7, WSW 3.3–3.6. Transmission between new couples as HITCH measured it does not sustain survey HPV prevalence in this model. Established partners alongside new ones would halve women's gonorrhea and trichomoniasis multipliers.
+**Multipliers (κ), a cost to report** (network appendix Tables A3.1, A3.2). Heterosexual: chlamydia 3.5, gonorrhea 7.4, syphilis 3.7, trichomoniasis 9.8, HSV-2 2.1, HPV about 4–6. MSM: HPV 4–9 over the sites, vaccine types 25 at the rectum, 16 at the throat, 1.7 at the urethra. WSW HPV 3–6. Imported infections: heterosexual 4.4–4.6, MSM hepatitis B 4.5–4.7, WSW 3.2–3.5. Transmission between new couples as HITCH measured it does not sustain survey HPV prevalence in this model. Established partners alongside new ones would halve women's gonorrhea and trichomoniasis multipliers.
 
 ## What to report alongside any network headline
 
 Where validation fails and what the model rests on. Keep this in step with the results above.
 
-- On the studies it had not seen, 13 of 18 tests pass against 51 of 58 for the ones it was built with. Give the fair test by study and direction, not only the count: HIV among MSM in InvolveMENt is five times the model's; chlamydia in Natsal-2 and the Chlamydia Recall Study rises faster with partners than the model's (eight of the nine heterosexual chlamydia ratios, standing and fair, are below observed); every MSM chlamydia and gonorrhea level in the fair test is high (1.1–4.1), urethral infections in AMPrEP two to four times; HPV is level.
+- On the studies it had not seen, 13 of 18 tests pass (the model as frozen, before the heterosexual γ was refitted) against 52 of 58 for the ones it was built with. Give the fair test by study and direction, not only the count: HIV among MSM in InvolveMENt is five times the model's; chlamydia in Natsal-2 and the Chlamydia Recall Study rises faster with partners than the model's (eight of the nine heterosexual chlamydia ratios, standing and fair, were below observed in the frozen model; refitting γ with Natsal-2 narrowed the gap and did not close it: the Recall Study's top band is still 0.32); every MSM chlamydia and gonorrhea level in the fair test is high (1.1–4.1), urethral infections in AMPrEP two to four times; HPV is level.
 - The urethra among MSM is wrong in both directions (Health in Men about half, PrEPX level, AMPrEP two to four times too high). The urethral chlamydia duration among MSM is an extrapolation adopted after seeing the misfit and accounts for three of the passes.
 - Part of Health in Men's rectal gonorrhea; men who test carry more than men who don't, against NHBS 2017; herpes in people with one lifetime partner is put too high.
-- HIV among MSM has two cohorts, and the model's incidence is about half of EXPLORE's and a fifth of InvolveMENt's. Nothing checks HBV or heterosexual HIV. The heterosexual level has no cohort, its survey gradient data set γ, and only two small cohorts test its gradient (47 and 42 infections).
+- HIV among MSM has two cohorts, and the model's incidence is about half of EXPLORE's and a fifth of InvolveMENt's. Nothing checks HBV or heterosexual HIV. The heterosexual level has no cohort, its survey gradient data set γ (all three surveys now, so no survey of chlamydia by partners is left to test it), and only two small cohorts and the Recall Study test its gradient; the three surveys want different values (0.45, 0.62, 0.72).
 - The inputs and structure were corrected after seeing the misfit.
 - The heterosexual risk gradient depends on a movement rate measured in one cohort aged 18–26.
 - Gonorrhea and trichomoniasis need large multipliers among heterosexual people, and HPV needs one too, since its per-act values came from couples and from one cohort of young men. Imported infections borrow the mean multiplier of the fitted ones and so move with unrelated inputs.

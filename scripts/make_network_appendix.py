@@ -35,7 +35,7 @@ This notebook runs the same model on the same parameter draws as the main notebo
 | A5 | What made the levels fit, what still does not, and what was tried |
 | A6 | Which inputs drive the answers |
 | A7 | The agent-based check |
-| A8 | A test on cohorts the model had not seen: eighteen figures from six studies chosen by design, against the model frozen beforehand |
+| A8 | A test on cohorts the model had not seen: eighteen figures from six studies chosen by design, against the model frozen beforehand; and the one input refitted afterwards |
 ''')
 
 code(SETUP)
@@ -198,22 +198,24 @@ Figure 4.2 of the main notebook shows the PrEPX hazard ratios against the model.
 
 The first version of this model had every partner add the same exposure. It failed against cohort data, badly, and in a consistent direction.
 
-In **PrEPX** (2,981 MSM on PrEP in Melbourne, tested about quarterly), men who reported more than 50 casual anal partners in six months had 2.5 times the hazard of an STI diagnosis of men who reported 1–5. PrEPX analysed the time to a visit with a diagnosis, so the model's counterpart is the chance of a visit with one diagnosis or more, not the number of infections. Proportional exposure predicts about 10 times (21 as a ratio of diagnosis rates), even with one encounter per one-time partner and ongoing partners in the model. Chlamydia prevalence by number of partners in **NHANES** (US) and **Natsal-3** (Britain) also rises more slowly than proportional exposure gives, though for heterosexual people the model already gives people with more partners fewer encounters with each, and lets people change activity class.
+In **PrEPX** (2,981 MSM on PrEP in Melbourne, tested about quarterly), men who reported more than 50 casual anal partners in six months had 2.5 times the hazard of an STI diagnosis of men who reported 1–5. PrEPX analysed the time to a visit with a diagnosis, so the model's counterpart is the chance of a visit with one diagnosis or more, not the number of infections. Proportional exposure predicts about 10 times (21 as a ratio of diagnosis rates), even with one encounter per one-time partner and ongoing partners in the model. Chlamydia prevalence by number of partners in **NHANES** (US) and in **Natsal-2** and **Natsal-3** (Britain) also rises more slowly than proportional exposure gives, though for heterosexual people the model already gives people with more partners fewer encounters with each, and lets people change activity class.
 
 So the model has an **exposure elasticity γ**: someone with *N* new partners a year has the exposure of *N*^γ new partnerships. γ = 1 is proportional. A partner count means different things for MSM and for the other populations (§A1), so each has its own γ. The cell below scans γ and fits each:
 
 - **MSM**: to the four PrEPX hazard ratios. The posterior mean is 0.29 (95% range 0.10–0.55); the dataset has 0.3 (0.1–0.5).
-- **Heterosexual people**: to the ratio of chlamydia prevalence between partner bands in NHANES and Natsal-3, five ratios in all. The comparison is a *ratio* (each band against the lowest) because the surveys' overall level belongs to their own country and years (§A4). The posterior mean is 0.53 (0.40–0.65); the dataset has 0.53 (0.38–0.70). Alone, NHANES prefers 0.45 and Natsal-3 0.62 (the two rows marked … in Figure A2.1; they are the parts of this fit, not separate checks). WSW take the same value, by assumption.
+- **Heterosexual people**: to the ratio of chlamydia prevalence between partner bands in three national surveys, NHANES 2007–12, Natsal-3 and Natsal-2, nine ratios in all. The comparison is a *ratio* (each band against the lowest) because the surveys' overall level belongs to their own country and years (§A4). The posterior mean is 0.59 (0.50–0.70); the dataset has 0.59 (0.48–0.73). The surveys do not agree with each other: alone, NHANES prefers 0.45, Natsal-3 0.62 and Natsal-2 0.72 (the three rows marked … in Figure A2.1; they are the parts of this fit, not separate checks). WSW take the same value, by assumption.
+  - Natsal-2 was added after the test of §A8. There the model, then fitted to the other two surveys (0.53), put all four of Natsal-2's ratios below observed, and γ was refitted by rules written before the refit ([docs/fair_test.md](docs/fair_test.md)).
+  - None of the nine ratios is a test any more. Their out-of-sample score is in Table A2.2: γ fitted without each survey in turn, and the left-out survey's ratios as the other two predict them. Seven of the nine come within a factor of two. The two that do not are men with two partners in Natsal-3 (2.2 times the observed ratio) and men with five or more in Natsal-2 (0.44).
 
 Five data sets were used in neither fit. The heterosexual ones agree with it better than the MSM ones do:
 
 - **Chlamydia incidence by new partners in two cohorts of young women** (Walker 2012, Australia; Aghaizu 2014, London) prefers 0.60 (0.45–0.75). These are the only heterosexual data on *incidence*, and they ask for about the same γ as the surveys' prevalence does. They are small (47 and 42 new infections) and sort women by the new partners they reported over three or twelve months; §A4 says how the model is compared with them.
 - **High-risk HPV among women in Natsal-3** prefers 0.78 (0.6–1), above the value used. (Natsal-3's HPV figures for men are left out of this check: they come from urine, which finds little of men's HPV. They are in §A4.)
-- **HSV-2 by lifetime partners in NHANES 2005–08** prefers 0.52 (0.45–0.60), the same as chlamydia. An earlier version of the model counted every lifetime partner in full for infections a partner can give you only once. With encounters as the survey finds them that rule fits far worse (log-likelihood −57 at γ = 1, against −8.4 at 0.5), and it is gone; §A5 has the version with it. Even the best value leaves a misfit: the model has too little difference between people with one lifetime partner and people with two to four. §A4 says how a model that does not track lifetime partners is compared with this survey.
+- **HSV-2 by lifetime partners in NHANES 2005–08** prefers 0.52 (0.45–0.60), a little below chlamydia. An earlier version of the model counted every lifetime partner in full for infections a partner can give you only once. With encounters as the survey finds them that rule fits far worse (log-likelihood −57 at γ = 1, against −8.4 at 0.5), and it is gone; §A5 has the version with it. Even the best value leaves a misfit: the model has too little difference between people with one lifetime partner and people with two to four. §A4 says how a model that does not track lifetime partners is compared with this survey.
 - **EXPLORE** (4,295 HIV-negative MSM in six US cities, 1999–2003) has incidence by partners in the last six months for the two infections nothing else checks. The HIV hazard ratios prefer 0.56 (0.30–0.80), above the MSM value used, and the HSV-2 one 0.16 (0.05–0.40), below it. The value used lies between.
 - **Health in Men** (Sydney). Its incidence rises with partner count with a slope of 0.29 (log incidence on log partners). The model's slope is 0.30 at the lowest γ scanned and steeper at every other value: 0.43 at the γ used. Ongoing partners rise with the one-time count and add a gradient of their own, so no γ makes the model as flat as this cohort.
 
-**Is a power of the partner count the right curve?** The obvious alternative is one that is proportional for the first few partners and then levels off: exposure = *N* / (*N* + *h*), where *h* is the partner count at which exposure reaches half its ceiling. Table A2.3 scans it the same way, with one *h* for every population. With *h* between 4 and 6 partners a year it fits the PrEPX hazard ratios better than any γ does (log-likelihood −2.7 against −4.1), because those flatten at the top. It fits the surveys' chlamydia ratios much worse (−12 to −14 against −3.1 for the best γ) and herpes by lifetime partners worse still (−37 to −43 against −8.4). The power curve is kept.
+**Is a power of the partner count the right curve?** The obvious alternative is one that is proportional for the first few partners and then levels off: exposure = *N* / (*N* + *h*), where *h* is the partner count at which exposure reaches half its ceiling. Table A2.3 scans it the same way, with one *h* for every population. With *h* between 4 and 6 partners a year it fits the PrEPX hazard ratios better than any γ does (log-likelihood −2.7 against −4.1), because those flatten at the top. It fits the surveys' chlamydia ratios much worse (−12 to −14 against −4.9 for the best γ) and herpes by lifetime partners worse still (−37 to −43 against −8.4). The power curve is kept.
 
 Why would exposure rise so slowly? Three likely reasons are in the model: people with many partners have fewer encounters with each, MSM with few new partners still have ongoing ones, and a partner count describes a year of someone's life, not the person. Table A2.4, below, takes each out again. The third accounts for part of the heterosexual γ; the other two for little. Other candidates: less of the riskiest sex with each partner, and partner counts reported with error. All of these are differences *between people*. If you add partners without changing what you do with each one, your own risk may rise faster than this.
 ''')
@@ -235,8 +237,17 @@ def him_slope(table, col):
     b = table[(table.measure == "incidence_per_100py") & (table.band != "all") & (table.band != "1–1")]
     return float(np.mean([np.polyfit(np.log(g.partners_per_year.values), np.log(g[col].values), 1)[0] for _, g in b.groupby(["pathogen", "site"])]))
 
-PREPX, CT, HPV_F = "MSM: PrEPX hazard ratios (fitted)", "Heterosexual: chlamydia ratios, NHANES and Natsal-3 (fitted)", "Heterosexual: Natsal-3 HPV ratios, women"
-NHANES, NATSAL = "… NHANES, 2+ partners vs 1", "… Natsal-3 chlamydia"
+PREPX, CT, HPV_F = "MSM: PrEPX hazard ratios (fitted)", "Heterosexual: chlamydia ratios in three surveys (fitted)", "Heterosexual: Natsal-3 HPV ratios, women"
+NHANES, NATSAL, NATSAL2 = "… NHANES 2007–12, 2+ partners vs 1", "… Natsal-3 chlamydia", "… Natsal-2 chlamydia"
+SURVEYS = {"nhanes_2007_2012": NHANES, "natsal3": NATSAL, "natsal2": NATSAL2}      # their chlamydia ratios between partner bands set the heterosexual γ
+
+def survey_fits(network):
+    """({survey: log-likelihood of its chlamydia prevalence ratios}, {survey: its validation table}) for the three surveys"""
+    tabs = {c: network.solve("het", net["cohorts"][c]["era"]).validate(c) for c in SURVEYS}
+    return {SURVEYS[c]: loglik(t, "prevalence_ratio", "chlamydia") for c, t in tabs.items()}, tabs
+
+def ct_ratios(t):
+    return t[(t.measure == "prevalence_ratio") & (t.pathogen == "chlamydia") & t.obs_low.notna() & t.draws.notna()]
 COHORTS = "Heterosexual: chlamydia incidence ratios, Walker 2012 and Aghaizu 2014"
 HR_TOP = "PrEPX: model hazard ratio, >50 vs 1–5 partners"
 
@@ -255,23 +266,24 @@ def scan_curve(n2):
     the Health in Men rows, a row of Table A2.1 or A2.3). The populations are separate systems, so one run with the same
     curve in each serves both fits."""
     prepx = n2.solve("msm", "2016").validate("prepx")
-    het = n2.solve("het", "2016")
-    natsal = het.validate("natsal3")
+    fits, tabs = survey_fits(n2)
+    natsal = tabs["natsal3"]
+    scan_curve.ratios = {c: ct_ratios(t) for c, t in tabs.items()}        # the last curve's survey ratios, for the leave-one-out rows
     him = n2.solve("msm", "2006").validate("him")
     explore = n2.solve("msm", "2006").validate("explore")
     hr = prepx[prepx.measure == "hazard_ratio"]
-    nhanes, natsal_ct = loglik(het.validate("nhanes_2007_2012"), "prevalence_ratio"), loglik(natsal, "prevalence_ratio", "chlamydia")
     return hr, him, {HR_TOP: hr.model.iloc[-1], PREPX: loglik(prepx, "hazard_ratio"),
                      "MSM: Health in Men, model slope": him_slope(him, "model"),
                      EXPLORE_HIV: loglik(explore, "incidence_ratio", "hiv"), EXPLORE_HSV: loglik(explore, "incidence_ratio", "hsv2"),
-                     CT: nhanes + natsal_ct, NHANES: nhanes, NATSAL: natsal_ct, HPV_F: loglik(natsal, "prevalence_ratio", "hpv9v+hpv_other", "f"),
+                     CT: sum(fits.values()), **fits, HPV_F: loglik(natsal, "prevalence_ratio", "hpv9v+hpv_other", "f"),
                      COHORTS: loglik(incidence_cohorts(n2), "incidence_ratio"),
                      HSV_LIFE: loglik(n2.solve("het", "2006").validate("nhanes_2005_2008"), "lifetime_prevalence_ratio")}
 
 GRID = np.round(np.arange(0.05, 1.0001, 0.05), 3)
-scan, hr_at = [], {}
+scan, hr_at, ratios_at = [], {}, {}
 for gam, n2 in zip(GRID, solved((curve_network(elasticity=float(gam)) for gam in GRID), SCAN_POPULATIONS)):
     hr_at[gam], him, row = scan_curve(n2)
+    ratios_at[gam] = scan_curve.ratios
     scan.append({"γ": gam, **row})
 scan = pd.DataFrame(scan).set_index("γ")
 obs_slope = him_slope(him, "observed")
@@ -282,17 +294,34 @@ display(scan.style.format("{:.3g}").format_index("{:.3g}").set_caption(
     "Table A2.1. Scanning the exposure elasticity γ, the same value in every population. MSM, columns 1–5: the model's hazard ratio for the "
     "top PrEPX band (observed: 2.47), counted as PrEPX counted it, by visits with a diagnosis (as a ratio of diagnosis rates it would be "
     f"{hr_rates:.0f} at γ = 1); the log-likelihood of the four PrEPX hazard ratios (higher is better), which sets γ for MSM; and the "
-    f"model's slope of log incidence on log partners in Health in Men (observed: {obs_slope:.2f}), which is not fitted; and the log-likelihoods of EXPLORE's hazard ratios for HIV and HSV-2 by number of partners, not fitted. Heterosexual, columns 6–11: "
-    "the log-likelihood of the ratio of chlamydia prevalence between partner bands in the two surveys together, which sets γ for heterosexual "
+    f"model's slope of log incidence on log partners in Health in Men (observed: {obs_slope:.2f}), which is not fitted; and the log-likelihoods of EXPLORE's hazard ratios for HIV and HSV-2 by number of partners, not fitted. Heterosexual, columns 6–12: "
+    "the log-likelihood of the ratio of chlamydia prevalence between partner bands in the three surveys together, which sets γ for heterosexual "
     "people; each survey alone; high-risk HPV among women in Natsal-3; and the three ratios of chlamydia incidence between groups of young women "
     "by new partners reported, in two cohorts; and HSV-2 prevalence by lifetime partners. The last three are not fitted."))
 
+LEFT_OUT = "the survey left out: model ÷ observed, by partner band"
 g_rows = {"msm": ds.rows[ds.match("partner_exposure_elasticity", population="msm")], "het": ds.rows[ds.match("partner_exposure_elasticity")]}
 fit = []
-for system, col, fitted in [("msm", PREPX, True), ("msm", EXPLORE_HIV, False), ("msm", EXPLORE_HSV, False), ("het", CT, True), ("het", NHANES, False), ("het", NATSAL, False), ("het", HPV_F, False), ("het", COHORTS, False), ("het", HSV_LIFE, False)]:
+for system, col, fitted in [("msm", PREPX, True), ("msm", EXPLORE_HIV, False), ("msm", EXPLORE_HSV, False), ("het", CT, True), ("het", NHANES, False), ("het", NATSAL, False), ("het", NATSAL2, False), ("het", HPV_F, False), ("het", COHORTS, False), ("het", HSV_LIFE, False)]:
     w = np.exp(scan.loc[GRID, col] - scan.loc[GRID, col].max()); w = w / w.sum(); cdf = np.cumsum(w.values)
     fit.append({"system": system, "fitted": fitted, "data set": col, "γ (posterior mean)": float((w * GRID).sum()),
                 "95% range": f"{GRID[np.searchsorted(cdf, 0.025)]:.3g}–{GRID[min(len(GRID) - 1, np.searchsorted(cdf, 0.975))]:.3g}"})
+# Leave one survey out: γ from the other two, and the left-out survey's ratios predicted with it (the posterior-weighted
+# geometric mean of the model's ratios over the grid). None of the nine ratios is a test, so this is their out-of-sample score.
+loo, at = [], [r["data set"] for r in fit].index(NATSAL2) + 1
+for c, label in SURVEYS.items():
+    others = sum(scan.loc[GRID, SURVEYS[o]] for o in SURVEYS if o != c)
+    w = np.exp(others - others.max()); w = w / w.sum(); cdf = np.cumsum(w.values)
+    obs = ratios_at[GRID[0]][c]
+    pred = np.exp(sum(wg * np.log(ratios_at[gam][c].model.values.astype(float)) for wg, gam in zip(w.values, GRID)))
+    rel = pred / obs.observed.values
+    loo.append({"survey": c, "ratios": rel})
+    fit.insert(at + len(loo) - 1, {"system": "het", "fitted": None, "data set": "… fitted without " + label.split(",")[0].replace("… ", "").replace(" chlamydia", ""),
+               "γ (posterior mean)": float((w * GRID).sum()),
+               "95% range": f"{GRID[np.searchsorted(cdf, 0.025)]:.3g}–{GRID[min(len(GRID) - 1, np.searchsorted(cdf, 0.975))]:.3g}",
+               LEFT_OUT: ", ".join(f"{dict(f='women', m='men').get(r.sex, 'all')} {r.band.split(' vs ')[0].replace('2–2', '2')}: {x:.2f}" for r, x in zip(obs.itertuples(), rel))})
+loo_all = np.concatenate([r["ratios"] for r in loo])
+print(f"leave one survey out: {int(((loo_all > 0.5) & (loo_all < 2)).sum())} of {len(loo_all)} left-out ratios within a factor of two")
 slopes = scan.loc[GRID, "MSM: Health in Men, model slope"]
 fit.insert(1, {"system": "msm", "fitted": False, "data set": "MSM: Health in Men incidence gradient",
                "γ (posterior mean)": float(np.interp(obs_slope, slopes, GRID)) if obs_slope >= slopes.min() else np.nan,
@@ -300,9 +329,10 @@ fit.insert(1, {"system": "msm", "fitted": False, "data set": "MSM: Health in Men
 for system, label in [("msm", "MSM"), ("het", "heterosexual and WSW")]:
     fit.append({"system": system, "fitted": None, "data set": f"dataset row, {label}", "γ (posterior mean)": float(g_rows[system]["mode"]),
                 "95% range": f"{g_rows[system]['low']}–{g_rows[system]['high']} (PERT)"})
-display(pd.DataFrame(fit).drop(columns=["system", "fitted"]).set_index("data set").style.format({"γ (posterior mean)": "{:.2f}"}, na_rep="–").set_caption(
-    f"Table A2.2. The exposure elasticity each data set prefers (uniform prior on {GRID[0]:g}–{GRID[-1]:g}). The rows marked ‘fitted’ set the two dataset values; "
-    "the split of the heterosexual fit between its two surveys is shown below it."))
+display(pd.DataFrame(fit).fillna({LEFT_OUT: ""}).drop(columns=["system", "fitted"]).set_index("data set").style.format({"γ (posterior mean)": "{:.2f}"}, na_rep="–").set_caption(
+    f"Table A2.2. The exposure elasticity each data set prefers (uniform prior on {GRID[0]:g}–{GRID[-1]:g}). The rows marked ‘fitted’ set the two dataset values. "
+    "Below the heterosexual fit: each of its three surveys alone, and the fit without each survey in turn, with the left-out survey's ratios as the "
+    "other two predict them (1 is a match)."))
 
 # The alternative curve: proportional at first, then levelling off
 best = float(scan.loc[GRID, PREPX].idxmax())
@@ -381,16 +411,15 @@ def mechanism(system, n2):
         hr = prepx[prepx.measure == "hazard_ratio"]
         fit_ = {HR_TOP: hr.model.iloc[-1], PREPX: loglik(prepx, "hazard_ratio")}
     else:
-        natsal, hr = eq2.validate("natsal3"), None
-        fit_ = {CT: loglik(eq2.validate("nhanes_2007_2012"), "prevalence_ratio") + loglik(natsal, "prevalence_ratio", "chlamydia"),
-                HPV_F: loglik(natsal, "prevalence_ratio", "hpv9v+hpv_other", "f")}
+        (fits, tabs), hr = survey_fits(n2), None
+        fit_ = {CT: sum(fits.values()), HPV_F: loglik(tabs["natsal3"], "prevalence_ratio", "hpv9v+hpv_other", "f")}
     kap = {label: float(np.median(eq2.kap[k][side][eq2.comps[k][side].index(c)])) for label, sys_, k, side, c in KAPPAS if sys_ == system}
     assert eq2.converged, (system, n2.opt)
     return hr, fit_, kap
 
 def mechanisms(system, gammas, **kw):
     """{γ: mechanism(...)} for one version of the model in one system, the populations solved in parallel"""
-    made = solved((Network(ds, NetOptions(n_draws=M_DRAWS, elasticity=float(gam), **kw)) for gam in gammas), lambda n2: [(system, "2016")], at_a_time=8)
+    made = solved((Network(ds, NetOptions(n_draws=M_DRAWS, elasticity=float(gam), **kw)) for gam in gammas), lambda n2: [(system, "2016")] + ([("het", "2006")] if system == "het" else []), at_a_time=8)       # Natsal-2 sits in the 2006 era
     return {gam: mechanism(system, n2) for gam, n2 in zip(gammas, made)}
 
 mech, best_g = {}, {}
@@ -451,13 +480,13 @@ plt.tight_layout(); plt.show()
 md(r'''
 What the comparison shows:
 
-- **No version removes the need for γ.** Every one prefers a γ of 0.2–0.3 for MSM and 0.3–0.6 for heterosexual people. With γ = 1 the model as used gives the top PrEPX band 10 times the hazard of the lowest, against an observed 2.47 (13 times without ongoing partners).
-- **Established partners fit the surveys slightly better and are not needed to fit them** (log-likelihood −2.7 against −3.1, at a γ of 0.6). What they do is bring two large multipliers down: for women, gonorrhea from 14 to 6.6 and trichomoniasis from 18 to 7.7. People who pass between an established partner and new ones are a route for these infections that the model as used lacks. A person who is dating and has no one settled is the simpler case and the commoner one, so it is the default, and the strategy notebook's appendix shows its headline with established partners added (Table A6.4).
-- **Movement between classes accounts for part of the heterosexual γ.** With nobody changing class the surveys prefer 0.4; with movement, 0.55. Among MSM, ongoing partners move the γ that PrEPX prefers from 0.3 to 0.2 on this grid: ARTnet's most active men hold the most of them (about 2.4 casual partners in the top class against 0.5 in the lowest), so they add to the gradient that γ has to flatten.
-- **The gradient data fit about equally in every version.** The log-likelihood of the PrEPX hazard ratios is −4.2 with ongoing partners and −3.2 without; of the surveys' chlamydia ratios, −2.7 to −3.3 throughout. Differences this small are weak evidence.
+- **No version removes the need for γ.** Every one prefers a γ of 0.2–0.3 for MSM and 0.35–0.7 for heterosexual people. With γ = 1 the model as used gives the top PrEPX band 10 times the hazard of the lowest, against an observed 2.47 (13 times without ongoing partners).
+- **Established partners fit the surveys slightly better and are not needed to fit them** (log-likelihood −4.6 against −4.9, at a γ of 0.7). What they do is bring two large multipliers down: for women, gonorrhea from 12 to 5.6 and trichomoniasis from 17 to 6.8. People who pass between an established partner and new ones are a route for these infections that the model as used lacks. A person who is dating and has no one settled is the simpler case and the commoner one, so it is the default, and the strategy notebook's appendix shows its headline with established partners added (Table A6.4).
+- **Movement between classes accounts for part of the heterosexual γ.** With nobody changing class the surveys prefer 0.45; with movement, 0.6. Among MSM, ongoing partners move the γ that PrEPX prefers from 0.3 to 0.2 on this grid: ARTnet's most active men hold the most of them (about 2.4 casual partners in the top class against 0.5 in the lowest), so they add to the gradient that γ has to flatten.
+- **The gradient data fit about equally in every version.** The log-likelihood of the PrEPX hazard ratios is −4.2 with ongoing partners and −3.2 without; of the surveys' chlamydia ratios, −4.4 to −5.2 throughout. Differences this small are weak evidence.
 - **Among MSM, one encounter per one-time partner pushes the multipliers up and ongoing partners bring most of them back down** (Figure A2.2, right). With one encounter and no ongoing partners rectal chlamydia needs about 190 and urethral chlamydia 40; with both additions, 46 and 8. Against the model with none of the three, the model as used is nearer 1 for urethral gonorrhea (2.3 against 3.2), rectal gonorrhea (23 against 35) and syphilis (2.3 against 3.4), about the same for chlamydia, and further from 1 for HSV-2 (3.1 against 1.7) and HIV (2.9 against 1.6).
 - **Ongoing partners with standard new partnerships give the lowest MSM multipliers**: 17 for rectal chlamydia, 3.5 for urethral chlamydia, and 1.0–1.1 for HSV-2 and HIV. But that version gives every one-time partner three encounters, which ARTnet's definition of a one-time partner contradicts.
-- **The survey's encounters bring women's multipliers down**: against standard new partnerships, chlamydia from 6.1 to 3.7, gonorrhea from 19 to 14, trichomoniasis from 28 to 18 and HSV-2 from 7.2 to 1.7.
+- **The survey's encounters bring women's multipliers down**: against standard new partnerships, chlamydia from 5.8 to 3.6, gonorrhea from 17 to 12, trichomoniasis from 25 to 17 and HSV-2 from 7.4 to 1.8.
 - **Against the test targets, the versions hardly differ** (Table A5.5).
 
 So none of these parts earns its place by improving the fit. They are in the model because the surveys behind them describe what its partner counts measure. Three limits apply. An ongoing partner passes on only what he catches from one-time partners: chains through other ongoing partners, and reinfection within a partnership, need a model of partnerships, which the simulation in §A7 could become. The ongoing-partner counts by class among MSM are derived from published ARTnet tables with an assumed spread of one-time rates, not from the survey's microdata. And the simulation in §A7 has none of the three additions, so nothing checks them independently.
@@ -468,12 +497,12 @@ What remains unexplained is most of γ among MSM, and the top of the gradient in
 md(r'''
 **Movement between activity classes against γ** (Table A2.5, Figure A2.3). People who change activity class take their infections with them. That flattens *prevalence* across classes and leaves alone how fast someone with a given partner count acquires infection. A survey of prevalence by partner count can therefore be matched by little movement and a low γ, or by more movement and a higher γ. Table A2.5 fixes the movement rate at four values and refits γ to the surveys each time; Figure A2.3 shows the two fits over γ.
 
-- **The surveys cannot tell the two apart.** Their best log-likelihood is about −3 at every rate, while the γ that gives it rises from 0.4 with no movement to 0.8 at twice a year.
-- **The two cohorts ask for some movement.** They measure incidence by current partner count, which movement does not flatten (Figure A2.3, right). Along the surveys' ridge they fit best at 0.5–1 a year (−1.2 to −1.3) and worse with no movement (−3.3) or at twice a year (−3.5). The cohorts have 89 infections between them, so this is weak evidence, but it agrees with the rate measured in Dunedin, which they had no part in setting.
-- **The HPV ratios pull in opposite directions.** Among women they fit best with little movement (−4.0 with none, −5.0 at 0.5 a year, −10 at once a year). Among men the model's ratios are 1.7–2.0 times the observed ones with no movement and 1.5–1.7 times at 0.5 a year; those rest on urine samples (§A4).
-- **HSV-2 is spread evenly over *current* partner counts.** The most active women carry 1.5 times as much as the least active with no movement and 1.1 times with any. HSV-2 lasts for life, so even slow movement mixes it. By *lifetime* partners it rises steeply, as in the survey (Table A4.1).
-- **The multipliers hardly change** (women's chlamydia 3.3–4.0).
-- **A person's risk gradient is what changes.** Along the ridge, a woman with 20 partners a year expects 1.3 times the infections of a woman with 2 if nobody moves, 2.2 times at 0.5 a year, 2.6 times at once a year and 4.8 times at twice. The model as used gives about 2.
+- **The surveys cannot tell the two apart.** Their best log-likelihood is −4.9 to −5.9 at every rate, while the γ that gives it rises from 0.45 with no movement to 0.85 at twice a year.
+- **The two cohorts ask for some movement.** They measure incidence by current partner count, which movement does not flatten (Figure A2.3, right). Along the surveys' ridge they fit best at 0.5 a year (−1.2), a little worse at once a year (−1.9) or with no movement (−2.1), and worst at twice a year (−4.7). The cohorts have 89 infections between them, so this is weak evidence, but it agrees with the rate measured in Dunedin, which they had no part in setting.
+- **The HPV ratios pull in opposite directions.** Among women they fit best with little movement (−2.5 with none, −2.9 at 0.5 a year, −4.5 at once a year). Among men the model's ratios are 1.9–2.2 times the observed ones with no movement and 1.6–1.8 times at 0.5 a year; those rest on urine samples (§A4).
+- **HSV-2 is spread evenly over *current* partner counts.** The most active women carry 2.1 times as much as the least active with no movement and 1.1 times with any. HSV-2 lasts for life, so even slow movement mixes it. By *lifetime* partners it rises steeply, as in the survey (Table A4.1).
+- **The multipliers hardly change** (women's chlamydia 3.3–3.7).
+- **A person's risk gradient is what changes.** Along the ridge, a woman with 20 partners a year expects 1.6 times the infections of a woman with 2 if nobody moves, 2.7 times at 0.5 a year, 3.6 times at once a year and 5.8 times at twice. The model as used gives 2.6.
 
 The model uses the rate measured in Dunedin (0.5 a year, range 0.3–0.8), with the γ fitted to the surveys at that rate. Two things could make the measured rate too high for the model's purpose: the cohort was followed between 18 and 26, when people change most, and a count for one year is a noisy measure of someone's habit. Random movement also leaves out that people tend to return to their usual number.
 ''')
@@ -490,7 +519,7 @@ MOVED_POPULATIONS = lambda n2: [("het", "2016"), ("het", "2006")]      # the sur
 def moved(n2):
     eq2 = n2.solve("het", "2016")
     natsal = eq2.validate("natsal3")
-    return {"eq": eq2, "natsal": natsal, CT: loglik(eq2.validate("nhanes_2007_2012"), "prevalence_ratio") + loglik(natsal, "prevalence_ratio", "chlamydia"),
+    return {"eq": eq2, "natsal": natsal, CT: sum(survey_fits(n2)[0].values()),
             COHORTS: loglik(incidence_cohorts(n2), "incidence_ratio")}
 
 def consequences(eq2, natsal):
@@ -516,7 +545,7 @@ natsal_used = used.validate("natsal3")
 turn_row, het_row = ds.rows[ds.match("activity_class_turnover_per_year")], ds.rows[ds.match("partner_exposure_elasticity")]
 t25[f"the model as used: {turn_row['low']}–{turn_row['high']} a year"] = {
     "γ that best fits the surveys' chlamydia ratios": f"{het_row['low']}–{het_row['high']} (the dataset row)",
-    "… their log-likelihood (fitted)": loglik(used.validate("nhanes_2007_2012"), "prevalence_ratio") + loglik(natsal_used, "prevalence_ratio", "chlamydia"),
+    "… their log-likelihood (fitted)": sum(survey_fits(nw)[0].values()),
     "chlamydia incidence ratios in two cohorts (log-likelihood)": loglik(incidence_cohorts(nw), "incidence_ratio"), **consequences(used, natsal_used)}
 display(pd.DataFrame(t25).style.format(lambda x: f"{x:.3g}" if isinstance(x, float) else x).set_caption(
     "Table A2.5. Movement between activity classes against γ, heterosexual system. Each of the first four columns fixes the rate at which people change "
@@ -526,7 +555,7 @@ display(pd.DataFrame(t25).style.format(lambda x: f"{x:.3g}" if isinstance(x, flo
 
 # Figure A2.3: the two fits over γ at each movement rate
 fig, axes = plt.subplots(1, 2, figsize=(12, 4.2), sharex=True)
-for ax, col, title in [(axes[0], CT, "Chlamydia prevalence ratios in two surveys (these set γ)"), (axes[1], COHORTS, "Chlamydia incidence ratios in two cohorts (not fitted)")]:
+for ax, col, title in [(axes[0], CT, "Chlamydia prevalence ratios in three surveys (these set γ)"), (axes[1], COHORTS, "Chlamydia incidence ratios in two cohorts (not fitted)")]:
     for rate, color in zip(RATES, SLOTS):
         ys = [ridge[rate][gam][col] for gam in M_GRID["het"]]
         ax.plot(M_GRID["het"], ys, "-", color=color, lw=1.8, label="nobody moves" if rate == 0 else f"{rate:g} a year")
@@ -542,9 +571,9 @@ plt.tight_layout(); plt.show()
 md(r'''
 ## A3. Calibration: what the population looks like once the model is solved
 
-**The multiplier κ** (Table A3.1, and by site in Figure A3.2; where an infection has several, Table A3.1 gives their geometric mean) is whatever it takes to reproduce survey prevalence. For the curable infections in the heterosexual system it is 3.7 for chlamydia, 4.3 for syphilis, 8.3 for gonorrhea and 11 for trichomoniasis (17 among women, the largest in that system: Table A3.2). People who are dating see most new partners a few times, and settled couples pass nothing on, so these inputs alone would not keep those infections going; established partners alongside new ones would close about half of the gap for gonorrhea and trichomoniasis (Table A2.4). Among MSM it is about 16 for chlamydia, 8 for gonorrhea and 2.1 for syphilis, and 2–2.5 for HIV and HSV-2. For HPV it is about 3–6 among heterosexual people and WSW and 4–9 among MSM, where it differs by site: for the vaccine types 25 at the rectum, 16 at the throat and under 2 at the urethra (Table A3.2). Its transmission per act comes from a study of young heterosexual couples for vaginal sex and from a study of teenage men for anal sex, and at those values new partnerships do not keep HPV as common as the surveys find; the value for oral sex is assumed. HIV and hepatitis B among heterosexual people, hepatitis B among MSM and five infections among WSW are not solved here and take the average of their system's fitted multipliers, so they move whenever an unrelated infection's multiplier does: a rule of thumb, with nothing behind it. Do not read its size as a measurement. With γ well below 1, a man with 80 one-time partners a year counts as fewer than four new partnerships, so κ has to scale that back up; it also stands in for everything the model leaves out (chains of ongoing partners, partnerships that take time, routes between body sites). And §A7 shows that near these prevalence levels a 1% change in transmission moves prevalence by about 10% or more, so κ is pinned down tightly by the surveys while saying little about any one input.
+**The multiplier κ** (Table A3.1, and by site in Figure A3.2; where an infection has several, Table A3.1 gives their geometric mean) is whatever it takes to reproduce survey prevalence. For the curable infections in the heterosexual system it is 3.5 for chlamydia, 3.7 for syphilis, 7.4 for gonorrhea and 9.8 for trichomoniasis (16 among women, the largest in that system: Table A3.2). People who are dating see most new partners a few times, and settled couples pass nothing on, so these inputs alone would not keep those infections going; established partners alongside new ones would close about half of the gap for gonorrhea and trichomoniasis (Table A2.4). Among MSM it is about 16 for chlamydia, 8 for gonorrhea and 2.1 for syphilis, and 2–2.5 for HIV and HSV-2. For HPV it is about 3–6 among heterosexual people and WSW and 4–9 among MSM, where it differs by site: for the vaccine types 25 at the rectum, 16 at the throat and under 2 at the urethra (Table A3.2). Its transmission per act comes from a study of young heterosexual couples for vaginal sex and from a study of teenage men for anal sex, and at those values new partnerships do not keep HPV as common as the surveys find; the value for oral sex is assumed. HIV and hepatitis B among heterosexual people, hepatitis B among MSM and five infections among WSW are not solved here and take the average of their system's fitted multipliers, so they move whenever an unrelated infection's multiplier does: a rule of thumb, with nothing behind it. Do not read its size as a measurement. With γ well below 1, a man with 80 one-time partners a year counts as fewer than four new partnerships, so κ has to scale that back up; it also stands in for everything the model leaves out (chains of ongoing partners, partnerships that take time, routes between body sites). And §A7 shows that near these prevalence levels a 1% change in transmission moves prevalence by about 10% or more, so κ is pinned down tightly by the surveys while saying little about any one input.
 
-For HSV-2 κ is about 1.9 among heterosexual people and 1.5 among WSW, so the inputs come near to reproducing its prevalence. The rows for HIV among heterosexual people, for hepatitis B, and for the bacterial infections, HIV and hepatitis B among WSW are not fitted: those infections are imported (see docs/network_model.md), and the row shows the average of the system's other multipliers, which is what a person's risk calculation uses.
+For HSV-2 κ is about 2.1 among heterosexual people and 1.5 among WSW, so the inputs come near to reproducing its prevalence. The rows for HIV among heterosexual people, for hepatitis B, and for the bacterial infections, HIV and hepatitis B among WSW are not fitted: those infections are imported (see docs/network_model.md), and the row shows the average of the system's other multipliers, which is what a person's risk calculation uses.
 
 **One κ per site and sex** (Table A3.2, Figure A3.3). With a single κ per infection, only the total was fitted, and how it divided between sites and sexes was a check. That check failed in one consistent direction among MSM: too little rectal infection and too much urethral, for chlamydia, gonorrhea and both HPV groups. The last two columns of Table A3.2 keep that comparison. The model gives each surveyed site its own κ, so it reproduces every survey value. The price is that the κ values differ widely between sites (MSM chlamydia: about 6 at the urethra, 38 at the rectum, 18 at the throat), which says the inputs for acquiring infection at each site (per-act transmission by act and role, and the routes modelled) are off by very different amounts. The rectal and pharyngeal values are the largest partly because those infections are short: a shorter infection needs more acquisition to hold the same prevalence. Urethral prevalence among MSM was not in the survey: those rows are measurements from a Sydney cohort and San Francisco clinics.
 
@@ -552,7 +581,7 @@ For HSV-2 κ is about 1.9 among heterosexual people and 1.5 among WSW, so the in
 
 **Is κ large because the model's population is too careful?** (Table A3.5, Figure A3.5.) If the model had people using condoms, testing or seeking treatment more than they really do, it would need a large κ to make up for it. The cell at the end of this section takes each of those away from the whole population and solves again. It would not be enough. With no condoms, no routine testing and no treatment prompted by symptoms anywhere in the population, κ falls by a factor of 1.1–4.5 for most infections and does not fall at the rectum among MSM, where it stays above 20. (Without care, urethral infections last longer, so the same urethral prevalence comes from fewer new infections, and new infections are what ongoing partners pass on.) Letting every partner add equal exposure lowers κ 4–7 times among MSM, to 1.5 or below everywhere but the rectum: with γ = 1 these inputs give too much transmission, and with γ = 0.3 too little. Among women the change is two- to threefold for the curable infections. So κ is mostly the other face of γ, and §A2 looks at what might stand behind γ.
 
-**Average person against average partner** (Table A3.3, Figure A3.4) is the point the strategy model missed. The gap is modest. Among MSM the partners of the most active men have 1.2–1.6 times the average prevalence; among heterosexual people about 2–4.5 times for the curable infections and about 1.5 times for HPV. The strategy model's too-low risks for people with many partners were not mainly a partner-prevalence problem among MSM; among heterosexual people partner prevalence is a larger part of it. For HSV-2 among heterosexual people and WSW the partners of the most active carry hardly more than the average (1.03–1.04 times): people change class about once every two years and HSV-2 lasts for life, so the model spreads it fairly evenly over *current* partner counts. By *lifetime* partners it rises steeply, as in NHANES (§A5).
+**Average person against average partner** (Table A3.3, Figure A3.4) is the point the strategy model missed. The gap is modest. Among MSM the partners of the most active men have 1.2–1.6 times the average prevalence; among heterosexual people about 2.3–5.8 times for the curable infections and about 1.8 times for HPV. The strategy model's too-low risks for people with many partners were not mainly a partner-prevalence problem among MSM; among heterosexual people partner prevalence is a larger part of it. For HSV-2 among heterosexual people and WSW the partners of the most active carry hardly more than the average (1.05–1.06 times): people change class about once every two years and HSV-2 lasts for life, so the model spreads it fairly evenly over *current* partner counts. By *lifetime* partners it rises steeply, as in NHANES (§A5).
 ''')
 
 code(r'''
@@ -739,7 +768,7 @@ Figure 5.1 and Table 5.1 of the main notebook summarise this section; Table A4.1
 
 Each row below is a published number set beside the model's. Seven kinds of row are **not** tests:
 
-- the four PrEPX hazard ratios, which set γ for MSM, and the five ratios of chlamydia prevalence between partner bands in NHANES and Natsal-3, which set it for heterosexual people. The hazard ratios come from an analysis of the time to a visit with a diagnosis of any STI, so the model's figure is the chance of a visit with one diagnosis or more, relative to the lowest band;
+- the four PrEPX hazard ratios, which set γ for MSM, and the nine ratios of chlamydia prevalence between partner bands in NHANES, Natsal-3 and Natsal-2, which set it for heterosexual people (Natsal-2's rows are in §A8, with the test it was part of before it was fitted). The hazard ratios come from an analysis of the time to a visit with a diagnosis of any STI, so the model's figure is the chance of a visit with one diagnosis or more, relative to the lowest band;
 - the prevalence a cohort found in its own setting (Health in Men). Sydney in 2001–07 had far less gonorrhea than US venue surveys of 2017, so for that cohort the model is calibrated to the cohort's own baseline prevalence and the test is the incidence that follows. A site the cohort did not measure is scaled by the same factor as the sites it did;
 - prevalence *levels* in surveys from another country or period (NHANES 2007–12, Natsal-3). They are shown, but what is compared is the ratio of each partner band to the lowest: for chlamydia those ratios set γ, and for HPV in Natsal-3 they are tests;
 - prevalence *levels* by partner band in the survey the model's own level comes from (trichomoniasis in women, NHANES 2013–2016). Reproducing the overall level there is calibration, not validation; the ratio between the bands is a test, and nothing else tests how trichomoniasis rises with partner count;
@@ -785,7 +814,7 @@ display(show(val).set_index(["cohort", "measure", "role", "infection", "site", "
 md(r'''
 ## A5. What made the levels fit: inputs, not structure
 
-With the inputs of dataset v0.21 this model was about five times too low for syphilis in PrEP cohorts, and more than a factor of two off for 18 of the 58 test targets. Four structural additions had been tried (below), and none closed the gap. The reason is simple once seen. A cohort's predicted incidence is, roughly,
+With the inputs of dataset v0.21 this model was about five times too low for syphilis in PrEP cohorts, and more than a factor of two off for 16 of the 58 test targets. Four structural additions had been tried (below), and none closed the gap. The reason is simple once seen. A cohort's predicted incidence is, roughly,
 
 > (prevalence the model is calibrated to ÷ how long an infection lasts) × (the cohort's exposure relative to the average person) × (share of infections diagnosed).
 
@@ -806,23 +835,23 @@ The network sets only the middle factor, and §A2 already fits it. A misfit that
 - **Venue-survey weighting.** The MSM prevalence surveys sample at venues and probably over-sample men with many partners. Here the survey is matched with classes weighted by (new partners)^0.3 instead of equally.
 - **An exposure curve that levels off** (§A2, Table A2.3), at the half-point that best fits PrEPX, in every population.
 
-The model as used passes 51 of the 58. So does one multiplier per infection, which is closer on Health in Men's urethral chlamydia (0.85) and further out on PrEPX's rectal chlamydia (0.46) and urethral gonorrhea (2.3). The curve that levels off also passes 51, though it fits the surveys' chlamydia ratios and herpes by lifetime partners much worse (Table A2.3). Sorting passes 49 and venue weighting 47.
+The model as used passes 52 of the 58. So does one multiplier per infection, which is closer on Health in Men's urethral chlamydia (0.85) and further out on PrEPX's rectal chlamydia (0.46) and urethral gonorrhea (2.3). The curve that levels off passes 51, and it fits the surveys' chlamydia ratios and herpes by lifetime partners much worse (Table A2.3). Sorting passes 51 and venue weighting 48.
 
-In the last column every partner counts in full for HSV-2, HIV and hepatitis B, for heterosexual people and WSW (`caught_once`). A partner can give you these only once, so there is a reason for it, and an earlier version of the model used it. It passes one test more, 52: herpes in people with one lifetime partner comes inside a factor of two, and in women with ten or more it goes outside. But it puts all six ratios too high (median 1.8 times the observed ones, against 1.2), and they prefer a γ of 0.52, which is the one the model already uses (Table A2.2), to a γ of 1 (log-likelihood −8 against −57, Table A2.1). So the model has one exposure curve for every infection.
+In the last column every partner counts in full for HSV-2, HIV and hepatitis B, for heterosexual people and WSW (`caught_once`). A partner can give you these only once, so there is a reason for it, and an earlier version of the model used it. It passes the same number of tests, 52. But it puts the six herpes ratios too high (median 1.8 times the observed ones, against 1.3), and they prefer a γ of 0.52, close to the one the model uses (Table A2.2), to a γ of 1 (log-likelihood −8 against −57, Table A2.1). So the model has one exposure curve for every infection.
 
-**What still does not fit.** Seven of the 58 tests are outside a factor of two. They are three problems, not seven: urethral chlamydia in Health in Men (three partner bands), rectal gonorrhea in the same cohort (two bands), and herpes in people with one lifetime partner (women and men). Some tests that are inside lean one way.
+**What still does not fit.** Six of the 58 tests are outside a factor of two. They are three problems, not six: urethral chlamydia in Health in Men (three partner bands), rectal gonorrhea in the same cohort (two bands), and herpes in men with one lifetime partner (the same ratio for women is just inside). Some tests that are inside lean one way.
 
 - **Urethral chlamydia in Health in Men** (0.41–0.61 of observed, three of five bands under half; Table A5.3, Figure A5.3). This is the surprising one. Each band's interval reaches the model's, two of them only just, but all five bands are low, so chance does not explain it. Health in Men's own figures leave little room: 0.92% of men had it at baseline and 7.4 per 100 were diagnosed each year, so an infection can have lasted no more than about six weeks on average. In the model it lasts about two months for a man tested yearly, with the shorter duration of dataset v0.30. Nine in ten of those diagnoses were reported by the men between the study's yearly tests: 7.0 per 100 person-years, against 0.83 found by the study's own urine tests. For anal chlamydia the two routes found about the same (2.2 and 2.75). In PrEPX every diagnosis is a laboratory result, and there the model matches the urethral chlamydia diagnoses (1.02 of observed, Table A5.4). So the likeliest explanation is that many of the men's reports were not laboratory-confirmed chlamydia, though nothing found proves it. Table A5.6 at the end of this section tries that and two others: infections that clear by themselves in six weeks, and chlamydia cured by the antibiotics given for gonorrhea.
 - **How long urethral chlamydia lasts among MSM has barely been measured.** One study followed nine infections (Liu 2026; see the end of this section). Men in general have been followed in a few small studies (Table A5.6). A study that retested people between screening and treatment (van Liere 2019) found 9% of urine infections gone in a median of ten days, which would mean three to four months, close to the model's value, but the same method gives five months for vaginal infections, which longer follow-up puts at over a year. Men also learn of an infection when a partner tests positive and tells them. That route was tried outside this notebook and does little for urethral chlamydia: the infections a urethral one comes from, at the rectum and throat, are seldom diagnosed, so few men would be told.
 - **Rectal gonorrhea in Health in Men** (two of five bands under half, and two more under two thirds). This one is expected. Two thirds of the cohort's anal gonorrhea diagnoses were made between study visits. The model can find an infection only through symptoms (about 4% of rectal infections) or the cohort's yearly test, and gonorrhea has mostly cleared by then. Men also tested elsewhere and were treated as contacts of partners with gonorrhea, and neither is modelled. Halving the cohort's testing interval was tried in an earlier version: rectal gonorrhea fitted and rectal chlamydia then overshot by as much. The two failing bands also rest on few infections, about 5 in men with one partner and 19 in men with 6–10. The paper gives no interval for each band's rate, so the ones here are derived from its hazard ratios.
-- **Herpes in people with one lifetime partner** (NHANES 2005–08). This one is expected too, and partly an artefact. They have 0.60 (women) and 0.58 (men) of the prevalence of people with two to four lifetime partners in the model, and 0.29 and 0.23 in the survey, so both ratios miss by a little over twofold. The other four are within 30% (0.89–1.3). The model's figure assumes 15 years of sex at a steady rate and today's prevalence among partners. One partner in 15 years is far less than one a year, and there the exposure curve, (new partners)^γ, counts more than the partners there were: one partner counts as about 3.6 and three as about 6, so the two groups come out too alike. Someone with one lifetime partner is also mostly someone in one couple, often with a partner who has had nobody else, and the model has no such couples: their one partner is drawn from everyone. The level is 0.66–0.89 of the survey's for people with two or more lifetime partners (Table A4.1).
+- **Herpes in people with one lifetime partner** (NHANES 2005–08). This one is expected too, and partly an artefact. They have 0.57 (women) and 0.55 (men) of the prevalence of people with two to four lifetime partners in the model, and 0.29 and 0.23 in the survey: 2.0 and 2.4 times the survey's ratio, so the men's is outside a factor of two and the women's just inside. The other four are within about a third (0.98–1.3). The model's figure assumes 15 years of sex at a steady rate and today's prevalence among partners. One partner in 15 years is far less than one a year, and there the exposure curve, (new partners)^γ, counts more than the partners there were: one partner counts as about 3 and three as about 6, so the two groups come out too alike. Someone with one lifetime partner is also mostly someone in one couple, often with a partner who has had nobody else, and the model has no such couples: their one partner is drawn from everyone. The level is 0.64–0.90 of the survey's for people with two or more lifetime partners (Table A4.1).
 - **EXPLORE** is inside a factor of two on all six rows and low on the level: 0.56 of the observed HIV incidence and 0.67 of the HSV-2 incidence. The model's 2006 population stands for 1999–2003, when fewer people with HIV were suppressed, and the cohort recruited men who had had anal sex with a man in the past year. The HIV hazard ratios are low too (0.61 for the top two bands), and the HSV-2 one high (1.3).
-- **HPV ratios among men in Natsal-3** (1.4–1.7 times observed: inside a factor of two, and on the high side). The survey measured men's HPV in urine, which finds little of it, and found nearly the same prevalence in every partner band (8–11%); the model's rises from 22% to 43% (Table A4.1).
+- **HPV ratios among men in Natsal-3** (1.6–1.8 times observed: inside a factor of two, and on the high side). The survey measured men's HPV in urine, which finds little of it, and found nearly the same prevalence in every partner band (8–11%); the model's rises from 21% to 47% (Table A4.1).
 - **Tested against untested men** (NHBS 2017; all four within a factor of two, all four on the same side). In the model, men who test carry 1.1–1.3 times the rectal and throat infection of men who do not, because testing goes with having more partners and most tests do not sample those sites. The survey found slightly less in tested men (0.71–0.96, each interval including 1). With every test covering every site the model came closer to this ratio and gave 1.6 times the survey's diagnoses; with measured swab coverage it overshoots the ratio and gives 1.1 times the gonorrhea diagnoses and, since urethral chlamydia was shortened, 1.5 times the chlamydia diagnoses (Table A5.1). Both cannot be right at once in this model, so something about who tests is wrong: probably testing is less concentrated among the most active men than the assumed behaviour shares make it.
 - **ExGen rectal gonorrhea** (1.91) rests on 20 infections, and the cohort's partner counts are two-month counts multiplied by six, which overstates distinct partners in a year.
-- **The two cohorts of young women** (0.53–1.0 of the observed incidence ratios, the London one only just inside) are inside a factor of two with wide intervals on both sides: 47 and 42 infections.
-- **CDC's chlamydia estimate for women** (0.67; a consistency check, not a test). CDC's model has chlamydia lasting 398 days in women and this one 1.35 years, so the same prevalence implies fewer new infections here.
-- **CDC's trichomoniasis estimates** (1.05 for women, 1.6 for men; also a consistency check). This model has the infection lasting about 45 days in men where CDC has 52, so the same prevalence implies more new infections here.
+- **The two cohorts of young women** (0.63–1.3 of the observed incidence ratios) are inside a factor of two with wide intervals on both sides: 47 and 42 infections.
+- **CDC's chlamydia estimate for women** (0.68; a consistency check, not a test). CDC's model has chlamydia lasting 398 days in women and this one 1.35 years, so the same prevalence implies fewer new infections here.
+- **CDC's trichomoniasis estimates** (1.06 for women, 1.6 for men; also a consistency check). This model has the infection lasting about 45 days in men where CDC has 52, so the same prevalence implies more new infections here.
 
 The shorter testing interval for Health in Men, above, was not adopted, because no measurement supports it. The rectal duration for urethral chlamydia among MSM was first set aside for the same reason and then adopted (item 7): the one direct measurement since, of nine infections, is too small to confirm or replace it, and it was chosen knowing which tests it would move.
 ''')
@@ -962,7 +991,7 @@ plt.tight_layout(); plt.show()
 ''')
 
 md(r'''
-**The three additions against the tests** (Table A5.5, Figure A5.4). The versions of Table A2.4, each at the γ that best fits its own population's gradient data, against the same 58 tests. The model as used passes 51, the models without ongoing partners and with none of the three additions 52, the models with standard new partnerships and with established partners alongside new ones 49, and the model in which nobody changes class 47. Health in Men's urethral chlamydia and rectal gonorrhea sit at about half of observed in every version (medians 0.47–0.51 and 0.47–0.53), so the count turns partly on which of their bands fall just inside a factor of two. Beyond those the versions trade rows near the line: the London cohort's incidence ratio is 0.53 in the model as used and 0.40 with none of the three, ExGen's rectal gonorrhea is 1.9 against 2.1 without ongoing partners, and the DoxyPEP trial's gonorrhea is 0.72 against 0.48 with standard new partnerships. Without ongoing partners EXPLORE fits better on HIV (0.89 of the observed hazard ratios against 0.62). Differences of one to five tests in 58 are weak grounds for choosing between these versions. Ongoing partners do not help on this count, for MSM or for heterosexual people.
+**The three additions against the tests** (Table A5.5, Figure A5.4). The versions of Table A2.4, each at the γ that best fits its own population's gradient data, against the same 58 tests. The model as used passes 52, the model without ongoing partners 53, the one with none of the three additions 51, the one with established partners alongside new ones 50, the one with standard new partnerships 49, and the model in which nobody changes class 47. Health in Men's urethral chlamydia and rectal gonorrhea sit at about half of observed in every version (medians 0.47–0.51 and 0.47–0.53), so the count turns partly on which of their bands fall just inside a factor of two. Beyond those the versions trade rows near the line: the London cohort's incidence ratio is 0.63 in the model as used and 0.46 with none of the three, ExGen's rectal gonorrhea is 1.9 against 2.1 without ongoing partners, and the DoxyPEP trial's gonorrhea is 0.72 against 0.48 with standard new partnerships. Without ongoing partners EXPLORE fits better on HIV (0.89 of the observed hazard ratios against 0.62). Differences of one to five tests in 58 are weak grounds for choosing between these versions. Ongoing partners do not help on this count, for MSM or for heterosexual people.
 ''')
 
 code(r'''
@@ -1146,11 +1175,11 @@ print(f"simulations: {time.time() - t0:.0f} s")
 md(r'''
 ## A8. A test on cohorts the model had not seen
 
-Nearly every correction to this model's inputs was chosen after seeing which of the tests in §A4 failed, so its score there flatters it. This section is the answer to that: studies that played no part in building the model, compared with the model as it stood before any of them was read. The rules were written before the comparison and are in [docs/fair_test.md](docs/fair_test.md), with the search, every candidate and the reason each was kept or left out. In short: studies were chosen by their design and not by what they found, every row of an included study is reported, and nothing in the model changes in response.
+Nearly every correction to this model's inputs was chosen after seeing which of the tests in §A4 failed, so its score there flatters it. This section is the answer to that: studies that played no part in building the model, compared with the model as it stood before any of them was read. The rules were written before the comparison and are in [docs/fair_test.md](docs/fair_test.md), with the search, every candidate and the reason each was kept or left out. In short: studies were chosen by their design and not by what they found, every row of an included study is reported, and nothing in the model changes while the test is run. One input was refitted after the test was reported (the end of this section). The tables and the figure's filled markers keep the model as it was frozen, which is today's model with that input put back.
 
 Six studies met the criteria, in two batches (Table A8.1). The second batch was supplied after the first had been reported, and how each of its studies would be compared was written down before it was run.
 
-- **Natsal-2** (Britain, 1999–2001): chlamydia in urine by partners in the past year, in women and in men. The two later surveys' chlamydia ratios set the heterosexual γ, so this is the least independent of the six.
+- **Natsal-2** (Britain, 1999–2001): chlamydia in urine by partners in the past year, in women and in men. The two later surveys' chlamydia ratios set the heterosexual γ at the time, so this is the least independent of the six.
 - **NHANES 2003–06**, women, and **NHANES 2013–14**, men: high-risk HPV by partners in the past year. The surveys' type lists differ from the model's, so the levels are context and the ratios between partner bands are the test.
 - **AMPrEP** (Amsterdam, 2015–18): 367 people starting PrEP, tested at three body sites every three months. It is not a United States cohort, so by the rules the model's whole population is calibrated to the prevalence the cohort found at enrolment, as for Health in Men. Before the comparison this was noted as a poor design for people starting PrEP: they are the most active men, their prevalence is above their community's, and the model should come out too high. The same rates against the model calibrated to United States surveys are shown beside it and not scored.
 - **InvolveMENt** (Atlanta, 2010–14; second batch): 562 HIV-negative black and white MSM recruited at venues, not on PrEP, tested at study visits three to six months apart. It is a United States cohort, so the model's own calibration applies. Four rates: HIV, urethral and rectal chlamydia, and rectal gonorrhea. Half the cohort is Black by design; the model has no race, so the two groups are pooled.
@@ -1160,16 +1189,25 @@ That is eighteen tests: six chlamydia ratios, three HPV ratios and nine rates of
 ''')
 
 code(r'''
-# The model as frozen (git tag fair-test-frozen), against every row of the cohorts chosen for the test
-fair = validation(FAIR)
+# The model as frozen for the test (git tag fair-test-frozen), against every row of the cohorts chosen for it. One input has changed
+# since: the heterosexual γ, refitted with Natsal-2. So the frozen model is today's with that row put back; MSM populations do not use it.
+FROZEN_G = dict(low=0.38, mode=0.53, high=0.7)
+frozen_nw = Network(ds.with_rows([({"param_id": "partner_exposure_elasticity", "population": "all"}, FROZEN_G)]), NetOptions(n_draws=N_DRAWS))
+het_eras = sorted({net["cohorts"][c]["era"] for c in FAIR if net["cohorts"][c]["system"] == "het"})
+frozen = {**eqs, **dict(zip([("het", e) for e in het_eras], solve_many([(frozen_nw, "het", e) for e in het_eras], shared=True)))}
+fair = validation(FAIR, frozen)
+refit = validation([c for c in FAIR if net["cohorts"][c]["system"] == "het"])        # the same rows with the model as it is now
 FAIR_LABEL = {"natsal2": "Natsal-2, Britain 1999–2001", "nhanes_2003_2006": "NHANES 2003–06, US women", "nhanes_2013_2014": "NHANES 2013–14, US men",
               "amprep": "AMPrEP, Amsterdam 2015–18, calibrated to its enrolment prevalence", "amprep_us": "AMPrEP against United States calibration",
               "involvement": "InvolveMENt, Atlanta 2010–14", "recall_study": "Chlamydia Recall Study, England 2002–05"}
-fair["cohort_label"] = fair.cohort.map(FAIR_LABEL)
-fair["band"] = fair.band.str.replace("2–2", "2")                 # a band of exactly two partners
+for t in (fair, refit):
+    t["cohort_label"] = t.cohort.map(FAIR_LABEL)
+    t["band"] = t.band.str.replace("2–2", "2")                 # a band of exactly two partners
 # nothing here was fitted, so the chlamydia ratios are tests too; levels are context; the United States calibration is shown and not scored
 fair["role"] = fair.role.where(fair.role != "sets γ", "test").where(fair.measure != "prevalence_pct", "level: context")
 fair.loc[fair.cohort == "amprep_us", "role"] = "shown, not scored"
+# after the refit Natsal-2's chlamydia ratios are fitted; the other heterosexual rows were seen before it, so they are no longer a fair test
+refit["role"] = refit.role.where(refit.role != "sets γ", "fitted since the refit").where(refit.measure != "prevalence_pct", "level: context").replace("test", "seen before the refit")
 display(show(fair).set_index(["cohort", "measure", "role", "infection", "site", "partners (band)"]).style.set_caption(
     "Table A8.1. The test on cohorts the model had not seen, every row: observed (95% interval) vs modelled (median and 90% interval over draws). "
     "Partner bands are sex partners in the past 12 months (the Recall Study: new partners in six months, against women with none). AMPrEP's and "
@@ -1189,10 +1227,27 @@ for name, t in [("not seen before", new_tests), ("already in the model (Table 5.
 rows.insert(-4, {"set": "not seen before: by population", "group": "every population, without the Chlamydia Recall Study", **scored(new_tests[new_tests.cohort != "recall_study"])})
 unscored = fair[(fair.role == "shown, not scored") & np.isfinite(fair.ratio)]
 rows.append({"set": "shown, not scored", "group": FAIR_LABEL["amprep_us"], **scored(unscored)})
+het_tests = new_tests[population(new_tests) == POPULATION["het"]]
+KEYS = ["cohort", "measure", "pathogen", "site", "sex", "band"]
+again = refit.merge(het_tests[KEYS])                              # the test rows, with the model as it is now
+for name, g in [("Natsal-2's four ratios, fitted since", again[again.cohort == "natsal2"]), ("the other five heterosexual rows, seen before the refit", again[again.cohort != "natsal2"])]:
+    rows.append({"set": "after the heterosexual γ was refitted (not a test)", "group": name, **scored(g)})
 display(pd.DataFrame(rows).rename(columns={"targets": "tests"}).set_index(["set", "group"]).style.format({"median model ÷ observed": "{:.2f}", "lowest": "{:.2f}", "highest": "{:.2f}"}).set_caption(
     "Table A8.2. How close the model comes to the cohorts it had not seen, beside the same count for the cohorts it was built with. "
     "‘Within 2×’: the model's median is within a factor of two of the observed value. ‘Intervals overlap’: the model's 90% interval and the "
-    "observed 95% interval share some value. The last row is the comparison the rules left unscored."))
+    "observed 95% interval share some value. ‘Not seen before’ is the model as frozen for the test; ‘already in the model’ is the model as it is "
+    "now. Then the comparison the rules left unscored, and the heterosexual rows of the test under the γ refitted afterwards (Table A8.3)."))
+
+both = het_tests.merge(again, on=KEYS, suffixes=("", "_now"))
+t83 = pd.DataFrame({"study": both.cohort_label, "infection": both.pathogen.map(lambda k: "HPV, either group" if "hpv" in k else k),
+                    "sex": both.sex.map({"f": "women", "m": "men"}), "partners (band)": both.band,
+                    "observed": [f"{r.observed:.3g} ({r.obs_low:.3g}–{r.obs_high:.3g})" for r in both.itertuples()],
+                    "model as frozen": [f"{r.model:.3g} ({r.model_p05:.3g}–{r.model_p95:.3g})" for r in both.itertuples()], "frozen ÷ observed": both.ratio,
+                    "model as refitted": [f"{r.model_now:.3g} ({r.model_p05_now:.3g}–{r.model_p95_now:.3g})" for r in both.itertuples()], "refitted ÷ observed": both.ratio_now,
+                    "status after the refit": both.role_now})
+display(t83.set_index(["study", "infection", "sex", "partners (band)"]).style.format({"frozen ÷ observed": "{:.2f}", "refitted ÷ observed": "{:.2f}"}).set_caption(
+    f"Table A8.3. The heterosexual rows of the test before and after the heterosexual γ was refitted with Natsal-2 added (γ {FROZEN_G['mode']} as frozen, "
+    f"{ds.rows[ds.match('partner_exposure_elasticity')]['mode']} now). Only the frozen column is a test. The MSM rows do not depend on this value."))
 
 # Figure A8.1: model ÷ observed for each test row, with the observed interval on the same scale
 f = fair[fair.role.isin(["test", "shown, not scored"]) & np.isfinite(fair.ratio)].reset_index(drop=True)
@@ -1211,6 +1266,9 @@ for cohort, g in f.groupby("cohort", sort=False):
         ax.plot([r.obs_low / r.observed, r.obs_high / r.observed], [y + 0.26] * 2, color=INK_2, lw=3, alpha=0.4, solid_capstyle="butt")
         ax.errorbar(r.ratio, y, xerr=[[r.ratio - r.model_p05 / r.observed], [r.model_p95 / r.observed - r.ratio]], fmt="o", ms=6.5, color=colour[cohort],
                     mfc=colour[cohort] if r.role == "test" else SURFACE, mew=1.6, elinewidth=1.2)
+        now = both[(both.cohort == r.cohort) & (both.pathogen == r.pathogen) & (both.sex == r.sex) & (both.band == r.band)]
+        if len(now):                                                   # the same row under the refitted γ: not a test
+            ax.plot(now.ratio_now.iloc[0], y, "D", ms=5.5, mfc=SURFACE, mec=INK_2, mew=1.3, zorder=4)
         ticks.append(y); names.append(what(r)); y += 1
     ax.text(0.115, y - len(g) - 0.75, FAIR_LABEL[cohort], color=colour[cohort], fontsize=8.5, fontweight="bold", va="center", ha="left")
     y += 1.4
@@ -1220,23 +1278,31 @@ ax.set_xticks([0.125, 0.25, 0.5, 1, 2, 4, 8], ["⅛", "¼", "½", "1", "2", "4",
 ax.set_xlabel("model ÷ observed (log scale)")
 h = [plt.Line2D([], [], color=INK, marker="o", ms=6.5, lw=1.2, label="test: model ÷ observed, median and 90% interval"),
      plt.Line2D([], [], color=INK, marker="o", ms=6.5, lw=1.2, mfc=SURFACE, mew=1.6, label="shown, not scored"),
+     plt.Line2D([], [], color=INK_2, lw=0, marker="D", ms=5.5, mfc=SURFACE, mew=1.3, label="after the heterosexual γ was refitted (not a test)"),
      plt.Line2D([], [], color=INK_2, lw=3, alpha=0.4, label="observed 95% interval ÷ observed value")]
-ax.legend(handles=h, frameon=False, fontsize=8.5, loc="upper center", bbox_to_anchor=(0.5, -0.09), ncol=3)
+ax.legend(handles=h, frameon=False, fontsize=8.5, loc="upper center", bbox_to_anchor=(0.5, -0.09), ncol=2)
 ax.set_title("Figure A8.1. The model against cohorts it had not seen (Table A8.1). Grey band: within 2×", loc="left")
 plt.show()
 ''')
 
 md(r'''
-**What it shows (Table A8.2, Figure A8.1).** Thirteen of the eighteen tests are within a factor of two, and the model's interval overlaps the observed one in sixteen. For the cohorts the model was built with, the counts are 51 of 58 and 55 of 58. Eighteen tests are few, and the pattern inside each study says more than the count.
+**What it shows (Table A8.2, Figure A8.1).** Thirteen of the eighteen tests are within a factor of two, and the model's interval overlaps the observed one in sixteen. For the cohorts the model was built with, the counts are 52 of 58 and 55 of 58 with the model as it is now (51 of 58 when the test was run). Eighteen tests are few, and the pattern inside each study says more than the count.
 
 - **HPV by number of partners fits.** The three ratios are 0.84–1.03 of observed, in women and in men, in surveys a decade apart. In the British survey of §A4 the model's rise was too flat for women and too steep for men; these two do not repeat that.
-- **Chlamydia rises faster with partners than the model's, in both studies of it.** In Natsal-2 all four ratios are below observed (0.44–0.69), and the one for men with five or more partners is outside a factor of two. In the Recall Study women with 1–3 new partners in six months are at 0.60 of the observed ratio and women with more than 3 at 0.23, the second miss; that band has five infections and a very wide interval. Add the two cohorts of §A4 and eight of the nine chlamydia ratios the model was not fitted to are below observed, with the ninth level. The γ fitted to the two later surveys is too low for the rest of the evidence. In Natsal-2 the levels show where the gap is: the model gives people with no partner or one more chlamydia than the survey found (1.3 and 1.7 times), and the bands above them 0.57–1.15 of it.
+- **Chlamydia rises faster with partners than the model's, in both studies of it.** In Natsal-2 all four ratios are below observed (0.44–0.69), and the one for men with five or more partners is outside a factor of two. In the Recall Study women with 1–3 new partners in six months are at 0.60 of the observed ratio and women with more than 3 at 0.23, the second miss; that band has five infections and a very wide interval. Add the two cohorts of §A4 as the frozen model had them ([docs/fair_test.md](docs/fair_test.md)) and eight of the nine chlamydia ratios the model was not fitted to were below observed, with the ninth level. The γ fitted to the two later surveys was too low for the rest of the evidence, and has been refitted since (below). In Natsal-2 the levels show where the gap is: the model gives people with no partner or one more chlamydia than the survey found (1.3 and 1.7 times), and the bands above them 0.57–1.15 of it.
 - **HIV among MSM is the worst miss: 0.18 of observed in InvolveMENt.** The model gives 0.7 new infections per 100 person-years and the cohort had 3.8; the intervals are far apart. The cohort is half Black by design, and the paper reports 6.5 per 100 person-years among its Black men and 1.7 among its white men (Kelley 2015, Table 1), so even the lower of the two is more than twice the model's. With EXPLORE (0.56, §A4) this is the second cohort, and the later one, in which the model has too little HIV.
 - **Chlamydia and gonorrhea among MSM fit at the rectum and throat and are too high at the urethra.** Every one of the eight rates is above observed. In InvolveMENt, on the model's own calibration, rectal chlamydia and gonorrhea are both at 1.5 and urethral chlamydia at 1.8. In AMPrEP, calibrated to its enrolment prevalence, the rectum and throat are at 1.1–1.5 and the urethra at 2.5 (gonorrhea) and 4.1 (chlamydia), the other two misses; urethral chlamydia there is one of the two tests whose intervals do not overlap, with InvolveMENt's HIV. Against United States calibration AMPrEP's rates are 1.0–1.3 of observed, urethral chlamydia 1.8, and syphilis 0.99. That comparison was set aside as unscored before it was run, so it does not count. It does show that most of AMPrEP's excess at the urethra comes from giving every man in the population the prevalence of men who are starting PrEP, and that what is left matches InvolveMENt.
 - **The urethra is the model's weak site, in both directions.** In Health in Men the model has half the observed urethral chlamydia or less (§A5); in PrEPX it is level; in these two cohorts it has 1.8 times on the model's own calibration. A shorter infection at the urethra, which Health in Men asks for, means more diagnoses at a given prevalence and would move the other three further off. So the cohorts do not point to one correction, and this test is a reason not to shorten that duration.
 - **Men at their first visit carry more than the model's version of the cohort does** (InvolveMENt's baseline prevalence: the model has 0.33–0.54 of it), as in PrEPX. The model's men have already been through the study's testing; the men at baseline had not.
 
-**What it does not cover.** No study of women who have sex with women met the criteria. Nothing here tests herpes, syphilis, trichomoniasis or the heterosexual level; the heterosexual tests are all ratios between partner bands. One candidate could not be obtained (a Californian PrEP cohort) and will be run against the same frozen model if it is. The studies were screened by someone who had read their abstracts, the model's record on similar data was known, and the second batch was run after the first had been seen, as [docs/fair_test.md](docs/fair_test.md) sets out.
+**What it does not cover.** No study of women who have sex with women met the criteria. Nothing here tests herpes, syphilis, trichomoniasis or the heterosexual level; the heterosexual tests are all ratios between partner bands. One candidate could not be obtained (a Californian PrEP cohort of MSM) and will be run if it is; the refit below does not touch the MSM populations, so for that cohort the model is still the frozen one. The studies were screened by someone who had read their abstracts, the model's record on similar data was known, and the second batch was run after the first had been seen, as [docs/fair_test.md](docs/fair_test.md) sets out.
+
+**After the test: one input refitted (Table A8.3; the diamonds in Figure A8.1).** Once the test was reported, one thing was changed, by rules written before the change ([docs/fair_test.md](docs/fair_test.md)). The heterosexual γ was refitted with Natsal-2 added to the two surveys it was already fitted to, and moved from 0.53 to 0.59 (§A2).
+
+- **The chlamydia ratios come closer and are still all low.** The six are at 0.32–0.90 of observed, where they were at 0.23–0.69. The Recall Study's top band is still outside a factor of two. The three HPV ratios move from 0.84–1.03 to 0.92–1.16.
+- **None of this tests the refitted model.** Natsal-2's ratios are now fitted, and the other five rows were seen before the refit, which went the way the Recall Study's would favour. The out-of-sample score for the fitted surveys is the leave-one-out rows of Table A2.2.
+- **The MSM rows do not depend on this value**, and nothing was changed for them: HIV in InvolveMENt and the urethra stand as they were.
+- **The cohorts the model was built with** go from 51 to 52 of 58 within a factor of two: herpes in women with one lifetime partner comes just inside (§A5).
 ''')
 
 

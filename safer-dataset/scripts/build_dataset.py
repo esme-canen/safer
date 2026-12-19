@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.42).
+"""Build the Safer STI risk parameter dataset (v0.43).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -1431,11 +1431,15 @@ P("partner_exposure_elasticity", G, "all", "all", "msm", "all", "pert", 0.1, 0.3
   "diagnosis rates) where PrEPX observed 2.47. Not fitted: the Health in Men incidence gradient, which is flatter than the model at every gamma scanned (0.05 and up). Nor the hazard ratios by number of partners in EXPLORE (v0.31): HIV prefers 0.57 (0.30-0.85), HSV-2 0.16 (0.05-0.40). It is a "
   "cross-sectional pattern between people, not the effect of one person adding partners. The network appendix repeats the fit (§A2).",
   basis="derived")
-P("partner_exposure_elasticity", G, "all", "all", "all", "all", "pert", 0.38, 0.53, 0.7, "exponent gamma", "C", "torrone2014_ct_nhanes;sonnenberg2013_natsal3",
+P("partner_exposure_elasticity", G, "all", "all", "all", "all", "pert", 0.48, 0.59, 0.73, "exponent gamma", "C", "torrone2014_ct_nhanes;sonnenberg2013_natsal3;fenton2001_natsal2",
   "DERIVED by fitting the network model, with the encounters and new partners NSFG finds (new_partner_encounters_per_year, new_partners_per_year_*) and people "
   "changing activity class at the rate measured in the Dunedin cohort (activity_class_turnover_per_year), to the ratio of chlamydia prevalence "
-  "between partner bands in NHANES 2007-2012 and Natsal-3: gamma 0.53 (95% 0.40-0.65; uniform prior on 0.05-1; 0.50 before v0.36). Until v0.30 the movement rate was an assumed 1 a year and "
-  "the same fit gave 0.67: the two trade off, and the surveys cannot tell them apart. Not fitted: Natsal-3 high-risk HPV among women (prefers 0.72, "
+  "between partner bands in three national probability samples, nine ratios in all: NHANES 2007-2012, Natsal-3 and, since v0.43, Natsal-2: gamma 0.59 "
+  "(95% 0.50-0.70; uniform prior on 0.05-1). The row is the posterior mean, with the 95% range widened by half a grid step at each end. Natsal-2 was one of the studies "
+  "of the test on cohorts the model had not seen (docs/fair_test.md): its four ratios were all below observed with the earlier value, 0.53 (0.38-0.70, fitted to the "
+  "other two surveys' five ratios; 0.50 before v0.36), and the refit, by rules written beforehand, was made after seeing that. The surveys disagree: alone, NHANES prefers "
+  "0.45, Natsal-3 0.62 and Natsal-2 0.72. Until v0.30 the movement rate was an assumed 1 a year and "
+  "the same fit gave 0.67: the two trade off, and the surveys cannot tell them apart. Not fitted (values as of v0.42, before the refit): Natsal-3 high-risk HPV among women (prefers 0.72, "
   "0.55-0.95), chlamydia incidence by new partners reported in two cohorts of young women (walker2012_ct_incidence, "
   "aghaizu2014_ct_incidence: 0.60, 0.45-0.75), and herpes by lifetime partners in NHANES 2005-2008 (0.52, 0.45-0.60). From v0.32 to v0.35 it was not applied to HSV-2, HIV and hepatitis B (`caught_once`); since v0.36 it is. Used for "
   "heterosexual people and, by assumption, for WSW. The network appendix repeats the fit (section A2).", basis="derived")

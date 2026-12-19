@@ -2,6 +2,38 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.43
+
+The heterosexual exposure elasticity refitted with a third survey, after the fair test. The project owner asked whether to update the model on the held-out studies or keep them as tests; Claude recommended changing one thing only, and the owner agreed ("yes, do it"). The rules for the refit, how the row is built from the fit and the leave-one-out check are Claude's work and the owner has not reviewed them.
+
+**Why this and nothing else.** A held-out result was taken as a reason to change the model only where independent studies err in the same direction and an existing parameter, refitted by a rule fixed beforehand, can answer it. Eight of the nine chlamydia ratios by partner count that the model had not been fitted to were below observed, in four studies, and γ is one number that had been fitted to five ratios. HIV among MSM (both cohorts recruited men at higher risk than the national population the model is calibrated to) and the urethra among MSM (too low in one cohort, level in another, too high in two) do not meet that; they stay as tests and nothing was changed for them.
+
+**Order of events.** The rules were written into `docs/fair_test.md` ("After the test") and committed (commit `79293c4`) before the refit was run. They fix what the value is fitted to, how, how the dataset row follows from the fit, that nothing else changes, and what is reported whatever the outcome.
+
+**Data.**
+
+- **`partner_exposure_elasticity`, the `all` row (heterosexual people; WSW by assumption): PERT 0.38 / 0.53 / 0.70 → 0.48 / 0.59 / 0.73.** Fitted to nine ratios of chlamydia prevalence between bands of partners in the past year: NHANES 2007–12 (one), Natsal-3 (four) and, new, Natsal-2 (four; `fenton2001_natsal2`). Same likelihood, grid, prior, draws and movement between classes as before. Posterior mean 0.59, 95% range 0.50–0.70; the row's ends are that range widened by half a grid step (0.475, 0.725), with the exact halves rounded up.
+- No other row, no structure and no validation target changed. 473 rows, 243 sources, 163 targets, as in v0.42. The row's draws are seeded by its key, which did not change, so only its values moved.
+
+**What the fit found** (network appendix Table A2.2).
+
+- **The three surveys do not agree.** Alone they prefer 0.45 (NHANES; 0.30–0.65), 0.62 (Natsal-3; 0.45–0.80) and 0.72 (Natsal-2; 0.55–0.95). The pooled value is a compromise between them.
+- **Leave one survey out: 7 of 9 left-out ratios within a factor of two.** Without NHANES, γ 0.66 and its ratio at 1.71 times observed. Without Natsal-3, 0.58: 0.99, 1.13, 2.20, 0.55. Without Natsal-2, 0.53: 0.69, 0.44, 0.57, 0.68.
+
+**What moved** (4,000 draws; all four notebooks re-executed).
+
+- **The fair test's heterosexual rows, frozen → refitted** (network appendix Table A8.3; model ÷ observed). Natsal-2: 0.69 → 0.78, 0.44 → 0.58, 0.57 → 0.65, 0.67 → 0.90 (now fitted rows). NHANES HPV: 0.98 → 1.06, 1.03 → 1.16, 0.84 → 0.92. Recall Study: 0.60 → 0.70, 0.23 → 0.32 (still outside a factor of two). All six chlamydia ratios are still below observed.
+- **The fair test's result stands for the model as frozen**: 13 of 18. The appendix reproduces the frozen model as the current dataset with the old row put back, and Table A8.1 is identical to v0.42's. Natsal-2's ratios are fitted from here on; the other five heterosexual rows were seen before the refit and are not independent evidence for the refitted model; the nine MSM rows do not depend on this value.
+- **The cohorts and surveys the model was built with: 52 of 58 within a factor of two (51 in v0.42)**, intervals overlapping in 55 of 58 as before. Gained: herpes among women with one lifetime partner (2.0 times the survey's ratio, just inside; men 2.4, still a miss). The three incidence ratios in the cohorts of young women: 0.53, 0.81, 1.03 → 0.63, 0.93, 1.34. No MSM row moved.
+- **Network headline** (network notebook Table 1.1; no routine testing). Five new partners a year, any infection except HPV: women 36% → 42%, men 32% → 36%, WSW 16% → 18%. Twenty partners against two: women 2.1 → 2.3, men 2.1 → 2.4, WSW 1.7 → 2.1.
+- **Multipliers, 2026** (appendix Table A3.1): heterosexual chlamydia 3.7 → 3.5, gonorrhea 8.3 → 7.4, syphilis 4.3 → 3.7, trichomoniasis 11 → 9.8; imported infections 4.8 → 4.6 (heterosexual) and 3.6 → 3.5 (WSW).
+- **Strategy comparison** (strategy notebook Table 1.1; QALYs, 2026 biomedical ÷ the 2016 ideal): hardly moved. Perfect adherence: women 1.24 (unchanged; the 2016 ideal ahead in 81% of draws), men 1.23 → 1.25 (92% → 93%), WSW 0.55. Realistic adherence: the range over scenarios 0.54–0.73 → 0.54–0.74. The simple calculation does not use γ and did not move. The levels rose with the network's (heterosexual, any infection except HPV: 15–41% → 17–48% a year; Table 8.1).
+- **Other versions of the model**, scanned again with Natsal-2 in the likelihood (appendix Tables A2.4, A2.5, A5.5): with nobody changing class the surveys prefer 0.45 and it passes 47; with established partners alongside new ones 0.7 (it was 0.6) and 50, and the strategy appendix's variant of that name now uses 0.7; without ongoing partners among MSM 53; standard new partnerships 49; none of the three additions 51.
+
+**Notebooks.** The network appendix's §A2 fit has three surveys, each alone, and the leave-one-out rows; §A8 shows the frozen model beside the refitted one (Table A8.3, two extra rows in Table A8.2, hollow markers in Figure A8.1). One correction to a number that was already wrong: the network notebook's summary gave HIV as 54–73% of the harm to MSM where its Table 1.3 has 52–70%.
+
+**What it costs.** No national survey of chlamydia by partner count is left to test the heterosexual gradient; what tests it now is two small cohorts of young women, the Recall Study (seen before the refit) and the HPV and herpes ratios. WSW results moved on evidence from heterosexual surveys only.
+
 ## v0.42
 
 The fair test, second batch: two more studies the network model had not seen, and a faster strategy notebook. The project owner supplied the two papers ("the other two are in the incoming dir") and asked for the speed work ("parallelize the person-level calculations and keep the solved populations between runs"). How the studies are compared and how the speed-ups are done are Claude's work and the owner has not reviewed them. **No parameter changed and no earlier result moved.**

@@ -266,7 +266,7 @@ Tables A6.1 and A6.2 use the simple calculation (§A7), where each variant needs
 - Natural immunity after clearance is partial in women and weak or absent in men.
 - Together these would block perhaps 10–20% of 9v-type risk in women, less in men, and more in people with many past partners.
 
-The discount scales every strategy's HPV risk by about the same factor. Someone carrying a type can't newly acquire it, vaccinated or not. The vaccine still protects against types a person has cleared: trial efficacy in women seropositive but DNA-negative for a type was high. So the discount lowers absolute HPV risk and P(any), but moves strategy comparisons only by HPV's share of the burden times that factor (§3 of the main notebook). HPV is 15–33% of the insertive-vaginal QALYs and at most about 12% of the MSM QALYs (Table 3.1 of the main notebook), so comparisons move by at most a few percent.
+The discount scales every strategy's HPV risk by about the same factor. Someone carrying a type can't newly acquire it, vaccinated or not. The vaccine still protects against types a person has cleared: trial efficacy in women seropositive but DNA-negative for a type was high. So the discount lowers absolute HPV risk and P(any), but moves strategy comparisons only by HPV's share of the burden times that factor (§3 of the main notebook). HPV is 16–35% of the insertive-vaginal QALYs and at most about 12% of the MSM QALYs (Table 3.1 of the main notebook), so comparisons move by at most a few percent.
 
 Other pathogens need no discount:
 
@@ -358,7 +358,7 @@ md(r'''
 
 Table A6.4 gives 2026 biomedical under each choice, and Figure A6.2 the headline QALY comparison at perfect adherence. Each variant that changes the populations solves them again and fits them to the surveys again.
 
-- **Also the main or established partners usual at that count**: the person, and everyone else, has the relationships the surveys find alongside new partners. For MSM those are main partners (ARTnet); for heterosexual people, partners they first had sex with more than a year ago (NSFG), and the population is solved and fitted again with a γ of 0.6, the value that suits it.
+- **Also the main or established partners usual at that count**: the person, and everyone else, has the relationships the surveys find alongside new partners. For MSM those are main partners (ARTnet); for heterosexual people, partners they first had sex with more than a year ago (NSFG), and the population is solved and fitted again with a γ of 0.7, the value that suits it.
 - **No casual partners either (MSM)**: the person has one-time partners only.
 - **Every new partnership a standard one**: every new partnership, MSM's one-time partners included, has the simple calculation's distribution of encounters, a median of about three and few long ones.
 - **Half, or twice, the encounters with each new partner** (heterosexual people and WSW), against the number the survey gives.
@@ -369,12 +369,12 @@ Table A6.4 gives 2026 biomedical under each choice, and Figure A6.2 the headline
 - **Independent eras**: the default couples rows that differ only by era (they share a quantile, as if era estimates share their systematic error, e.g. one survey method); this variant draws each era independently, which widens cross-era intervals and pulls P(beats) toward 50%.
 - **Testing-linked QALYs** (*conjecture*): the burden of curable infections scales with expected time untreated, relative to symptom-driven care alone. This credits screening in health terms. The published QALYs per infection already reflect typical US care, so treat it as an upper bound on testing's health value.
 
-**What moves the headline.** For heterosexual people at perfect adherence the 2016 ideal is ahead in the model as used (1.24 for women, 1.23 for men), and in nearly every variant.
+**What moves the headline.** For heterosexual people at perfect adherence the 2016 ideal is ahead in the model as used (1.24 for women, 1.25 for men), and in nearly every variant.
 
-- *Encounters.* With twice as many the ratios are 1.11 and 1.16, with half as many 1.38 and 1.30, and with the standard partnerships 1.53 and 1.49.
-- *Condom failure* moves them further: 0.98 and 1.07 at the top of its range, 1.52 and 1.36 at the bottom.
-- *Credit for testing* is the one choice that puts biomedical clearly ahead for women (0.68); for men it does not (1.19).
-- *Established partners, herpes counting in full and movement between classes* hardly matter (1.22–1.31 for women, 1.27–1.31 for men).
+- *Encounters.* With twice as many the ratios are 1.11 and 1.18, with half as many 1.39 and 1.32, and with the standard partnerships 1.54 and 1.51.
+- *Condom failure* moves them further: 0.98 and 1.08 at the top of its range, 1.53 and 1.38 at the bottom.
+- *Credit for testing* is the one choice that puts biomedical clearly ahead for women (0.68); for men it does not (1.22).
+- *Established partners, herpes counting in full and movement between classes* hardly matter (1.23–1.30 for women, 1.28–1.31 for men).
 
 For MSM it is who comes with the one-time partners, and the credit given to testing. With nobody seen twice biomedical does better: level for receptive partners (0.95) and ahead for versatile ones (0.67). With main partners as well the 2016 ideal is more likely ahead for receptive partners (1.16) and the two are level for versatile ones (0.97). With testing-linked QALYs the 2016 ideal, which tests as often, is ahead for both (1.74 and 1.37). Nothing moves sex between women.
 
@@ -396,7 +396,7 @@ def encounters_times(x):
     rows = {p: next(r for r in ds.rows if r["param_id"] == p) for p in ("new_partner_encounters_per_year", "encounters_per_new_partner")}
     return ds.with_rows([(dict(param_id=p), {c: x * float(r[c]) for c in ("low", "mode", "high")}) for p, r in rows.items()])
 # established partners as the survey finds them, for the populations and the person; γ refitted: network appendix, Table A2.4
-with_settled = Network(ds, NetOptions(n_draws=N_DRAWS, overlap=True, elasticity={"het": 0.6, "wsw": 0.6}))
+with_settled = Network(ds, NetOptions(n_draws=N_DRAWS, overlap=True, elasticity={"het": 0.7, "wsw": 0.7}))
 structural = {
     "the model as used": run,
     "also the main or established partners usual at that count": PersonRun(with_settled, ongoing="population"),
@@ -494,7 +494,7 @@ Figure A7.1 and Table A7.1 move from one to the other a step at a time, for the 
 3. **Casual partners**, for MSM.
 4. **Calibration.** The person's risk is multiplied by the factor that makes the model reproduce survey prevalence.
 
-**For heterosexual people** the steps are small and the 2016 ideal stays ahead throughout. For women the ratio goes from 1.4 in the simple calculation to 1.2 with the survey's encounters and stays there; for men from 1.4 to 1.3, and to 1.2 once calibrated. What calibration changes most is the level: the chance of any infection except HPV goes from about 3% a year to 15–19%, nearly all of it curable infections.
+**For heterosexual people** the steps are small and the 2016 ideal stays ahead throughout. For women the ratio goes from 1.4 in the simple calculation to 1.2 with the survey's encounters and stays there; for men from 1.4 to 1.3. What calibration changes most is the level: the chance of any infection except HPV goes from about 4% a year to 17–22%, nearly all of it curable infections.
 
 **For MSM** two steps pull in opposite directions. One encounter per partner favours biomedical (0.63 for receptive partners), because over one encounter there is little HIV and a lot of syphilis. Casual partners, with many encounters each, bring the HIV back (0.91, and 1.0 once calibrated).
 

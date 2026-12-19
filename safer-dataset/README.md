@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.42)
+# Safer — STI risk parameter dataset (v0.43)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -216,7 +216,7 @@ The `basis` column says how each value was obtained:
 
 10. **Network model inputs** (v0.13).
    - Behaviour by activity class (who screens, who is in quarterly care, who uses doxyPEP) is mostly assumed.
-   - The exposure elasticity is a fitted, cross-sectional pattern with no mechanism behind it: one value for MSM (from PrEPX) and one for heterosexual people (from two surveys' chlamydia ratios), the second also used for WSW (v0.28; the second refitted in v0.31). Refitted again in v0.36 (0.53). From v0.32 to v0.35 it was not applied to HSV-2, HIV and hepatitis B; since v0.36 it is, because with the survey's encounters herpes by lifetime partners asks for the same value as chlamydia.
+   - The exposure elasticity is a fitted, cross-sectional pattern with no mechanism behind it: one value for MSM (from PrEPX) and one for heterosexual people (from three surveys' chlamydia ratios), the second also used for WSW (v0.28; the second refitted in v0.31). Refitted again in v0.36 (0.53, two surveys) and in v0.43 with Natsal-2 added (0.59; the three surveys alone prefer 0.45, 0.62 and 0.72). From v0.32 to v0.35 it was not applied to HSV-2, HIV and hepatitis B; since v0.36 it is, because with the survey's encounters herpes by lifetime partners asks for the same value as chlamydia.
    - Movement between activity classes (heterosexual people and WSW): the rate, about once every two years (0.3–0.8 a year), is derived since v0.31 from one birth cohort of young New Zealanders (Humblet 2003), over ages at which sexual behaviour changes most. It trades off against the heterosexual exposure elasticity: the surveys fit about equally well with less movement and a lower exponent. MSM have none: the one study found (Romero-Severson 2015, not a source) has men changing their level of activity about every two years, and it would not change the MSM gradient data, which are incidence against a partner count for the same period.
    - Like-with-like mixing has no data.
    - Heterosexual surveys stop at "five or more" partners, and there is no validation target for heterosexual people with many partners. The two heterosexual incidence cohorts (v0.29: Walker 2012, Aghaizu 2014) are young women, give chlamydia only, and sort people by new partners in three or twelve months (none, one, two or more), with 47 and 42 incident infections.

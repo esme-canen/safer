@@ -2,6 +2,8 @@
 
 **Result (18 December 2026): 13 of 18 tests within a factor of two, 16 of 18 intervals overlap. The first batch of four studies gave 9 of 12; two studies supplied later gave 4 of 6. See "Results" and "Results of the second batch" below.**
 
+**After the test (18 December 2026, dataset v0.43):** the project's owner decided to refit one input, the heterosexual exposure elasticity, with Natsal-2 added to its data, by rules written before the refit. It went from 0.53 to 0.59. The result above is for the model as frozen and stands; Natsal-2's rows are fitted from here on. See "After the test" and "Results of the refit".
+
 Written on 17 December 2026, before any of the cohorts below was compared with the model. The project's owner asked for the test; the rules are Claude's and have not been reviewed. Extended on 18 December 2026, after the candidate papers were read and still before any comparison: the frozen version, the section "Settled while reading the papers" and the screening results.
 
 ## Why
@@ -136,6 +138,51 @@ Across both batches the errors lean one way by subject: every chlamydia ratio am
 5. **Leave one survey out.** For each of the three surveys, γ's posterior is computed from the other two, and the left-out survey's ratios are predicted as the posterior-weighted geometric mean of the model's ratios over the grid. Reported: the γ each pair of surveys prefers, model ÷ observed for each left-out ratio, and how many are within a factor of two. This is the out-of-sample score for the fitted ratios, since none of the nine is a test any more.
 6. **What becomes of the fair test.** The result above stands as the test of the model as frozen, and the appendix goes on showing it: the frozen model is the current dataset with the old γ row put back, shown beside the refitted one. From here on Natsal-2's four ratios are fitted rows. Five other rows of the test are heterosexual and move with γ (three HPV ratios in NHANES, two in the Recall Study): they were seen before the refit, which was made in the direction the Recall Study's would favour, so they are not independent evidence for the refitted model. The nine MSM rows do not depend on this value. Hechter 2022, not yet read, is kept for the refitted model.
 7. **Reported whatever the outcome:** γ before and after; the leave-one-out table; the tests passed by the cohorts the model was built with, before and after; and every headline number that moves (risk by partner count for heterosexual people and WSW, and the strategy comparisons).
+
+## Results of the refit
+
+Run on 18 December 2026, after the rules above were committed (commit `79293c4`). Dataset v0.43 changes this one row and nothing else. Every number is from the network appendix (§A2, §A5, §A8) or the notebooks named.
+
+**The value.** The nine ratios together give γ = 0.59 (95% range 0.50–0.70; Table A2.2), where the two surveys used until now gave 0.53 (0.40–0.65). The dataset row is a PERT of 0.48 / 0.59 / 0.73: the ends are 0.475 and 0.725 by rule 3, rounded half up to two decimals. The rule did not say which way an exact half rounds; the other way would give 0.47 and 0.72.
+
+**The three surveys do not agree.** Each alone prefers a different value: NHANES 2007–12 0.45 (0.30–0.65), Natsal-3 0.62 (0.45–0.80), Natsal-2 0.72 (0.55–0.95). The ranges overlap, and the pooled value sits between them, so it is a compromise between surveys and not something all three point to.
+
+**Leave one survey out** (Table A2.2): 7 of the 9 left-out ratios are within a factor of two.
+
+| Left out | γ from the other two | Model ÷ observed for the left-out ratios |
+|---|---|---|
+| NHANES 2007–12 | 0.66 (0.55–0.80) | 2+ partners against 1: 1.71 |
+| Natsal-3 | 0.58 (0.45–0.70) | women 2: 0.99; women 3+: 1.13; men 2: 2.20; men 3+: 0.55 |
+| Natsal-2 | 0.53 (0.40–0.65) | men 2–4: 0.69; men 5+: 0.44; women 2–4: 0.57; women 5+: 0.68 |
+
+The two outside are Natsal-3's men with two partners (2.20) and Natsal-2's men with five or more (0.44, the fair test's own miss). The errors run in both directions: NHANES is over-predicted by the British surveys' value, Natsal-2 under-predicted by the other two's.
+
+**The heterosexual rows of the fair test, before and after** (Table A8.3; model ÷ observed). Only the first column is a test.
+
+| Row | As frozen (γ 0.53) | Refitted (γ 0.59) | Status now |
+|---|---|---|---|
+| Natsal-2, men 2–4 against 0–1 | 0.69 | 0.78 | fitted |
+| Natsal-2, men 5+ | 0.44 | 0.58 | fitted |
+| Natsal-2, women 2–4 | 0.57 | 0.65 | fitted |
+| Natsal-2, women 5+ | 0.67 | 0.90 | fitted |
+| NHANES 2003–06 HPV, women 2 against 0–1 | 0.98 | 1.06 | seen before the refit |
+| NHANES 2003–06 HPV, women 3+ | 1.03 | 1.16 | seen before the refit |
+| NHANES 2013–14 HPV, men 2+ | 0.84 | 0.92 | seen before the refit |
+| Recall Study, 1–3 new partners against none | 0.60 | 0.70 | seen before the refit |
+| Recall Study, more than 3 | 0.23 | 0.32 | seen before the refit |
+
+All six chlamydia ratios are still below observed, and the Recall Study's top band is still outside a factor of two. The refit moved each of them towards observed, by 0.08 to 0.23, and did not close the gap: NHANES holds the pooled value down. The HPV ratios moved up and stay close. The frozen column equals the committed result of the test row for row, so the 13 of 18 stands as the test of the model as frozen; the nine MSM rows are the same under both.
+
+**The cohorts and surveys the model was built with** (network notebook Table 5.1; appendix Tables A5.1, A5.5): 52 of 58 within a factor of two, where it was 51; intervals overlap in 55 of 58, as before. The one gained is herpes among women with one lifetime partner in NHANES 2005–08 (2.0 times observed, just inside; men are still outside at 2.4). The five Health in Men misses are untouched, as is every MSM row. The three incidence ratios in the two cohorts of young women move from 0.53, 0.81 and 1.03 times observed to 0.63, 0.93 and 1.34: two closer, one further and now on the high side.
+
+**What else moved** (v0.42 → v0.43).
+
+- *Risk by partner count* (network notebook Table 1.1, no routine testing). At five new partners a year, any infection except HPV: women 36% → 42%, men 32% → 36%, WSW 16% → 18%. Twenty partners against two: women 2.1 → 2.3, men 2.1 → 2.4, WSW 1.7 → 2.1. MSM unchanged. WSW take the heterosexual value by assumption, so their numbers moved on evidence from heterosexual surveys only.
+- *Calibration multipliers* fell a little (appendix Table A3.1): heterosexual chlamydia 3.7 → 3.5, gonorrhea 8.3 → 7.4, syphilis 4.3 → 3.7, trichomoniasis 11 → 9.8.
+- *Strategy comparisons* hardly moved (strategy notebook Table 1.1; QALYs, 2026 biomedical ÷ the 2016 ideal): at perfect adherence women 1.24 → 1.24 and men 1.23 → 1.25; at realistic adherence 0.64 and 0.73 → 0.64 and 0.74; WSW 0.55 at both. The levels behind them rose with the network's (heterosexual, any infection except HPV, 15–41% → 17–48% a year; Table 8.1).
+- *The other versions of the model* (appendix Tables A2.4, A2.5, A5.5) were scanned again with Natsal-2 in the likelihood. With nobody changing class the surveys now prefer 0.45 (47 of 58 tests); with established partners as well, 0.7 (50).
+
+**What this does and does not show.** Adding a third survey of the same kind moved γ up by 0.06, well inside the old row's range, and every result that depends on it moved in the direction the held-out studies asked for. The out-of-sample score for the fitted ratios is 7 of 9. It leaves the heterosexual gradient without an independent survey test: all three national surveys of chlamydia by partner count are now fitted, and what still tests it is two small cohorts of young women, the Recall Study (seen before the refit, still low) and the HPV and herpes ratios. Hechter 2022 is kept for the refitted model.
 
 ## Screening
 
