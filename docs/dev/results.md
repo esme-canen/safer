@@ -2,7 +2,7 @@
 
 Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo root is the starting point and points here. One place for the current headline numbers of both models, so that nobody has to piece them together from the changelog.
 
-**Update these in place when results move**, along with the few repeated under "Results in brief" in `CLAUDE.md`. Each is from the notebooks named; quote from the notebooks, not from here, when a number matters. How to report them, and the caveats that go with any network headline, are under "Reporting results" in `CLAUDE.md`.
+**Update these in place when results move**; `CLAUDE.md` carries no results, so this is the only copy outside the notebooks and `docs/*.md`. Each is from the notebooks named; quote from the notebooks, not from here, when a number matters. How to report them is under "Reporting results" in `CLAUDE.md`; the caveats that go with any network headline are at the end of this file.
 
 **Strategy comparison: 2026 biomedical ÷ 2016 ideal, QALYs, each in its own decade** (strategy notebook Tables 1.1, 1.2; appendix A6.4, A7.1). Network calculation, simple calculation in brackets.
 
@@ -44,3 +44,17 @@ Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo r
 - Hechter 2022 has no copy yet (`TODO.md`): judge it by the same criteria and run it against the same frozen model. No WSW study met the criteria; nothing in the test covers herpes, syphilis, trichomoniasis or the heterosexual level. Candidates that failed the criteria: `EXCLUDED_REFERENCES.md`, section 7.
 
 **Multipliers (κ), a cost to report** (network appendix Tables A3.1, A3.2). Heterosexual: chlamydia 3.7, gonorrhea 8.3, syphilis 4.3, trichomoniasis 11, HSV-2 1.9, HPV about 4–6. MSM: HPV 4–9 over the sites, vaccine types 25 at the rectum, 16 at the throat, 1.7 at the urethra. WSW HPV 3–6. Imported infections: heterosexual 4.6–4.8, MSM hepatitis B 4.5–4.7, WSW 3.3–3.6. Transmission between new couples as HITCH measured it does not sustain survey HPV prevalence in this model. Established partners alongside new ones would halve women's gonorrhea and trichomoniasis multipliers.
+
+## What to report alongside any network headline
+
+Where validation fails and what the model rests on. Keep this in step with the results above.
+
+- On the studies it had not seen, 13 of 18 tests pass against 51 of 58 for the ones it was built with. Give the fair test by study and direction, not only the count: HIV among MSM in InvolveMENt is five times the model's; chlamydia in Natsal-2 and the Chlamydia Recall Study rises faster with partners than the model's (eight of the nine heterosexual chlamydia ratios, standing and fair, are below observed); every MSM chlamydia and gonorrhea level in the fair test is high (1.1–4.1), urethral infections in AMPrEP two to four times; HPV is level.
+- The urethra among MSM is wrong in both directions (Health in Men about half, PrEPX level, AMPrEP two to four times too high). The urethral chlamydia duration among MSM is an extrapolation adopted after seeing the misfit and accounts for three of the passes.
+- Part of Health in Men's rectal gonorrhea; men who test carry more than men who don't, against NHBS 2017; herpes in people with one lifetime partner is put too high.
+- HIV among MSM has two cohorts, and the model's incidence is about half of EXPLORE's and a fifth of InvolveMENt's. Nothing checks HBV or heterosexual HIV. The heterosexual level has no cohort, its survey gradient data set γ, and only two small cohorts test its gradient (47 and 42 infections).
+- The inputs and structure were corrected after seeing the misfit.
+- The heterosexual risk gradient depends on a movement rate measured in one cohort aged 18–26.
+- Gonorrhea and trichomoniasis need large multipliers among heterosexual people, and HPV needs one too, since its per-act values came from couples and from one cohort of young men. Imported infections borrow the mean multiplier of the fitted ones and so move with unrelated inputs.
+- Ongoing partners did not improve the fit.
+- The γ caveats: no mechanism, a pattern between people, nothing certain about one person adding partners (`CLAUDE.md`, "Claude's choices the user has not reviewed").

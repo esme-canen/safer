@@ -26,7 +26,7 @@ Each analysis is three things: a short **results notebook**, an **appendix noteb
 Keeping it that way:
 
 - Don't add per-version blocks here: the story of a version goes in the changelog. (The blocks this file carried until 18 December 2026 are in git: `git show 7211e62:CLAUDE.md`.)
-- When results move, update `docs/dev/results.md` in place, and "Results in brief" below.
+- **No results here.** Current numbers live in the notebooks and in `docs/dev/results.md`, which is updated in place when results move; a copy in this file would only need keeping in step.
 - A new decision of the user's goes under "Decisions the user has made" here. A choice of Claude's that the user has not reviewed goes in `docs/dev/model_choices.md`, and moves here when the user confirms it.
 - A new fact about how the code works goes in the code notes, not here.
 
@@ -56,7 +56,7 @@ All four notebooks are **generated (don't hand-edit)** and committed **with outp
 - the `build_dataset.py` docstring
 - a new section at the top of `safer-dataset/CHANGELOG.md` (what changed and why)
 - the `safer-dataset/README.md` title, row/source counts and the grade/basis tables
-- the `CLAUDE.md` layout row above; and if results moved, `docs/dev/results.md` (its title too) and "Results in brief" below
+- the `CLAUDE.md` layout row above; and if results moved, `docs/dev/results.md` (its title too)
 - both results notebooks' "Summary" headings (in `scripts/make_strategy_notebook.py` and `scripts/make_network_notebook.py`)
 
 `.gitignore` has a generic `lib/` rule from the Python template. `!/lib/` re-includes ours; keep that line.
@@ -80,7 +80,7 @@ All four notebooks are **generated (don't hand-edit)** and committed **with outp
 - **Python.** The shell's default `python3` belongs to an unrelated virtualenv and lacks numpy. Always use `.venv/bin/python`. The notebooks import the library by inserting `lib/` into `sys.path`, so they work without an editable install. pytest gets `lib` from `pyproject.toml`.
 - **Flags.** The same three flags work for every generator. Quick runs use 300 draws instead of 4,000 (the network appendix's also uses quarter-size simulations), go to `*.quick.ipynb` and carry a banner, so they can't be committed by mistake; never take findings numbers from them. `--text-only` refuses if any code cell changed, since its outputs would be stale.
 - **Changing a notebook.** Edit its generator script and rerun it with `--execute` (or `--text-only` if only markdown changed); edits made directly in the `.ipynb` are lost on the next regeneration. While iterating on code, use `--quick`, then `--execute` once before committing. After changing library code or the dataset, rerun all four so the committed outputs stay current, together with `make_notebooks.py` rather than one after the other (they are independent processes; outputs are identical either way). A cell source shared with an appendix (`SETUP`, `RUN`, …) changes both notebooks, so re-execute both.
-- **Hand-written numbers.** Each results notebook's "Summary" and the opening text of each section (in the script) have hand-written numbers, and so do `docs/*.md`, `docs/dev/results.md` and "Results in brief" below: update them when results move.
+- **Hand-written numbers.** Each results notebook's "Summary" and the opening text of each section (in the script) have hand-written numbers, and so do `docs/*.md` and `docs/dev/results.md`: update them when results move.
 - **Same numbers in both notebooks.** A results notebook and its appendix use the same seed and draw count and share their setup cells, so a number that appears in both is identical.
 - **Long jobs** run in the background under `caffeinate -is`: if the machine sleeps mid-run (closing the lid does it), a notebook kernel can be left waiting for worker processes that are gone, and the run never ends.
 - **Don't edit `lib/` while notebooks are executing**: workers import it when they start.
@@ -164,37 +164,21 @@ The full list is in `docs/dev/model_choices.md`, with what was tried and not ado
 
 The ones results lean on most:
 
-- **The exposure elasticity γ.** The plan had every partner add equal exposure, which fails every gradient check (PrEPX's hazard ratio for >50 vs 1–5 casual anal partners is 2.47; the proportional model gives about 10). γ is 0.3 (0.1–0.5) for MSM, fitted to PrEPX, and 0.53 (0.38–0.70) for heterosexual people and WSW, fitted to chlamydia prevalence ratios in NHANES and Natsal-3. It is a cross-sectional pattern between people, with no mechanism, and says nothing certain about one person adding partners. **Always state these caveats with network results.**
+- **The exposure elasticity γ.** The plan had every partner add equal exposure, which fails every gradient check: risk rises far more slowly with partner count than that. γ is fitted to PrEPX's hazard ratios for MSM, and to chlamydia prevalence ratios in NHANES and Natsal-3 for heterosexual people and WSW. It is a cross-sectional pattern between people, with no mechanism, and says nothing certain about one person adding partners. **Always state these caveats with network results.**
 - **κ** has no clean reading: it compensates for what a count of new partners leaves out. Imported infections take the geometric mean of their system's fitted multipliers, a rule with nothing behind it.
-- **Inputs and structure were corrected after seeing the misfit**, more than once, so the standing tests are weaker evidence than for a pre-specified model. The clearest case: urethral chlamydia among MSM takes the rectal duration (0.36 y), an extrapolation adopted after seeing the misfit.
-- **Derived inputs:** syphilis incidence and prevalence; the condom failure rate per use (9%) and over-reporting of condom use; trichomoniasis and HPV transmission per act; encounters with a new partner from NSFG; the movement rate from one cohort (Humblet 2003).
+- **Inputs and structure were corrected after seeing the misfit**, more than once, so the standing tests are weaker evidence than for a pre-specified model. The clearest case: urethral chlamydia among MSM takes the rectal duration, an extrapolation adopted after seeing the misfit.
+- **Derived inputs:** syphilis incidence and prevalence; the condom failure rate per use and over-reporting of condom use; trichomoniasis and HPV transmission per act; encounters with a new partner from NSFG; the movement rate from one cohort (Humblet 2003).
 - **The fair test's** rules, the studies chosen and how each is compared.
 
-## Results in brief (dataset v0.42)
-
-The full set, with table references, the fair test by study and the multipliers, is in `docs/dev/results.md`. Take numbers for a report from the notebooks.
-
-- **2026 biomedical ÷ 2016 ideal, QALYs lost.** Realistic adherence: 0.54–0.73 in every scenario and every draw. Perfect adherence: receptive vaginal 1.24 and insertive vaginal 1.23 (the 2016 ideal more likely ahead), receptive anal 1.04, versatile 0.82, insertive anal 0.49, WSW 0.55. The two calculations agree on direction.
-- **Risk at 5 new partners a year, any infection except HPV:** MSM in quarterly care 41%, women 36%, men 32%, WSW 16%. People with 20 partners a year have about twice the risk of people with 2.
-- **Standing tests:** 51 of 58 within 2×. The seven misses are three problems; describe them that way: Health in Men urethral chlamydia, Health in Men rectal gonorrhea, NHANES herpes with one lifetime partner.
-- **The fair test:** 13 of 18 within 2×. HIV among MSM in InvolveMENt is five times the model's; the heterosexual chlamydia gradient is flatter than Natsal-2's and the Chlamydia Recall Study's; urethral infections in AMPrEP are two to four times too high.
-- **The fair-test rows are a fair test only of the model as frozen** (git tag `fair-test-frozen`). Any later change to the heterosexual γ, the MSM urethral inputs or anything else they bear on is a change made after the test: say so, and don't count the rows as independent evidence for the changed model. Nothing has been changed in response to the misses; what to do about them is the user's to decide.
-
 ## Reporting results
+
+Current numbers for both models are in `docs/dev/results.md`, with table references; take numbers for a report from the notebooks themselves.
 
 - **Every number in a notebook's "Summary" or section text must come from a cell of that notebook** (or of its appendix, cited as such) and cite its table or figure. The same goes for numbers in `docs/*.md`. Don't quote ratios of medians from separate tables; use `analysis.paired` (it works across variant runs).
 - **Strategy results** come from the network calculation; give the simple calculation's answer too where the two disagree. Always give P(any) **with and without HPV**, since HPV dominates the any-infection measure. Quote 90% intervals or paired P(A beats B), not bare medians, and give both adherence levels where they disagree.
 - **Network results:** give any infection, any except HPV, and any curable infection (`MEASURES` in the network notebook), and say that for lasting infections the figure is the chance of acquiring it for someone who doesn't carry it. Prefer paired ratios between kinds of partner over absolute percentages. Say which role a result is for: the person is dating or has casual partners, and nobody here is in a settled couple.
-- **Alongside any network headline, report where validation fails and what the model rests on:**
-  - On the studies it had not seen, 13 of 18 tests pass against 51 of 58 for the ones it was built with. Give the fair test by study and direction, not only the count: HIV among MSM in InvolveMENt is five times the model's; chlamydia in Natsal-2 and the Chlamydia Recall Study rises faster with partners than the model's (eight of the nine heterosexual chlamydia ratios, standing and fair, are below observed); every MSM chlamydia and gonorrhea level in the fair test is high (1.1–4.1), urethral infections in AMPrEP two to four times; HPV is level.
-  - The urethra among MSM is wrong in both directions (Health in Men about half, PrEPX level, AMPrEP two to four times too high). The urethral chlamydia duration among MSM is an extrapolation adopted after seeing the misfit and accounts for three of the passes.
-  - Part of Health in Men's rectal gonorrhea; men who test carry more than men who don't, against NHBS 2017; herpes in people with one lifetime partner is put too high.
-  - HIV among MSM has two cohorts, and the model's incidence is about half of EXPLORE's and a fifth of InvolveMENt's. Nothing checks HBV or heterosexual HIV. The heterosexual level has no cohort, its survey gradient data set γ, and only two small cohorts test its gradient (47 and 42 infections).
-  - The inputs and structure were corrected after seeing the misfit.
-  - The heterosexual risk gradient depends on a movement rate measured in one cohort aged 18–26.
-  - Gonorrhea and trichomoniasis need large multipliers among heterosexual people, and HPV needs one too, since its per-act values came from couples and from one cohort of young men. Imported infections borrow the mean multiplier of the fitted ones and so move with unrelated inputs.
-  - Ongoing partners did not improve the fit.
-  - The γ caveats (under "Claude's choices the user has not reviewed": no mechanism, a pattern between people, nothing certain about one person adding partners).
+- **Alongside any network headline, report where validation fails and what the model rests on.** The current list is at the end of `docs/dev/results.md`: the fair test by study and direction, not only the count; where the standing tests fail; what nothing checks; that inputs and structure were corrected after seeing the misfit; the multipliers; and the γ caveats above.
+- **The fair-test rows are a fair test only of the model as frozen** (git tag `fair-test-frozen`). Any later change to the heterosexual γ, the MSM urethral inputs or anything else they bear on is a change made after the test: say so, and don't count the rows as independent evidence for the changed model.
 - Treat grade-X / `assumed` inputs that rank high in the sensitivity analysis as research priorities, not findings.
 - Dataset rows whose source ID ends in `+` were not re-verified against the original paper.
 
