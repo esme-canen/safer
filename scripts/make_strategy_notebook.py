@@ -222,7 +222,7 @@ handles = [plt.Line2D([], [], color=INK, marker="o", ms=7, lw=2, mfc=SURFACE if 
 handles.append(plt.Line2D([], [], color=MUTED, lw=2, label="no prevention, same decade (median)"))
 fig.legend(handles=handles, frameon=False, ncol=3, loc="lower center", bbox_to_anchor=(0.5, -0.02))
 fig.suptitle(f"Figure 1.1. Each decade's ideal strategy, with that decade's partners: {PARTNERS} new partners a year, median and 90% interval",
-             x=0.01, ha="left", fontsize=12, fontweight="bold")
+             x=0.01, y=0.995, ha="left", fontsize=12, fontweight="bold")
 fig.tight_layout(rect=(0, 0.02, 1, 1))
 plt.show()
 ''')
