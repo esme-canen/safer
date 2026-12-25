@@ -2,6 +2,27 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.45
+
+The two 2026 ideals ask for a trichomoniasis test at every routine test. The project owner's decision (25 December 2026): someone who cares about trichomoniasis will get tested for it. At v0.44 the 2026 ideals' quarterly tests looked for it only for the population's share (34% of women, 22% of men), like everyone's.
+
+**Data.**
+
+- `strategies.yaml`: `trich_test_interval_days: 90` on `ideal_2026_biomedical` and `ideal_2026_biomedical_condoms`, the same as their testing interval, so every one of their tests looks for trichomoniasis. The earlier ideals are unchanged: their routine tests get the population's share (`trich_test_share`). That the decision covers the 2026 ideals only is how Claude read it.
+- No parameter rows or sources changed: 481 rows, 245 sources, 163 targets.
+
+**Model.** No library code changed. `reference_model.py` now applies a strategy's asked interval to the people whose panel leaves trichomoniasis out.
+
+**Notebooks.** Strategy appendix §A6b: the two variants now ask *less* often than the ideal (the routine panel alone; the panel and a test once a year), and Table A6.3b lists the ideal first. The "asked for at every test" variant is gone, since it is the ideal.
+
+**What moved** (4,000 draws; all four notebooks re-executed, one at a time). Only untreated days and the testing-linked QALY variant, and only for the 2026 ideals. The chance of every infection, the headline QALYs and both network notebooks are identical to v0.44, output by output.
+
+- **Untreated days, 2026 biomedical ÷ the 2016 ideal, perfect adherence** (strategy appendix Table A3.1): women 1.82 → 0.63 (0.44–0.97), biomedical lower in 96% of draws; men 0.97 → 0.70 (0.46–1.09), 91%; WSW 0.66 → 0.19. Realistic adherence: women 0.70 → 0.24, men 0.44 → 0.32. Medians (strategy notebook Table 2.1): women under biomedical 48 → 17 days a year, men 13 → 9.0, WSW 17 → 4.9.
+- **Crediting testing in QALYs** (strategy appendix Table A6.4, an upper bound on what testing is worth): women 0.77 (biomedical ahead in 87% of draws) → 0.67 (97%); men 1.25 → 1.22; WSW 0.52 → 0.45. MSM unchanged.
+- **Asking less often** (strategy appendix Tables A6.3, A6.3b; 2026 biomedical, perfect adherence, against the ideal). A woman with male partners carries untreated trichomoniasis for 10 days a year under the ideal; on the routine panel alone 41 (4.2 times, 2.9–6.0), and with a test once a year as well 21 (2.2 times, 1.9–2.4). Men: 6.9, 10 and 9.4 days (1.5 and 1.4 times). With testing credited in QALYs, the routine panel alone raises a woman's QALYs lost 1.14 times (1.02–1.38). The days themselves are those of v0.44's table.
+
+**Tests.** The risk fixture (`tests/fixtures/risk_regression_v0.25.json`) was regenerated: per-partner risk is unchanged in every cell, and the only change is trichomoniasis untreated days in the 20 cells of the 2026 ideals, which go back to their v0.43 values. `reference_output.csv` was regenerated from the changed reference model. `test_only_some_routine_tests_look_for_trichomoniasis` now checks that the 2026 ideals ask at their testing interval, that no other strategy asks, and that asking less often means more untreated days and the same risk.
+
 ## v0.44
 
 Only a share of routine tests look for trichomoniasis, and the strategy notebook draws the curable infections as two panels. Both came from one question of the project owner's: why perfect condom use seemed to beat doxyPEP so clearly against curable infections. The answer was trichomoniasis, which doxyPEP does not act on. The owner decided to split the panel and asked for the testing gap to be modelled (25 December 2026); the values and how the gap is modelled are Claude's work and the owner has not reviewed them.

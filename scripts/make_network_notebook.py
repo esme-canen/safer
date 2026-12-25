@@ -52,7 +52,7 @@ The companion notebook, [prevention_strategy.ipynb](prevention_strategy.ipynb), 
 
 **Reading the numbers.** Values are medians with 90% intervals over 4,000 draws of the uncertain inputs. Risk is given three ways: any infection, any infection except HPV (which is common and usually harmless, and swamps the rest), and any curable infection. For HPV, HSV-2, HIV and hepatitis B it is the chance of *acquiring* the infection, for someone who does not carry it and who asks partners about their status. Ratios between kinds of partner are more reliable than the percentages.
 
-## Summary (dataset v0.44, default seed)
+## Summary (dataset v0.45, default seed)
 
 1. **Risk rises more slowly than partner count.** People with 20 new partners a year have about twice the risk of people with 2 (1.8 times for MSM, 2.4–2.5 for heterosexual people), not ten times (Figure 1.1, Table 1.1).
 2. **For MSM, casual partners seen more than once carry about half of the risk.** A man in quarterly care with five one-time partners a year and the casual partners usual at that number has a 41% chance of an infection other than HPV. With the one-time partners alone it is 20%; with a main partner who also has others, 57% on average (Table 1.1).

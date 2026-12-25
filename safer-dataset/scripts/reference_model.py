@@ -269,8 +269,9 @@ def partner_risk(pathogen, era, scenario, strat):
     return pi * p_inf
 
 
-def untreated_days(pathogen, era, host, interval):
-    """Days an acquired curable infection goes untreated (one stochastic realization per draw)."""
+def untreated_days(pathogen, era, host, interval, asked=None):
+    """Days an acquired curable infection goes untreated (one stochastic realization per draw).
+    `asked`: days between the trichomoniasis tests the person asks for when their routine panel leaves it out."""
     # Natural history is keyed by exposure site in the dataset (v0.9); the reference model uses the
     # host's genital site for every infection.
     genital = {"m": "vaginal_insertive", "f": "vaginal_receptive"}[host]
@@ -288,7 +289,9 @@ def untreated_days(pathogen, era, host, interval):
         t_screen = RNG.uniform(0, interval, NDRAW) + interval * misses
         if pathogen == "trichomoniasis":
             # only a share of people's routine tests look for it (v0.44): the rest are never screened for it
-            t_screen = np.where(RNG.random(NDRAW) < get("trich_test_share", "trichomoniasis", era, host=host), t_screen, np.inf)
+            # unless the person asks for the test themselves (v0.45: the 2026 ideals do, at every routine test)
+            t_asked = RNG.uniform(0, asked, NDRAW) + asked * (RNG.geometric(np.clip(sens, 1e-6, 1)) - 1) if asked else np.inf
+            t_screen = np.where(RNG.random(NDRAW) < get("trich_test_share", "trichomoniasis", era, host=host), t_screen, t_asked)
     else:
         t_screen = np.full(NDRAW, np.inf)
     t_detect = np.where(symptomatic, t_sym, t_screen)
@@ -307,7 +310,7 @@ for sc in SCENARIOS:
             if "pools" in s and not {"msw", "wsm"} & set(s["pools"]):      # the MSM and WSW ideals
                 continue
             per = {k: partner_risk(k, era, sc, strat) for k in PATHOGENS}
-            days = {k: untreated_days(k, era, host, s["testing_interval_days"]) for k in CURABLE}
+            days = {k: untreated_days(k, era, host, s["testing_interval_days"], s.get("trich_test_interval_days")) for k in CURABLE}
             anach = anachronisms(strat, era)
             native = s["native_era"] in (None, era)
             _, off_label = hpv_vaccine_effect(era, host)

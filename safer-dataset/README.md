@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.44)
+# Safer — STI risk parameter dataset (v0.45)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -40,8 +40,8 @@ Each ideal runs at two adherence levels, `<name>_perfect` and `<name>_realistic`
 | `ideal_1996` | 1996 | yes | – | – | – | – |
 | `ideal_2006` | 2006 | yes | yearly | HBV | – | – |
 | `ideal_2016` | 2016 | yes | yearly | HBV + HPV | – | – |
-| `ideal_2026_biomedical` | 2026 | – | quarterly | HBV + HPV | oral | yes |
-| `ideal_2026_biomedical_condoms` | 2026 | yes | quarterly | HBV + HPV | oral | yes |
+| `ideal_2026_biomedical` | 2026 | – | quarterly, trichomoniasis asked for every time | HBV + HPV | oral | yes |
+| `ideal_2026_biomedical_condoms` | 2026 | yes | quarterly, trichomoniasis asked for every time | HBV + HPV | oral | yes |
 | `ideal_msm_1996` | 1996 (msm) | yes | – | HBV | – | – |
 | `ideal_msm_2006` | 2006 (msm) | yes | every 6 months | HBV | – | – |
 | `ideal_msm_2016` | 2016 (msm) | yes | quarterly | HBV + HPV | oral | – |
@@ -127,7 +127,7 @@ days = min( natural clearance ~ Exp(untreated_duration),
 
 Test sensitivity varies by era: culture/EIA in 1996, NAAT from 2006. Trichomoniasis moves from wet mount to NAAT by 2016.
 
-**Only some routine tests look for trichomoniasis (v0.44).** `trich_test_share` is the share of people who test whose routine tests include it: 34% of women (22–50%) and 22% of men (10–35%) in 2026, from US insurance claims for screening tests in 2023 (Baron 2026); about 20% of women and 2% of men in 1996 and 2006 (women: 15 STD clinics in 2010–11, Meites 2013; men: assumed); 2016 in between. It is a fixed trait: those people have it on every routine test and everyone else on none, because the claims study finds that the clinician decides. Someone whose panel leaves it out finds a trichomoniasis infection only through symptoms, unless their strategy sets `trich_test_interval_days` (how often they ask for the test; no decade ideal does). Every strategy's routine tests get the population's share, the 2026 ones included. `reference_model.py` draws the trait once per draw.
+**Only some routine tests look for trichomoniasis (v0.44).** `trich_test_share` is the share of people who test whose routine tests include it: 34% of women (22–50%) and 22% of men (10–35%) in 2026, from US insurance claims for screening tests in 2023 (Baron 2026); about 20% of women and 2% of men in 1996 and 2006 (women: 15 STD clinics in 2010–11, Meites 2013; men: assumed); 2016 in between. It is a fixed trait: those people have it on every routine test and everyone else on none, because the claims study finds that the clinician decides. Someone whose panel leaves it out finds a trichomoniasis infection only through symptoms, unless their strategy sets `trich_test_interval_days` (how often they ask for the test). The two 2026 ideals set it to their 90-day testing interval (v0.45, the project owner's decision: someone who cares about trichomoniasis gets tested for it), so every one of their tests looks for it; the earlier ideals' routine tests get the population's share. `reference_model.py` draws the trait once per draw.
 
 Natural history and test sensitivity are keyed by exposure site (v0.9): the full model weights each infection's untreated days by the share of expected site infections (rectal and pharyngeal infections are mostly asymptomatic and, before NAAT, poorly detected); `reference_model.py` uses the host's genital site for every infection. The share symptomatic is also keyed by pool where a pool has its own row (v0.23: urethral chlamydia among MSM). So is the untreated duration (v0.30: urethral chlamydia among MSM takes the value measured among MSM at the rectum). Rows taken from clinic data give the symptomatic share of *diagnoses*; the dataset converts that to a share of new infections, because symptomless infections are diagnosed only if a screen finds them before they clear (`_incident_symptomatic` in `build_dataset.py`). Partner notification is ignored, and HIV testing has no modelled effect on acquisition.
 

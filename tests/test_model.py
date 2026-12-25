@@ -514,7 +514,8 @@ def test_regression_against_pre_refactor_fixture(ds):
     young men in place of the vaginal value: per-partner risk of both HPV pathogens moves in all 40 cells, 4.3-6.5 times
     up for receptive anal sex and to 0.73-0.89 for insertive, and nothing else moves), and at v0.44 (only a share of
     people's routine tests look for trichomoniasis: its untreated days per infection rise in the 30 cells with routine
-    testing, 1.1-4.2 times, and nothing else moves).
+    testing, 1.1-4.2 times, and nothing else moves), and at v0.45 (the 2026 ideals ask for the trichomoniasis test at every
+    routine test: its untreated days go back to their v0.43 values in the 2026 ideals' cells, and nothing else moves).
     Regenerate it only for a deliberate model or data change, and say so in the commit."""
     import json, pathlib
     fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.25.json"))
@@ -548,19 +549,23 @@ def test_only_some_routine_tests_look_for_trichomoniasis(ds):
         assert m.test_share(other, "2026", "f") is None
         np.testing.assert_allclose(m.untreated_days(other, "2026", "f", 91, asked=365),
                                    expected_untreated_days(*m._natural_history_at(other, "2026", "f", site), 91))
-    # a strategy that asks for the test once a year: fewer days with untreated trichomoniasis, the same risk of everything
+    # the 2026 ideals ask for the test at every routine test (v0.45); no earlier ideal asks. Asking less often, or not at
+    # all, means more days with untreated trichomoniasis and the same risk of everything
     bio = "ideal_2026_biomedical_perfect"
-    var = ds.with_strategies({"bio_tv": dict(base=bio, trich_test_interval_days=365)})
+    assert all(m.asked_interval(s) == (st["testing_interval_days"] if s.startswith("ideal_2026") else None)
+               for s, st in m.cfg["strategies"].items())
+    var = ds.with_strategies({"bio_tv": dict(base=bio, trich_test_interval_days=365), "bio_panel": dict(base=bio, trich_test_interval_days=None)})
     assert var.validate() == []
     mv = Model(var, Options(n_draws=400))
-    assert mv.asked_interval("bio_tv") == 365 and mv.asked_interval(bio) is None
-    cells = [Cell("receptive_vaginal", "msw", "2026", s) for s in ("bio_tv", bio)]
+    assert mv.asked_interval("bio_tv") == 365 and mv.asked_interval("bio_panel") is None
+    cells = [Cell("receptive_vaginal", "msw", "2026", s) for s in (bio, "bio_tv", "bio_panel")]
     run = mv.run(cells=cells)
-    asked, base = (run.metrics(cell, 5) for cell in cells)
-    assert np.all(asked["untreated_days_trichomoniasis"] < base["untreated_days_trichomoniasis"])
-    assert np.all(asked["qaly_duration_scaled"] < base["qaly_duration_scaled"])
-    for same in ("p_any", "p_trich", "qaly", "untreated_days_chlamydia"):
-        np.testing.assert_allclose(asked[same], base[same])
+    base, yearly_, panel = (run.metrics(cell, 5) for cell in cells)
+    for more, fewer in ((yearly_, base), (panel, yearly_)):
+        assert np.all(more["untreated_days_trichomoniasis"] > fewer["untreated_days_trichomoniasis"])
+        assert np.all(more["qaly_duration_scaled"] > fewer["qaly_duration_scaled"])
+        for same in ("p_any", "p_trich", "qaly", "untreated_days_chlamydia"):
+            np.testing.assert_allclose(more[same], fewer[same])
     bad = ds.with_strategies({"bio_tv": dict(base=bio, trich_test_interval_days=-1)})
     assert any("trich_test_interval_days" in e for e in bad.validate())
 

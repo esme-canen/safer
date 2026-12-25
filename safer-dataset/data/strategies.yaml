@@ -25,6 +25,10 @@
 #   age-cohort coverage a 25-year-old had without choosing anything
 #   (vaccination_coverage rows), used by the no-prevention baseline.
 # testing_interval_days: null = symptom-driven care only
+# trich_test_interval_days (optional): days between the trichomoniasis tests the person asks for. A routine test
+#   looks for trichomoniasis only for a share of the people who test (trich_test_share); with this key the
+#   person is tested for it at least this often whatever their panel includes. Only the 2026 ideals set it
+#   (v0.45: at every routine test). Left out = they do not ask.
 # status_disclosure: true (default) | false. true = a sexual-health conversation surfaces known
 #   positive status, so only partners unaware of an infection count. false = known-positive partners
 #   with chronic infections are in the pool too (see diagnosed_relative_transmission).
@@ -85,11 +89,12 @@ strategies:
     adherence: [perfect, realistic]
 
   ideal_2026_biomedical:
-    label: "2026 ideal: PrEP + doxyPEP + vaccines + quarterly testing, no condoms"
+    label: "2026 ideal: PrEP + doxyPEP + vaccines + quarterly testing (trichomoniasis included), no condoms"
     native_era: "2026"          # same package for every pool
     condoms: {vaginal: false, anal: false, oral: false, barrier: false}
     vaccines: [hbv, hpv]
     testing_interval_days: 90
+    trich_test_interval_days: 90   # asks for trichomoniasis on every routine test (v0.45)
     prep: oral                  # lenacapavir is a sensitivity option
     doxypep: true
     adherence: [perfect, realistic]
@@ -101,6 +106,7 @@ strategies:
     condoms: {vaginal: true, anal: true, oral: false, barrier: false}
     vaccines: [hbv, hpv]
     testing_interval_days: 90
+    trich_test_interval_days: 90   # asks for trichomoniasis on every routine test (v0.45)
     prep: oral
     doxypep: true
     adherence: [perfect, realistic]
