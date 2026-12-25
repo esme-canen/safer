@@ -64,7 +64,7 @@ The results notebook groups the infections the way people tend to think of them:
 
 ## Limitations
 
-The main notebook's §9 is a short version.
+The main notebook's §8 is a short version.
 
 - **The person is dating or has casual partners.** Nobody here is in a settled couple, exclusive or not. For MSM that matters: with the main partners that some men with five one-time partners a year also have, the 2016 ideal does better, and with one-time partners only, biomedical does (appendix Table A6.4). For heterosexual people adding established partners changes little. Affairs and open relationships are for a later notebook.
 - **The heterosexual result at perfect adherence rests on a few inputs.** 2026 biomedical ÷ 2016 ideal in QALYs is 1.23 for women and 1.25 for men in the network calculation, and 1.39 and 1.36 in the simple one (main notebook, Table 1.2), so both have the 2016 ideal ahead. In the network calculation it is ahead in 80% of draws for women and 93% for men. What could change that (appendix Table A6.4):

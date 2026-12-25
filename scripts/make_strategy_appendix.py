@@ -179,7 +179,7 @@ md(r'''
 
 The cross grid runs every strategy in every era and pool. Strategies used before they existed are counterfactual. Moving along a row changes the era: the partner pool **and** the era-keyed harm rows (QALYs lost per HIV infection fall from 13 in 1996 to 5 in 2026, grade X; test sensitivity rises). Moving down a column changes only the strategy. Each pool's own decade ideals are listed; the other pool's are left out for readability.
 
-The decomposition in the main notebook (Figure 7.1, Table 7.1) separates the three: partner pool era, harm-row era, and strategy. Each factor's effect is averaged over all orderings of switching the factors (a Shapley split of the paired log-ratio), with 90% intervals; the factors multiply to the total. Table A4.1 gives each factor's share of the change.
+The decomposition in the main notebook (Figure 6.1, Table 6.1) separates the three: partner pool era, harm-row era, and strategy. Each factor's effect is averaged over all orderings of switching the factors (a Shapley split of the paired log-ratio), with 90% intervals; the factors multiply to the total. Table A4.1 gives each factor's share of the change.
 ''')
 
 code(r'''
@@ -204,7 +204,7 @@ code(DECOMPOSE)
 code(r'''
 decomp_shares = decomp[decomp.factor != "total"].pivot_table(index=["profile", "from", "metric"], columns="factor", values="share_of_log_change", sort=False)
 display(decomp_shares[["partner pool era", "harm rows era", "strategy"]].style.format("{:.0%}")
-        .set_caption("Table A4.1. Median share of the total log-change attributed to each factor (the effects themselves are in Table 7.1 of the main notebook). "
+        .set_caption("Table A4.1. Median share of the total log-change attributed to each factor (the effects themselves are in Table 6.1 of the main notebook). "
                      "Shares can exceed 100% or go negative when factors pull in opposite directions (e.g. a rising MSM bacterial-STI pool against a falling strategy effect)."))
 ''')
 

@@ -43,7 +43,7 @@ The companion notebook, [network.ipynb](network.ipynb), asks how risk depends on
 > - which uncertain inputs decide the answer (appendix §A5).
 >
 > Do not use it for:
-> - your own chance of infection. The percentages describe people like those in the surveys and cohorts the model is fitted to or checked against, and two ways of calculating them differ several-fold (§8). Compare strategies;
+> - your own chance of infection. The percentages describe people like those in the surveys and cohorts the model is fitted to or checked against, and two ways of calculating them differ several-fold (§7). Compare strategies;
 > - anyone in a settled couple, exclusive or not. The person here is dating or has casual partners. Affairs and open relationships are for a later notebook;
 > - a firm verdict on condoms against biomedical prevention for women with male partners who would use either one perfectly. Condoms are more likely ahead, but a few uncertain inputs decide it (§1);
 > - sex between women as anything but a what-if: no per-act transmission value for it has been measured.
@@ -54,7 +54,7 @@ The companion notebook, [network.ipynb](network.ipynb), asks how risk depends on
 
 **The strategies compared most.** The **2016 ideal** is condoms, the hepatitis B and HPV vaccines and yearly testing; for men who have sex with men (MSM) it adds oral PrEP and quarterly testing. **2026 biomedical** is PrEP, doxyPEP, the vaccines and quarterly testing that includes trichomoniasis every time, with no condoms. Each runs at **perfect** adherence (a condom on every vaginal and anal act, PrEP taken as prescribed) and **realistic** adherence (survey condom use, PrEP as taken in trials). §2 has every decade's ideal.
 
-**Reading the numbers.** Everything is at 5 new partners a year unless stated. Nobody here has a main or settled partner:
+**Reading the numbers.** Everything is at 5 new partners a year unless stated; Table 1.5 has the headline at 2 and 15. Nobody here has a main or settled partner:
 
 - *heterosexual people and WSW* are **dating**. They see a typical new partner about three times: a third of partners once, and one in twenty fifty times or more, as a US survey finds (network appendix §A1);
 - *MSM* have 5 one-time partners, plus the **casual partners** they see more than once that are usual for men with that many.
@@ -78,7 +78,7 @@ The charts show HIV and hepatitis B separately. Hepatitis B is the commoner of t
 4. **Biomedical trades some infections for others.** Against chlamydia, gonorrhea and syphilis together, doxyPEP with no condoms does about as well as a condom every time for women with male partners (1.10, 0.81–1.51) and for receptive MSM, and better for everyone else (Table 1.1). It lowers HIV and hepatitis B for heterosexual people, whose 2016 ideal had no PrEP. At perfect adherence it raises what condoms held back and doxyPEP does not cover: herpes, HPV, for MSM HIV, and for heterosexual people trichomoniasis, about fourfold (Table 4.1). Biomedical's tests look for trichomoniasis every time. Most routine panels leave it out, and on the panel alone a woman would carry it untreated about four times as long (appendix Table A6.3b).
 5. **For receptive and versatile MSM, HIV is most of the harm wherever PrEP is missing or adherence slips** (62–79% of QALYs lost; Table 3.1). Taking PrEP as people did in trials rather than as prescribed multiplies biomedical's QALYs lost two- to threefold for MSM (Table 1.4).
 6. **Adding condoms to biomedical** cuts its QALYs lost by 34–64% at perfect adherence and by 9–15% at realistic adherence (Figure 1.3). For MSM, most of the infections left after that come from oral sex, for which no strategy uses barriers (75–95% of infections other than HPV; Figure 4.2).
-7. **QALYs lost have fallen to 0.18–0.41 of their 1996 level** for someone following each decade's ideal, and less surely for women with male partners (0.78, 0.52–1.23). Lower prevalence among partners did much of it, and for MSM so did better HIV treatment (Figure 7.1).
+7. **QALYs lost have fallen to 0.18–0.41 of their 1996 level** for someone following each decade's ideal, and less surely for women with male partners (0.78, 0.52–1.23). Lower prevalence among partners did much of it, and for MSM so did better HIV treatment (Figure 6.1).
 ''')
 
 SETUP = r'''
@@ -318,6 +318,28 @@ display(ratio_table(ADHERENCE, ("2016 ideal", "2026 biomedical"), "strategy", me
                     lower="realistic lower").style.set_caption(
     f"Table 1.4. Realistic ÷ perfect adherence, each strategy in its own decade, at {PARTNERS} new partners a year: paired ratio, median (90% interval), "
     "and the share of draws in which realistic adherence is lower. The WSW 2016 ideal has nothing that depends on adherence, so its two levels tie (ties count as one half)."))
+''')
+
+md(r'''
+**Other numbers of partners** (Table 1.5). Everything above is at five new partners a year. At two and at fifteen each comparison comes out the same way. The one that moves is women with male partners at perfect adherence, where the 2016 ideal's lead grows with the number of partners: 1.12 at two, 1.23 at five and 1.36 at fifteen, ahead in 68%, 80% and 90% of draws. How risk itself rises with the number of partners is the network notebook's subject (its §1 and §4).
+''')
+
+code(r'''
+# Table 1.5: the headline at the grid's other partner counts
+by_count = {}
+for prof, pool in SCENARIOS:
+    for adh in ("perfect", "realistic"):
+        (ea, a), (eb, b) = pair_cells(BIO_VS_2016, prof, pool, adh)
+        for m in ("qaly", "p_any_ex_hpv"):
+            for n in (2, 5, 15):
+                r = analysis.paired(run, run.cell(prof, ea, a, pool), run.cell(prof, eb, b, pool), m, n)
+                by_count.setdefault((PROFILE_SHORT[prof], adh), {})[(dict(TABLE_METRICS)[m], n)] = (
+                    f"{r['ratio_median']:.2f} ({r['ratio_p05']:.2f}–{r['ratio_p95']:.2f}), {r['p_a_better']:.0%}")
+t = pd.DataFrame(by_count).T
+t.index.names, t.columns.names = ["scenario", "adherence"], ["measure", "new partners a year"]
+display(t[["QALYs lost", "any except HPV"]].style.set_caption(
+    "Table 1.5. 2026 biomedical ÷ the 2016 ideal, each in its own decade, at 2, 5 and 15 new partners a year: paired ratio, median (90% interval), "
+    "and the share of draws in which biomedical is lower. Both strategies at the same adherence level."))
 ''')
 
 md(r'''
@@ -648,35 +670,9 @@ display(t6a.style.format("{:.0%}", na_rep="–").set_caption(
 ''')
 
 md(r'''
-## 6. Risk against number of partners
+## 6. Strategy or partner pool?
 
-Figures 6.1–6.6 run each decade's ideal in its own era from 1 to 30 new partners a year. Bands are 90% intervals, drawn for the 2016 ideal and 2026 biomedical only.
-
-Risk rises much more slowly than partner count, as it does in the surveys and cohorts the model is fitted to. §1 and §4 of the network notebook say how much of that is understood. The curves compare people who have different numbers of partners. They do not say what one more partner would add to your own risk.
-''')
-
-code(r'''
-COUNTS = np.array([1, 2, 3, 5, 7, 10, 15, 20, 30])
-# every curve's points, worked out in parallel processes first (the same numbers as working them out one by one below)
-run.precompute([(c, n) for prof, pool in SCENARIOS for c in [*decade_cells(prof, pool).values(), run.cell(prof, "2026", "none", pool)] for n in COUNTS])
-for i, (prof, pool) in enumerate(SCENARIOS, 1):
-    cells = decade_cells(prof, pool)
-    cells["No prevention (2026)"] = run.cell(prof, "2026", "none", pool)
-    bands = [strategy_label(ideal(pool, "2016")), strategy_label(BIO)]
-    fig, axes = plt.subplots(1, 3, figsize=(17, 4.4))
-    for ax, m, pct in [(axes[0], "p_any_ex_hpv", True), (axes[1], "qaly", False), (axes[2], "untreated_days", False)]:
-        plots.curves(ax, run, cells, m, partners=COUNTS, percent=pct, label_ends=False, band_for=bands)
-        ax.set_title(SHORT_LABELS[m])
-    plots.legend_below(fig, axes[0], ncol=6)
-    fig.suptitle(f"Figure 6.{i}. {PROFILE_LABELS[prof]}: risk against number of new partners a year", x=0.01, ha="left", fontsize=12, fontweight="bold")
-    fig.tight_layout(rect=(0, 0.07, 1, 1))
-    plt.show()
-''')
-
-md(r'''
-## 7. Strategy or partner pool?
-
-Between 1996 and 2026 three things changed: the strategy, how common each infection is among partners, and how much harm an infection does (HIV above all, as treatment improved). Figure 7.1 separates them for the move from an earlier ideal in its own decade to biomedical in 2026. Each factor's effect is averaged over every order in which the factors could be switched; the three multiply to the total (Table 7.1).
+Between 1996 and 2026 three things changed: the strategy, how common each infection is among partners, and how much harm an infection does (HIV above all, as treatment improved). Figure 6.1 separates them for the move from an earlier ideal in its own decade to biomedical in 2026. Each factor's effect is averaged over every order in which the factors could be switched; the three multiply to the total (Table 6.1).
 
 - **Heterosexual pools.** From the 1996 ideal to biomedical in 2026, QALYs lost fall to 0.41 of their 1996 value for men, and to 0.78 for women, with an interval that includes no change. The partner pool accounts for it (×0.46 and ×0.66). Swapping condoms for biomedical adds a little for men (×0.91) and probably costs women something (×1.23), both with intervals that include no change. The pool effect includes other people's uptake of condoms, vaccines and treatment.
 - **MSM pool.** QALYs lost fall to 0.18–0.31. For receptive anal sex the pool (×0.50), the assumed fall in QALYs lost per HIV infection from 13 to 5 (×0.54) and the strategy (×0.68, with an interval that includes no change) do about equal parts. For insertive anal sex the strategy is the largest part (×0.42). Curable infections among MSM became *commoner* between 1996 and 2026, so the pool factor for infections other than HPV is above 1 (1.5–1.8).
@@ -713,21 +709,21 @@ for ax, (m, name) in zip(axes, [("qaly", "QALYs lost"), ("p_any_ex_hpv", "Any in
     ci_rows(ax, items)
     ax.set_title(name, fontsize=10); ax.set_xlabel("multiplicative effect (log scale; < 1: lower)")
 dot_legend([(label, color, False) for _, label, color in FACTORS], fig=fig, ncol=4, loc="lower center", bbox_to_anchor=(0.5, -0.05))
-fig.suptitle(f"Figure 7.1. From an earlier ideal in its own decade to 2026 biomedical: what each factor contributes, {PARTNERS} new partners a year",
+fig.suptitle(f"Figure 6.1. From an earlier ideal in its own decade to 2026 biomedical: what each factor contributes, {PARTNERS} new partners a year",
              x=0.01, ha="left", fontsize=12, fontweight="bold")
 fig.tight_layout()
 plt.show()
 
 display(decomp.pivot_table(index=["profile", "from", "metric"], columns="factor", values="effect", aggfunc="first", sort=False)
         [["partner pool era", "harm rows era", "strategy", "total"]]
-        .style.set_caption("Table 7.1. Multiplicative effect of each factor (median and 90% interval of the paired ratio; <1 = lower risk). "
+        .style.set_caption("Table 6.1. Multiplicative effect of each factor (median and 90% interval of the paired ratio; <1 = lower risk). "
                            "The three factors multiply to the total. The chance of infection has no harm factor."))
 ''')
 
 md(r'''
-## 8. How far to trust the levels
+## 7. How far to trust the levels
 
-Table 8.1 gives the chance of infection under the two calculations. They use the same inputs and differ several-fold in level: for heterosexual people about 17–46% a year against 2–8% for any infection except HPV, and for MSM 11–50% against 7–20%.
+Table 7.1 gives the chance of infection under the two calculations. They use the same inputs and differ several-fold in level: for heterosexual people about 17–46% a year against 2–8% for any infection except HPV, and for MSM 11–50% against 7–20%.
 
 **The network calculation's levels.** It is fitted to how common each infection is in surveys, so its levels are right on average by construction. Its checks are cohorts and surveys that were not fitted: it comes within a factor of two on 52 of 58 (network notebook Table 5.1), after its inputs were corrected in the light of earlier misses. What that does not cover:
 
@@ -749,12 +745,12 @@ for prof, pool in SCENARIOS:
                          for calc, m in (("network", a), ("simple", b))},
                       "QALYs lost, network ÷ simple": plots.mi(a["qaly"] / b["qaly"], digits=1)})
 display(pd.DataFrame(rows_).set_index(["scenario", "strategy"]).style.set_caption(
-    f"Table 8.1. Levels under the two calculations, {PARTNERS} new partners a year, perfect adherence: chance in a year, median (90% interval), "
+    f"Table 7.1. Levels under the two calculations, {PARTNERS} new partners a year, perfect adherence: chance in a year, median (90% interval), "
     "and the paired ratio of QALYs lost."))
 ''')
 
 md(r'''
-## 9. Limitations that matter most
+## 8. Limitations that matter most
 
 The full list is in [docs/strategy_model.md](docs/strategy_model.md), with the open questions.
 
