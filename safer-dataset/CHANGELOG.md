@@ -2,6 +2,31 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.46
+
+The main count of infections in all four notebooks is now "any infection except HPV and trichomoniasis", in place of "any infection except HPV". The project owner's decision (25 December 2026): trichomoniasis is in a similar place to HPV, common and mostly silent, with health services stepping in after infection more than before it. The owner wants that acknowledged and explained, not endorsed, and wants the 2026 ideals to go on asking for the trichomoniasis test. No parameter, strategy or model structure changed; the version goes up because a source was added.
+
+**Data.**
+
+- New source `cdc_sti_tx_2021` (Workowski 2021, CDC's treatment guidelines; full text PMC8344968). Both results notebooks cite it for how trichomoniasis is treated today: most people with it have minimal or no symptoms, there is no recommendation to screen the general population, and it isn't a reportable disease. It is still not used for how often routine tests look for trichomoniasis (`EXCLUDED_REFERENCES.md`).
+- 481 rows (unchanged), 246 sources, 163 targets.
+
+**Model.** New output measures only. `Run` and `PersonRun` have `p_any_ex_hpv_trich`; the network model's `annual_risk` returns `any_ex_hpv_trich`, `hpv` and `infections_ex_hpv_trich`. The older `p_any_ex_hpv` stays, for the reference model and strategy appendix Table A3.1.
+
+**Notebooks.**
+
+- Both results notebooks have a box near the top saying why the two infections are counted separately, and show each of them beside the main count: strategy Figure 1.1 and Tables 2.1, 6.1, 7.2; network Figures 1.1, 1.2, 3.1 and Tables 1.1, 2.1, 3.1.
+- Strategy §2 says that the new count favours biomedical for heterosexual people, since trichomoniasis is what dropping condoms raises most.
+- QALYs and untreated days leave nothing out, as before.
+
+**What moved** (4,000 draws; all four notebooks re-executed, one at a time). Only what is counted. Every infection's own risk, QALYs, untreated days and the validation tables are identical to v0.45.
+
+- **Strategy, 2026 biomedical ÷ the 2016 ideal, main count, old measure → new** (strategy notebook Table 2.1). Perfect adherence: women 1.75 → 1.13 (0.85–1.52), biomedical lower in 0% → 24% of draws; men 1.74 → 0.62 (0.46–0.83), 0% → 100%; WSW 0.82 → 0.53. Realistic adherence: women 0.92 → 0.70, men 0.85 → 0.37. So for men with female partners the direction of the count turns round at perfect adherence, while the QALY ratio still favours the 2016 ideal (1.25). MSM are unchanged, because the model passes no trichomoniasis through anal or oral sex.
+- **Network, five new partners a year** (network notebook Table 1.1; no routine testing): women 41% → 26%, men 36% → 19%, WSW 16% → 7%; MSM unchanged. Twenty partners ÷ two: women 2.4 → 2.7, men 2.5 → 2.9, WSW 2.2 → 1.8.
+- **A partner's negative test a week ago** (network notebook Table 2.1; expected infections ÷ the usual mix): women 0.47 → 0.21, men 0.44 → 0.16, WSW 0.51 → 0.26. The old figures were high because most routine tests leave trichomoniasis out; that now shows in its own column.
+
+**Tests.** New assertions that the new measure combines exactly the infections it should, in the strategy model, the person-level calculation and the network model.
+
 ## v0.45
 
 The two 2026 ideals ask for a trichomoniasis test at every routine test. The project owner's decision (25 December 2026): someone who cares about trichomoniasis will get tested for it. At v0.44 the 2026 ideals' quarterly tests looked for it only for the population's share (34% of women, 22% of men), like everyone's.

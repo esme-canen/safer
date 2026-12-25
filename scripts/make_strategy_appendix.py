@@ -133,12 +133,12 @@ Figures A2.13–A2.18 give the same strategies by group of infections, with the 
 ''')
 
 code(r'''
-# top row: the infections that make up "any infection except HPV"; bottom row: that combination, HPV and the two outcome measures.
+# top row: each group of infections but HPV; bottom row: any infection except HPV and trichomoniasis, HPV, and the two outcome measures.
 # Where the scenario's acts pass trichomoniasis on it has its own panel, and any infection at all fills the bottom row.
 for i, (prof, pool) in enumerate(SCENARIOS, 1):
     trich = int(passes_trich(prof, pool))
     specs = [[("p_bacterial", True)] + [("p_trich", True)] * trich + [("p_herpes", True), ("p_hiv", True), ("p_hbv", True)],
-             [("p_any_ex_hpv", True), ("p_hpv", True)] + [("p_any", True)] * trich + [("qaly", False), ("untreated_days", False)]]
+             [("p_any_ex_hpv_trich", True), ("p_hpv", True)] + [("p_any", True)] * trich + [("qaly", False), ("untreated_days", False)]]
     d = native_order(native[(native.profile == prof) & (native.partners == PARTNERS)])
     fig, axes = plt.subplots(2, len(specs[0]), figsize=(19 + 2 * trich, 2.4 + 0.62 * len(d)), sharey=True)
     for row_axes, row_specs in zip(axes, specs):
@@ -160,7 +160,7 @@ code(r'''
 for i, (prof, pool) in enumerate(SCENARIOS, 1):
     cells = {s: run.cell(prof, e, s, pool) for s, e in model.native_strategies(pool).items()}
     fig, axes = plt.subplots(1, 2, figsize=(20, 7.5))
-    for ax, m in zip(axes, ("qaly", "p_any_ex_hpv")):
+    for ax, m in zip(axes, ("qaly", "p_any_ex_hpv_trich")):
         plots.p_better(ax, analysis.p_better_matrix(run, cells, m, PARTNERS), title=SHORT_LABELS[m])
     fig.suptitle(f"Figure A3.{i}. P(row beats column): {PROFILE_LABELS[prof]}, {PARTNERS} new partners a year", x=0.01, ha="left",
                  fontsize=12, fontweight="bold")
@@ -184,7 +184,7 @@ for prof, pool in SCENARIOS:
     if not has_condoms_2026(pool):
         pairs = [p for p in pairs if "condoms" not in p[4]]
     for a, ea, b, eb, name in pairs:
-        for m in ("p_any_ex_hpv", "qaly", "untreated_days"):
+        for m in ("p_any_ex_hpv_trich", "p_any_ex_hpv", "qaly", "untreated_days"):
             r, c = (analysis.paired(h, h.cell(prof, ea, a, pool), h.cell(prof, eb, b, pool), m, PARTNERS) for h in (run, check))
             out.append(dict(profile=prof, comparison=name, **r,
                             simple=f"{c['ratio_median']:.2f} ({c['ratio_p05']:.2f}–{c['ratio_p95']:.2f})"))
@@ -206,11 +206,11 @@ The decomposition in the main notebook (Figure 6.1, Table 6.2) separates the thr
 
 code(r'''
 grid = [c for prof, pool in SCENARIOS for e in ds.eras for s in ["none", *model.native_strategies(pool)] for c in [run.cell(prof, e, s, pool)]]
-s5 = PersonRun(nw, cells=grid).summary(partners=PARTNERS, metrics=("qaly", "p_any_ex_hpv"))
+s5 = PersonRun(nw, cells=grid).summary(partners=PARTNERS, metrics=("qaly", "p_any_ex_hpv_trich"))
 for i, (prof, pool) in enumerate(SCENARIOS, 1):
     strategies = ["none", *model.native_strategies(pool)]
     fig, axes = plt.subplots(1, 2, figsize=(15, 6.2))
-    for ax, (m, fmt) in zip(axes, [("qaly", "{:.2g}"), ("p_any_ex_hpv", "{:.3f}")]):
+    for ax, (m, fmt) in zip(axes, [("qaly", "{:.2g}"), ("p_any_ex_hpv_trich", "{:.3f}")]):
         t = s5[s5.profile == prof].pivot(index="strategy", columns="era", values=f"{m}_median").loc[strategies]
         t.index = t.index.map(strategy_label)
         plots.heatmap(ax, t, fmt=fmt, title=f"Median {SHORT_LABELS[m]}")
@@ -256,14 +256,14 @@ for i, (prof, pool) in enumerate(SCENARIOS, 1):
 ''')
 
 code(r'''
-# Top drivers of the HPV-excluded infection-probability comparison, per scenario
+# Top drivers of the comparison on any infection except HPV and trichomoniasis, per scenario
 for i, (prof, pool) in enumerate(SCENARIOS, 1):
     bio = run.metrics(run.cell(prof, "2026", BIO, pool), PARTNERS)
     i16 = run.metrics(run.cell(prof, "2016", ideal(pool, "2016"), pool), PARTNERS)
-    display(analysis.sensitivity(run, bio["p_any_ex_hpv"] / i16["p_any_ex_hpv"], top=8)
+    display(analysis.sensitivity(run, bio["p_any_ex_hpv_trich"] / i16["p_any_ex_hpv_trich"], top=8)
             [["input", "quality", "basis", "rho"]].style.format({"rho": "{:+.2f}"}).hide(axis="index").set_caption(
         f"Table A5.{i}. {PROFILE_LABELS[prof]}: the eight inputs with the largest rank correlation (rho) with the ratio of the chance of any infection "
-        "except HPV, 2026 biomedical ÷ 2016 ideal, at perfect adherence."))
+        "except HPV and trichomoniasis, 2026 biomedical ÷ 2016 ideal, at perfect adherence."))
 ''')
 
 md(r'''
@@ -357,7 +357,7 @@ for prof, pool in SCENARIOS:
     for v, (e, base) in {**bases, **{v: ("2026", BIO) for v in asking}}.items():
         if not model.native(v, e, pool) or (v in asking and not passes_trich(prof, pool)):
             continue
-        for m in (ASKING_METRICS if v in asking else ("qaly", "p_any_ex_hpv", "annual_hiv", "annual_hbv")):
+        for m in (ASKING_METRICS if v in asking else ("qaly", "p_any_ex_hpv_trich", "annual_hiv", "annual_hbv")):
             r = analysis.paired(run, run.cell(prof, e, v, pool), run.cell(prof, e, base, pool), m, PARTNERS)
             rows_.append(dict(profile=prof, variant=v, vs=strategy_label(base), metric=m,
                               ratio=f"{r['ratio_median']:.2f} ({r['ratio_p05']:.2f}–{r['ratio_p95']:.2f})", p_variant_lower=r["p_a_better"]))
@@ -391,7 +391,7 @@ code(r'''
 VARIANT_LABEL = {"msm_2016_no_prep": "2016 MSM ideal without PrEP", "2026_bio_lenacapavir": "2026 biomedical with lenacapavir",
                  "2026_bio_no_doxypep": "2026 biomedical without doxyPEP", "2026_bio_realistic_lenacapavir": "2026 biomedical, realistic, with lenacapavir"}
 fig, axes = plt.subplots(1, 2, figsize=(14.5, 7.4), sharey=True)
-for ax, (m, name) in zip(axes, [("qaly", "QALYs lost"), ("p_any_ex_hpv", "Any infection except HPV")]):
+for ax, (m, name) in zip(axes, [("qaly", "QALYs lost"), ("p_any_ex_hpv_trich", "Any infection except HPV and trichomoniasis")]):
     items = []
     for v, color in zip(bases, SLOTS):
         for prof, pool in SCENARIOS:
@@ -486,7 +486,7 @@ for i in range(0, len(VARIANT_NETWORKS), 2):
         if r.network in pair_:
             start = len(rows_)
             for prof, pool in SCENARIOS:
-                for m in ("qaly", "p_any_ex_hpv"):
+                for m in ("qaly", "p_any_ex_hpv_trich"):
                     compare(name, r, prof, pool, m)
             by_variant[name] = rows_[start:]
     for network in pair_:
@@ -495,7 +495,7 @@ for name, r in structural.items():
     if r.network is nw:
         start = len(rows_)
         for prof, pool in SCENARIOS:
-            for m in ("qaly", "p_any_ex_hpv"):
+            for m in ("qaly", "p_any_ex_hpv_trich"):
                 compare(name, r, prof, pool, m)
         by_variant[name] = rows_[start:]
 rows_ = [row for name in structural for row in by_variant[name]]            # in the order the variants are listed
@@ -509,7 +509,7 @@ display(pd.DataFrame(rows_).set_index(["profile", "metric", "variant"]).sort_ind
 excl = PersonRun(nw, always_ask=True)
 rows_ = []
 for prof, pool in SCENARIOS:
-    for k in ("annual_hsv2", "annual_hbv", "qaly", "p_any_ex_hpv"):
+    for k in ("annual_hsv2", "annual_hbv", "qaly", "p_any_ex_hpv_trich"):
         r = analysis.paired(run, run.cell(prof, "2026", "none", pool), excl.cell(prof, "2026", "none", pool), k, PARTNERS, run_b=excl)
         rows_.append(dict(profile=prof, metric=k, ratio=f"{r['ratio_median']:.2f} ({r['ratio_p05']:.2f}–{r['ratio_p95']:.2f})"))
 display(pd.DataFrame(rows_).pivot(index="profile", columns="metric", values="ratio")
@@ -552,14 +552,14 @@ wsw_runs = {act: PersonRun(nw, drop=(group,)) for act, group in WSW_ACTS.items()
 def act_share(x, y):
     return np.nan if np.all(x == 0) else float(np.median(1 - y[x > 0] / x[x > 0]))
 
-ex_hpv = [k for k in pathogen_order if not k.startswith("hpv")]
+main_count = [k for k in pathogen_order if k not in COUNTED_APART]
 rows_ = {}
 for era, strat in WSW_CELLS:
     a = run.metrics(run.cell("wsw", era, strat, "wsw"), PARTNERS)
     for act, vr in wsw_runs.items():
         b = vr.metrics(vr.cell("wsw", era, strat, "wsw"), PARTNERS)
         col = {PATHOGEN_LABELS[k]: act_share(a[f"infections_{k}"], b[f"infections_{k}"]) for k in pathogen_order}
-        col["All infections excl. HPV"] = act_share(sum(a[f"infections_{k}"] for k in ex_hpv), sum(b[f"infections_{k}"] for k in ex_hpv))
+        col["All except HPV and trichomoniasis"] = act_share(sum(a[f"infections_{k}"] for k in main_count), sum(b[f"infections_{k}"] for k in main_count))
         col["QALYs lost"] = act_share(a["qaly"], b["qaly"])
         rows_[(f"{era} · {strategy_label(strat, adherence=False)}", act)] = col
 t6a = pd.DataFrame(rows_)
@@ -581,7 +581,7 @@ Figure A7.1 and Table A7.1 move from one to the other a step at a time, for the 
 3. **Casual partners**, for MSM.
 4. **Calibration.** The person's risk is multiplied by the factor that makes the model reproduce survey prevalence.
 
-**For heterosexual people** the steps are small and the 2016 ideal stays ahead throughout. For women the ratio goes from 1.4 in the simple calculation to 1.2 with the survey's encounters and stays there; for men from 1.4 to 1.3. What calibration changes most is the level: the chance of any infection except HPV goes from about 4% a year to 17–22%, nearly all of it curable infections.
+**For heterosexual people** the steps are small and the 2016 ideal stays ahead throughout. For women the ratio goes from 1.4 in the simple calculation to 1.2 with the survey's encounters and stays there; for men from 1.4 to 1.3. What calibration changes most is the level: the chance of any infection except HPV and trichomoniasis goes from about 2% a year to 17% for women and 12% for men, nearly all of it chlamydia and gonorrhea.
 
 **For MSM** two steps pull in opposite directions. One encounter per partner favours biomedical (0.63 for receptive partners), because over one encounter there is little HIV and a lot of syphilis. Casual partners, with many encounters each, bring the HIV back (0.91, and 1.0 once calibrated).
 
@@ -607,7 +607,7 @@ for prof, pool in SCENARIOS:
         steps.setdefault((prof, pool), []).append((label, ratio, SLOTS[0] if r is check else INK if r is run else MUTED, False))
         share = lambda k: f"{i16[f'qaly_{k}'].mean() / i16['qaly'].mean():.0%}"
         rows_.append({"scenario": PROFILE_SHORT[prof], "step": label, "QALYs lost: biomedical ÷ 2016 ideal": plots.mi(ratio, digits=1),
-                      "biomedical lower in": f"{analysis.p_lower(bio['qaly'], i16['qaly']):.0%}", "any except HPV, 2016 ideal": f"{np.median(i16['p_any_ex_hpv']):.1%}",
+                      "biomedical lower in": f"{analysis.p_lower(bio['qaly'], i16['qaly']):.0%}", "any except HPV and trichomoniasis, 2016 ideal": f"{np.median(i16['p_any_ex_hpv_trich']):.1%}",
                       "curable": f"{(sum(i16[f'qaly_{k}'].mean() for k in ('chlamydia', 'gonorrhea', 'syphilis', 'trichomoniasis')) / i16['qaly'].mean()):.0%}",
                       "herpes": share("hsv2"), "HIV": share("hiv")})
 fig, axes = plt.subplots(2, 3, figsize=(16, 6), sharex=True)
@@ -620,7 +620,7 @@ fig.suptitle(f"Figure A7.1. From the simple calculation to the network one, a st
 fig.tight_layout(); plt.show()
 display(pd.DataFrame(rows_).set_index(["scenario", "step"]).style.set_caption(
     f"Table A7.1. From the simple calculation to the network one, {PARTNERS} new partners a year, perfect adherence, each strategy in its own decade. Each step adds to the one above. "
-    "Median (90% interval) of the paired ratio, the share of draws in which biomedical is lower, the 2016 ideal's chance of any infection except HPV, and the shares of its mean QALYs lost."))
+    "Median (90% interval) of the paired ratio, the share of draws in which biomedical is lower, the 2016 ideal's chance of any infection except HPV and trichomoniasis, and the shares of its mean QALYs lost."))
 ''')
 
 md(r'''
@@ -864,13 +864,13 @@ code(r'''
 # The network calculation in each population's own role is the network model's own person
 eq = nw.solve("msm", "2026")
 a, b = eq.annual_risk("men", PARTNERS, BIO, ongoing="casual"), run.metrics(run.cell("versatile_anal", "2026", BIO, "msm"), PARTNERS)
-print("same as Equilibrium.annual_risk:", np.allclose(a["qaly"], b["qaly"]) and np.allclose(a["any_ex_hpv"], b["p_any_ex_hpv"]))
+print("same as Equilibrium.annual_risk:", np.allclose(a["qaly"], b["qaly"]) and np.allclose(a["any_ex_hpv_trich"], b["p_any_ex_hpv_trich"]))
 
 alt = PersonRun(Network(ds, NetOptions(n_draws=N_DRAWS, seed=7)))
 rows_ = []
 for prof, pool in SCENARIOS:
     for e, s in [("2016", ideal(pool, "2016")), ("2026", BIO)]:
-        for m in ("qaly", "p_any_ex_hpv"):
+        for m in ("qaly", "p_any_ex_hpv_trich"):
             x = run.metrics(run.cell(prof, e, s, pool), PARTNERS)[m]
             y = alt.metrics(alt.cell(prof, e, s, pool), PARTNERS)[m]
             se = analysis.mc_error(x)

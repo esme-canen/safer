@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.45)
+# Safer — STI risk parameter dataset (v0.46)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -15,7 +15,7 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 | `CHANGELOG.md` | What each dataset version changed, newest first |
 | `EXCLUDED_REFERENCES.md` | References considered for some part of the model and not used, what for and why, above all those that contradict the model. Kept up to date with every version. |
 | `data/parameters.csv` | 481 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 245 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
+| `data/sources.csv` | 246 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
 | `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `data/network.yaml` | Network model configuration: systems and sides, which infections each system has (by site, or imported), activity classes, behaviour types, validation cohorts (v0.13; all nine infections since v0.19). Since v0.23 each behaviour names the row giving the share of its tests that include rectal and throat swabs (`swabs`), and a system lists the sites this applies to (`partial_swab_sites`: MSM only); since v0.28 what a new partnership is (`new_partner_encounters`: one encounter for MSM; `by_partner_count`, from NSFG, elsewhere since v0.36) and a system's ongoing partner kinds (`ongoing`); since v0.36 the established partners that heterosexual people and WSW can be given alongside new ones (`overlap`, off by default) and the class whose couples are exclusive (`exclusive_class`); since v0.29 whether people change activity class (`class_turnover`: heterosexual and WSW), since v0.32 the infections a partner can give you only once (`caught_once`: HSV-2, HIV and hepatitis B, heterosexual and WSW), for which exposure can be made the number of distinct partners (the default until v0.35, off since), and for a cohort how its hazard ratios were counted (`hazard_ratio_counts: visits` for PrEPX) and, for `incidence_ratio` targets, the reference group (`ratio_reference`) |
@@ -134,7 +134,8 @@ Natural history and test sensitivity are keyed by exposure site (v0.9): the full
 ### Outputs (per scenario)
 
 - `p_any`: probability of at least one infection in the year.
-- `p_any_ex_hpv`: the same, excluding HPV (both `hpv9v` and `hpv_other`). Report this alongside `p_any`, because HPV dominates the any-infection measure.
+- `p_any_ex_hpv`: the same, excluding HPV (both `hpv9v` and `hpv_other`). The reference model reports this one.
+- `p_any_ex_hpv_trich`: the same, excluding trichomoniasis as well. It is the notebooks' main count of infections, with HPV (`p_hpv`) and trichomoniasis (`p_trich`) reported beside it: both are common, mostly without symptoms and seldom looked for. `qaly` and `untreated_days` still count them (HPV has no untreated days).
 - `qaly`: expected discounted lifetime QALYs lost from the year's infections.
 - `untreated_days`: expected days per year spent with an untreated curable STI. This is where testing shows up.
 - Per-pathogen annual risk for each STI.

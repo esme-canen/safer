@@ -166,6 +166,8 @@ def test_lasting_infections(nw):
     assert np.allclose(bio["hpv_other"], msm.annual_risk("men", 5, "ideal_2026_biomedical_realistic")["hpv_other"])
     r = msm.annual_risk("men", 5, "quarterly")
     assert (r["any"] >= r["any_ex_hpv"]).all() and (r["any_ex_hpv"] >= r["curable"]).all()
+    # nobody here can catch trichomoniasis, so leaving it out as well changes nothing
+    assert np.allclose(r["any_ex_hpv_trich"], r["any_ex_hpv"]) and np.allclose(1 - r["any"], (1 - r["any_ex_hpv"]) * (1 - r["hpv"]))
     assert np.allclose(r["qaly"], sum(r[f"qaly_{k}"] for k in msm.pathogens))
     assert np.allclose(r["infections"], r["infections_ex_hpv"] + sum(-np.log1p(-r[k] / (1 - msm.person(k, "men", 5, "quarterly")["immune"]))
                                                                      * (1 - msm.person(k, "men", 5, "quarterly")["immune"]) for k in HPV_TYPES))

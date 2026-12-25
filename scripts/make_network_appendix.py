@@ -1070,13 +1070,13 @@ Rank correlation between each sampled input and eight outputs, over the paramete
 code(r'''
 m = eqs[("msm", ERA)]; h = eqs[("het", ERA)]; w = eqs[("wsw", ERA)]
 outputs = {
-    "MSM: expected infections except HPV at 5 partners (quarterly testing, no condoms)": m.annual_risk("men", 5, "quarterly", **YOU["msm"])["infections_ex_hpv"],
-    "MSM: risk at 20 partners ÷ risk at 2": m.annual_risk("men", 20, "quarterly", **YOU["msm"])["infections_ex_hpv"] / m.annual_risk("men", 2, "quarterly", **YOU["msm"])["infections_ex_hpv"],
-    "MSM: partners with 50+ partners ÷ partners with 0–1": m.annual_risk("men", 5, "quarterly", partner_class="p50plus")["infections_ex_hpv"] / m.annual_risk("men", 5, "quarterly", partner_class="p0_1")["infections_ex_hpv"],
+    "MSM: expected infections except HPV and trichomoniasis at 5 partners (quarterly testing, no condoms)": m.annual_risk("men", 5, "quarterly", **YOU["msm"])["infections_ex_hpv_trich"],
+    "MSM: risk at 20 partners ÷ risk at 2": m.annual_risk("men", 20, "quarterly", **YOU["msm"])["infections_ex_hpv_trich"] / m.annual_risk("men", 2, "quarterly", **YOU["msm"])["infections_ex_hpv_trich"],
+    "MSM: partners with 50+ partners ÷ partners with 0–1": m.annual_risk("men", 5, "quarterly", partner_class="p50plus")["infections_ex_hpv_trich"] / m.annual_risk("men", 5, "quarterly", partner_class="p0_1")["infections_ex_hpv_trich"],
     "MSM: QALYs lost at 5 partners (no routine testing, no PrEP)": m.annual_risk("men", 5, "unscreened", **YOU["msm"])["qaly"],
-    "Women: expected infections except HPV at 5 partners (no routine testing)": h.annual_risk("women", 5, "unscreened")["infections_ex_hpv"],
+    "Women: expected infections except HPV and trichomoniasis at 5 partners (no routine testing)": h.annual_risk("women", 5, "unscreened")["infections_ex_hpv_trich"],
     "Women: QALYs lost at 5 partners (no routine testing)": h.annual_risk("women", 5, "unscreened")["qaly"],
-    "WSW: expected infections except HPV at 5 partners (no routine testing)": w.annual_risk("women", 5, "unscreened")["infections_ex_hpv"],
+    "WSW: expected infections except HPV and trichomoniasis at 5 partners (no routine testing)": w.annual_risk("women", 5, "unscreened")["infections_ex_hpv_trich"],
     "WSW: QALYs lost at 5 partners (no routine testing)": w.annual_risk("women", 5, "unscreened")["qaly"],
 }
 tables = []

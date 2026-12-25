@@ -105,7 +105,7 @@ import pandas as pd
 from scipy.stats import poisson
 
 from .data import Dataset, _inverse_cdf, _stable_seed
-from .model import CURABLE, HPV_TYPES, Model, Options, detection_probability, expected_untreated_days
+from .model import COUNTED_APART, CURABLE, HPV_TYPES, Model, Options, detection_probability, expected_untreated_days
 
 
 def _internal(doxypep: bool = False, prep: str = "none") -> str:
@@ -1386,15 +1386,17 @@ class Equilibrium:
 
     def annual_risk(self, side, partners: float, own, pathogens=None, **who) -> dict:
         """{pathogen: (D,) probability of acquiring it at least once in a year; "any": any of
-        them; "any_ex_hpv": any but HPV; "curable": any of the curable ones; "infections",
-        "infections_ex_hpv", "infections_curable": expected infections; "qaly": QALYs lost, and
+        them; "any_ex_hpv": any but HPV; "any_ex_hpv_trich": any but HPV and trichomoniasis; "hpv":
+        any HPV; "curable": any of the curable ones; "infections", "infections_ex_hpv",
+        "infections_ex_hpv_trich", "infections_curable": expected infections; "qaly": QALYs lost, and
         "qaly_<pathogen>"}. Acquisition only, for someone who does not
         already carry the infection, counted per person: an infection at several sites from one
         partnership is one infection (rate `lam_any`). Vaccination protects a share of people
         entirely (`immune`), as in the strategy model."""
         g, host = self.network.g, self.network.host(self.system, side)
         out = {}
-        groups = {"any": lambda k: True, "any_ex_hpv": lambda k: k not in HPV_TYPES, "curable": lambda k: k in CURABLE}
+        groups = {"any": lambda k: True, "any_ex_hpv": lambda k: k not in HPV_TYPES, "any_ex_hpv_trich": lambda k: k not in COUNTED_APART,
+                  "hpv": lambda k: k in HPV_TYPES, "curable": lambda k: k in CURABLE}
         log_escape = {name: np.zeros(self.network.D) for name in groups}
         count = {name: np.zeros(self.network.D) for name in groups}
         qaly = np.zeros(self.network.D)
@@ -1410,7 +1412,8 @@ class Equilibrium:
                     count[name] = count[name] + sus * lam
         for name in groups:
             out[name] = -np.expm1(log_escape[name])
-        out.update(infections=count["any"], infections_ex_hpv=count["any_ex_hpv"], infections_curable=count["curable"], qaly=qaly)
+        out.update(infections=count["any"], infections_ex_hpv=count["any_ex_hpv"],
+                   infections_ex_hpv_trich=count["any_ex_hpv_trich"], infections_curable=count["curable"], qaly=qaly)
         return out
 
     def _encounter_hazard(self, k, side, own) -> np.ndarray:

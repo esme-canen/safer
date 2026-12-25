@@ -1,4 +1,4 @@
-# Where the results stand (dataset v0.45)
+# Where the results stand (dataset v0.46)
 
 Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo root is the starting point and points here. One place for the current headline numbers of both models, so that nobody has to piece them together from the changelog.
 
@@ -9,6 +9,7 @@ Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo r
 - Realistic adherence: 0.54–0.74 in every scenario and every draw. Biomedical does less harm for everyone.
 - Perfect adherence: receptive vaginal 1.23 (1.39), the 2016 ideal ahead in 80% of draws; insertive vaginal 1.25 (1.36), 93%; receptive anal 1.04 (1.01), biomedical ahead in 43%; versatile 0.82 (0.75), 80%; insertive anal 0.49 (0.37); WSW 0.56 (0.52).
 - The two calculations agree on direction. They differ most for receptive and versatile MSM at realistic adherence.
+- **Any infection except HPV and trichomoniasis**, the main count since v0.46 (Tables 2.1, 7.1; simple calculation in brackets). Perfect adherence: women 1.13 (1.31), biomedical lower in 24% of draws; men 0.62 (0.60), 100%; receptive MSM 1.04 (0.59), 43%; versatile 0.88 (0.59), 75%; insertive 0.59 (0.50); WSW 0.53 (0.52). Realistic: women 0.70, men 0.37, receptive MSM 0.55, versatile 0.50, insertive 0.44. **Leaving trichomoniasis out favours biomedical for heterosexual people:** with it counted (any except HPV, appendix Table A3.1) perfect adherence gives 1.75 for women and 1.74 for men, realistic 0.92 and 0.85. MSM do not change, since the model passes no trichomoniasis through anal or oral sex.
 - At 2 and 15 new partners a year every comparison comes out the same way as at 5 (Table 2.2). Only women with male partners at perfect adherence move much: 1.12, 1.23 and 1.36 at 2, 5 and 15, the 2016 ideal ahead in 68%, 80% and 90% of draws. The strategy notebook no longer has curves against partner count; the network notebook's §1 covers them.
 - What could still turn the result for women: condom failure at 24% of uses (0.97) and crediting testing in QALYs (0.67, biomedical ahead in 97% of draws; 0.77 and 87% at v0.44, when biomedical's tests looked for trichomoniasis only for the population's share). Twice the encounters does not (1.10).
 - **The curable infections split in two** (Table 2.1, perfect adherence, biomedical ÷ 2016 ideal). Chlamydia, gonorrhea and syphilis together: women 1.10 (0.81–1.51), men 0.59 (0.44–0.81), receptive MSM 1.03, versatile 0.87, insertive 0.58, WSW 0.47. Trichomoniasis: 4.1 for women and 4.0 for men (about 6% a year to 23–25%; Table 3.1). So "curable infection" at 1.76 and 1.75 for heterosexual people is trichomoniasis. At realistic adherence: bacterial 0.69 women, 0.36 men; trichomoniasis 1.2.
@@ -21,10 +22,10 @@ Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo r
 
 **Network model: risk at 5 new partners a year** (network notebook Table 1.1).
 
-- Any infection: MSM in quarterly care 64%, women 60%, men 59%, WSW 40%. Any except HPV: 41%, 41%, 36%, 16%.
-- For MSM that is five one-time partners plus the usual casual ones; with the one-time partners alone 20%, with main partners as well 57% (any except HPV).
-- 20 ÷ 2 partners, any except HPV: about twice (1.8 MSM, 2.4 women, 2.5 men, 2.2 WSW).
-- A partner's negative test a week ago (Table 2.1; expected infections except HPV ÷ the usual mix): 0.25 for MSM, 0.47 for women, 0.44 for men, 0.51 for WSW. Before v0.44 the heterosexual and WSW values were 0.11–0.20: the test now clears trichomoniasis only for the share of partners whose panel includes it. The test on joining a closed group likewise (Table 3.1): a woman's risk from a male member 7.5% untested, 1.2% tested (0.6% before); a man's from a female member 16% and 5.3% (1.2% before).
+- Any infection except HPV and trichomoniasis: MSM in quarterly care 41%, women 26%, men 19%, WSW 7%. HPV: 38%, 32%, 35%, 28%. Trichomoniasis: women 19%, men 21%, WSW 10%. Any infection at all: 64%, 60%, 59%, 40%.
+- For MSM that is five one-time partners plus the usual casual ones; with the one-time partners alone 20%, with main partners as well 57% (any except HPV and trichomoniasis).
+- 20 ÷ 2 partners, any except HPV and trichomoniasis: 1.8 MSM, 2.7 women, 2.9 men, 1.8 WSW. HPV 1.6–1.7 for everyone; trichomoniasis 2.9 women and men, 2.6 WSW. For WSW the main count hardly depends on whose partners they are, because its infections are imported at one level for everyone.
+- A partner's negative test a week ago (Table 2.1; expected infections except HPV and trichomoniasis ÷ the usual mix): 0.25 for MSM, 0.21 for women, 0.16 for men, 0.26 for WSW. It does little for trichomoniasis, because only a share of partners' panels include it: 19% → 16% a year for women, 21% → 15% for men, 10% → 7% for WSW. The test on joining a closed group likewise (Table 3.1): a woman's chance of chlamydia, gonorrhea or syphilis from a male member 6.7% untested, 0.6% tested, and of trichomoniasis 0.8% and 0.6%; a man's from a female member 9.6% and 0.8%, trichomoniasis 6.7% and 4.5%.
 - The heterosexual γ is 0.59 (0.48–0.73), fitted to nine chlamydia prevalence ratios in three surveys (NHANES 2007–12, Natsal-3, Natsal-2; appendix Table A2.2). The surveys disagree: alone they prefer 0.45, 0.62 and 0.72. Fitted without each survey in turn, the model comes within 2× on 7 of its 9 left-out ratios. Until v0.43 it was 0.53 (0.38–0.70) from the first two; the refit, its rules and what it moved are in `docs/fair_test.md`, "After the test".
 - For MSM the partners of the most active carry only 1.2–1.6 times the average prevalence (appendix Table A3.3).
 

@@ -49,13 +49,19 @@ Each is run two ways. At **perfect** adherence people use a condom every time an
 > - anyone in a settled couple, exclusive or not. The people here are dating or have casual partners;
 > - sex between women as anything but a what-if. Nobody has measured how easily infections pass between women.
 
+> **Two infections are counted separately: HPV and trichomoniasis**
+>
+> When this notebook gives one chance of catching something, it leaves these two out and shows each on its own. Both are common, usually cause no symptoms and are rarely looked for, so many people who have one never find out. Health services mostly step in later. For HPV that means screening for precancer, though there is also a vaccine. For trichomoniasis it means treating people who have symptoms, and their partners: US guidelines recommend no general screening, and it isn't a reportable disease ([Workowski 2021](https://doi.org/10.15585/mmwr.rr7004a1)).
+>
+> That describes how these infections are treated today. It doesn't mean they don't matter. Trichomoniasis is easily cured, and is linked to preterm birth and a higher risk of catching HIV. It is also becoming more a part of the conversation, so the 2026 strategies ask for a test for it every time, though most routine tests leave it out. The two count in full wherever this notebook adds up harm or days untreated.
+
 *Elsewhere:* the [appendix](prevention_strategy_appendix.ipynb) has the analysis behind this notebook (its sections, tables and figures are numbered A…). [docs/strategy_model.md](docs/strategy_model.md) describes the model, every limitation and the open questions. The [network notebook](network.ipynb) asks how risk depends on how many partners you have and who they are.
 
-## Summary (dataset v0.45, default seed)
+## Summary (dataset v0.46, default seed)
 
 1. **As people really use them, biomedical does less harm than the 2016 ideal for everyone**: about a quarter to a half less, depending on the kind of sex (Figure 2.1).
 2. **Used perfectly, it depends on who you are.** Biomedical is clearly ahead for insertive MSM and for sex between women, and probably for versatile MSM. For receptive MSM the two are level. For heterosexual people the 2016 ideal, with a condom every time, is more likely ahead (Table 2.1).
-3. **Biomedical trades some infections for others.** Where the 2016 ideal relied on condoms used every time, doxyPEP does about as well or better against chlamydia, gonorrhea and syphilis. It does not cover herpes, HPV or trichomoniasis, so those rise. HIV rises for MSM, whose 2016 ideal already had PrEP, and falls for heterosexual people, whose ideal did not (Table 2.1).
+3. **Biomedical trades some infections for others.** Where the 2016 ideal relied on condoms used every time, doxyPEP does about as well or better against chlamydia, gonorrhea and syphilis. It does not cover herpes, HPV or trichomoniasis, so those rise. HIV rises for MSM, whose 2016 ideal already had PrEP, and falls for heterosexual people, whose ideal did not (Table 2.1). For heterosexual people the biggest rise is trichomoniasis, about fourfold.
 4. **For receptive and versatile MSM, HIV is most of the harm whenever PrEP is missing or doses are skipped** (Table 4.1). For women with male partners most of it is chlamydia.
 5. **Adding condoms to biomedical helps, as far as they are used**: about a third to two thirds less harm if they are used every time, and about a tenth less if they are used as often as people really do (Figure 5.1).
 6. **Following each decade's ideal costs far less health than it did in 1996**: less than half as much for everyone except women with male partners, for whom the gain is smaller and less certain (Figure 6.1).
@@ -72,7 +78,7 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 from IPython.display import display, Markdown
 
-from safer import Dataset, Model, Options, Network, NetOptions, PersonRun, Cell, METRIC_LABELS, SHORT_LABELS
+from safer import Dataset, Model, Options, Network, NetOptions, PersonRun, Cell, METRIC_LABELS, SHORT_LABELS, COUNTED_APART
 from safer import analysis, plots
 from safer.network import solve_many
 from safer.plots import strategy_label, PROFILE_LABELS, PROFILE_SHORT, PATHOGEN_LABELS, PATHOGEN_COLORS, STRATEGY_COLORS, SLOTS, MUTED, INK, SURFACE, ci_rows, dot_legend, Interval
@@ -169,25 +175,31 @@ md(r'''
 
 **Figure 1.1** puts every decade's strategy side by side, each with that decade's partners. A dot is the middle estimate, and its line is the range the uncertain inputs allow (a 90% interval). Filled dots are perfect adherence, hollow dots realistic, and the grey line is no prevention. The rows are:
 
-- the chance in a year of **any infection except HPV**, which is so common that it hides everything else;
-- the **health lost**, in quality-adjusted life years (QALYs), which counts a serious infection for more than a mild one;
+- the chance in a year of **any infection except HPV and trichomoniasis**, then of each of those two on its own;
+- the **health lost**, in quality-adjusted life years (QALYs, explained below), which counts a serious infection for more than a mild one;
 - the days a year spent with a **curable infection nobody has treated**, which is where testing shows. Testing doesn't change the chance of catching anything.
+
+> **What is a QALY?** One [quality-adjusted life year](https://en.wikipedia.org/wiki/Quality-adjusted_life_year) is a year of life in full health. A year lived with an illness counts for less than one, and a year lost to early death counts for nothing, so QALYs put a mild infection and a deadly one on the same scale. A loss of 0.01 QALYs is about four days of full health. The figures here are the expected loss, over the rest of a lifetime, from the infections caught in one year. They are averages: most people lose little or nothing, and a few lose a lot. Health lost far in the future is counted for less, as is usual in health economics.
 ''')
 
 code(r'''
 # Figure 1.1: every decade's ideal beside no prevention, one column per scenario
-OVERVIEW = [("p_any_ex_hpv", "Chance in a year of any\ninfection except HPV"), ("qaly", "QALYs lost\n(log scale)"),
+OVERVIEW = [("p_any_ex_hpv_trich", "Chance in a year of any\ninfection except HPV\nand trichomoniasis"), ("p_hpv", "Chance of HPV"), ("p_trich", "Chance of\ntrichomoniasis"), ("qaly", "QALYs lost\n(log scale)"),
             ("untreated_days", "Days a year with an untreated\ncurable infection (log scale)")]
 POSITIONS = ["1996", "2006", "2016", "2026\nbiomed.", "2026\n+condoms"]
 
 def position(strategy, era):
     return {"1996": 0, "2006": 1, "2016": 2}.get(era, 4 if "condoms" in strategy else 3)
 
-fig, axes = plt.subplots(len(OVERVIEW), len(SCENARIOS), figsize=(19, 11.5), sharex=True, sharey="row")
+fig, axes = plt.subplots(len(OVERVIEW), len(SCENARIOS), figsize=(19, 16), sharex=True, sharey="row")
 for col, (prof, pool) in enumerate(SCENARIOS):
     d = native[(native.profile == prof) & (native.partners == PARTNERS)]
     base = d[d.strategy == "none"].sort_values("era")
     for ax, (m, name) in zip(axes[:, col], OVERVIEW):
+        if m == "p_trich" and not passes_trich(prof, pool):
+            ax.text(0.5, 0.5, "not passed on by anal\nor oral sex (in the model)", ha="center", va="center", fontsize=9, color=plots.INK_2, transform=ax.transAxes)
+            ax.grid(visible=False)
+            continue
         y = base[f"{m}_median"].to_numpy()
         ax.plot([0, 1, 2, 3, 4.35], np.r_[y, y[-1]], color=MUTED, lw=2, zorder=1)      # one 2026 baseline for both 2026 strategies
         for _, r in d[d.strategy != "none"].iterrows():
@@ -196,8 +208,8 @@ for col, (prof, pool) in enumerate(SCENARIOS):
             ax.plot([x, x], [r[f"{m}_p05"], r[f"{m}_p95"]], color=color, lw=2, alpha=0.55, solid_capstyle="butt")
             ax.plot(x, r[f"{m}_median"], "o", ms=7 if hollow else 8, color=SURFACE if hollow else color, mec=color if hollow else SURFACE,
                     mew=1.8 if hollow else 1.0, zorder=3)
-        if m == "p_any_ex_hpv":
-            ax.set_ylim(0, 0.8); ax.yaxis.set_major_formatter(mpl.ticker.PercentFormatter(1.0))
+        if m.startswith("p_"):
+            ax.set_ylim(0, 1 if m == "p_hpv" else 0.6); ax.yaxis.set_major_formatter(mpl.ticker.PercentFormatter(1.0))
         else:
             ax.set_yscale("log"); ax.yaxis.set_major_formatter(mpl.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
         ax.grid(axis="x", visible=False); ax.set_xlim(-0.5, 4.5)
@@ -221,6 +233,7 @@ md(r'''
 - **From 1996 to 2016, each decade's ideal cost less health than the last**, for every kind of sex and at both adherence levels. That is partly the strategies, and partly healthier partners and better treatment for HIV (§6).
 - **From 2016 to 2026 the picture splits.** Dropping condoms for doxyPEP and PrEP helps some people and not others, and adherence decides much of it. That is the subject of §2.
 - **Condoms used every time do far more than condoms used the way people use them.** Biomedical has no such gap, except in health lost for MSM, where skipping PrEP matters.
+- **HPV falls from 2016**, when the vaccine arrives. **Trichomoniasis follows condoms**: for heterosexual people it is low only where condoms are used every time.
 - **More infections is not the same as more harm.** For MSM the chance of catching something rose from 1996 to 2016, as curable infections became commoner, while the harm fell, because HIV was better prevented and treated.
 
 Table 6.1 has the numbers. Appendix Figures A2.13–A2.18 show every infection group separately.
@@ -250,7 +263,7 @@ BIO_C, BIOC_C, IDEAL_C = (STRATEGY_COLORS[k] for k in ("ideal_2026_biomedical", 
 # hepatitis B; HPV) and harm, as in the text of §1
 FIG_METRICS = [("p_bacterial", "Chlamydia, gonorrhea, syphilis"), ("p_trich", "Trichomoniasis"), ("p_herpes", "Herpes (HSV-2)"), ("p_hiv", "HIV"),
                ("p_hbv", "Hepatitis B"), ("p_hpv", "HPV"), ("qaly", "QALYs lost")]
-TABLE_METRICS = [("p_any", "any infection"), ("p_any_ex_hpv", "any except HPV"), ("p_curable", "curable infection"),
+TABLE_METRICS = [("p_any", "any infection"), ("p_any_ex_hpv_trich", "any except HPV and trichomoniasis"), ("p_curable", "curable infection"),
                  ("p_bacterial", "chlamydia, gonorrhea, syphilis"), ("p_trich", "trichomoniasis"),
                  ("p_herpes", "herpes (HSV-2)"), ("p_hiv", "HIV"), ("p_hbv", "hepatitis B"), ("p_hpv", "HPV"), ("qaly", "QALYs lost")]
 BIO_VS_2016, CONDOMS_VS_BIO, ADHERENCE = "2026 biomedical ÷ 2016 ideal", "2026 biomedical + condoms ÷ 2026 biomedical", "realistic ÷ perfect adherence"
@@ -324,7 +337,9 @@ md(r'''
 
 PrEP also cuts HIV and hepatitis B for heterosexual people. Both are so rare for them that it hardly changes the total.
 
-**Counting infections gives a different answer from counting harm.** At perfect adherence heterosexual people catch *more* infections under biomedical, even leaving HPV out, and nearly all of the extra ones are trichomoniasis, which does little harm.
+**Counting infections can give a different answer from counting harm.** At perfect adherence men with female partners have a much lower chance of catching something under biomedical, leaving out HPV and trichomoniasis, because doxyPEP prevents most of their chlamydia. The harm still points the other way, because herpes and HPV cost them more health than chlamydia does.
+
+**For heterosexual people, trichomoniasis is what dropping condoms raises most.** With condoms used every time, about 6% of heterosexual people with five new partners catch it in a year; under biomedical about a quarter do (Table 3.1). The main count of infections leaves it out, and that favours biomedical: counting it would turn men's lower chance at perfect adherence into a higher one, and women's roughly level one into a clearly higher one (appendix Table A3.1). The QALYs do count it, and there it is less than a tenth of the harm (Table 4.1).
 ''')
 
 code(r'''
@@ -351,14 +366,14 @@ by_count = {}
 for prof, pool in SCENARIOS:
     for adh in ("perfect", "realistic"):
         (ea, a), (eb, b) = pair_cells(BIO_VS_2016, prof, pool, adh)
-        for m in ("qaly", "p_any_ex_hpv"):
+        for m in ("qaly", "p_any_ex_hpv_trich"):
             for n in (2, 5, 15):
                 r = analysis.paired(run, run.cell(prof, ea, a, pool), run.cell(prof, eb, b, pool), m, n)
                 by_count.setdefault((PROFILE_SHORT[prof], adh), {})[(dict(TABLE_METRICS)[m], n)] = (
                     f"{r['ratio_median']:.2f} ({r['ratio_p05']:.2f}–{r['ratio_p95']:.2f}), {r['p_a_better']:.0%}")
 t = pd.DataFrame(by_count).T
 t.index.names, t.columns.names = ["scenario", "adherence"], ["measure", "new partners a year"]
-display(t[["QALYs lost", "any except HPV"]].style.set_caption(
+display(t[["QALYs lost", "any except HPV and trichomoniasis"]].style.set_caption(
     "Table 2.2. 2026 biomedical ÷ the 2016 ideal, each in its own decade, at 2, 5 and 15 new partners a year: paired ratio, median (90% interval), "
     "and the share of draws in which biomedical is lower. Both strategies at the same adherence level."))
 ''')
@@ -442,7 +457,7 @@ md(r'''
 Moving from the 2016 ideal to biomedical, both used perfectly (Table 3.1):
 
 - **Down:** syphilis for MSM; chlamydia for everyone except women with male partners, for whom it is level; HIV and hepatitis B for heterosexual people and WSW.
-- **Up:** trichomoniasis for heterosexual people, about fourfold, the largest change in the table. Herpes and HPV rise wherever the 2016 ideal had condoms. HIV and hepatitis B rise for MSM, from a very low level. Syphilis rises for women, also from a very low level, mainly because it has become commoner among their partners.
+- **Up:** trichomoniasis for heterosexual people, about fourfold, the largest rise they have. Herpes and HPV rise wherever the 2016 ideal had condoms. HIV and hepatitis B rise for MSM, from a very low level. Syphilis rises for women, also from a very low level, mainly because it has become commoner among their partners.
 - **Mixed:** gonorrhea, against which doxyPEP works least well. It falls for insertive MSM, and probably for men with female partners. It probably rises for receptive MSM and for women with male partners.
 
 **The commonest infections left under biomedical** are the HPV types no vaccine covers, trichomoniasis for heterosexual people, and gonorrhea for MSM.
@@ -559,7 +574,7 @@ This flatters biomedical somewhat. DoxyPEP and testing are assumed to be used ju
 ''')
 
 code(r'''
-display(ratio_table(ADHERENCE, ("2016 ideal", "2026 biomedical"), "strategy", metrics=[m for m in TABLE_METRICS if m[0] in ("p_any", "p_any_ex_hpv", "qaly")],
+display(ratio_table(ADHERENCE, ("2016 ideal", "2026 biomedical"), "strategy", metrics=[m for m in TABLE_METRICS if m[0] in ("p_any", "p_any_ex_hpv_trich", "qaly")],
                     lower="realistic lower").style.set_caption(
     f"Table 5.2. Realistic ÷ perfect adherence, each strategy in its own decade, at {PARTNERS} new partners a year: paired ratio, median (90% interval), "
     "and the share of draws in which realistic adherence is lower. The WSW 2016 ideal has nothing that depends on adherence, so its two levels tie (ties count as one half)."))
@@ -580,8 +595,8 @@ def oral_shares(prof, pool, era, strategy):
         # HPV among versatile MSM comes out 1-3% *higher* without oral sex, an artefact of averaging the sites' multipliers: shown as 0
         return np.nan if np.all(x == 0) else max(float(np.median(1 - y[x > 0] / x[x > 0])), 0.0)
     out = {PATHOGEN_LABELS[k]: share(a[f"infections_{k}"], b[f"infections_{k}"]) for k in pathogen_order}
-    ex = [k for k in pathogen_order if not k.startswith("hpv")]
-    out["All infections excl. HPV"] = share(sum(a[f"infections_{k}"] for k in ex), sum(b[f"infections_{k}"] for k in ex))
+    ex = [k for k in pathogen_order if k not in COUNTED_APART]
+    out["All except HPV and trichomoniasis"] = share(sum(a[f"infections_{k}"] for k in ex), sum(b[f"infections_{k}"] for k in ex))
     out["QALYs lost"] = share(a["qaly"], b["qaly"])
     return out
 
@@ -606,7 +621,7 @@ plt.show()
 ''')
 
 md(r'''
-For MSM who add condoms to biomedical, most of the infections left (other than HPV) come from oral sex. For heterosexual people it is a much smaller share, mostly because so many of their infections are trichomoniasis, which oral sex does not pass on in the model.
+With condoms added to biomedical, most of the infections left come from oral sex for MSM and for men with female partners, and about half for women with male partners. That leaves out HPV and trichomoniasis; oral sex does not pass trichomoniasis on in the model.
 
 These shares are rough. The chance of passing an infection on through oral sex comes from old studies or is assumed, and kissing and oral–anal sex are not in the model.
 ''')
@@ -622,7 +637,7 @@ DECOMPOSE = r'''
 rows_ = []
 for prof, pool in SCENARIOS:
     for start_era in ("1996", "2016"):
-        for m in ("qaly", "p_any_ex_hpv"):
+        for m in ("qaly", "p_any_ex_hpv_trich"):
             d = analysis.decompose(run, prof, pool, (ideal(pool, start_era), start_era), (BIO, "2026"), m, PARTNERS)
             d.insert(0, "from", f"{start_era} ideal"); d.insert(0, "metric", m); d.insert(0, "profile", prof)
             rows_.append(d)
@@ -634,7 +649,7 @@ code(DECOMPOSE)
 code(r'''
 FACTORS = [("partner pool era", "partner pool", SLOTS[0]), ("harm rows era", "harm per infection", SLOTS[1]), ("strategy", "strategy", SLOTS[2]), ("total", "total", INK)]
 fig, axes = plt.subplots(1, 2, figsize=(14.5, 6.6), sharey=True)
-for ax, (m, name) in zip(axes, [("qaly", "QALYs lost"), ("p_any_ex_hpv", "Any infection except HPV")]):
+for ax, (m, name) in zip(axes, [("qaly", "QALYs lost"), ("p_any_ex_hpv_trich", "Any infection except HPV and trichomoniasis")]):
     items = []
     for prof, pool in SCENARIOS:
         for start in ("1996 ideal", "2016 ideal"):
@@ -661,7 +676,7 @@ The fall in harm per HIV infection is an assumption. The appendix (§A4) has eve
 ''')
 
 code(r'''
-cols = ["profile", "era", "strategy", "p_any_median", "p_any_ex_hpv_median", "p_curable_median", "p_bacterial_median", "p_trich_median",
+cols = ["profile", "era", "strategy", "p_any_median", "p_any_ex_hpv_trich_median", "p_curable_median", "p_bacterial_median", "p_trich_median",
         "p_herpes_median", "p_hiv_median", "p_hbv_median",
         "p_hpv_median", "qaly_median", "qaly_p05", "qaly_p95", "untreated_days_median"]
 # + 0.0: an infection the acts cannot pass on comes out as -0.0, which would print as "-0"
@@ -686,7 +701,7 @@ md(r'''
 code(r'''
 # Figure 7.1: the headline under both calculations
 fig, axes = plt.subplots(1, 2, figsize=(14.5, 6.4), sharey=True)
-for ax, (m, name) in zip(axes, [("qaly", "QALYs lost"), ("p_any_ex_hpv", "Any infection except HPV")]):
+for ax, (m, name) in zip(axes, [("qaly", "QALYs lost"), ("p_any_ex_hpv_trich", "Any infection except HPV and trichomoniasis")]):
     items = [(f"{PROFILE_SHORT[prof]}, {adh}", [(Interval(*(h[(prof, BIO_VS_2016, adh, m)][q] for q in ("ratio_p05", "ratio_median", "ratio_p95"))), color, False)
                                                 for h, color in ((head_check, SLOTS[0]), (head, INK))])
              for prof, _ in SCENARIOS for adh in ("perfect", "realistic")]
@@ -701,20 +716,20 @@ plt.show()
 ''')
 
 md(r'''
-**The two agree on which strategy is ahead**, or that it is too close to call, for every kind of sex at both adherence levels. They differ in how far, most of all for receptive and versatile MSM at realistic adherence, where the simple one has the strategies closer to level (Table 7.1). They share their inputs, so agreement means the answer does not hang on how the model is built. It is not a second source of evidence.
+**On harm, the two agree on which strategy is ahead**, or that it is too close to call, for every kind of sex at both adherence levels. They differ in how far, most of all for receptive and versatile MSM at realistic adherence, where the simple one has the strategies closer to level (Table 7.1). On the chance of catching something they part in one place: for receptive and versatile MSM at perfect adherence the simple one puts biomedical clearly ahead, and the network one has it level or only probably ahead. They share their inputs, so agreement means the answer does not hang on how the model is built. It is not a second source of evidence.
 ''')
 
 code(r'''
 both = {}
 for (prof, comp, adh, m), r in head_check.items():
-    if m in ("qaly", "p_any_ex_hpv"):
+    if m in ("qaly", "p_any_ex_hpv_trich"):
         for name, h in (("network", head), ("simple", head_check)):
             q = h[(prof, comp, adh, m)]
             both.setdefault((PROFILE_SHORT[prof], adh), {})[(dict(TABLE_METRICS)[m], name)] = (
                 f"{q['ratio_median']:.2f} ({q['ratio_p05']:.2f}–{q['ratio_p95']:.2f}), {q['p_a_better']:.0%}")
 t = pd.DataFrame(both).T
 t.index.names, t.columns.names = ["scenario", "adherence"], ["measure", "calculation"]
-display(t[["QALYs lost", "any except HPV"]].style.set_caption(
+display(t[["QALYs lost", "any except HPV and trichomoniasis"]].style.set_caption(
     f"Table 7.1. 2026 biomedical ÷ the 2016 ideal, each in its own decade, {PARTNERS} new partners a year, under the network calculation and the simple one: "
     "paired ratio, median (90% interval), and the share of draws in which biomedical is lower."))
 ''')
@@ -732,7 +747,7 @@ for prof, pool in SCENARIOS:
     for e, s in [("2026", "none"), ("2016", ideal(pool, "2016")), ("2026", BIO)]:
         a, b = (r.metrics(r.cell(prof, e, s, pool), PARTNERS) for r in (run, check))
         rows_.append({"scenario": PROFILE_SHORT[prof], "strategy": f"{e} · {strategy_label(s, adherence=False)}",
-                      **{f"{name}: {calc}": plots.mi(m[key], pct=True, digits=0) for key, name in (("p_any_ex_hpv", "any except HPV"), ("p_curable", "curable"))
+                      **{f"{name}: {calc}": plots.mi(m[key], pct=True, digits=0) if key != "p_trich" or passes_trich(prof, pool) else "–" for key, name in (("p_any_ex_hpv_trich", "any except HPV and trichomoniasis"), ("p_trich", "trichomoniasis"))
                          for calc, m in (("network", a), ("simple", b))},
                       "QALYs lost, network ÷ simple": plots.mi(a["qaly"] / b["qaly"], digits=1)})
 display(pd.DataFrame(rows_).set_index(["scenario", "strategy"]).style.set_caption(

@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.45).
+"""Build the Safer STI risk parameter dataset (v0.46).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -2087,6 +2087,7 @@ SOURCES = [
     ("ymhp_oral", "Young Men's HPV study: oral HPV among young MSM, Chicago and Los Angeles 2012-14 (9v types 4.0%).", "https://stacks.cdc.gov/view/cdc/59153/cdc_59153_DS1.pdf"),
     ("smith2015_condom_msm", "Smith DK, et al. Condom effectiveness for HIV prevention by consistency of use among MSM in the United States. JAIDS 2015;68:337-44.", "https://pubmed.ncbi.nlm.nih.gov/25469526/"),
     ("johnson2018_condom_msm", "Johnson WD, O'Leary A, Flores SA. Per-partner condom effectiveness against HIV for men who have sex with men. AIDS 2018;32:1499-505.", "https://doi.org/10.1097/QAD.0000000000001832"),
+    ("cdc_sti_tx_2021", "Workowski KA, Bachmann LH, Chan PA, Johnston CM, Muzny CA, Park I, Reno H, Zenilman JM, Bolan GA. Sexually Transmitted Infections Treatment Guidelines, 2021. MMWR Recomm Rep 2021;70(4):1-187.", "https://doi.org/10.15585/mmwr.rr7004a1"),
     ("cdc_std_tx_2006", "CDC. Sexually transmitted diseases treatment guidelines, 2006. MMWR 2006;55(RR-11): MSM screening at least annually; every 3-6 months with multiple or anonymous partners.", "https://cdc.gov/MMWr/preview/mmwrhtml/rr5511a1.htm"),
     ("cdc_prep_2014", "US Public Health Service. Preexposure prophylaxis for the prevention of HIV infection in the United States - 2014 clinical practice guideline (HIV test every 3 months; STI screening 3-6 months).", "https://stacks.cdc.gov/view/cdc/23109"),
     ("anderson2012_prep", "Anderson PL, et al. Emtricitabine-tenofovir concentrations and pre-exposure prophylaxis efficacy in men who have sex with men. Sci Transl Med 2012;4:151ra125.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC3721979"),

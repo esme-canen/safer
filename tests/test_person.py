@@ -24,7 +24,8 @@ def test_matches_the_network_models_own_person(nw, run, profile, pool, system, s
     you = {"ongoing": "casual"} if system == "msm" else {}
     want = nw.solve(system, "2026").annual_risk(side, 5, BIO, **you)
     got = run.metrics(run.cell(profile, "2026", BIO, pool), 5)
-    for mine, theirs in [("p_any", "any"), ("p_any_ex_hpv", "any_ex_hpv"), ("p_curable", "curable"), ("infections", "infections"), ("qaly", "qaly")]:
+    for mine, theirs in [("p_any", "any"), ("p_any_ex_hpv", "any_ex_hpv"),
+                         ("p_any_ex_hpv_trich", "any_ex_hpv_trich"), ("p_hpv", "hpv"), ("p_curable", "curable"), ("infections", "infections"), ("qaly", "qaly")]:
         assert np.allclose(got[mine], want[theirs], rtol=1e-9), mine
     for k in nw.solve(system, "2026").pathogens:
         assert np.allclose(got[f"annual_{k}"], want[k], rtol=1e-9), k

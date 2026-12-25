@@ -48,14 +48,20 @@ It covers men who have sex with men (MSM), heterosexual women and men, and women
 > - your own chance of infection. The percentages are least certain for heterosexual people and WSW, because no study checks them (§5);
 > - what would happen if everyone changed their behaviour. The model has not been tested on that.
 
+> **Two infections are counted separately: HPV and trichomoniasis**
+>
+> When this notebook gives one chance of catching something, it leaves these two out and shows each on its own. Both are common, usually cause no symptoms and are rarely looked for, so many people who have one never find out. Health services mostly step in later: for HPV by screening for precancer (and, earlier, by vaccinating), for trichomoniasis by treating people who have symptoms and their partners. US guidelines recommend no general screening for trichomoniasis, and it isn't a reportable disease ([Workowski 2021](https://doi.org/10.15585/mmwr.rr7004a1)).
+>
+> That describes how these infections are treated today. It doesn't mean they don't matter. Trichomoniasis is easily cured, and is linked to preterm birth and a higher risk of catching HIV. Both count in full towards harm (Figure 1.3).
+
 *Elsewhere:* the [appendix](network_appendix.ipynb) has the analysis behind this notebook (its sections, tables and figures are numbered A…). [docs/network_model.md](docs/network_model.md) describes the model, every limitation and the open questions. The [strategy notebook](prevention_strategy.ipynb) compares condoms, PrEP, doxyPEP, vaccines and testing for people in these same populations.
 
-## Summary (dataset v0.45, default seed)
+## Summary (dataset v0.46, default seed)
 
-1. **Risk rises more slowly than partner count.** People with ten times as many partners have about twice the risk, not ten times (Figure 1.1, Table 1.1).
+1. **Risk rises more slowly than partner count.** People with ten times as many partners have two to three times the risk, not ten times (Figure 1.1, Table 1.1).
 2. **For MSM, casual partners seen more than once carry about half of the risk.** A man in quarterly care with five one-time partners a year has a 41% chance of an infection other than HPV; without the usual casual partners it would be 20% (Table 1.1).
-3. **Who your partners are matters as much as how many.** For heterosexual people, partners who themselves have at most one partner a year bring about a quarter of the usual risk, and partners who have ten or more bring about twice as much (Figure 2.1).
-4. **A partner's recent negative test is worth a lot, and wears off within a year.** A test last week cuts the risk to a quarter for MSM. For heterosexual people it cuts it to a little under half, because most routine tests don't look for trichomoniasis (Figure 2.1).
+3. **Who your partners are matters as much as how many.** For heterosexual people, partners who themselves have at most one partner a year bring a little over a quarter of the usual risk, and partners who have ten or more bring about twice as much (Figure 2.1).
+4. **A partner's recent negative test is worth a lot, and wears off within a year.** A test last week cuts the risk to a quarter for MSM and to about a fifth for heterosexual people (Figure 2.1). It does nothing about HPV and little about trichomoniasis, because routine tests don't look for the first and most leave out the second.
 5. **One ongoing partner who has other partners can bring as much risk as several new ones**, above all for MSM (Figure 3.1).
 6. **The commonest infections are not the most harmful.** HIV is rare and is over half the lifetime harm for MSM. For women chlamydia is about two thirds of it, unless they use doxyPEP (Figure 1.3).
 7. **The comparisons are sturdier than the percentages.** The model comes close to most published figures for MSM, but gives too little HIV, and nothing checks how high the risk is for heterosexual people (§5).
@@ -98,7 +104,10 @@ eqs = {p: nw.solve(*p) for p in populations}
 print(f"dataset: {len(ds.rows)} rows, {len(ds.targets)} validation targets; {N_DRAWS} draws; "
       f"{len(eqs)} equilibria solved in {time.time() - t0:.0f} s; all converged: {all(e.converged for e in eqs.values())}")
 CURABLE = ("chlamydia", "gonorrhea", "syphilis", "trichomoniasis")
-MEASURES = [("any", "any infection"), ("any_ex_hpv", "any infection except HPV"), ("curable", "any curable infection")]
+# the main measure first; then the two infections counted apart (nothing passes trichomoniasis on among MSM), then everything at once
+MAIN = "any_ex_hpv_trich"
+MEASURES = [(MAIN, "any infection except HPV and trichomoniasis"), ("hpv", "HPV"), ("trichomoniasis", "trichomoniasis"), ("any", "any infection")]
+COMBINED = [m for m in MEASURES if m[0] in (MAIN, "any")] + [("curable", "any curable infection")]     # for tables that list each infection
 
 SIDE = {(s, side): spec["label"] for s, sysm in net["systems"].items() for side, spec in sysm["sides"].items()}
 CLASS = {s: {c: spec["label"] for c, spec in sysm["classes"].items()} for s, sysm in net["systems"].items()}
@@ -124,7 +133,7 @@ code(SETUP)
 md(r'''
 ## 1. Your number of partners
 
-Figure 1.1 gives the chance of catching at least one infection in a year. The top row counts all nine infections. The bottom row leaves out HPV, which is common, usually harmless, and hides the rest.
+Figure 1.1 gives the chance of catching at least one infection in a year. The top row counts every infection except HPV and trichomoniasis, which have the two rows below.
 
 **What counts as a new partner** follows the surveys behind the model, so it differs between populations:
 
@@ -142,7 +151,7 @@ LINES = [("unscreened", SLOTS[0], "no routine testing, condoms at survey rate"),
          ("quarterly_doxy", SLOTS[2], "quarterly testing + doxyPEP, no condoms")]
 ALONE = "quarterly"     # for MSM, this line is also drawn without ongoing partners (dashed)
 curve, alone, with_main = {}, {}, {}
-fig, axes = plt.subplots(2, NP, figsize=(4.5 * NP, 7.6), sharey=True, sharex=True)
+fig, axes = plt.subplots(3, NP, figsize=(4.5 * NP, 11), sharey=True, sharex=True)
 for (system, s) in panels:
     eq = eqs[(system, ERA)]
     for own, color, label in LINES:
@@ -150,8 +159,12 @@ for (system, s) in panels:
     if YOU[system]:
         alone[(system, s)] = [eq.annual_risk(s, n, ALONE) for n in NS]
         with_main[(system, s)] = [eq.annual_risk(s, n, ALONE, **WITH_MAIN) for n in NS]
-for row_axes, (key, name) in zip(axes, MEASURES[:2]):
+for row_axes, (key, name) in zip(axes, MEASURES[:3]):
     for ax, (system, s) in zip(row_axes, panels):
+        ax.set_title(f"{SIDE[(system, s)]}: {name}", loc="left", fontsize=10)
+        if key not in curve[(system, s, ALONE)][0]:
+            ax.text(0.5, 0.5, "not passed on by anal\nor oral sex (in the model)", ha="center", va="center", fontsize=9, color=INK_2, transform=ax.transAxes)
+            continue
         for own, color, label in LINES:
             r = np.stack([c[key] for c in curve[(system, s, own)]])
             ax.fill_between(NS, 100 * np.quantile(r, 0.05, axis=1), 100 * np.quantile(r, 0.95, axis=1), color=color, alpha=0.13, lw=0)
@@ -161,21 +174,22 @@ for row_axes, (key, name) in zip(axes, MEASURES[:2]):
             ax.plot(NS, 100 * np.median(r, axis=1), color=dict((o, c) for o, c, _ in LINES)[ALONE], lw=1.6, ls="--",
                     label="… quarterly testing, one-time partners only (no casual partners)")
         ax.set_xscale("log"); ax.set_xticks([1, 3, 10, 30, 100], ["1", "3", "10", "30", "100"])
-        ax.set_title(f"{SIDE[(system, s)]}: {name}", loc="left", fontsize=10); ax.set_ylim(0, 100)
+        ax.set_ylim(0, 100)
     row_axes[0].set_ylabel("chance in a year, %")
 for ax, (system, s) in zip(axes[-1], panels):
     ax.set_xlabel(("one-time partners" if system == "msm" else "new partners") + " per year (log scale)")
 h, l = axes[0][0].get_legend_handles_labels()
-fig.legend(h, l, frameon=False, fontsize=8.5, ncol=2, loc="lower center", bbox_to_anchor=(0.5, -0.06))
-fig.suptitle(f"Figure 1.1. Annual risk of acquiring at least one infection, by number of new partners, {ERA}: median and 90% interval. "
+fig.legend(h, l, frameon=False, fontsize=8.5, ncol=2, loc="lower center", bbox_to_anchor=(0.5, -0.045))
+fig.suptitle(f"Figure 1.1. Annual risk of acquiring an infection, by number of new partners, {ERA}: median and 90% interval. "
              "MSM: with the ongoing casual partners usual at that number", x=0.01, ha="left")
 plt.tight_layout(); plt.show()
 
 at = lambda system, s, own, n: curve[(system, s, own)][list(NS).index(n)]
 rows = []
 for (system, s) in panels:
+    measures = [m for m in MEASURES if m[0] in at(system, s, ALONE, 5)]          # no trichomoniasis among MSM
     for own, _, label in LINES:
-        for key, name in MEASURES:
+        for key, name in measures:
             row = {"who": SIDE[(system, s)], "what they do": label, "chance of": name}
             for n in (1, 2, 5, 15, 50):
                 row[f"{n} partner" + ("s" if n > 1 else "")] = mi(at(system, s, own, n)[key], pct=True, digits=0)
@@ -183,13 +197,13 @@ for (system, s) in panels:
             rows.append(row)
     if (system, s) in alone:
         for other, what in ((alone, "one-time partners only"), (with_main, "with main partners as well")):
-            for key, name in MEASURES:
+            for key, name in measures:
                 a_ = lambda n: other[(system, s)][list(NS).index(n)][key]
                 rows.append({"who": SIDE[(system, s)], "what they do": dict((o, l) for o, _, l in LINES)[ALONE] + "; " + what, "chance of": name,
                              **{f"{n} partner" + ("s" if n > 1 else ""): mi(a_(n), pct=True, digits=0) for n in (1, 2, 5, 15, 50)},
                              "20 partners ÷ 2 partners": mi(a_(20) / a_(2))})
 table_1_1 = pd.DataFrame(rows).set_index(["who", "what they do", "chance of"]).style.set_caption(
-    f"Table 1.1. Chance of acquiring at least one infection in a year, by number of new partners a year, {ERA}: median (90% interval). Last column: "
+    f"Table 1.1. Chance of acquiring an infection in a year, by number of new partners a year, {ERA}: median (90% interval). Last column: "
     "paired ratio of 20 partners to 2. MSM: new partners are one-time partners, and the person also has the ongoing casual partners usual for men with "
     "that many. The last MSM rows leave those out, or add the main partners usual for such men. For HPV, HSV-2, HIV and hepatitis B the person is assumed not to carry the infection already.")     # shown below the text on Figure 1.1
 
@@ -198,9 +212,9 @@ for (system, s) in panels:
     eq = eqs[(system, ERA)]
     r = at(system, s, OWN[(system, s)], 5)
     rows.append({"who": SIDE[(system, s)], "what they do": BEH[OWN[(system, s)]], **{PATHOGEN_LABELS[k]: mi(r[k], pct=True, digits=1) for k in eq.pathogens},
-                 **{name: mi(r[key], pct=True, digits=0) for key, name in MEASURES}})
+                 **{name: mi(r[key], pct=True, digits=0) for key, name in COMBINED}})
 t62 = pd.DataFrame(rows).fillna("not modelled").set_index(["who", "what they do"])
-tail = [name for _, name in MEASURES]
+tail = [name for _, name in COMBINED]
 table_1_2 = t62[[c for c in t62.columns if c not in tail] + tail].T.style.set_caption(
     f"Table 1.2. Annual risk by infection at 5 new partners a year, {ERA}: median (90% interval).")     # shown below Figure 1.2
 
@@ -222,7 +236,9 @@ table_1_3 = pd.DataFrame(rows).set_index(["who", "what they do"]).style.set_capt
 ''')
 
 md(r'''
-**Ten times the partners, about twice the risk.** That holds in every population, comparing twenty new partners a year with two (Table 1.1, last column). Apart from HPV, nearly all of the risk is from curable infections. §4 looks at why it rises so slowly.
+**Ten times the partners, two to three times the risk.** Twenty new partners a year against two is a little under twice the risk for MSM and WSW, and nearly three times for heterosexual people (Table 1.1, last column). Nearly all of it is chlamydia and gonorrhea. §4 looks at why it rises so slowly.
+
+**HPV and trichomoniasis don't respond to testing or doxyPEP**, so in their rows the lines lie almost on top of each other; what little gap there is comes from condoms. HPV starts high and rises the least with partner count. Trichomoniasis rises as steeply as the main count: with five new partners a year and no routine testing, a man is as likely to catch it as anything in the top row, and a woman about three quarters as likely.
 
 **For MSM, about half of the risk comes from casual partners**, the gap between the solid and dashed lines. Some men have a main partner as well, and if that partner also sees other people the risk is higher still (Table 1.1, last MSM rows). An exclusive couple is a different case, and is not shown.
 
@@ -239,6 +255,8 @@ md(r'''
 ### Which infections, and how much harm
 
 Figure 1.2 splits the risk at five new partners a year by infection. Figure 1.3 weighs each infection by the health it costs over a lifetime, in quality-adjusted life years (QALYs).
+
+> **What is a QALY?** One [quality-adjusted life year](https://en.wikipedia.org/wiki/Quality-adjusted_life_year) is a year of life in full health. A year lived with an illness counts for less than one, and a year lost to early death counts for nothing, so QALYs put a mild infection and a deadly one on the same scale. Ten QALYs lost per 1,000 people a year is about four days of full health each, on average: most people lose little or nothing, and a few lose a lot. Health lost far in the future is counted for less, as is usual in health economics.
 ''')
 
 code(r'''
@@ -249,7 +267,7 @@ for ax, (system, s) in zip(axes, panels):
     r = at(system, s, OWN[(system, s)], 5)
     order = sorted(eq.pathogens, key=lambda k: -np.median(r[k]))
     items = [(PATHOGEN_LABELS[k], r[k], PATHOGEN_COLORS[k], False) for k in order]
-    items += [(name[0].upper() + name[1:], r[key], INK_2, True) for key, name in MEASURES]
+    items += [(name[0].upper() + name[1:], r[key], INK_2, True) for key, name in COMBINED]
     ci_rows(ax, items, pct=True, ref=None)
     ax.set_title(f"{SIDE[(system, s)]}, {low1(BEH[OWN[(system, s)]])}", fontsize=10)
     ax.set_xlabel("chance of acquiring it in a year (log scale)")
@@ -295,12 +313,16 @@ display(table_1_3)
 md(r'''
 ## 2. Who your partners are
 
-Here the person stays the same, with five new partners a year, and their partners change. Each row of Figure 2.1 replaces *all* of their partners with one kind, and gives their expected infections (leaving out HPV) relative to the usual mix. For MSM this section is about one-time partners only.
+Here the person stays the same, with five new partners a year, and their partners change. Each row of Figure 2.1 replaces *all* of their partners with one kind, and gives their expected infections, other than HPV and trichomoniasis, relative to the usual mix. Table 2.1 has those two separately. For MSM this section is about one-time partners only.
 ''')
 
 code(r'''
 DAYS = [7, 30, 90, 365]
 who_rows, ratios = [], {}
+
+def chances(r):
+    return {f"chance of {name}": mi(r[key], pct=True, digits=0) if key in r else "–" for key, name in MEASURES}
+
 for (system, s) in panels:
     eq = eqs[(system, ERA)]
     own, s2 = OWN[(system, s)], eq.st.partner[s]
@@ -310,16 +332,13 @@ for (system, s) in panels:
     variants += [("partner's last negative test", f"{d} days ago", dict(days_since_test=d)) for d in DAYS]
     for group, label, kw in variants:
         r = eq.annual_risk(s, 5, own, **kw)
-        ratio = r["infections_ex_hpv"] / base["infections_ex_hpv"]
+        ratio = r["infections_ex_hpv_trich"] / base["infections_ex_hpv_trich"]
         ratios[(system, s, group, label)] = ratio
         who_rows.append({"you": f"{SIDE[(system, s)]}, 5 partners a year, {low1(BEH[own])}", "what varies": group, "all your partners are": label,
-                         "chance of ≥1 infection": mi(r["any"], pct=True, digits=0), "… except HPV": mi(r["any_ex_hpv"], pct=True, digits=0),
-                         "expected infections except HPV ÷ usual mix": mi(ratio),
-                         "expected curable infections ÷ usual mix": mi(r["infections_curable"] / base["infections_curable"]),
+                         **chances(r), "expected infections except HPV and trichomoniasis ÷ usual mix": mi(ratio),
                          "QALYs lost ÷ usual mix": mi(r["qaly"] / base["qaly"])})
     who_rows.append({"you": f"{SIDE[(system, s)]}, 5 partners a year, {low1(BEH[own])}", "what varies": "(reference)", "all your partners are": "the usual mix",
-                     "chance of ≥1 infection": mi(base["any"], pct=True, digits=0), "… except HPV": mi(base["any_ex_hpv"], pct=True, digits=0),
-                     "expected infections except HPV ÷ usual mix": "1", "expected curable infections ÷ usual mix": "1", "QALYs lost ÷ usual mix": "1"})
+                     **chances(base), "expected infections except HPV and trichomoniasis ÷ usual mix": "1", "QALYs lost ÷ usual mix": "1"})
 
 fig, axes = plt.subplots(1, NP, figsize=(4.5 * NP, 5.6), sharex=True)
 GROUP_COLOR = {"partner's own partner count": SLOTS[0], "partner's routine": SLOTS[1], "partner's last negative test": SLOTS[2]}
@@ -332,7 +351,7 @@ for ax, (system, s) in zip(axes, panels):
     ax.axvline(1, color=MUTED, lw=1)
     ax.set_yticks(range(len(keys)), [k[3] for k in reversed(keys)], fontsize=8)
     ax.set_xscale("log"); ax.set_xticks([0.1, 0.25, 0.5, 1, 2, 4], ["0.1", "0.25", "0.5", "1", "2", "4"]); ax.xaxis.set_minor_formatter(mpl.ticker.NullFormatter())
-    ax.set_title(SIDE[(system, s)], loc="left"); ax.set_xlabel("expected infections except HPV ÷ usual mix (log scale)")
+    ax.set_title(SIDE[(system, s)], loc="left"); ax.set_xlabel("expected infections except HPV\nand trichomoniasis ÷ usual mix (log scale)")
 handles = [plt.Line2D([], [], color=c, marker="o", lw=2, label=g) for g, c in GROUP_COLOR.items()]
 fig.legend(handles=handles, frameon=False, ncol=3, loc="lower center", bbox_to_anchor=(0.5, -0.04))
 fig.suptitle(f"Figure 2.1. Relative risk by kind of partner, {ERA} (you: 5 new partners a year): median and 90% interval", x=0.01, ha="left")
@@ -343,11 +362,11 @@ table_2_1 = pd.DataFrame(who_rows).set_index(["you", "what varies", "all your pa
 ''')
 
 md(r'''
-- **How many partners they have** makes the largest difference for heterosexual people. From partners with at most one partner a year to partners with ten or more, risk goes from about a quarter of the usual to about twice it. For MSM the range is narrower, about two thirds to twice.
+- **How many partners they have** makes the largest difference for heterosexual people. From partners with at most one partner a year to partners with ten or more, risk goes from a little over a quarter of the usual to about twice it. For MSM the range is narrower, about two thirds to twice. For WSW it hardly matters in this figure, because the model takes chlamydia and gonorrhea between women from surveys, at the same level for everyone; it does matter for their trichomoniasis and HPV (Table 2.1).
 - **Their routine** (MSM). Partners in quarterly care bring about two thirds of the usual risk, and partners who also use doxyPEP about a third. The difference is wider in harm than in infections, because HIV that nobody has found is mostly in partners who don't test (Table 2.1).
-- **Their last negative test.** This is the model's version of "we both got tested first". A test last week is worth the most, one from three months ago much less, and one from a year ago almost nothing.
+- **Their last negative test.** This is the model's version of "we both got tested first". A test last week is worth the most, one from three months ago much less, and one from a year ago little.
 
-**What a routine test misses.** It looks for chlamydia, gonorrhea, syphilis and HIV. It does not look for HPV or herpes, and for most people it leaves out trichomoniasis, the commonest curable infection among heterosexual people. In the US only about a third of women who test, and a fifth of men, are tested for it. A partner who asked for the trichomoniasis test too would be worth more than Figure 2.1 shows. Even with every partner tested last week, the chance of catching *something*, HPV included, stays above a third for MSM and near a half for heterosexual people (Table 2.1).
+**What a routine test misses.** It looks for chlamydia, gonorrhea, syphilis and HIV. It does not look for HPV or herpes, and for most people it leaves out trichomoniasis, the commonest curable infection among heterosexual people. In the US only about a third of women who test, and a fifth of men, are tested for it. So a partner's test last week leaves the chance of HPV where it was, and lowers the chance of trichomoniasis by only about a sixth for women and a third for men. Even with every partner tested last week, the chance of catching *something*, those two included, stays above a third for MSM and near a half for heterosexual people (Table 2.1).
 ''')
 
 code(r'''
@@ -366,7 +385,8 @@ Figure 3.1 compares three kinds of exposure for the same person, each on its own
 
 code(r'''
 def any_of(ps):
-    return 1 - np.prod([1 - p for p in ps], axis=0)
+    # chance of at least one of them; None where none of them is passed on (trichomoniasis among MSM)
+    return None if not ps else 1 - np.prod([1 - p for p in ps], axis=0)
 
 rows, src = [], {}
 for (system, s), partner_types in [(("msm", "men"), [("p0_1", "unscreened"), ("p5_9", "unscreened"), ("p5_9", "quarterly"), ("p20_49", "unscreened"), ("p20_49", "quarterly"), ("p20_49", "quarterly_doxy")]),
@@ -376,13 +396,14 @@ for (system, s), partner_types in [(("msm", "men"), [("p0_1", "unscreened"), ("p
     eq = eqs[(system, ERA)]
     own = OWN[(system, s)]
     you = f"{SIDE[(system, s)]}, {low1(BEH[own])}"
-    cur = [k for k in eq.pathogens if k in CURABLE]
+    bacterial = [k for k in eq.pathogens if k in CURABLE and k != "trichomoniasis"]
     rest = [k for k in eq.pathogens if k not in CURABLE and "hpv" not in k]
     hpv = [k for k in eq.pathogens if "hpv" in k]
-    COLS = [("≥1 curable infection", cur), ("≥1 of HSV-2, HIV, hepatitis B", rest), ("≥1 HPV infection", hpv)]
+    trich = [k for k in eq.pathogens if k == "trichomoniasis"]
+    COLS = [("≥1 of chlamydia, gonorrhea, syphilis", bacterial), ("≥1 of HSV-2, HIV, hepatitis B", rest), ("≥1 HPV infection", hpv), ("trichomoniasis", trich)]
     out = src[(system, s)] = []
     def add(source, partner, kind, period, short, values):
-        rows.append({"you": you, "source": source, "partner": partner, **{name: mi(v, pct=True, digits=1) for name, v in values.items()}, "period": period})
+        rows.append({"you": you, "source": source, "partner": partner, **{name: "–" if v is None else mi(v, pct=True, digits=1) for name, v in values.items()}, "period": period})
         out.append((short, kind, values))
     base = eq.annual_risk(s, 5, own)
     add("5 new partners a year, usual mix", "–", "new", "per year", "5 new partners a year", {name: any_of([base[k] for k in ks]) for name, ks in COLS})
@@ -399,16 +420,20 @@ for (system, s), partner_types in [(("msm", "men"), [("p0_1", "unscreened"), ("p
                 {name: any_of([eq.closed_group_member(k, s, own, c, b, tested) for k in ks]) for name, ks in COLS})
 
 KIND = {"new": (SLOTS[0], False), "ongoing": (SLOTS[1], False), "closed": (SLOTS[2], False), "closed, tested": (SLOTS[2], True)}
-fig, axes = plt.subplots(NP, 3, figsize=(15, 4.2 * NP), sharex=True, gridspec_kw={"height_ratios": [len(src[p]) for p in panels]})
+fig, axes = plt.subplots(NP, len(COLS), figsize=(18, 4.2 * NP), sharex=True, gridspec_kw={"height_ratios": [len(src[p]) for p in panels]})
 for row_axes, (system, s) in zip(axes, panels):
     for j, (ax, (name, _)) in enumerate(zip(row_axes, COLS)):
+        if (system, s) == panels[0]:
+            ax.set_title(name, fontsize=10)
+        if any(v[name] is None for _, _, v in src[(system, s)]):
+            ax.text(0.5, 0.5, "not passed on by anal\nor oral sex (in the model)", ha="center", va="center", fontsize=9, color=INK_2, transform=ax.transAxes)
+            ax.set_yticks([]); ax.grid(visible=False)
+            continue
         ci_rows(ax, [(short, v[name], *KIND[kind]) for short, kind, v in src[(system, s)]], pct=True, ref=None, fontsize=8)
         if j:
             ax.set_yticklabels([])
         else:
             ax.set_ylabel(f"{SIDE[(system, s)]}, {low1(BEH[OWN[(system, s)]])}", fontsize=10)
-        if (system, s) == panels[0]:
-            ax.set_title(name, fontsize=10)
         ax.set_xticks([1e-3, 1e-2, 0.1, 1], ["0.1%", "1%", "10%", "100%"])
 for ax in axes[-1]:
     ax.set_xlabel("chance (log scale)")
@@ -425,8 +450,8 @@ table_3_1 = pd.DataFrame(rows).set_index(["you", "source", "partner"]).style.set
 
 md(r'''
 - **For MSM, one ongoing partner can bring more risk than five one-time partners**, if he sees other people and doesn't test. For herpes, HIV and hepatitis B the gap is large, because sex again and again with someone who has an infection passes it on far more surely than sex once.
-- **For heterosexual people an ongoing partner brings less than five new ones**: about half as much curable infection for women and four fifths as much for men, if that partner has five to nine partners a year and doesn't test. For the lasting infections the two are about the same.
-- **A closed group is much safer for curable infections, and testing on joining makes it safer still**, about tenfold for MSM. For heterosexual people the test does less, because it usually leaves out trichomoniasis.
+- **For heterosexual people it differs between women and men.** An ongoing partner who has five to nine partners a year and doesn't test brings a man about as much chlamydia, gonorrhea and syphilis as five new partners do, and a woman about half as much. Both get less trichomoniasis from the ongoing partner. For herpes, HIV and hepatitis B the two are about the same.
+- **A closed group is much safer for curable infections, and testing on joining makes it safer still**: about tenfold for chlamydia, gonorrhea and syphilis. The test does much less about trichomoniasis, because it usually leaves it out.
 - **A closed group does little against HPV and herpes.** Members may bring them in, and the routine test looks for neither.
 ''')
 

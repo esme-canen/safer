@@ -11,7 +11,7 @@ People are grouped into **types**: side (`msm`: one side; `het`: women and men, 
 - **Mixing:** a share ε within one's own class (`like_with_like`), the rest in proportion to exposure offered.
 - **κ is one multiplier per surveyed site and sex** (`NetOptions(calibrate="targets")`), solved in every draw so that each survey prevalence is reproduced; `calibrate="total"` is a single κ per pathogen and system. κ compensates for what a count of new partners leaves out and has no clean reading.
 - **Shared inputs.** Per-partnership transmission comes from the strategy model (`Model.partnership_transmission`), so both models share inputs and draws. Chlamydia and gonorrhea are per site, and HPV too in the MSM system; the others are one infection per person.
-- **The ego layer** (`Equilibrium.annual_risk`, `.person`, `.per_partner`, `.ongoing_partner`, `.closed_group_member`) gives one person's risk by their partner count and by their partners' class, behaviour and days since a negative test; `annual_risk` returns each pathogen, `any`, `any_ex_hpv`, `curable`, expected infections and QALYs. `Equilibrium.validate(cohort)` compares with `validation_targets.csv`.
+- **The ego layer** (`Equilibrium.annual_risk`, `.person`, `.per_partner`, `.ongoing_partner`, `.closed_group_member`) gives one person's risk by their partner count and by their partners' class, behaviour and days since a negative test; `annual_risk` returns each pathogen, `any`, `any_ex_hpv_trich` (the notebooks' main count), `any_ex_hpv`, `hpv`, `curable`, expected infections and QALYs. `Equilibrium.validate(cohort)` compares with `validation_targets.csv`.
 
 Things to know before changing it:
 

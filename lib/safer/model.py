@@ -61,6 +61,9 @@ TRICH = "trichomoniasis"            # curable, but a parasite: doxyPEP does noth
 BACTERIAL = tuple(k for k in CURABLE if k != TRICH)
 HPV = "hpv9v"                       # the vaccine-covered types; the vaccine acts on this pathogen only
 HPV_TYPES = ("hpv9v", "hpv_other")  # all HPV pathogens, excluded together from p_any_ex_hpv
+# The notebooks' main count of infections leaves these out and shows them beside it: both are common, mostly without
+# symptoms and seldom looked for. QALYs and untreated days count them as they do every infection.
+COUNTED_APART = (*HPV_TYPES, TRICH)
 # How people tend to think of the infections: curable; lifelong and usually mild (herpes); serious
 # (HIV, and hepatitis B, which most adults clear but some carry for life); usually clears on its own,
 # with cervical screening for what matters (HPV). HIV and hepatitis B are kept apart: hepatitis B is
@@ -68,8 +71,8 @@ HPV_TYPES = ("hpv9v", "hpv_other")  # all HPV pathogens, excluded together from 
 # and hide what PrEP does for HIV. The curable infections are two groups for the same reason: doxyPEP
 # acts on the three bacterial ones and not on trichomoniasis, which is common enough among heterosexual
 # people to hide that. Each group's metric is the chance of acquiring at least one of its infections
-# in the year. The groups partition the nine pathogens; all but HPV together are p_any_ex_hpv, and the
-# two curable groups together are p_curable.
+# in the year. The groups partition the nine pathogens; all but HPV together are p_any_ex_hpv, all but HPV
+# and trichomoniasis p_any_ex_hpv_trich, and the two curable groups together are p_curable.
 PATHOGEN_GROUPS = {
     "p_bacterial": BACTERIAL,
     "p_trich": (TRICH,),
@@ -721,10 +724,11 @@ class Model:
 
 
 # ---------------------------------------------------------------- outputs
-METRICS = ("p_any", "p_any_ex_hpv", "p_curable", *PATHOGEN_GROUPS, "infections", "qaly", "qaly_duration_scaled", "untreated_days")
+METRICS = ("p_any", "p_any_ex_hpv", "p_any_ex_hpv_trich", "p_curable", *PATHOGEN_GROUPS, "infections", "qaly", "qaly_duration_scaled", "untreated_days")
 SHORT_LABELS = {
     "p_any": "P(any infection)",
     "p_any_ex_hpv": "P(any infection), excl. HPV",
+    "p_any_ex_hpv_trich": "P(any), excl. HPV and trichomoniasis",
     "p_curable": "P(curable infection)",
     "p_bacterial": "P(chlamydia, gonorrhea or syphilis)",
     "p_trich": "P(trichomoniasis)",
@@ -740,6 +744,7 @@ SHORT_LABELS = {
 METRIC_LABELS = {
     "p_any": "P(≥1 infection in the year)",
     "p_any_ex_hpv": "P(≥1 infection), excluding HPV",
+    "p_any_ex_hpv_trich": "P(≥1 infection), excluding HPV and trichomoniasis",
     "p_curable": "P(≥1 curable infection: chlamydia, gonorrhea, syphilis, trichomoniasis)",
     "p_bacterial": "P(≥1 of chlamydia, gonorrhea, syphilis)",
     "p_trich": "P(trichomoniasis)",
@@ -759,12 +764,14 @@ def outcomes(pathogens, annual, expected, qaly_pi, days, days_unscreened) -> dic
     year, expected infections, QALYs per infection, and untreated days per infection with the strategy's
     testing and with none."""
     hpv = np.array([k in HPV_TYPES for k in pathogens])
+    apart = np.array([k in COUNTED_APART for k in pathogens])
     curable = np.array([k in CURABLE for k in pathogens])
     with np.errstate(invalid="ignore", divide="ignore"):
         scale = np.where(curable[:, None], days / days_unscreened, 1.0)
     out = {
         "p_any": -np.expm1(np.log1p(-annual).sum(0)),
         "p_any_ex_hpv": -np.expm1(np.log1p(-annual[~hpv]).sum(0)),
+        "p_any_ex_hpv_trich": -np.expm1(np.log1p(-annual[~apart]).sum(0)),
         "p_curable": -np.expm1(np.log1p(-annual[curable]).sum(0)),
         "infections": expected.sum(0),
         "qaly": (expected * qaly_pi).sum(0),

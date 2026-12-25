@@ -178,6 +178,7 @@ ymhp_anal,10.1093/infdis/jiw232,,,,,manual,2026-12-11,PDF added by hand (eSchola
 ymhp_oral,10.1097/olq.0000000000000845,30204745,PMC6148358,https://stacks.cdc.gov/view/cdc/59153/cdc_59153_DS1.pdf,,manual,2026-12-11,identifiers added by hand,
 smith2015_condom_msm,10.1097/qai.0000000000000461,25469526,,,,manual,2026-12-11,PDF added by hand (library copy),
 johnson2018_condom_msm,10.1097/qad.0000000000001832,29794493,,,,manual,2026-12-11,PDF added by hand (accepted manuscript); replaces the aidsmap report,
+cdc_sti_tx_2021,10.15585/mmwr.rr7004a1,34292926,PMC8344968,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=8344968&tool=safer-dataset,xml,open,2026-12-25,,
 cdc_std_tx_2006,10.1037/e405192008-001,,,https://cdc.gov/MMWr/preview/mmwrhtml/rr5511a1.htm,,web,2026-12-10,"DOI matched by Crossref: New Sexually Transmitted Diseases Treatment Guidelines, 2006; no open copy of the article; the source URL is used",
 cdc_prep_2014,,,,https://stacks.cdc.gov/view/cdc/23109,,web,2026-12-10,live page gone or refuses scripts; Internet Archive copy in alt_urls,https://web.archive.org/web/20180422143635id_/https://www.cdc.gov/hiv/pdf/prepguidelines2014.pdf
 anderson2012_prep,10.1126/scitranslmed.3004006,22972843,PMC3721979,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=3721979&tool=safer-dataset,xml,open,2026-12-10,,

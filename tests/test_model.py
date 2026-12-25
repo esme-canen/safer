@@ -237,6 +237,7 @@ def test_pathogen_groups_partition_the_infections(ds):
             escape = {g: 1 - m[g] for g in PATHOGEN_GROUPS}
             np.testing.assert_allclose(1 - m["p_any"], np.prod([escape[g] for g in PATHOGEN_GROUPS], axis=0))
             np.testing.assert_allclose(1 - m["p_any_ex_hpv"], np.prod([escape[g] for g in PATHOGEN_GROUPS if g != "p_hpv"], axis=0))
+            np.testing.assert_allclose(1 - m["p_any_ex_hpv_trich"], np.prod([escape[g] for g in PATHOGEN_GROUPS if g not in ("p_hpv", "p_trich")], axis=0))
             np.testing.assert_allclose(1 - m["p_curable"], escape["p_bacterial"] * escape["p_trich"])
             np.testing.assert_allclose(m["p_herpes"], m["annual_hsv2"])
             np.testing.assert_allclose(m["p_trich"], m["annual_trichomoniasis"])
