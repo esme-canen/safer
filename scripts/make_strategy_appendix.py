@@ -33,7 +33,7 @@ This notebook runs the same model on the same parameter draws as the main notebo
 | A3 | Every paired comparison: how often one strategy beats another, and by how much |
 | A4 | Every strategy in every era's partner pool |
 | A5 | Which inputs drive the answers |
-| A6 | Other assumptions: how vaccines are modelled, strategy variants, structural choices |
+| A6 | Other assumptions: how vaccines are modelled, strategy variants, structural choices, the acts in sex between women |
 | A7 | The simple calculation, the check on the headline: how it differs from the one used, how both compare with cohorts and condom studies |
 | A8 | Checks on the code: the reference model, and Monte Carlo error |
 ''')
@@ -73,7 +73,7 @@ Figures A2.1–A2.6 give the chance of acquiring each infection in a year at 5 n
 
 The axis is logarithmic and the same in all six figures, because the risks span about seven orders of magnitude: from below one in a million (heterosexual HIV under PrEP) to tens of percent (HPV). Trichomoniasis is transmitted only by genital contact in the model, so it is zero in the anal scenarios.
 
-These are chances of acquiring an infection. They do not weigh how serious it is; §3 of the main notebook does that with QALYs. Figure 4.1 and Table 4.1 there summarise these figures.
+These are chances of acquiring an infection. They do not weigh how serious it is; §4 of the main notebook does that with QALYs. Figure 3.1 and Table 3.1 there summarise these figures.
 ''')
 
 code(RISK)
@@ -129,6 +129,28 @@ for i, (prof, pool) in enumerate(SCENARIOS, 7):
 ''')
 
 md(r'''
+Figures A2.13–A2.18 give the same strategies by group of infections, with the two measures of the outcome: QALYs lost, and expected days a year with an untreated curable infection. Figure 1.1 of the main notebook is a summary of them. The axes are logarithmic and differ between panels.
+''')
+
+code(r'''
+# top row: the infections that make up "any infection except HPV"; bottom row: that combination, HPV and the two outcome measures.
+# Where the scenario's acts pass trichomoniasis on it has its own panel, and any infection at all fills the bottom row.
+for i, (prof, pool) in enumerate(SCENARIOS, 1):
+    trich = int(passes_trich(prof, pool))
+    specs = [[("p_bacterial", True)] + [("p_trich", True)] * trich + [("p_herpes", True), ("p_hiv", True), ("p_hbv", True)],
+             [("p_any_ex_hpv", True), ("p_hpv", True)] + [("p_any", True)] * trich + [("qaly", False), ("untreated_days", False)]]
+    d = native_order(native[(native.profile == prof) & (native.partners == PARTNERS)])
+    fig, axes = plt.subplots(2, len(specs[0]), figsize=(19 + 2 * trich, 2.4 + 0.62 * len(d)), sharey=True)
+    for row_axes, row_specs in zip(axes, specs):
+        for ax, (m, pct) in zip(row_axes, row_specs):
+            plots.forest(ax, d, m, log=True, percent=pct, title=SHORT_LABELS[m])
+    fig.suptitle(f"Figure A2.{i + 12}. {PROFILE_LABELS[prof]}: each decade's ideal in its own decade, {PARTNERS} new partners a year (log scales)",
+                 x=0.01, ha="left", fontsize=12, fontweight="bold")
+    fig.tight_layout(h_pad=2.0)
+    plt.show()
+''')
+
+md(r'''
 ## A3. Paired comparisons: how often does one strategy beat another?
 
 Every strategy uses the same parameter draws, so for each draw we can ask which strategy did better. Each cell shows the share of draws in which the **row** strategy had a *lower* value than the **column** strategy, each in its own era. Near 50% means the dataset cannot tell them apart. Near 0% or 100% means the ranking holds across the whole uncertainty range.
@@ -171,7 +193,7 @@ display(cmp[["profile", "comparison", "metric", "ratio_median", "ratio_p05", "ra
         .set_index(["profile", "comparison", "metric"]).style.format({"ratio_median": "{:.2f}", "ratio_p05": "{:.2f}", "ratio_p95": "{:.2f}",
                                                                       "p_a_better": "{:.0%}", "tie_share": "{:.0%}"})
         .set_caption("Table A3.1. Paired ratios (row ÷ column strategy), 90% intervals and P(first strategy lower). "
-                     "Last column: the same ratio under the simple calculation. Table 1.1 of the main notebook is a subset of this table."))
+                     "Last column: the same ratio under the simple calculation. Table 2.1 of the main notebook is a subset of this table."))
 ''')
 
 md(r'''
@@ -179,7 +201,7 @@ md(r'''
 
 The cross grid runs every strategy in every era and pool. Strategies used before they existed are counterfactual. Moving along a row changes the era: the partner pool **and** the era-keyed harm rows (QALYs lost per HIV infection fall from 13 in 1996 to 5 in 2026, grade X; test sensitivity rises). Moving down a column changes only the strategy. Each pool's own decade ideals are listed; the other pool's are left out for readability.
 
-The decomposition in the main notebook (Figure 6.1, Table 6.1) separates the three: partner pool era, harm-row era, and strategy. Each factor's effect is averaged over all orderings of switching the factors (a Shapley split of the paired log-ratio), with 90% intervals; the factors multiply to the total. Table A4.1 gives each factor's share of the change.
+The decomposition in the main notebook (Figure 6.1, Table 6.2) separates the three: partner pool era, harm-row era, and strategy. Each factor's effect is averaged over all orderings of switching the factors (a Shapley split of the paired log-ratio), with 90% intervals; the factors multiply to the total. Table A4.1 gives each factor's share of the change.
 ''')
 
 code(r'''
@@ -204,7 +226,7 @@ code(DECOMPOSE)
 code(r'''
 decomp_shares = decomp[decomp.factor != "total"].pivot_table(index=["profile", "from", "metric"], columns="factor", values="share_of_log_change", sort=False)
 display(decomp_shares[["partner pool era", "harm rows era", "strategy"]].style.format("{:.0%}")
-        .set_caption("Table A4.1. Median share of the total log-change attributed to each factor (the effects themselves are in Table 6.1 of the main notebook). "
+        .set_caption("Table A4.1. Median share of the total log-change attributed to each factor (the effects themselves are in Table 6.2 of the main notebook). "
                      "Shares can exceed 100% or go negative when factors pull in opposite directions (e.g. a rising MSM bacterial-STI pool against a falling strategy effect)."))
 ''')
 
@@ -266,7 +288,7 @@ Tables A6.1 and A6.2 use the simple calculation (§A7), where each variant needs
 - Natural immunity after clearance is partial in women and weak or absent in men.
 - Together these would block perhaps 10–20% of 9v-type risk in women, less in men, and more in people with many past partners.
 
-The discount scales every strategy's HPV risk by about the same factor. Someone carrying a type can't newly acquire it, vaccinated or not. The vaccine still protects against types a person has cleared: trial efficacy in women seropositive but DNA-negative for a type was high. So the discount lowers absolute HPV risk and P(any), but moves strategy comparisons only by HPV's share of the burden times that factor (§3 of the main notebook). HPV is 16–35% of the insertive-vaginal QALYs and at most about 12% of the MSM QALYs (Table 3.1 of the main notebook), so comparisons move by at most a few percent.
+The discount scales every strategy's HPV risk by about the same factor. Someone carrying a type can't newly acquire it, vaccinated or not. The vaccine still protects against types a person has cleared: trial efficacy in women seropositive but DNA-negative for a type was high. So the discount lowers absolute HPV risk and P(any), but moves strategy comparisons only by HPV's share of the burden times that factor (§4 of the main notebook). HPV is 16–35% of the insertive-vaginal QALYs and at most about 12% of the MSM QALYs (Table 4.1 of the main notebook), so comparisons move by at most a few percent.
 
 Other pathogens need no discount:
 
@@ -395,7 +417,7 @@ Table A6.4 gives 2026 biomedical under each choice, and Figure A6.2 the headline
 - **Every new partnership a standard one**: every new partnership, MSM's one-time partners included, has the simple calculation's distribution of encounters, a median of about three and few long ones.
 - **Half, or twice, the encounters with each new partner** (heterosexual people and WSW), against the number the survey gives.
 - **Condoms fail in 24%, or 3.5%, of uses**: the two ends of the measured range, against 9% (§A7c).
-- **Nobody changes activity class**, and **every partner counts in full for herpes, HIV and hepatitis B**: two structural choices of the network model for heterosexual people and WSW (§A2 and §A5 of the network appendix). The second is a rule an earlier version used.
+- **Nobody changes activity class**, and **every partner counts in full for herpes, HIV and hepatitis B**: two structural choices of the network model for heterosexual people and WSW (§A2 and §A5 of the network appendix).
 - **No calibration multiplier on the person's risk**: the populations are fitted as usual, and the person's own risk is what the inputs give without the multiplier.
 - **PrEP on HIV only**: oral PrEP does not act on hepatitis B. The variant shows how much of the headline rests on the evidence that it does (dataset row `prep_efficacy_oral_high_adherence`, hbv).
 - **Independent eras**: the default couples rows that differ only by era (they share a quantile, as if era estimates share their systematic error, e.g. one survey method); this variant draws each era independently, which widens cross-era intervals and pulls P(beats) toward 50%.
@@ -515,9 +537,42 @@ plt.show()
 ''')
 
 md(r'''
+### A6d. Sex between women: which act the result rests on
+
+No study has measured how easily infections pass by fingers, vulva-to-vulva contact or a shared toy, so it matters which act the result rests on. Each column of Table A6.6 runs the same person again with one act left out of every partnership, and gives the share of expected infections, or QALYs, that disappears.
+
+No act carries most of the harm. Oral sex carries the largest share, then vulva-to-vulva contact and fingers. The shares restate the assumed per-act values: they show which assumption matters, and are not evidence about the acts.
+''')
+
+code(r'''
+WSW_ACTS = {"oral sex": "oral", "fingers": "main", "vulva to vulva": "genital", "shared toys": "toys"}     # act groups in strategies.yaml
+WSW_CELLS = [("2026", "none"), ("2016", "ideal_wsw_2016_perfect"), ("2026", BIO)]
+wsw_runs = {act: PersonRun(nw, drop=(group,)) for act, group in WSW_ACTS.items()}
+
+def act_share(x, y):
+    return np.nan if np.all(x == 0) else float(np.median(1 - y[x > 0] / x[x > 0]))
+
+ex_hpv = [k for k in pathogen_order if not k.startswith("hpv")]
+rows_ = {}
+for era, strat in WSW_CELLS:
+    a = run.metrics(run.cell("wsw", era, strat, "wsw"), PARTNERS)
+    for act, vr in wsw_runs.items():
+        b = vr.metrics(vr.cell("wsw", era, strat, "wsw"), PARTNERS)
+        col = {PATHOGEN_LABELS[k]: act_share(a[f"infections_{k}"], b[f"infections_{k}"]) for k in pathogen_order}
+        col["All infections excl. HPV"] = act_share(sum(a[f"infections_{k}"] for k in ex_hpv), sum(b[f"infections_{k}"] for k in ex_hpv))
+        col["QALYs lost"] = act_share(a["qaly"], b["qaly"])
+        rows_[(f"{era} · {strategy_label(strat, adherence=False)}", act)] = col
+t6a = pd.DataFrame(rows_)
+t6a.columns = pd.MultiIndex.from_tuples(t6a.columns, names=["strategy", "act removed"])
+display(t6a.style.format("{:.0%}", na_rep="–").set_caption(
+    f"Table A6.6. Sex between women: median share of each risk removed when one act is left out of every partnership, "
+    f"{PARTNERS} new partners/yr (paired with the main run). Columns: strategy, then the act removed."))
+''')
+
+md(r'''
 ## A7. The simple calculation
 
-The simple calculation is this project's first model. Every new partner is a draw from a pool with survey prevalence, has about three encounters with the person (the median; it varies between partners), and adds its own chance of infection. Nobody is seen outside that count and nothing is fitted. It shares every input and every draw with the network calculation, so it checks the calculation, not the data.
+The simple calculation is the check on the headline in §7 of the main notebook. Every new partner is a draw from a pool with survey prevalence, has about three encounters with the person (the median; it varies between partners), and adds its own chance of infection. Nobody is seen outside that count and nothing is fitted. It shares every input and every draw with the network calculation, so it checks the calculation, not the data.
 
 Figure A7.1 and Table A7.1 move from one to the other a step at a time, for the headline comparison at perfect adherence. Each step adds to the one above it.
 
