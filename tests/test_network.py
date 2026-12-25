@@ -566,6 +566,45 @@ def test_swab_coverage(ds, nw):
     assert np.allclose(p["diagnosed"], p["incidence"] * d)
 
 
+def test_trichomoniasis_test_coverage(ds, nw):
+    """Only a share of people's routine tests look for trichomoniasis (v0.44): a testing type is a mix of people
+    tested for it and people who are not, as at the sites only some MSM's tests sample. Other infections are
+    unaffected, a test a partner took finds less of it, and with fewer infections found the survey prevalence
+    needs a smaller multiplier."""
+    k, eq = "trichomoniasis", nw.solve("het", "2026")
+    for side, host in (("women", "f"), ("men", "m")):
+        x = eq.comps[k][side][0]
+        share = nw.model.test_share(k, "2026", host)
+        w, dur, det = eq._parts(k, side)
+        assert w.shape[0] == 2 and np.allclose(w.sum(0), 1)
+        for bi, b in enumerate(eq.st.behaviours[side]):
+            interval = nw.net["behaviours"][b]["testing_interval_days"]
+            c = nw.test_coverage(k, "het", side, x, "2026", b)
+            assert (c is None) == (interval is None)
+            tested, never = (nw.duration_years(k, "het", side, x, "2026", i) for i in (interval, None))
+            if c is None:
+                assert np.allclose(eq._durations(k, side)[bi, 0], never)
+            else:
+                assert np.allclose(c, share) and np.allclose(eq._durations(k, side)[bi, 0], c * tested + (1 - c) * never)
+        assert np.allclose(nw.test_sensitivity(k, "het", side, x, "2026"), nw.natural_history(k, "het", side, x, "2026")[3] * share)
+        for other in ("chlamydia", "syphilis"):
+            xo = eq.comps[other][side][0]
+            assert nw.test_coverage(other, "het", side, xo, "2026", "annual") is None and eq._parts(other, side)[0].shape[0] == 1
+            assert np.allclose(nw.test_sensitivity(other, "het", side, xo, "2026"), nw.natural_history(other, "het", side, xo, "2026")[3])
+    # prevalence is the mix of the two parts, and still the survey's
+    assert np.allclose(eq.population_prevalence(k, "women", x), nw.model.observed_prevalence(k, "2026", "wsm"), rtol=1e-3)
+    every = Network(ds, NetOptions(n_draws=200, overrides={"trich_test_share": 1.0})).solve("het", "2026")
+    assert every._parts(k, "women")[0].shape[0] == 2 and np.allclose(every._parts(k, "women")[0][1], 0)
+    assert np.allclose(every.population_prevalence(k, "women", x), eq.population_prevalence(k, "women", x), rtol=1e-3)
+    assert np.all(every.kap[k]["women"] > eq.kap[k]["women"])
+    # nothing else that is fitted moves; a partner who tested negative yesterday is likelier to carry it than if every test looked
+    assert np.array_equal(every.kap["chlamydia"]["women"], eq.kap["chlamydia"]["women"])
+    a2, b2 = eq.st.classes.index("p2"), eq.st.behaviours["men"].index("annual")
+    tested, usual = (eq._partner_state(k, "women", days_since_test=d)[a2, b2] for d in (1, None))
+    tested_every = every._partner_state(k, "women", days_since_test=1)[a2, b2]
+    assert np.all(tested < usual) and np.all(tested / usual > tested_every / every._partner_state(k, "women")[a2, b2])
+
+
 def test_simulation_with_swab_coverage(ds):
     """The agent-based check gives each agent the trait (swabbed at a site or not) and agrees with
     the solved mix. Durations are lengthened so that the infection is far above threshold."""

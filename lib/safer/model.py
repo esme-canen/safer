@@ -41,7 +41,8 @@ Testing does not change acquisition here; it changes how long a curable infectio
 goes untreated. Expected untreated days per infection is computed in closed form
 (see `expected_untreated_days`) for each exposure site the infection may be at
 (rectal and pharyngeal infections are mostly asymptomatic) and averaged with the
-sites' shares of expected infections from `per_partner_risk_by_site`.
+sites' shares of expected infections from `per_partner_risk_by_site`. A routine test
+looks for trichomoniasis only for a share of the people who test (`Model.test_share`).
 """
 
 from __future__ import annotations
@@ -56,16 +57,22 @@ import pandas as pd
 from .data import Dataset, Draws, lognormal_params
 
 CURABLE = ("gonorrhea", "chlamydia", "syphilis", "trichomoniasis")
+TRICH = "trichomoniasis"            # curable, but a parasite: doxyPEP does nothing to it, and few routine tests look for it
+BACTERIAL = tuple(k for k in CURABLE if k != TRICH)
 HPV = "hpv9v"                       # the vaccine-covered types; the vaccine acts on this pathogen only
 HPV_TYPES = ("hpv9v", "hpv_other")  # all HPV pathogens, excluded together from p_any_ex_hpv
 # How people tend to think of the infections: curable; lifelong and usually mild (herpes); serious
 # (HIV, and hepatitis B, which most adults clear but some carry for life); usually clears on its own,
 # with cervical screening for what matters (HPV). HIV and hepatitis B are kept apart: hepatitis B is
 # the commoner and far less harmful of the two, so a combined chance would mostly show hepatitis B
-# and hide what PrEP does for HIV. Each group's metric is the chance of acquiring at least one of its infections
-# in the year. The groups partition the nine pathogens; all but HPV together are p_any_ex_hpv.
+# and hide what PrEP does for HIV. The curable infections are two groups for the same reason: doxyPEP
+# acts on the three bacterial ones and not on trichomoniasis, which is common enough among heterosexual
+# people to hide that. Each group's metric is the chance of acquiring at least one of its infections
+# in the year. The groups partition the nine pathogens; all but HPV together are p_any_ex_hpv, and the
+# two curable groups together are p_curable.
 PATHOGEN_GROUPS = {
-    "p_curable": CURABLE,
+    "p_bacterial": BACTERIAL,
+    "p_trich": (TRICH,),
     "p_herpes": ("hsv2",),
     "p_hiv": ("hiv",),
     "p_hbv": ("hbv",),
@@ -556,11 +563,12 @@ class Model:
                    for p_inc, acts in groups]
         return main_l, group_l, self.doxypep_by_site(pathogen, strategy), list(dict.fromkeys(src_of(a) for a in all_acts))
 
-    def untreated_days(self, pathogen, era, host, interval, site_share=None, pool="all"):
+    def untreated_days(self, pathogen, era, host, interval, site_share=None, pool="all", asked=None):
         """Expected untreated days per infection, averaged over the exposure sites the infection
         may be at (weights `site_share`; default: the host's genital site). Natural history and
         test sensitivity are looked up by site through the `act` key (the site's first act);
-        `pool` is the scenario's pool, for the share symptomatic and the duration (see `_natural_history_at`)."""
+        `pool` is the scenario's pool, for the share symptomatic and the duration (see `_natural_history_at`).
+        `asked`: see `_untreated_days_at`."""
         if pathogen not in CURABLE:
             return np.zeros(self.opt.n_draws)
         if not site_share:
@@ -569,8 +577,20 @@ class Model:
         for site, share in site_share.items():
             if not np.any(share):
                 continue
-            out = out + share * self._untreated_days_at(pathogen, era, host, interval, site, pool)
+            out = out + share * self._untreated_days_at(pathogen, era, host, interval, site, pool, asked)
         return out
+
+    def test_share(self, pathogen, era, host) -> np.ndarray | None:
+        """(draw,) share of people who test whose routine tests look for this infection, or None when
+        every routine test does. Only trichomoniasis has a share (`trich_test_share`, by sex): a chlamydia
+        and gonorrhea panel leaves it out unless whoever orders the test adds it. It is a fixed trait of the
+        person (their clinician), not a chance at each visit: a person's routine tests all include it or none do."""
+        return self.draws.get("trich_test_share", pathogen, era, host=host) if pathogen == TRICH else None
+
+    def asked_interval(self, strategy) -> float | None:
+        """Days between the trichomoniasis tests a person on `strategy` asks for when their routine tests
+        leave it out (`trich_test_interval_days`, optional in a strategy); None: they do not ask."""
+        return self.cfg["strategies"][strategy].get("trich_test_interval_days")
 
     def _natural_history_at(self, pathogen, era, host, site, pool="all"):
         """(duration days, p_symptomatic, days to treatment, test sensitivity) at an exposure site.
@@ -588,13 +608,23 @@ class Model:
         return (g("untreated_duration_years", pathogen, population=pool, host=host, act=act) * 365.0,
                 g("p_symptomatic", pathogen, population=pool, host=host, act=act), g("days_to_treatment_if_symptomatic"), sens)
 
-    def _untreated_days_at(self, pathogen, era, host, interval, site, pool="all"):
-        return expected_untreated_days(*self._natural_history_at(pathogen, era, host, site, pool), interval)
+    def _untreated_days_at(self, pathogen, era, host, interval, site, pool="all", asked=None):
+        """Expected untreated days of an infection at one site for someone tested every `interval` days.
+        Where only a share of people's routine tests look for the infection (`test_share`), the person is
+        that share tested on schedule and the rest tested for it every `asked` days (None: never)."""
+        nh = self._natural_history_at(pathogen, era, host, site, pool)
+        share = self.test_share(pathogen, era, host)
+        if share is None:
+            return expected_untreated_days(*nh, interval)
+        if interval is None:                      # no routine testing: only the tests asked for
+            return expected_untreated_days(*nh, asked)
+        return share * expected_untreated_days(*nh, interval) + (1 - share) * expected_untreated_days(*nh, asked)
 
     def detection_probability(self, pathogen, era, host, interval, site_share=None, pool="all") -> np.ndarray:
         """P(an acquired infection is diagnosed before it clears) under this testing interval,
         site-weighted like `untreated_days`. Chronic infections (HIV, HSV-2, HBV, HPV) are taken
-        as always detectable by the serology or typing a cohort uses, so they return 1."""
+        as always detectable by the serology or typing a cohort uses, so they return 1. For a cohort's
+        protocol, which tests for what it counts: `test_share` does not apply."""
         if pathogen not in CURABLE:
             return np.ones(self.opt.n_draws)
         if not site_share:
@@ -675,13 +705,13 @@ class Model:
         results = {}
         for c in (self.cells(**kw) if cells is None else cells):
             host = self.cfg["act_profiles"][c.profile]["host"]
-            interval = self.cfg["strategies"][c.strategy]["testing_interval_days"]
+            interval, asked = self.cfg["strategies"][c.strategy]["testing_interval_days"], self.asked_interval(c.strategy)
             risks = {k: self.per_partner_risk_by_site(k, c.era, c.profile, c.pool, c.strategy) for k in self.pathogens}
             shares = {k: self.site_shares(by_site) for k, (_, by_site) in risks.items()}
             results[c] = CellResult(
                 p_partner=np.stack([risks[k][0] for k in self.pathogens]),
                 qaly=self.qaly_per_infection(c.era, host),
-                days=np.stack([self.untreated_days(k, c.era, host, interval, shares[k], c.pool) for k in self.pathogens]),
+                days=np.stack([self.untreated_days(k, c.era, host, interval, shares[k], c.pool, asked) for k in self.pathogens]),
                 days_unscreened=np.stack([self.untreated_days(k, c.era, host, None, shares[k], c.pool) for k in self.pathogens]),
                 site_share=shares, host=host,
                 immune=np.stack([self.vaccine_effect(k, c.era, host, c.strategy) if self.opt.vaccines == "per_person"
@@ -691,11 +721,13 @@ class Model:
 
 
 # ---------------------------------------------------------------- outputs
-METRICS = ("p_any", "p_any_ex_hpv", *PATHOGEN_GROUPS, "infections", "qaly", "qaly_duration_scaled", "untreated_days")
+METRICS = ("p_any", "p_any_ex_hpv", "p_curable", *PATHOGEN_GROUPS, "infections", "qaly", "qaly_duration_scaled", "untreated_days")
 SHORT_LABELS = {
     "p_any": "P(any infection)",
     "p_any_ex_hpv": "P(any infection), excl. HPV",
     "p_curable": "P(curable infection)",
+    "p_bacterial": "P(chlamydia, gonorrhea or syphilis)",
+    "p_trich": "P(trichomoniasis)",
     "p_herpes": "P(herpes, HSV-2)",
     "p_hiv": "P(HIV)",
     "p_hbv": "P(hepatitis B)",
@@ -709,6 +741,8 @@ METRIC_LABELS = {
     "p_any": "P(≥1 infection in the year)",
     "p_any_ex_hpv": "P(≥1 infection), excluding HPV",
     "p_curable": "P(≥1 curable infection: chlamydia, gonorrhea, syphilis, trichomoniasis)",
+    "p_bacterial": "P(≥1 of chlamydia, gonorrhea, syphilis)",
+    "p_trich": "P(trichomoniasis)",
     "p_herpes": "P(genital herpes, HSV-2)",
     "p_hiv": "P(HIV)",
     "p_hbv": "P(hepatitis B)",
@@ -731,6 +765,7 @@ def outcomes(pathogens, annual, expected, qaly_pi, days, days_unscreened) -> dic
     out = {
         "p_any": -np.expm1(np.log1p(-annual).sum(0)),
         "p_any_ex_hpv": -np.expm1(np.log1p(-annual[~hpv]).sum(0)),
+        "p_curable": -np.expm1(np.log1p(-annual[curable]).sum(0)),
         "infections": expected.sum(0),
         "qaly": (expected * qaly_pi).sum(0),
         "qaly_duration_scaled": (expected * qaly_pi * scale).sum(0),
@@ -743,6 +778,8 @@ def outcomes(pathogens, annual, expected, qaly_pi, days, days_unscreened) -> dic
         out[f"annual_{k}"] = annual[i]
         out[f"infections_{k}"] = expected[i]
         out[f"qaly_{k}"] = expected[i] * qaly_pi[i]
+        if curable[i]:
+            out[f"untreated_days_{k}"] = expected[i] * days[i]
     return out
 
 

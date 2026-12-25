@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.43)
+# Safer — STI risk parameter dataset (v0.44)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -14,8 +14,8 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 |---|---|
 | `CHANGELOG.md` | What each dataset version changed, newest first |
 | `EXCLUDED_REFERENCES.md` | References considered for some part of the model and not used, what for and why, above all those that contradict the model. Kept up to date with every version. |
-| `data/parameters.csv` | 473 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 243 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
+| `data/parameters.csv` | 481 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 245 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
 | `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `data/network.yaml` | Network model configuration: systems and sides, which infections each system has (by site, or imported), activity classes, behaviour types, validation cohorts (v0.13; all nine infections since v0.19). Since v0.23 each behaviour names the row giving the share of its tests that include rectal and throat swabs (`swabs`), and a system lists the sites this applies to (`partial_swab_sites`: MSM only); since v0.28 what a new partnership is (`new_partner_encounters`: one encounter for MSM; `by_partner_count`, from NSFG, elsewhere since v0.36) and a system's ongoing partner kinds (`ongoing`); since v0.36 the established partners that heterosexual people and WSW can be given alongside new ones (`overlap`, off by default) and the class whose couples are exclusive (`exclusive_class`); since v0.29 whether people change activity class (`class_turnover`: heterosexual and WSW), since v0.32 the infections a partner can give you only once (`caught_once`: HSV-2, HIV and hepatitis B, heterosexual and WSW), for which exposure can be made the number of distinct partners (the default until v0.35, off since), and for a cohort how its hazard ratios were counted (`hazard_ratio_counts: visits` for PrEPX) and, for `incidence_ratio` targets, the reference group (`ratio_reference`) |
@@ -127,6 +127,8 @@ days = min( natural clearance ~ Exp(untreated_duration),
 
 Test sensitivity varies by era: culture/EIA in 1996, NAAT from 2006. Trichomoniasis moves from wet mount to NAAT by 2016.
 
+**Only some routine tests look for trichomoniasis (v0.44).** `trich_test_share` is the share of people who test whose routine tests include it: 34% of women (22–50%) and 22% of men (10–35%) in 2026, from US insurance claims for screening tests in 2023 (Baron 2026); about 20% of women and 2% of men in 1996 and 2006 (women: 15 STD clinics in 2010–11, Meites 2013; men: assumed); 2016 in between. It is a fixed trait: those people have it on every routine test and everyone else on none, because the claims study finds that the clinician decides. Someone whose panel leaves it out finds a trichomoniasis infection only through symptoms, unless their strategy sets `trich_test_interval_days` (how often they ask for the test; no decade ideal does). Every strategy's routine tests get the population's share, the 2026 ones included. `reference_model.py` draws the trait once per draw.
+
 Natural history and test sensitivity are keyed by exposure site (v0.9): the full model weights each infection's untreated days by the share of expected site infections (rectal and pharyngeal infections are mostly asymptomatic and, before NAAT, poorly detected); `reference_model.py` uses the host's genital site for every infection. The share symptomatic is also keyed by pool where a pool has its own row (v0.23: urethral chlamydia among MSM). So is the untreated duration (v0.30: urethral chlamydia among MSM takes the value measured among MSM at the rectum). Rows taken from clinic data give the symptomatic share of *diagnoses*; the dataset converts that to a share of new infections, because symptomless infections are diagnosed only if a screen finds them before they clear (`_incident_symptomatic` in `build_dataset.py`). Partner notification is ignored, and HIV testing has no modelled effect on acquisition.
 
 ### Outputs (per scenario)
@@ -178,18 +180,18 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 | Grade | Meaning | Rows |
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 46 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 90 |
-| C | Weak, old, single-site, derived or extrapolated | 155 |
-| X | Our conjecture or a scenario choice | 182 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 92 |
+| C | Weak, old, single-site, derived or extrapolated | 157 |
+| X | Our conjecture or a scenario choice | 186 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 107 |
+| measured | Taken directly from a source, possibly with a range we set | 109 |
 | derived | Computed from sourced numbers (the arithmetic is in the note) | 120 |
-| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 97 |
-| assumed | No usable source; our judgment (the note says why) | 109 |
+| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 101 |
+| assumed | No usable source; our judgment (the note says why) | 111 |
 | scenario | Project choices (age at vaccination, HIV disclosure) | 2 |
 | definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections, undiagnosed fraction of curable STIs) | 38 |
 
@@ -211,7 +213,7 @@ The `basis` column says how each value was obtained:
    - 1996 HIV and syphilis values are extrapolated: from the 1997–98 Urban Men's Health Study, and from CDC's estimate that MSM had near-zero syphilis cases in 1998.
    - The pool is MSM in general, not specifically men seeking new partners.
 7. **Oral-route transmission.**
-8. **Trichomoniasis.** How long it lasts untreated is derived since v0.32 from a few small cohorts (37 infections in US adolescents, 69 in Colombian women, 67 untreated men), most of them clinic patients. The share with symptoms comes from a model fitted to treated cases, and no condom estimate is for trichomoniasis alone. Transmission per act is derived since v0.35 from concordance within couples (Sena 2007, Bochner 2017) and rests on the men's untreated duration and on how often those couples had sex, so it inherits the uncertainty in both; the two studies' implied values differ about threefold.
+8. **Trichomoniasis.** How long it lasts untreated is derived since v0.32 from a few small cohorts (37 infections in US adolescents, 69 in Colombian women, 67 untreated men), most of them clinic patients. The share with symptoms comes from a model fitted to treated cases, and no condom estimate is for trichomoniasis alone. Transmission per act is derived since v0.35 from concordance within couples (Sena 2007, Bochner 2017) and rests on the men's untreated duration and on how often those couples had sex, so it inherits the uncertainty in both; the two studies' implied values differ about threefold. How often a routine test looks for it (v0.44) is measured for 2023 only, in privately insured people, by a study a test maker paid for; the earlier decades are extrapolated from one survey of STD clinics for women and assumed for men.
 9. **Non-vaccine high-risk HPV.** Type-specific US prevalence was not retrieved; partner prevalence is derived from the union of disease-associated types minus 9v types. The split of CIN1 and CIN2/3 by type, and of incident infections between 9v and other types, are approximate.
 
 10. **Network model inputs** (v0.13).

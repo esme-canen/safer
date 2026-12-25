@@ -1,4 +1,4 @@
-# Where the results stand (dataset v0.43)
+# Where the results stand (dataset v0.44)
 
 Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo root is the starting point and points here. One place for the current headline numbers of both models, so that nobody has to piece them together from the changelog.
 
@@ -7,9 +7,11 @@ Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo r
 **Strategy comparison: 2026 biomedical ÷ 2016 ideal, QALYs, each in its own decade** (strategy notebook Tables 1.1, 1.2; appendix A6.4, A7.1). Network calculation, simple calculation in brackets.
 
 - Realistic adherence: 0.54–0.74 in every scenario and every draw. Biomedical does less harm for everyone.
-- Perfect adherence: receptive vaginal 1.24 (1.39), the 2016 ideal ahead in 81% of draws; insertive vaginal 1.25 (1.36), 93%; receptive anal 1.04 (1.01), biomedical ahead in 43%; versatile 0.82 (0.75), 80%; insertive anal 0.49 (0.37); WSW 0.55 (0.52).
+- Perfect adherence: receptive vaginal 1.23 (1.39), the 2016 ideal ahead in 80% of draws; insertive vaginal 1.25 (1.36), 93%; receptive anal 1.04 (1.01), biomedical ahead in 43%; versatile 0.82 (0.75), 80%; insertive anal 0.49 (0.37); WSW 0.56 (0.52).
 - The two calculations agree on direction. They differ most for receptive and versatile MSM at realistic adherence.
-- What could still turn the result for women: condom failure at 24% of uses (0.98) and crediting testing in QALYs (0.68). Twice the encounters does not (1.11).
+- What could still turn the result for women: condom failure at 24% of uses (0.97) and crediting testing in QALYs (0.77, biomedical ahead in 87% of draws; 0.68 before routine tests stopped covering trichomoniasis for everyone). Twice the encounters does not (1.10).
+- **The curable infections split in two** (Table 1.1, perfect adherence, biomedical ÷ 2016 ideal). Chlamydia, gonorrhea and syphilis together: women 1.10 (0.81–1.51), men 0.59 (0.44–0.81), receptive MSM 1.03, versatile 0.87, insertive 0.58, WSW 0.47. Trichomoniasis: 4.1 for women and 4.0 for men (about 6% a year to 23–25%; Table 4.1). So "curable infection" at 1.76 and 1.75 for heterosexual people is trichomoniasis. At realistic adherence: bacterial 0.69 women, 0.36 men; trichomoniasis 1.2.
+- **Trichomoniasis testing** (v0.44). A routine test looks for it for 34% of women and 22% of men who test in 2026 (the same people every time). Untreated days, biomedical ÷ 2016 ideal at perfect adherence: women 1.82 (1.33–2.65), men 0.97 (0.67–1.47) (appendix Table A3.1; 0.80 and 0.71 when every test covered it). Women under biomedical: 48 days a year with an untreated curable infection, 41 of them trichomoniasis; asking for the test once a year 0.52 times the trichomoniasis days (0.40–0.65), at every test 0.24; men 0.91 and 0.67 (appendix Tables A6.3, A6.3b). Acquisition and the headline QALYs do not depend on it.
 - MSM with one-time partners only: receptive 0.95, versatile 0.67; with main partners as well 1.16 and 0.97.
 - Encounters with each of five new partners a year (heterosexual, WSW): mean 13, median 3.
 - Condom studies (appendix Tables A7.3–A7.6): the model is inside the observed interval of nine of the ten strong and fair studies; the miss is Crosby 2003. Five of ten if every report of condom use is believed.
@@ -18,9 +20,10 @@ Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo r
 
 **Network model: risk at 5 new partners a year** (network notebook Table 1.1).
 
-- Any infection: MSM in quarterly care 64%, women 62%, men 59%, WSW 42%. Any except HPV: 41%, 42%, 36%, 18%.
+- Any infection: MSM in quarterly care 64%, women 60%, men 59%, WSW 40%. Any except HPV: 41%, 41%, 36%, 16%.
 - For MSM that is five one-time partners plus the usual casual ones; with the one-time partners alone 20%, with main partners as well 57% (any except HPV).
-- 20 ÷ 2 partners, any except HPV: about twice (1.8 MSM, 2.3 women, 2.4 men, 2.1 WSW).
+- 20 ÷ 2 partners, any except HPV: about twice (1.8 MSM, 2.4 women, 2.5 men, 2.2 WSW).
+- A partner's negative test a week ago (Table 2.1; expected infections except HPV ÷ the usual mix): 0.25 for MSM, 0.47 for women, 0.44 for men, 0.51 for WSW. Before v0.44 the heterosexual and WSW values were 0.11–0.20: the test now clears trichomoniasis only for the share of partners whose panel includes it. The test on joining a closed group likewise (Table 3.1): a woman's risk from a male member 7.5% untested, 1.2% tested (0.6% before); a man's from a female member 16% and 5.3% (1.2% before).
 - The heterosexual γ is 0.59 (0.48–0.73), fitted to nine chlamydia prevalence ratios in three surveys (NHANES 2007–12, Natsal-3, Natsal-2; appendix Table A2.2). The surveys disagree: alone they prefer 0.45, 0.62 and 0.72. Fitted without each survey in turn, the model comes within 2× on 7 of its 9 left-out ratios. Until v0.43 it was 0.53 (0.38–0.70) from the first two; the refit, its rules and what it moved are in `docs/fair_test.md`, "After the test".
 - For MSM the partners of the most active carry only 1.2–1.6 times the average prevalence (appendix Table A3.3).
 
@@ -45,7 +48,7 @@ Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo r
 - **These rows are a fair test only of the model as frozen.** Any later change to the heterosexual γ, the MSM urethral inputs or anything else they bear on is a change made after the test: say so, and don't count the rows as independent evidence for the changed model. Later `lib/` changes for speed have to leave every output identical.
 - Hechter 2022 has no copy yet (`TODO.md`): judge it by the same criteria and run it against the same frozen model. No WSW study met the criteria; nothing in the test covers herpes, syphilis, trichomoniasis or the heterosexual level. Candidates that failed the criteria: `EXCLUDED_REFERENCES.md`, section 7.
 
-**Multipliers (κ), a cost to report** (network appendix Tables A3.1, A3.2). Heterosexual: chlamydia 3.5, gonorrhea 7.4, syphilis 3.7, trichomoniasis 9.8, HSV-2 2.1, HPV about 4–6. MSM: HPV 4–9 over the sites, vaccine types 25 at the rectum, 16 at the throat, 1.7 at the urethra. WSW HPV 3–6. Imported infections: heterosexual 4.4–4.6, MSM hepatitis B 4.5–4.7, WSW 3.2–3.5. Transmission between new couples as HITCH measured it does not sustain survey HPV prevalence in this model. Established partners alongside new ones would halve women's gonorrhea and trichomoniasis multipliers.
+**Multipliers (κ), a cost to report** (network appendix Tables A3.1, A3.2). Heterosexual: chlamydia 3.5, gonorrhea 7.4, syphilis 3.7, trichomoniasis 8.8 (women 14, men 5.8), HSV-2 2.1, HPV about 4–6. MSM: HPV 4–9 over the sites, vaccine types 25 at the rectum, 16 at the throat, 1.7 at the urethra. WSW HPV 3–6. Imported infections: heterosexual 4.3–4.5, MSM hepatitis B 4.5–4.7, WSW 3.1–3.4. Transmission between new couples as HITCH measured it does not sustain survey HPV prevalence in this model. Established partners alongside new ones would halve women's gonorrhea and trichomoniasis multipliers.
 
 ## What to report alongside any network headline
 

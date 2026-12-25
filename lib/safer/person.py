@@ -208,9 +208,9 @@ class PersonRun(Run):
         lam, immune, shares = self.rates(cell, partners)
         m, ks = self.model, self.pathogens
         host = m.cfg["act_profiles"][cell.profile]["host"]
-        interval = m.cfg["strategies"][cell.strategy]["testing_interval_days"]
+        interval, asked = m.cfg["strategies"][cell.strategy]["testing_interval_days"], m.asked_interval(cell.strategy)
         qaly_pi = m.qaly_per_infection(qaly_era or cell.era, host)
-        days = np.stack([m.untreated_days(k, cell.era, host, interval, s, cell.pool) for k, s in zip(ks, shares)])
+        days = np.stack([m.untreated_days(k, cell.era, host, interval, s, cell.pool, asked) for k, s in zip(ks, shares)])
         unscreened = np.stack([m.untreated_days(k, cell.era, host, None, s, cell.pool) for k, s in zip(ks, shares)])
         # all-or-nothing vaccines, as in the simple calculation
         return outcomes(ks, -np.expm1(-lam) * (1 - immune), lam * (1 - immune), qaly_pi, days, unscreened)

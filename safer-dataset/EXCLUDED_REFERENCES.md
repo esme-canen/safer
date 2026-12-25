@@ -92,6 +92,8 @@ The three trichomoniasis studies each have a flaw, but taken together they give 
 | **Johnston 2022** (doi 10.1001/jama.2022.19061, PMID 36272098) | Herpes shedding | It is about genital HSV-1, which the model does not include. |
 | **Traeger 2018** (doi 10.1093/cid/ciy182), **Ong 2019** (PMID 31825501), **Werner 2018** (PMID 30507962) | Infection rates among people on PrEP | Reviews that pool cohorts with different partner counts and testing. Single cohorts that report both are used. |
 | **Sokoll 2025** (doi 10.1136/sextrans-2024-056208) | DoxyPEP efficacy | A review of four trials. The trials are used directly. |
+| **Stanford 2023** (doi 10.3389/frph.2023.1082429; read in part) | How often a routine test looks for trichomoniasis | One Chicago hospital, 2018–21: 14,640 trichomoniasis tests against 47,531 chlamydia tests (31%). A ratio of test counts with no split by sex or by symptoms, so it mixes screening with tests for symptoms. It agrees with the claims study used since v0.44 (Baron 2026: 34% of women's and 22% of men's screening tests), which separates them. |
+| **CDC treatment guidelines 2021**, the trichomoniasis screening recommendation (Workowski 2021, doi 10.15585/mmwr.rr7004a1) | How often a routine test looks for trichomoniasis | A recommendation (routine screening for women with HIV; "might be considered" for women at high risk), not a measurement of practice. Practice is taken from claims (Baron 2026) and clinic records (Meites 2013). |
 
 ## 6. Survey and surveillance levels shown but not counted as tests
 

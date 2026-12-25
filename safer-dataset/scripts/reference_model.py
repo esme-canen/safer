@@ -286,6 +286,9 @@ def untreated_days(pathogen, era, host, interval):
             sens = get("trich_test_sensitivity", "trichomoniasis", era)
         misses = RNG.geometric(np.clip(sens, 1e-6, 1)) - 1
         t_screen = RNG.uniform(0, interval, NDRAW) + interval * misses
+        if pathogen == "trichomoniasis":
+            # only a share of people's routine tests look for it (v0.44): the rest are never screened for it
+            t_screen = np.where(RNG.random(NDRAW) < get("trich_test_share", "trichomoniasis", era, host=host), t_screen, np.inf)
     else:
         t_screen = np.full(NDRAW, np.inf)
     t_detect = np.where(symptomatic, t_sym, t_screen)

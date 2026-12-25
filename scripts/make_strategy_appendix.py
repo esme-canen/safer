@@ -56,7 +56,7 @@ display(pd.crosstab([rows["group"]], rows["population"], margins=True).rename(co
 
 # Harm per infection, by the groups the main notebook uses
 from safer import PATHOGEN_GROUPS, CondomStudies, failure_fit
-GROUP_NAMES = {"p_curable": "curable", "p_herpes": "herpes", "p_hiv": "HIV and hepatitis B", "p_hbv": "HIV and hepatitis B", "p_hpv": "HPV"}
+GROUP_NAMES = {"p_bacterial": "curable", "p_trich": "curable", "p_herpes": "herpes", "p_hiv": "HIV and hepatitis B", "p_hbv": "HIV and hepatitis B", "p_hpv": "HPV"}
 qpi = pd.DataFrame([{"group": GROUP_NAMES[g], "infection": PATHOGEN_LABELS[k],
                      **{who: plots.mi(model.qaly_per_infection("2026", h)[list(model.pathogens).index(k)], digits=1) for who, h in (("women", "f"), ("men", "m"))}}
                     for g, ks in PATHOGEN_GROUPS.items() for k in ks]).set_index(["group", "infection"])
@@ -307,6 +307,11 @@ These are what-if strategies added in memory; the dataset files are unchanged. E
 - **Lenacapavir in place of oral PrEP** matters most for MSM who would not take pills as prescribed: at realistic adherence it lowers biomedical's QALYs lost to 0.28–0.47 times, because the model has an injection working as well as in its trials, with no daily pill to miss. At perfect adherence the gain is smaller and less sure (0.80–0.93). It has no activity against hepatitis B, so it raises hepatitis B six- to sevenfold at perfect adherence, from a very low level. For heterosexual people and WSW it hardly changes QALYs lost.
 - **Leaving doxyPEP out** of biomedical multiplies QALYs lost by 1.7–2.0 in most scenarios and 2.7 for insertive MSM.
 - **Leaving PrEP out** of the 2016 MSM ideal multiplies them by 1.3–2.2.
+- **Asking for a trichomoniasis test** (Table A6.3b). A routine test looks for trichomoniasis for only a share of the people who test (about a third of women and a fifth of men), and biomedical's quarterly tests are no different. A woman with male partners then carries untreated trichomoniasis for about 41 days a year (27–66), out of 48 with any untreated curable infection, and an infection goes untreated for about 158 days, against 38 if every test looked for it. Two variants have the person ask:
+  - *once a year*, on top of whatever the routine panel includes: about half the days with untreated trichomoniasis (0.52 times, 0.40–0.65; 21 days a year);
+  - *at every routine test*: a quarter (0.24).
+
+  For men with female partners asking changes less (0.91 and 0.67), because their infections mostly clear in a few weeks, tested or not. Nothing else the notebook reports changes: testing does not alter the chance of infection, or QALYs as counted here. If harm shrinks with time untreated, the upper bound of §A6c, a yearly test lowers a woman's QALYs lost to 0.92 times (0.83–0.99). The variants change one person's testing; everyone else tests as before.
 ''')
 
 code(r'''
@@ -316,20 +321,44 @@ variants = {
     "2026_bio_no_doxypep": dict(base=BIO, doxypep=False),
     "2026_bio_realistic_lenacapavir": dict(base="ideal_2026_biomedical_realistic", prep="lenacapavir"),
 }
-run.add_strategies(variants)                         # what one person does; the populations stay as they are
+# asking for a trichomoniasis test where the routine panel leaves it out: once a year, or at every routine test
+asking = {"2026_bio_trich_yearly": dict(base=BIO, trich_test_interval_days=365),
+          "2026_bio_trich_every_test": dict(base=BIO, trich_test_interval_days=model.cfg["strategies"][BIO]["testing_interval_days"])}
+run.add_strategies({**variants, **asking})           # what one person does; the populations stay as they are
 bases = {"msm_2016_no_prep": ("2016", "ideal_msm_2016_perfect"), "2026_bio_lenacapavir": ("2026", BIO),
          "2026_bio_no_doxypep": ("2026", BIO), "2026_bio_realistic_lenacapavir": ("2026", "ideal_2026_biomedical_realistic")}
+# what each variant can move: asking for a test changes how long an infection lasts, not the chance of catching one
+ASKING_METRICS = ("untreated_days_trichomoniasis", "untreated_days", "qaly_duration_scaled")
 rows_ = []
 for prof, pool in SCENARIOS:
-    for v, (e, base) in bases.items():
-        if not model.native(v, e, pool):
+    for v, (e, base) in {**bases, **{v: ("2026", BIO) for v in asking}}.items():
+        if not model.native(v, e, pool) or (v in asking and not passes_trich(prof, pool)):
             continue
-        for m in ("qaly", "p_any_ex_hpv", "annual_hiv", "annual_hbv"):
+        for m in (ASKING_METRICS if v in asking else ("qaly", "p_any_ex_hpv", "annual_hiv", "annual_hbv")):
             r = analysis.paired(run, run.cell(prof, e, v, pool), run.cell(prof, e, base, pool), m, PARTNERS)
             rows_.append(dict(profile=prof, variant=v, vs=strategy_label(base), metric=m,
                               ratio=f"{r['ratio_median']:.2f} ({r['ratio_p05']:.2f}–{r['ratio_p95']:.2f})", p_variant_lower=r["p_a_better"]))
 display(pd.DataFrame(rows_).set_index(["profile", "variant", "vs", "metric"]).style.format({"p_variant_lower": "{:.0%}"})
-        .set_caption("Table A6.3. Variant ÷ its base strategy, paired (same draws): median ratio, 90% interval, P(variant lower)."))
+        .set_caption("Table A6.3. Variant ÷ its base strategy, paired (same draws): median ratio, 90% interval, P(variant lower). "
+                     "For the two variants that ask for a trichomoniasis test: expected days a year with untreated trichomoniasis, with any "
+                     "untreated curable infection, and QALYs lost if harm shrinks with time untreated (an upper bound on what testing is worth); "
+                     "the chance of infection and the notebook's QALYs do not change. Scenarios whose acts do not pass it on are left out."))
+
+# the same in days: what a year's trichomoniasis infections cost in untreated time, by how often the person is tested for it
+days_ = []
+days_text = lambda x: "{0:.{d}f} ({1:.{d}f}–{2:.{d}f})".format(np.median(x), np.quantile(x, 0.05), np.quantile(x, 0.95), d=0 if np.median(x) >= 10 else 1)
+for prof, pool in SCENARIOS:
+    if passes_trich(prof, pool):
+        for label, s in [("routine panel only", BIO), ("+ asked for once a year", "2026_bio_trich_yearly"), ("asked for at every test", "2026_bio_trich_every_test")]:
+            m = run.metrics(run.cell(prof, "2026", s, pool), PARTNERS)
+            days_.append({"scenario": PROFILE_SHORT[prof], "2026 biomedical": label,
+                          "days with untreated trichomoniasis": days_text(m["untreated_days_trichomoniasis"]),
+                          "days with any untreated curable infection": days_text(m["untreated_days"]),
+                          "trichomoniasis: days untreated per infection": days_text(m["untreated_days_trichomoniasis"] / m["infections_trichomoniasis"])})
+display(pd.DataFrame(days_).set_index(["scenario", "2026 biomedical"]).style.set_caption(
+    f"Table A6.3b. Asking for a trichomoniasis test, 2026 biomedical at perfect adherence, {PARTNERS} new partners a year: expected days a year "
+    "carrying an untreated infection, median (90% interval). 'Routine panel only': the quarterly tests look for trichomoniasis for the share of "
+    "people whose panel includes it (about a third of women and a fifth of men) and never for the rest."))
 ''')
 
 code(r'''
@@ -369,12 +398,12 @@ Table A6.4 gives 2026 biomedical under each choice, and Figure A6.2 the headline
 - **Independent eras**: the default couples rows that differ only by era (they share a quantile, as if era estimates share their systematic error, e.g. one survey method); this variant draws each era independently, which widens cross-era intervals and pulls P(beats) toward 50%.
 - **Testing-linked QALYs** (*conjecture*): the burden of curable infections scales with expected time untreated, relative to symptom-driven care alone. This credits screening in health terms. The published QALYs per infection already reflect typical US care, so treat it as an upper bound on testing's health value.
 
-**What moves the headline.** For heterosexual people at perfect adherence the 2016 ideal is ahead in the model as used (1.24 for women, 1.25 for men), and in nearly every variant.
+**What moves the headline.** For heterosexual people at perfect adherence the 2016 ideal is ahead in the model as used (1.23 for women, 1.25 for men), and in nearly every variant.
 
-- *Encounters.* With twice as many the ratios are 1.11 and 1.18, with half as many 1.39 and 1.32, and with the standard partnerships 1.54 and 1.51.
-- *Condom failure* moves them further: 0.98 and 1.08 at the top of its range, 1.53 and 1.38 at the bottom.
-- *Credit for testing* is the one choice that puts biomedical clearly ahead for women (0.68); for men it does not (1.22).
-- *Established partners, herpes counting in full and movement between classes* hardly matter (1.23–1.30 for women, 1.28–1.31 for men).
+- *Encounters.* With twice as many the ratios are 1.10 and 1.18, with half as many 1.38 and 1.32, and with the standard partnerships 1.52 and 1.51.
+- *Condom failure* moves them further: 0.97 and 1.08 at the top of its range, 1.51 and 1.38 at the bottom.
+- *Credit for testing* is the one choice that puts biomedical ahead for women, in 87% of draws (0.77); for men it does not (1.25). It would do more if routine tests looked for trichomoniasis (§A6b).
+- *Established partners, herpes counting in full and movement between classes* hardly matter (1.22–1.29 for women, 1.28–1.31 for men).
 
 For MSM it is who comes with the one-time partners, and the credit given to testing. With nobody seen twice biomedical does better: level for receptive partners (0.95) and ahead for versatile ones (0.67). With main partners as well the 2016 ideal is more likely ahead for receptive partners (1.16) and the two are level for versatile ones (0.97). With testing-linked QALYs the 2016 ideal, which tests as often, is ahead for both (1.74 and 1.37). Nothing moves sex between women.
 

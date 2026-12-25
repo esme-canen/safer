@@ -138,6 +138,7 @@ class Dataset:
         "oral_acts_fraction": "Share of encounters with oral sex", "p_partnership_includes_anal": "Partnerships with anal sex",
         "p_partnership_includes_oral": "Partnerships with oral sex", "bacterial_test_sensitivity": "Test sensitivity",
         "syphilis_test_sensitivity": "Test sensitivity", "trich_test_sensitivity": "Test sensitivity",
+        "trich_test_share": "Routine tests that look for it",
         "condom_effectiveness": "Condom effectiveness", "condom_use_prob_realistic": "Realistic condom use",
         "days_to_treatment_if_symptomatic": "Days to treatment if symptomatic",
         "diagnosed_relative_transmission": "Transmission by diagnosed partners", "doxypep_efficacy": "DoxyPEP efficacy",
@@ -448,6 +449,9 @@ class Dataset:
                 errors.append(f"{tag}: doxypep must be true/false")
             if st["testing_interval_days"] is not None and not (isinstance(st["testing_interval_days"], (int, float)) and st["testing_interval_days"] > 0):
                 errors.append(f"{tag}: testing_interval_days must be null or a positive number")
+            asked = st.get("trich_test_interval_days")
+            if asked is not None and not (isinstance(asked, (int, float)) and asked > 0):
+                errors.append(f"{tag}: trich_test_interval_days must be null or a positive number")
             if st["native_era"] is not None and str(st["native_era"]) not in self.eras:
                 errors.append(f"{tag}: native_era {st['native_era']!r} is not an era")
             for pool in st.get("pools", []):

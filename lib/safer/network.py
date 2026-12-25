@@ -436,14 +436,28 @@ class Network:
             return None
         return self.g(f"swab_share_{b['swabs']}", era=era, population=sysm["sides"][side]["partner_pool"])
 
+    def test_coverage(self, k, system, side, comp, era, behaviour) -> np.ndarray | None:
+        """(D,) share of people with `behaviour` whose routine tests can find infection `k` at compartment
+        `comp`, or None when all of them do: the share whose tests sample the site (`swab_share`) and, for
+        trichomoniasis, the share whose tests look for it at all (`Model.test_share`). Each is a fixed
+        trait of the person."""
+        if k not in CURABLE:
+            return None
+        c = self.swab_share(system, side, comp, era, behaviour)
+        if self.net["behaviours"][behaviour]["testing_interval_days"] is not None:
+            t = self.model.test_share(k, era, self.host(system, side))
+            if t is not None:
+                c = t if c is None else c * t
+        return c
+
     def behaviour_parts(self, k, system, side, comp, era, behaviour) -> list:
         """A population type with `behaviour`, as seen at compartment `comp`: a list of
         (share (D,), duration in years (D,), P(an infection is diagnosed) (D,)). One part, unless
-        only a share c of the type's routine tests sample the site (`swab_share`): then the type is
-        c people tested there on the behaviour's schedule and 1 - c people never tested there."""
+        only a share c of the type's routine tests can find the infection there (`test_coverage`): then the
+        type is c people tested for it on the behaviour's schedule and 1 - c people never tested for it."""
         interval = self.net["behaviours"][behaviour]["testing_interval_days"]
         tested = (self.duration_years(k, system, side, comp, era, interval), self.detection(k, system, side, comp, era, interval))
-        c = self.swab_share(system, side, comp, era, behaviour) if k in CURABLE else None
+        c = self.test_coverage(k, system, side, comp, era, behaviour)
         if c is None:
             return [(np.ones(self.D), *tested)]
         return [(c, *tested), (1 - c, self.duration_years(k, system, side, comp, era, None), self.detection(k, system, side, comp, era, None))]
@@ -464,7 +478,12 @@ class Network:
         return detection_probability(*self.natural_history(k, system, side, comp, era), interval)
 
     def test_sensitivity(self, k, system, side, comp, era) -> np.ndarray:
-        return self.natural_history(k, system, side, comp, era)[3] if k in CURABLE else np.ones(self.D)
+        """(D,) chance that one routine test finds an infection that is there: the assay's sensitivity,
+        times the share of routine tests that look for the infection at all (trichomoniasis: `Model.test_share`)."""
+        if k not in CURABLE:
+            return np.ones(self.D)
+        sens, share = self.natural_history(k, system, side, comp, era)[3], self.model.test_share(k, era, self.host(system, side))
+        return sens if share is None else sens * share
 
     def immune_share(self, k, system, side, era, strategy) -> np.ndarray:
         """(D,) share protected by vaccination for a person on `strategy` (a network behaviour's
@@ -1436,8 +1455,9 @@ class Equilibrium:
         """(D,) probability of acquiring `k` from one member of a closed group (nobody has outside
         partners): only an infection they brought in can reach you. `tested` = they tested
         negative on entry, so only infections the test missed remain (the routine panel:
-        chlamydia, gonorrhea, syphilis, trichomoniasis and HIV; for HPV, HSV-2 and hepatitis B
-        nothing changes). Curable infections: ever, before it clears. Lasting ones: in the first year."""
+        chlamydia, gonorrhea, syphilis and HIV, and trichomoniasis for the share of people whose
+        panel includes it; for HPV, HSV-2 and hepatitis B nothing changes). Curable infections:
+        ever, before it clears. Lasting ones: in the first year."""
         st, s2, nw = self.st, self.st.partner[side], self.network
         a2, b2 = st.classes.index(partner_class), st.behaviours[s2].index(partner_behaviour)
         h = self._encounter_hazard(k, side, own)[b2]                              # (J, D)

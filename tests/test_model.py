@@ -222,19 +222,26 @@ def test_other_hpv_types(ds):
 
 
 def test_pathogen_groups_partition_the_infections(ds):
-    """The groups (curable, herpes, HIV, hepatitis B, HPV) cover every pathogen once; P(any) and
-    P(any except HPV) are the groups combined, with infections independent as elsewhere."""
-    from safer import PATHOGEN_GROUPS
-    run = Model(ds, Options(n_draws=500)).run(eras=["2026"], scenarios=[("receptive_anal", "msm")],
-                                              strategies=["none", "ideal_2026_biomedical_realistic"])
+    """The groups (bacterial, trichomoniasis, herpes, HIV, hepatitis B, HPV) cover every pathogen once; P(any) and
+    P(any except HPV) are the groups combined, with infections independent as elsewhere, and the curable
+    infections are the bacterial ones and trichomoniasis together (v0.44: two groups, because doxyPEP acts on one only)."""
+    from safer import BACTERIAL, CURABLE, PATHOGEN_GROUPS, TRICH
+    scenarios = [("receptive_anal", "msm"), ("receptive_vaginal", "msw")]
+    run = Model(ds, Options(n_draws=500)).run(eras=["2026"], scenarios=scenarios, strategies=["none", "ideal_2026_biomedical_realistic"])
     members = [k for g in PATHOGEN_GROUPS.values() for k in g]
     assert sorted(members) == sorted(run.pathogens)
-    for s in ("none", "ideal_2026_biomedical_realistic"):
-        m = run.metrics(Cell("receptive_anal", "msm", "2026", s), 5)
-        escape = {g: 1 - m[g] for g in PATHOGEN_GROUPS}
-        np.testing.assert_allclose(1 - m["p_any"], np.prod([escape[g] for g in PATHOGEN_GROUPS], axis=0))
-        np.testing.assert_allclose(1 - m["p_any_ex_hpv"], np.prod([escape[g] for g in PATHOGEN_GROUPS if g != "p_hpv"], axis=0))
-        np.testing.assert_allclose(m["p_herpes"], m["annual_hsv2"])
+    assert sorted(BACTERIAL + (TRICH,)) == sorted(CURABLE) and PATHOGEN_GROUPS["p_bacterial"] == BACTERIAL
+    for prof, pool in scenarios:
+        for s in ("none", "ideal_2026_biomedical_realistic"):
+            m = run.metrics(Cell(prof, pool, "2026", s), 5)
+            escape = {g: 1 - m[g] for g in PATHOGEN_GROUPS}
+            np.testing.assert_allclose(1 - m["p_any"], np.prod([escape[g] for g in PATHOGEN_GROUPS], axis=0))
+            np.testing.assert_allclose(1 - m["p_any_ex_hpv"], np.prod([escape[g] for g in PATHOGEN_GROUPS if g != "p_hpv"], axis=0))
+            np.testing.assert_allclose(1 - m["p_curable"], escape["p_bacterial"] * escape["p_trich"])
+            np.testing.assert_allclose(m["p_herpes"], m["annual_hsv2"])
+            np.testing.assert_allclose(m["p_trich"], m["annual_trichomoniasis"])
+            assert (m["p_trich"] > 0).all() == (pool == "msw")       # anal and oral sex do not pass it on
+            np.testing.assert_allclose(m["untreated_days"], sum(m[f"untreated_days_{k}"] for k in CURABLE))
 
 
 def test_baseline_includes_known_positive_partners(ds):
@@ -505,7 +512,9 @@ def test_regression_against_pre_refactor_fixture(ds):
     HITCH cohort in place of a guess: per-partner risk of both HPV pathogens falls to 9-17% of its earlier value in all
     40 cells, and nothing else moves), and at v0.40 (HPV transmission per act of anal sex, derived from a cohort of
     young men in place of the vaginal value: per-partner risk of both HPV pathogens moves in all 40 cells, 4.3-6.5 times
-    up for receptive anal sex and to 0.73-0.89 for insertive, and nothing else moves).
+    up for receptive anal sex and to 0.73-0.89 for insertive, and nothing else moves), and at v0.44 (only a share of
+    people's routine tests look for trichomoniasis: its untreated days per infection rise in the 30 cells with routine
+    testing, 1.1-4.2 times, and nothing else moves).
     Regenerate it only for a deliberate model or data change, and say so in the commit."""
     import json, pathlib
     fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.25.json"))
@@ -516,6 +525,44 @@ def test_regression_against_pre_refactor_fixture(ds):
         r = run.results[c]
         np.testing.assert_allclose(r.p_partner, np.array(vals["p_partner"]), rtol=1e-6, atol=1e-12, err_msg=key)
         np.testing.assert_allclose(r.days, np.array(vals["days"]), rtol=1e-6, atol=1e-6, err_msg=key)
+
+
+def test_only_some_routine_tests_look_for_trichomoniasis(ds):
+    """A routine test looks for trichomoniasis only for a share of the people who test (v0.44, `trich_test_share`,
+    a fixed trait of the person): untreated days are that share tested on schedule and the rest never tested for
+    it, unless they ask (`asked`, a strategy's `trich_test_interval_days`). Other infections are untouched."""
+    m, k, site = Model(ds, Options(n_draws=400)), "trichomoniasis", "cervicovaginal"
+    nh = m._natural_history_at(k, "2026", "f", site)
+    quarterly, yearly, never = (expected_untreated_days(*nh, i) for i in (91, 365, None))
+    c = m.test_share(k, "2026", "f")
+    assert ((0 < c) & (c < 1)).all() and np.median(c) > np.median(m.test_share(k, "2026", "m")) > np.median(m.test_share(k, "1996", "m"))
+    np.testing.assert_allclose(m.untreated_days(k, "2026", "f", 91), c * quarterly + (1 - c) * never)
+    np.testing.assert_allclose(m.untreated_days(k, "2026", "f", None), never)
+    np.testing.assert_allclose(m.untreated_days(k, "2026", "f", 91, asked=365), c * quarterly + (1 - c) * yearly)
+    np.testing.assert_allclose(m.untreated_days(k, "2026", "f", 91, asked=91), quarterly)
+    np.testing.assert_allclose(m.untreated_days(k, "2026", "f", None, asked=365), yearly)
+    for share, want in ((1.0, quarterly), (0.0, never)):          # every routine test, and none
+        fixed = Model(ds, Options(n_draws=400, overrides={"trich_test_share": share}))
+        np.testing.assert_allclose(fixed.untreated_days(k, "2026", "f", 91), want)
+    for other in ("chlamydia", "gonorrhea", "syphilis"):
+        assert m.test_share(other, "2026", "f") is None
+        np.testing.assert_allclose(m.untreated_days(other, "2026", "f", 91, asked=365),
+                                   expected_untreated_days(*m._natural_history_at(other, "2026", "f", site), 91))
+    # a strategy that asks for the test once a year: fewer days with untreated trichomoniasis, the same risk of everything
+    bio = "ideal_2026_biomedical_perfect"
+    var = ds.with_strategies({"bio_tv": dict(base=bio, trich_test_interval_days=365)})
+    assert var.validate() == []
+    mv = Model(var, Options(n_draws=400))
+    assert mv.asked_interval("bio_tv") == 365 and mv.asked_interval(bio) is None
+    cells = [Cell("receptive_vaginal", "msw", "2026", s) for s in ("bio_tv", bio)]
+    run = mv.run(cells=cells)
+    asked, base = (run.metrics(cell, 5) for cell in cells)
+    assert np.all(asked["untreated_days_trichomoniasis"] < base["untreated_days_trichomoniasis"])
+    assert np.all(asked["qaly_duration_scaled"] < base["qaly_duration_scaled"])
+    for same in ("p_any", "p_trich", "qaly", "untreated_days_chlamydia"):
+        np.testing.assert_allclose(asked[same], base[same])
+    bad = ds.with_strategies({"bio_tv": dict(base=bio, trich_test_interval_days=-1)})
+    assert any("trich_test_interval_days" in e for e in bad.validate())
 
 
 def test_detection_probability_matches_untreated_days():

@@ -116,8 +116,9 @@ def simulate(eq: Equilibrium, k: str, draw: int, opt: AbmOptions = AbmOptions(),
         sym = rng.random((N, X)) < nat[s]["p_sym"]
         end[s] = np.where(inf[s], rng.exponential(nat[s]["dur"], (N, X)), 0.0)
         screenable[s] = ~sym
-        # sites that only some people's routine tests sample: a fixed trait of the agent, per site
-        cov = np.array([[1.0 if (c := nw.swab_share(eq.system, s, x, eq.era, b)) is None else c[d] for x in eq.comps[k][s]]
+        # sites that only some people's routine tests sample, and trichomoniasis, which only some people's tests
+        # look for: a fixed trait of the agent, per site
+        cov = np.array([[1.0 if (c := nw.test_coverage(k, eq.system, s, x, eq.era, b)) is None else c[d] for x in eq.comps[k][s]]
                         for b in st.behaviours[s]])
         swabbed[s] = rng.random((N, X)) < cov[beh[s]]
     micro = {s: _micro(eq, k, s, d) for s in sides}

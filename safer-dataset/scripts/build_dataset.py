@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.43).
+"""Build the Safer STI risk parameter dataset (v0.44).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -1145,6 +1145,34 @@ P("trich_test_sensitivity", "testing", "trichomoniasis", "2006", "all", "all", "
 P("trich_test_sensitivity", "testing", "trichomoniasis", "2016", "all", "all", "pert", 0.85, 0.95, 0.99, "sensitivity", "B", "flagg2019", "NAAT (Aptima TV) available; whether a routine panel includes it varies.")
 P("trich_test_sensitivity", "testing", "trichomoniasis", "2026", "all", "all", "pert", 0.85, 0.95, 0.99, "sensitivity", "B", "flagg2019", "NAAT.")
 
+# Whether a routine test looks for trichomoniasis at all (v0.44). A chlamydia and gonorrhea panel does not include it unless
+# whoever orders the test adds it, and CDC recommends screening only women with HIV. Which clinician orders the test decides it
+# far more than anything about the patient (Baron 2026: median odds ratio between providers 8.3), so the model treats it as a
+# fixed trait: this share of people who test have trichomoniasis on every routine test, and the rest on none. Care for symptoms
+# is separate and unchanged (p_symptomatic, days_to_treatment_if_symptomatic).
+_TV_CLAIMS = ("US insurance claims, 2023 (MarketScan, commercial and Medicaid; 89,160 people's first chlamydia or gonorrhea test of the year): "
+              "a molecular trichomoniasis test was billed the same day in {pct}% of the tests of {sex} coded as screening (Baron 2026, Figure 3; "
+              "{all}% of all {sex}'s tests, {sym}% of those with symptoms). Range ours, wider than the sampling interval: insured people only, "
+              "wet mounts are not counted, and the reason for a test is inferred from billing codes. The study was paid for by a maker of these tests.")
+_TV_CLINICS = ("15 US STD clinics, 2010-2011: 3,909 of 19,197 women with no sign or symptom of it were screened for trichomoniasis (20.4%; "
+               "1.6% to 84.8% by jurisdiction), nearly all by wet mount (Meites 2013). ")
+for era, f, m, qf, qm, bf, bm, nf, nm in [
+    ("1996", (0.03, 0.20, 0.50), (0.0, 0.02, 0.10), "C", "X", "extrapolated", "assumed",
+     _TV_CLINICS + "Extrapolated back to this era and from STD clinics to all routine testing; no earlier measurement was found.",
+     "Assumed: before nucleic acid tests there was no practical test for men, and testing them 'is not commonly conducted' (Meites 2013). No measurement."),
+    ("2006", (0.03, 0.20, 0.50), (0.0, 0.02, 0.10), "C", "X", "extrapolated", "assumed",
+     _TV_CLINICS + "Extrapolated from STD clinics to all routine testing.",
+     "Assumed: before nucleic acid tests there was no practical test for men, and testing them 'is not commonly conducted' (Meites 2013). No measurement."),
+    ("2016", (0.10, 0.27, 0.45), (0.02, 0.10, 0.25), "X", "X", "extrapolated", "extrapolated",
+     "Extrapolated: between the 20% of women without symptoms screened at STD clinics in 2010-2011 (Meites 2013) and the 34% of women's screening tests in 2023 claims (Baron 2026).",
+     "Extrapolated: between almost none before nucleic acid tests (Meites 2013) and the 22% of men's screening tests in 2023 claims (Baron 2026)."),
+    ("2026", (0.22, 0.34, 0.50), (0.10, 0.22, 0.35), "B", "B", "measured", "measured",
+     _TV_CLAIMS.format(pct=34, sex="women", all="40.7", sym=62), _TV_CLAIMS.format(pct=22, sex="men", all="24.4", sym=29)),
+]:
+    src = "meites2013_tv_clinics" if era in ("1996", "2006") else "meites2013_tv_clinics;baron2026_sti_testing" if era == "2016" else "baron2026_sti_testing"
+    P("trich_test_share", "testing", "trichomoniasis", era, "f", "all", "pert", *f, "share of people who test", qf, src, basis=bf, notes=nf)
+    P("trich_test_share", "testing", "trichomoniasis", era, "m", "all", "pert", *m, "share of people who test", qm, src, basis=bm, notes=nm)
+
 # ---------------------------------------------------------------------------
 # 5. Severity: discounted lifetime QALYs lost per incident infection
 # ---------------------------------------------------------------------------
@@ -2110,6 +2138,8 @@ SOURCES = [
     ("hernandez2021_tv", "Hernandez-Buelvas L, Camargo M, Sanchez R, Patarroyo ME, Patarroyo MA. Trichomonas vaginalis follow-up and persistence in Colombian women. Sci Rep 2021;11:22597.", "https://pmc.ncbi.nlm.nih.gov/articles/PMC8604905"),
     ("krieger1993_tv", "Krieger JN, Verdon M, Siegel N, Holmes KK. Natural history of urogenital trichomoniasis in men. J Urol 1993;149(6):1455-8.", "https://doi.org/10.1016/S0022-5347(17)36414-5"),
     ("vangerwen2024_tv", "Van Gerwen OT, Aaron KJ, Schroeder J, Kissinger PJ, Muzny CA. Spontaneous resolution of Trichomonas vaginalis infection in men. Sex Transm Infect 2024;100(7):450-3.", "https://doi.org/10.1136/sextrans-2024-056160"),
+    ("meites2013_tv_clinics", "Meites E, Llata E, Braxton J, Schwebke JR, Bernstein KT, Pathela P, Asbel LE, Kerani RP, Mettenbrink CJ, Weinstock HS. Trichomonas vaginalis in selected US sexually transmitted disease clinics: testing, screening, and prevalence. Sex Transm Dis 2013;40(11):865-9.", "https://doi.org/10.1097/OLQ.0000000000000038"),
+    ("baron2026_sti_testing", "Baron JM, LaMarche Heaney D. Real world patterns of sexually transmitted infection testing in the US reveal substantial under testing and wide geographic and inter-provider variation. Sex Transm Dis 2026;53(10):746-53.", "https://doi.org/10.1097/OLQ.0000000000002364"),
     ("macaluso2007_semen", "Macaluso M, Blackwell R, Jamieson DJ, Kulczycki A, Chen MP, Akers R, et al. Efficacy of the male latex condom and of the female polyurethane condom as barriers to semen during intercourse: a randomized clinical trial. Am J Epidemiol 2007;166(1):88-96.", ""),
     ("duerr2011_condoms", "Duerr A, Gallo MF, Warner L, Jamieson DJ, Kulczycki A, Macaluso M. Assessing male condom failure and incorrect use. Sex Transm Dis 2011;38(7):580-6.", ""),
     ("rose2009_ychrom", "Rose E, DiClemente RJ, Wingood GM, Sales JM, Latham TP, Crosby RA, et al. The validity of teens' and young adults' self-reported condom use. Arch Pediatr Adolesc Med 2009;163(1):61-4.", ""),

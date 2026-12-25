@@ -63,22 +63,22 @@ Values are medians with 90% intervals over 4,000 draws of the uncertain inputs. 
 
 **Four kinds of infection.** The charts group the nine infections the way people tend to think of them:
 
-- **curable**: chlamydia, gonorrhea, syphilis, trichomoniasis. Found by a test or by symptoms, and treated with antibiotics;
+- **curable**: chlamydia, gonorrhea, syphilis, trichomoniasis. Found by a test or by symptoms, and treated with antibiotics. The charts draw them as two panels, because the strategies treat them differently: **chlamydia, gonorrhea and syphilis** are bacteria, which doxyPEP acts on; **trichomoniasis** is a parasite, which it does not, and which most routine tests do not look for;
 - **herpes** (HSV-2): lifelong, and for most people mild;
 - **HIV and hepatitis B**: serious. HIV is lifelong; most adults clear hepatitis B, and the harm comes from those who do not;
 - **HPV**: usually clears on its own, and cervical screening catches what matters for people with a cervix. It is common enough to swamp everything else, so "any infection except HPV" is the first three kinds together.
 
 The charts show HIV and hepatitis B separately. Hepatitis B is the commoner of the two for heterosexual people and far less harmful per infection, so a combined chance would mostly show hepatitis B. Oral PrEP acts on both: its two drugs, tenofovir and emtricitabine, are also hepatitis B drugs, and people taking them acquire it far less often. The groups say what happens, not how bad it is. Per infection, the dataset puts chlamydia in a woman at about the same lifetime harm as herpes, and syphilis above both (appendix Table A1.3). QALYs lost carry the severity.
 
-## Summary (dataset v0.43, default seed)
+## Summary (dataset v0.44, default seed)
 
 1. **With adherence as it really is, 2026 biomedical does less harm than the 2016 ideal for everyone**: 0.54–0.74 times the QALYs lost, depending on the kind of sex, in every draw (Figure 1.1). The simple calculation agrees on the direction, though it has receptive and versatile MSM nearer to level (Table 1.2).
-2. **With perfect adherence it depends on who you are.** Biomedical is clearly ahead for insertive MSM (0.49) and sex between women (0.55), and probably for versatile MSM (0.82, ahead in 80% of draws). For receptive MSM the two are level (1.04). For heterosexual people the 2016 ideal, with a condom every time, is more likely ahead: 1.25 for men (in 93% of draws) and 1.24 for women (81%) (Table 1.1).
+2. **With perfect adherence it depends on who you are.** Biomedical is clearly ahead for insertive MSM (0.49) and sex between women (0.56), and probably for versatile MSM (0.82, ahead in 80% of draws). For receptive MSM the two are level (1.04). For heterosexual people the 2016 ideal, with a condom every time, is more likely ahead: 1.25 for men (in 93% of draws) and 1.23 for women (80%) (Table 1.1).
 3. **The two calculations now agree on each of those.** For women the answer is the least settled: it turns on how well condoms work per use and on how much good prompt testing does (§1).
-4. **Biomedical trades some infections for others.** It lowers syphilis for MSM, HIV and hepatitis B for heterosexual people, whose 2016 ideal had no PrEP, and chlamydia for everyone but women with male partners, where it is level. At perfect adherence it raises what condoms held back and doxyPEP does not cover: herpes and HPV, trichomoniasis about fourfold for heterosexual people and, for MSM, whose 2016 ideal already had PrEP, HIV (Table 4.1).
+4. **Biomedical trades some infections for others.** Against chlamydia, gonorrhea and syphilis together, doxyPEP with no condoms does about as well as a condom every time for women with male partners (1.10, 0.81–1.51) and for receptive MSM, and better for everyone else (Table 1.1). It lowers HIV and hepatitis B for heterosexual people, whose 2016 ideal had no PrEP. At perfect adherence it raises what condoms held back and doxyPEP does not cover: herpes, HPV, for MSM HIV, and for heterosexual people trichomoniasis, about fourfold (Table 4.1). Most routine tests do not look for trichomoniasis, so it is worth asking for: once a year halves the time a woman carries it untreated (appendix Table A6.3b).
 5. **For receptive and versatile MSM, HIV is most of the harm wherever PrEP is missing or adherence slips** (62–79% of QALYs lost; Table 3.1). Taking PrEP as people did in trials rather than as prescribed multiplies biomedical's QALYs lost two- to threefold for MSM (Table 1.4).
 6. **Adding condoms to biomedical** cuts its QALYs lost by 34–64% at perfect adherence and by 9–15% at realistic adherence (Figure 1.3). For MSM, most of the infections left after that come from oral sex, for which no strategy uses barriers (75–95% of infections other than HPV; Figure 4.2).
-7. **QALYs lost have fallen to 0.18–0.41 of their 1996 level** for someone following each decade's ideal, and less surely for women with male partners (0.79, 0.52–1.23). Lower prevalence among partners did much of it, and for MSM so did better HIV treatment (Figure 7.1).
+7. **QALYs lost have fallen to 0.18–0.41 of their 1996 level** for someone following each decade's ideal, and less surely for women with male partners (0.78, 0.52–1.23). Lower prevalence among partners did much of it, and for MSM so did better HIV treatment (Figure 7.1).
 ''')
 
 SETUP = r'''
@@ -150,6 +150,10 @@ def picks(*pairs, scenarios=None):
             for prof, pool in (scenarios or SCENARIOS) for e, s in pairs]
 
 HEADLINE = picks(("2016", lambda pool: ideal(pool, "2016")), ("2026", BIO))   # what most variant runs compare
+
+def passes_trich(prof, pool):
+    # anal and oral sex do not pass trichomoniasis on in the model, so the MSM scenarios have no value for it
+    return bool(np.any(run.metrics(run.cell(prof, "2026", BIO, pool), PARTNERS)["p_trich"] > 0))
 '''
 code(RUN)
 
@@ -158,28 +162,30 @@ md(r'''
 
 Figure 1.1 shows how many times higher or lower 2026 biomedical's risk is than each pool's 2016 ideal's, each in its own decade: "÷3" means a third of the risk and "×3" three times it. A dot in the orange half means biomedical is lower; in the green half, the 2016 ideal is. Each ratio is taken within one draw of the uncertain inputs, so its line (the 90% interval) shows how settled the answer is: a line that crosses "same" is not. Filled dots are perfect adherence and hollow dots realistic. Every panel has the same scale. Table 1.1 has the numbers, with the share of draws in which biomedical is lower.
 
-**Realistic adherence.** Biomedical loses fewer QALYs in every scenario and every draw (0.54–0.74). Survey condom use leaves most acts unprotected, so dropping condoms costs little, while doxyPEP adds something new: the chance of a curable infection falls to about half the 2016 ideal's for MSM and to 0.82–0.93 of it for everyone else. Herpes hardly changes, and HPV rises by about a sixth.
+**Realistic adherence.** Biomedical loses fewer QALYs in every scenario and every draw (0.54–0.74). Survey condom use leaves most acts unprotected, so dropping condoms costs little, while doxyPEP adds something new: the chance of chlamydia, gonorrhea or syphilis falls to about half the 2016 ideal's for MSM and WSW, to 0.36 of it for men with female partners and to 0.69 for women with male partners. Trichomoniasis, which doxyPEP does not act on, rises by a fifth for heterosexual people. Herpes hardly changes, and HPV rises by about a sixth.
 
 **Perfect adherence.** Here dropping condoms has a price, and the result depends on what they were preventing.
 
 - *MSM.* Biomedical is ahead for insertive partners (0.49), because doxyPEP prevents syphilis, most of the 2016 ideal's harm (§3). It is probably ahead for versatile partners (0.82, in 80% of draws). For receptive ones the two are level (1.04): the 2016 ideal already had PrEP, so without condoms HIV rises nearly fivefold, and HPV more than fourfold, which cancels the gain on syphilis.
-- *Women with male partners.* The 2016 ideal is ahead in 81% of draws (1.24). Chlamydia is most of their harm, and doxyPEP holds it down about as well as condoms do, so the rest decides: without condoms trichomoniasis rises fourfold, herpes 1.8 times and HPV 2.2 times.
-- *Men with female partners.* The 2016 ideal is ahead in 93% of draws (1.25). Chlamydia does men little harm, so herpes and HPV, which biomedical raises, weigh more.
+- *Women with male partners.* The 2016 ideal is ahead in 80% of draws (1.23). Chlamydia is most of their harm, and against chlamydia, gonorrhea and syphilis together doxyPEP does about as well as a condom every time (1.10, 0.81–1.51). So the rest decides: without condoms trichomoniasis rises fourfold, herpes 1.8 times and HPV 2.2 times.
+- *Men with female partners.* The 2016 ideal is ahead in 93% of draws (1.25), although biomedical leaves them 0.59 times the chlamydia, gonorrhea and syphilis (0.44–0.81). Chlamydia does men little harm, so herpes and HPV, which biomedical raises, weigh more; trichomoniasis rises fourfold for them too.
 - *HIV and hepatitis B in heterosexual people.* PrEP leaves less than half the HIV, and about half to three quarters of the hepatitis B. Both are rare enough here to move the harm only a little.
 
-**Sex between women.** Biomedical is ahead in every draw (0.55), mostly through doxyPEP's effect on chlamydia. Every per-act value behind this is an assumption.
+**Sex between women.** Biomedical is ahead in every draw (0.56), mostly through doxyPEP's effect on chlamydia. Every per-act value behind this is an assumption.
 
-**Counting infections instead of harm.** For any infection except HPV, biomedical is lower in most draws at realistic adherence everywhere (0.44–0.93). At perfect adherence it is lower for insertive MSM (0.59) and WSW (0.82), higher in every draw for heterosexual people (1.8, mostly trichomoniasis), and open for receptive and versatile MSM. With HPV counted, the chance of any infection at perfect adherence is between 0.87 and 1.77 times the 2016 ideal's.
+**Counting infections instead of harm.** For any infection except HPV, biomedical is lower in most draws at realistic adherence everywhere (0.44–0.92). At perfect adherence it is lower for insertive MSM (0.59) and WSW (0.82), and open for receptive and versatile MSM. For heterosexual people it is higher in every draw (1.7–1.8), and that is trichomoniasis: the other curable infections together are level for women and lower for men. With HPV counted, the chance of any infection at perfect adherence is between 0.87 and 1.76 times the 2016 ideal's.
 
 **Adherence itself** (Table 1.4, below Figure 1.3). Realistic adherence multiplies the 2016 ideal's QALYs lost by 1.7–2.0 for heterosexual people, 1.8 for insertive MSM and 3.5–4.4 for versatile and receptive MSM. It multiplies biomedical's two- to threefold for MSM, through PrEP, and hardly changes it for heterosexual people, whose HIV risk is very small either way.
 ''')
 
 code(r'''
 BIO_C, BIOC_C, IDEAL_C = (STRATEGY_COLORS[k] for k in ("ideal_2026_biomedical", "ideal_2026_biomedical_condoms", "ideal_2016"))
-# the infection groups (curable; herpes; HIV; hepatitis B; HPV) and harm, as in §2
-FIG_METRICS = [("p_curable", "Curable infection"), ("p_herpes", "Herpes (HSV-2)"), ("p_hiv", "HIV"), ("p_hbv", "Hepatitis B"),
-               ("p_hpv", "HPV"), ("qaly", "QALYs lost")]
+# the infection groups (the curable ones in two panels: bacterial, which doxyPEP acts on, and trichomoniasis; herpes; HIV;
+# hepatitis B; HPV) and harm, as in §2
+FIG_METRICS = [("p_bacterial", "Chlamydia, gonorrhea, syphilis"), ("p_trich", "Trichomoniasis"), ("p_herpes", "Herpes (HSV-2)"), ("p_hiv", "HIV"),
+               ("p_hbv", "Hepatitis B"), ("p_hpv", "HPV"), ("qaly", "QALYs lost")]
 TABLE_METRICS = [("p_any", "any infection"), ("p_any_ex_hpv", "any except HPV"), ("p_curable", "curable infection"),
+                 ("p_bacterial", "chlamydia, gonorrhea, syphilis"), ("p_trich", "trichomoniasis"),
                  ("p_herpes", "herpes (HSV-2)"), ("p_hiv", "HIV"), ("p_hbv", "hepatitis B"), ("p_hpv", "HPV"), ("qaly", "QALYs lost")]
 BIO_VS_2016, CONDOMS_VS_BIO, ADHERENCE = "2026 biomedical ÷ 2016 ideal", "2026 biomedical + condoms ÷ 2026 biomedical", "realistic ÷ perfect adherence"
 
@@ -194,33 +200,40 @@ def pair_cells(comp, prof, pool, adh):
 
 head, head_check = {}, {}   # (profile, comparison, level, metric) -> analysis.paired(new, old); the check has the first comparison only
 for prof, pool in SCENARIOS:
+    measures = [m for m, _ in TABLE_METRICS if m != "p_trich" or passes_trich(prof, pool)]   # no trichomoniasis ratio where there is none
     for comp in (BIO_VS_2016, CONDOMS_VS_BIO):
         for adh in ("perfect", "realistic"):
             if (pc := pair_cells(comp, prof, pool, adh)):
                 (ea, a), (eb, b) = pc
-                for m, _ in TABLE_METRICS:
+                for m in measures:
                     head[(prof, comp, adh, m)] = analysis.paired(run, run.cell(prof, ea, a, pool), run.cell(prof, eb, b, pool), m, PARTNERS)
                     if comp == BIO_VS_2016:
                         head_check[(prof, comp, adh, m)] = analysis.paired(check, check.cell(prof, ea, a, pool), check.cell(prof, eb, b, pool), m, PARTNERS)
     for label, s, e in [("2016 ideal", ideal(pool, "2016", "realistic"), "2016"), ("2026 biomedical", "ideal_2026_biomedical_realistic", "2026")]:
-        for m, _ in TABLE_METRICS:
+        for m in measures:
             head[(prof, ADHERENCE, label, m)] = analysis.paired(run, run.cell(prof, e, s, pool), run.cell(prof, e, s.replace("_realistic", "_perfect"), pool), m, PARTNERS)
 
 def comparison_figure(fig_no, comp, new_label, new_c, old_label, old_c, title):
     # One panel per measure, one row per scenario. Each dot is the new strategy's value divided by the old one's,
     # in the same parameter draw (median and 90% interval of the paired ratios); filled dots perfect adherence,
-    # hollow realistic. The shaded half says which strategy is lower. Every panel has the same scale.
+    # hollow realistic. The shaded half says which strategy is lower. Every panel has the same scale. A scenario
+    # whose acts do not pass an infection on has no ratio for it, and its rows say so.
     scen = [(prof, pool) for prof, pool in SCENARIOS if pair_cells(comp, prof, pool, "perfect")]
-    ratio = lambda prof, adh, m: head[(prof, comp, adh, m)]
-    ends = [ratio(prof, adh, m)[q] for prof, _ in scen for adh in ("perfect", "realistic") for m, _ in FIG_METRICS for q in ("ratio_p05", "ratio_p95")]
+    ratio = lambda prof, adh, m: head.get((prof, comp, adh, m))
+    ends = [r[q] for prof, _ in scen for adh in ("perfect", "realistic") for m, _ in FIG_METRICS if (r := ratio(prof, adh, m))
+            for q in ("ratio_p05", "ratio_p95")]
     lo, hi = min(min(ends), 0.25) / 1.15, max(max(ends), 4.0) * 1.15     # always show some of both sides
-    fig, axes = plt.subplots(1, len(FIG_METRICS), figsize=(19, 1.9 + 0.66 * len(scen)), sharey=True)
+    fig, axes = plt.subplots(1, len(FIG_METRICS), figsize=(21, 1.9 + 0.66 * len(scen)), sharey=True)
     for ax, (m, name) in zip(axes, FIG_METRICS):
         items = [(PROFILE_SHORT[prof], [(Interval(*(ratio(prof, adh, m)[q] for q in ("ratio_p05", "ratio_median", "ratio_p95"))), INK, adh == "realistic")
-                                        for adh in ("realistic", "perfect")])          # perfect drawn above realistic
+                                        for adh in ("realistic", "perfect") if ratio(prof, adh, m)])   # perfect drawn above realistic
                  for prof, _ in scen]
         ci_rows(ax, items, ref=1.0)
         plots.ratio_axis(ax, lo, hi, len(items), new_c, f"{new_label}\nlower", old_c, f"{old_label}\nlower")
+        absent = [i for i, (_, ser) in enumerate(items) if not ser]
+        if absent:
+            ax.text(1.0, len(items) - 1 - np.mean(absent), "not passed on by\nanal or oral sex\n(in the model)", ha="center", va="center",
+                    fontsize=8.5, color=plots.INK_2, linespacing=1.4, bbox=dict(facecolor=SURFACE, edgecolor="none", alpha=0.75, pad=3))
         ax.set_title(name, fontsize=10.5, loc="left")
     dot_legend([("perfect adherence", INK, False), ("realistic adherence", INK, True)],
                fig=fig, ncol=2, loc="lower center", bbox_to_anchor=(0.5, -0.01))
@@ -250,15 +263,15 @@ display(ratio_table(BIO_VS_2016, ("perfect", "realistic"), "adherence", lower="b
 md(r'''
 **The same comparison under two calculations.** The simple calculation uses the same inputs and the same draws. Every partner comes from a pool with survey prevalence, there are about three encounters with each (an assumption, with a shorter tail than the survey's), nobody is seen on the side, and nothing is fitted. Figure 1.2 and Table 1.2 set the two side by side.
 
-*They agree on which strategy is ahead* in every scenario at both adherence levels, or that it is too close to call. For heterosexual people at perfect adherence both have the 2016 ideal ahead (1.24 and 1.39 for women, 1.25 and 1.36 for men).
+*They agree on which strategy is ahead* in every scenario at both adherence levels, or that it is too close to call. For heterosexual people at perfect adherence both have the 2016 ideal ahead (1.23 and 1.39 for women, 1.25 and 1.36 for men).
 
 *They differ in how far.* At realistic adherence the simple calculation has receptive and versatile MSM closer to level (0.94 and 0.88, against 0.68 and 0.65). It also gives receptive MSM far fewer infections under biomedical at perfect adherence (0.59 for any except HPV, against 1.04). Appendix Table A7.1 goes from one calculation to the other a step at a time. The two share their inputs, so agreement says the answer does not hang on the structure. It is not a second source of evidence.
 
 *What could still change the heterosexual result* (appendix Table A6.4):
 
-- **How often people have sex with each new partner** does not reverse it. The more often, the less a condom habit protects over a year, so more sex favours biomedical. But with twice the encounters the survey finds, the 2016 ideal is still more likely ahead (1.11 for women, 1.18 for men), and with half it is further ahead (1.39 and 1.32).
-- **How well condoms work per use** matters more. If they fail in 24% of uses, the top of the measured range, the two are level for women (0.98) and nearly so for men (1.08). Against studies of infection the model's condoms hold up: with nothing fitted, it reproduces nine of the ten sound enough to count (appendix Table A7.3).
-- **What prompt testing is worth.** Biomedical tests every three months and the heterosexual 2016 ideal once a year, and this notebook gives testing no credit in QALYs. If harm shrinks in proportion to time untreated, an upper bound, biomedical is ahead for women (0.68), though not for men (1.22).
+- **How often people have sex with each new partner** does not reverse it. The more often, the less a condom habit protects over a year, so more sex favours biomedical. But with twice the encounters the survey finds, the 2016 ideal is still more likely ahead (1.10 for women, 1.18 for men), and with half it is further ahead (1.38 and 1.32).
+- **How well condoms work per use** matters more. If they fail in 24% of uses, the top of the measured range, the two are level for women (0.97) and nearly so for men (1.08). Against studies of infection the model's condoms hold up: with nothing fitted, it reproduces nine of the ten sound enough to count (appendix Table A7.3).
+- **What prompt testing is worth.** Biomedical tests every three months and the heterosexual 2016 ideal once a year, and this notebook gives testing no credit in QALYs. If harm shrinks in proportion to time untreated, an upper bound, biomedical is probably ahead for women (0.77, in 87% of draws), though not for men (1.25). More tests help less than their number suggests, because most of them do not look for trichomoniasis (§2).
 ''')
 
 code(r'''
@@ -292,7 +305,7 @@ display(t[["QALYs lost", "any except HPV"]].style.set_caption(
 ''')
 
 md(r'''
-**What condoms add to biomedical** (Figure 1.3, Table 1.3: the same layout as Figure 1.1, with condoms against without). They lower QALYs lost in every draw: by 34–64% at perfect adherence and 9–15% at realistic adherence. At perfect adherence they cut HIV and hepatitis B to 0.15–0.32 times biomedical's and herpes to 0.44–0.58. HPV falls to 0.19–0.27 for MSM and 0.44–0.47 for heterosexual people, who in the model catch some of it through oral sex. Curable infections fall most for heterosexual people (to 0.34–0.38) and least for insertive MSM (0.79), who catch most of theirs through oral sex. The WSW scenario has no condom strategy.
+**What condoms add to biomedical** (Figure 1.3, Table 1.3: the same layout as Figure 1.1, with condoms against without). They lower QALYs lost in every draw: by 34–64% at perfect adherence and 9–14% at realistic adherence. At perfect adherence they cut HIV and hepatitis B to 0.15–0.32 times biomedical's and herpes to 0.44–0.58. HPV falls to 0.19–0.27 for MSM and 0.44–0.47 for heterosexual people, who in the model catch some of it through oral sex. Trichomoniasis, against which condoms are the only protection here, falls to a quarter. Chlamydia, gonorrhea and syphilis together fall to 0.43–0.58, and least for insertive MSM (0.79), who catch most of theirs through oral sex. The WSW scenario has no condom strategy.
 ''')
 
 code(r'''
@@ -335,19 +348,23 @@ Condoms cover vaginal and anal acts, never oral. The WSW ideals use no barriers,
 
 **Figures 2.1–2.6** show each ideal against its own decade's partner pool, next to that decade's baseline. Filled dots are perfect adherence and hollow dots realistic. Every axis is a log scale.
 
-- **Top row**: the chance in a year of a curable infection, of herpes, of HIV and of hepatitis B.
-- **Bottom row**: the chance of any of those four ("any infection except HPV"); the chance of HPV; QALYs lost, which weight every infection by its lifetime harm; and untreated days, which is where testing shows up: expected days a year carrying an untreated curable infection. Testing does not change the chance of acquiring anything.
+- **Top row**: the chance in a year of chlamydia, gonorrhea or syphilis, of trichomoniasis (where the scenario's acts pass it on), of herpes, of HIV and of hepatitis B.
+- **Bottom row**: the chance of any of those ("any infection except HPV"); the chance of HPV, and of any infection at all where there is room for it; QALYs lost, which weight every infection by its lifetime harm; and untreated days, which is where testing shows up: expected days a year carrying an untreated curable infection. Testing does not change the chance of acquiring anything.
 
 Table 2.1 has the medians, including the chance of any infection at all.
+
+**Untreated days and trichomoniasis.** A routine test looks for trichomoniasis for only some of the people who test: about a third of women and a fifth of men in 2026, from US insurance claims, and fewer in earlier decades. The model treats that as fixed for a person, because it is the clinician who decides: someone whose panel leaves it out finds a trichomoniasis infection only through symptoms. So for heterosexual people more testing buys fewer untreated days than it otherwise would. For women with male partners 2026 biomedical, with four tests a year and no condoms, has 1.8 times the untreated days of the 2016 ideal (1.3–2.7; appendix Table A3.1), and for men the two are level (0.97). Most of those days are trichomoniasis, and asking for that test changes them (appendix Table A6.3b).
 ''')
 
 code(r'''
-# top row: the infections that make up "any infection except HPV"; bottom row: that combination, HPV and the two outcome measures
-specs = [[("p_curable", True), ("p_herpes", True), ("p_hiv", True), ("p_hbv", True)],
-         [("p_any_ex_hpv", True), ("p_hpv", True), ("qaly", False), ("untreated_days", False)]]
+# top row: the infections that make up "any infection except HPV"; bottom row: that combination, HPV and the two outcome measures.
+# Where the scenario's acts pass trichomoniasis on it has its own panel, and any infection at all fills the bottom row.
 for i, (prof, pool) in enumerate(SCENARIOS, 1):
+    trich = int(passes_trich(prof, pool))
+    specs = [[("p_bacterial", True)] + [("p_trich", True)] * trich + [("p_herpes", True), ("p_hiv", True), ("p_hbv", True)],
+             [("p_any_ex_hpv", True), ("p_hpv", True)] + [("p_any", True)] * trich + [("qaly", False), ("untreated_days", False)]]
     d = native_order(native[(native.profile == prof) & (native.partners == PARTNERS)])
-    fig, axes = plt.subplots(2, 4, figsize=(19, 2.4 + 0.62 * len(d)), sharey=True)
+    fig, axes = plt.subplots(2, len(specs[0]), figsize=(19 + 2 * trich, 2.4 + 0.62 * len(d)), sharey=True)
     for row_axes, row_specs in zip(axes, specs):
         for ax, (m, pct) in zip(row_axes, row_specs):
             plots.forest(ax, d, m, log=True, percent=pct, title=SHORT_LABELS[m])
@@ -358,9 +375,11 @@ for i, (prof, pool) in enumerate(SCENARIOS, 1):
 ''')
 
 code(r'''
-cols = ["profile", "era", "strategy", "p_any_median", "p_any_ex_hpv_median", "p_curable_median", "p_herpes_median", "p_hiv_median", "p_hbv_median",
+cols = ["profile", "era", "strategy", "p_any_median", "p_any_ex_hpv_median", "p_curable_median", "p_bacterial_median", "p_trich_median",
+        "p_herpes_median", "p_hiv_median", "p_hbv_median",
         "p_hpv_median", "qaly_median", "qaly_p05", "qaly_p95", "untreated_days_median"]
-display(native[native.partners == PARTNERS][cols].set_index(["profile", "era", "strategy"]).style.format("{:.4g}").set_caption(
+# + 0.0: an infection the acts cannot pass on comes out as -0.0, which would print as "-0"
+display(native[native.partners == PARTNERS][cols].set_index(["profile", "era", "strategy"]).style.format(lambda v: f"{v + 0.0:.4g}").set_caption(
     f"Table 2.1. Each decade's ideal in its own decade, {PARTNERS} new partners a year: medians, with the 90% interval for QALYs lost. "
     "Probabilities are per year; untreated days are expected days a year with an untreated curable infection."))
 ''')
@@ -374,10 +393,10 @@ Table 3.1 gives the left-hand panels as numbers for the strategies discussed her
 
 - **MSM, receptive and versatile.** HIV is 62–67% of QALYs lost with no prevention. Under the 2016 ideal at perfect adherence, with condoms and PrEP both, syphilis is 73–78%. Under biomedical at perfect adherence the harm is mostly HIV (34–41%) and syphilis (28–38%), with vaccine-type HPV 8–10%. At realistic adherence HIV is again most of it (64–71% under the 2016 ideal, 76–79% under biomedical).
 - **MSM, insertive.** With no prevention syphilis is half and HIV two fifths. Syphilis is 86% of the 2016 ideal's harm at perfect adherence and 67% of biomedical's; at realistic adherence HIV is 56% of biomedical's.
-- **Women with male partners.** Chlamydia is 53–69% of the harm, through pelvic inflammatory disease, and gonorrhea 14–23%. Trichomoniasis is 10% under biomedical.
+- **Women with male partners.** Chlamydia is 54–70% of the harm, through pelvic inflammatory disease, and gonorrhea 15–23%. Trichomoniasis is 9% under biomedical.
 - **Men with female partners.** No single infection dominates. HSV-2 is 16–34%, HPV 16–35% (both kinds together), and gonorrhea and syphilis 10–20% each; chlamydia matters less, because its serious consequences are in women.
-- **Sex between women.** Chlamydia (41–64%) and HSV-2 (14–23%).
-- **Non-vaccine HPV** is the commonest infection under biomedical for WSW, for receptive and versatile MSM and, level with trichomoniasis, for heterosexual people (Table 4.1), but a small share of the harm: at most 11%, and at most 2% for MSM.
+- **Sex between women.** Chlamydia (41–64%) and HSV-2 (14–24%).
+- **Non-vaccine HPV** is the commonest infection under biomedical for WSW, for receptive and versatile MSM and, a little ahead of trichomoniasis, for heterosexual people (Table 4.1), but a small share of the harm: at most 11%, and at most 2% for MSM.
 ''')
 
 code(r'''
@@ -427,13 +446,13 @@ Figure 4.1 gives the median chance of acquiring each infection in a year, across
 
 **What biomedical trades** (Table 4.1). Against the 2016 ideal it lowers syphilis for MSM (3.0% a year down to about 1.1%), and HIV and hepatitis B for heterosexual people and WSW, whose 2016 ideals had no PrEP. It lowers chlamydia in most draws for everyone but women with male partners, where doxyPEP and condoms come out level (7.7% each). Gonorrhea, against which doxyPEP works least well, falls for insertive MSM, probably falls for men with female partners, and is probably higher for receptive MSM (15% to 19%) and for women with male partners (8.5% to 10%). Without condoms, biomedical raises what doxyPEP does not cover:
 
-- for heterosexual people trichomoniasis (about 6% to 25–26%, the largest trade in the table);
+- for heterosexual people trichomoniasis (about 6% to 23–25%, the largest trade in the table);
 - HSV-2, most for receptive vaginal sex (0.8% to 1.4% a year), and HPV of both groups;
 - HIV and hepatitis B for anal sex, since the 2016 MSM ideal already had PrEP: for receptive partners HIV rises about fivefold (0.006% to 0.032% a year).
 
 Syphilis in women rises from a very low level (0.10% to 0.21%), mainly because it has become commoner among their partners.
 
-**The largest risks left under biomedical** are non-vaccine HPV (6–28% a year), trichomoniasis for heterosexual people (25–26%) and gonorrhea for MSM (8–19%).
+**The largest risks left under biomedical** are non-vaccine HPV (6–28% a year), trichomoniasis for heterosexual people (23–25%) and gonorrhea for MSM (8–19%).
 
 The appendix (§A2) has each infection's risk with intervals for every decade's ideal, and each strategy's risk as a share of no prevention in the same era.
 ''')
@@ -659,7 +678,7 @@ md(r'''
 
 Between 1996 and 2026 three things changed: the strategy, how common each infection is among partners, and how much harm an infection does (HIV above all, as treatment improved). Figure 7.1 separates them for the move from an earlier ideal in its own decade to biomedical in 2026. Each factor's effect is averaged over every order in which the factors could be switched; the three multiply to the total (Table 7.1).
 
-- **Heterosexual pools.** From the 1996 ideal to biomedical in 2026, QALYs lost fall to 0.41 of their 1996 value for men, and to 0.79 for women, with an interval that includes no change. The partner pool accounts for it (×0.46 and ×0.66). Swapping condoms for biomedical adds a little for men (×0.90) and probably costs women something (×1.24), both with intervals that include no change. The pool effect includes other people's uptake of condoms, vaccines and treatment.
+- **Heterosexual pools.** From the 1996 ideal to biomedical in 2026, QALYs lost fall to 0.41 of their 1996 value for men, and to 0.78 for women, with an interval that includes no change. The partner pool accounts for it (×0.46 and ×0.66). Swapping condoms for biomedical adds a little for men (×0.91) and probably costs women something (×1.23), both with intervals that include no change. The pool effect includes other people's uptake of condoms, vaccines and treatment.
 - **MSM pool.** QALYs lost fall to 0.18–0.31. For receptive anal sex the pool (×0.50), the assumed fall in QALYs lost per HIV infection from 13 to 5 (×0.54) and the strategy (×0.68, with an interval that includes no change) do about equal parts. For insertive anal sex the strategy is the largest part (×0.42). Curable infections among MSM became *commoner* between 1996 and 2026, so the pool factor for infections other than HPV is above 1 (1.5–1.8).
 - **Since 2016** the pool has changed little for heterosexual people, so the difference is the strategy. For receptive and versatile MSM the pool has improved (×0.87 and ×0.89), which helps biomedical: in the same decade the strategies compare at ×1.24 and ×0.94, with wide intervals.
 
@@ -708,7 +727,7 @@ display(decomp.pivot_table(index=["profile", "from", "metric"], columns="factor"
 md(r'''
 ## 8. How far to trust the levels
 
-Table 8.1 gives the chance of infection under the two calculations. They use the same inputs and differ several-fold in level: for heterosexual people about 17–48% a year against 2–8% for any infection except HPV, and for MSM 11–50% against 7–20%.
+Table 8.1 gives the chance of infection under the two calculations. They use the same inputs and differ several-fold in level: for heterosexual people about 17–46% a year against 2–8% for any infection except HPV, and for MSM 11–50% against 7–20%.
 
 **The network calculation's levels.** It is fitted to how common each infection is in surveys, so its levels are right on average by construction. Its checks are cohorts and surveys that were not fitted: it comes within a factor of two on 52 of 58 (network notebook Table 5.1), after its inputs were corrected in the light of earlier misses. What that does not cover:
 
@@ -744,7 +763,7 @@ The full list is in [docs/strategy_model.md](docs/strategy_model.md), with the o
 - **What "a new partner" comes with matters for MSM.** About half of an MSM person's risk here comes from casual partners seen more than once (network notebook Table 1.1), and how many there are comes from one study. With one-time partners only, biomedical looks better; with a main partner who also has others, worse (appendix Table A6.4).
 - **HSV-2 and HPV are poorly known.** HSV-2 transmission per act has two measurements thirty-fold apart, and condoms' effect on it ranges from 30% to 90% per act. HPV transmission per act comes from one cohort of young couples for vaginal sex and from one cohort of teenage men for anal sex, whose estimates rest on a prevalence among partners borrowed from another study; the value for oral sex is assumed. HSV-2 and HPV weigh most for men with female partners.
 - **DoxyPEP at the cervix and vagina is extrapolated** from trials in men and transgender women, and how biomedical compares for women with male partners depends on it (appendix Figure A5.1).
-- **Testing changes only untreated days**, not harm. QALYs also leave out the burdens of the strategies themselves: side effects, antimicrobial resistance, cost and hassle.
+- **Testing changes only untreated days**, not harm. How often a routine test looks for trichomoniasis is measured for 2023 only, in insurance claims, and that it is all or nothing for a person is an assumption. QALYs also leave out the burdens of the strategies themselves: side effects, antimicrobial resistance, cost and hassle.
 - **The population is fixed.** Partner count does not change with strategy, and one person's choices do not affect anyone else.
 ''')
 

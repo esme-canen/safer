@@ -2,6 +2,51 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.44
+
+Only a share of routine tests look for trichomoniasis, and the strategy notebook draws the curable infections as two panels. Both came from one question of the project owner's: why perfect condom use seemed to beat doxyPEP so clearly against curable infections. The answer was trichomoniasis, which doxyPEP does not act on. The owner decided to split the panel and asked for the testing gap to be modelled (25 December 2026); the values and how the gap is modelled are Claude's work and the owner has not reviewed them.
+
+**Data.**
+
+- **New parameter `trich_test_share`** (8 rows: women and men in each decade): the share of people who test whose routine tests include trichomoniasis.
+  - *2026:* women PERT 0.22 / 0.34 / 0.50, men 0.10 / 0.22 / 0.35 (grade B, measured). US commercial insurance claims, 2023: among chlamydia and gonorrhea tests ordered for screening, 34% of women's and 22% of men's also tested for trichomoniasis (`baron2026_sti_testing`, Figure 3). Over all chlamydia and gonorrhea tests it was 40.7% and 24.4%, and for tests ordered for symptoms 62% and 29%. The ranges are Claude's: the claims cover privately insured people only, and the study was paid for by a maker of the tests.
+  - *1996 and 2006:* women 0.03 / 0.20 / 0.50 (grade C, extrapolated), men 0 / 0.02 / 0.10 (grade X, assumed). In 15 STD clinics in 2010–11, 3,909 of 19,197 women without symptoms were screened (20.4%; 1.6–84.8% by city, 52.5% leaving New York out), nearly all by wet mount, and the paper says men were not commonly tested (`meites2013_tv_clinics`). Carried from STD clinics to all testing, and back in time.
+  - *2016:* women 0.10 / 0.27 / 0.45, men 0.02 / 0.10 / 0.25 (grade X, extrapolated): between the two.
+- Two sources added, both read in full from copies the owner supplied. 481 rows, 245 sources, 163 targets (473, 243 and 163 in v0.43).
+- **One reference set aside** (`EXCLUDED_REFERENCES.md`, section 5): Stanford 2023, one hospital's test counts with no split by sex or symptoms. It agrees with the claims study. The CDC guideline's recommendation is logged there too: it says who should be screened, not who is.
+- Before reading the two papers the plan had 20% for women and 5% for men, the same in every decade. The claims study put the 2026 values higher.
+
+**Model.**
+
+- **A fixed trait, not a chance per test.** A share of people have trichomoniasis on every routine test; the rest are never screened for it and find an infection only through symptoms. The claims study finds that the clinician decides whether the test is ordered (median odds ratio 8.3 between providers), which is why it is not modelled as each test including it with some probability: that would have nearly everyone tested within a year or two.
+- **The person** (`Model._untreated_days_at`): expected untreated days are the mix of the two kinds of person. Every strategy with routine testing gets the population's share, the 2026 ones included.
+- **A new optional strategy key, `trich_test_interval_days`**: how often the person asks for the test where their panel leaves it out. No decade ideal sets it. Two what-if variants in the strategy appendix do (§A6b): asked for once a year, and at every routine test.
+- **The population** (`Network.test_coverage`, `behaviour_parts`): each type that tests is two parts for trichomoniasis, as the MSM types already were for rectal and throat swabs. A partner's negative test and the test on joining a closed group count for trichomoniasis by the share (`Network.test_sensitivity`). Cohort protocols are untouched. The agent-based check gives each agent the trait.
+- **`reference_model.py`** draws the trait once per draw.
+- **Infection groups** (`model.PATHOGEN_GROUPS`): `p_curable` is split into `p_bacterial` (chlamydia, gonorrhea, syphilis) and `p_trich`; `p_curable` stays as a combined measure. `outcomes` also returns untreated days for each curable infection.
+
+**Notebooks.**
+
+- Strategy notebook: Figures 1.1 and 1.3 have seven panels, with "Chlamydia, gonorrhea, syphilis" and "Trichomoniasis" in place of "Curable infection" (for MSM the trichomoniasis panel says anal and oral sex do not pass it on in the model). Tables 1.1 and 1.3 have both rows and keep the combined one. Figures 2.1–2.6 have the same split, and "any infection" joins the bottom row where trichomoniasis is passed on. Table 2.1 has both columns.
+- Strategy appendix: Table A6.3 gains the two asking variants, and Table A6.3b gives the days behind them.
+
+**What moved** (4,000 draws; all four notebooks re-executed, one at a time: run together they exhausted this machine's memory once).
+
+- **Nothing for MSM, and no fitted infection but trichomoniasis.** Compared output by output with v0.43: every MSM table is identical, and so are chlamydia, gonorrhea, syphilis, HSV-2 and HPV in the heterosexual system. The fair test's tables (network appendix A8.1–A8.3) are identical.
+- **Trichomoniasis multipliers fall**, because people who are never screened carry it longer, so less transmission reproduces the survey: heterosexual 9.8 → 8.8 in 2026 (women 15.9 → 13.6, men 6.1 → 5.8), WSW 5.6 → 4.7 (network appendix Tables A3.1, A3.2). The imported infections take the mean of their system's fitted multipliers and move with it: heterosexual HIV and hepatitis B 4.6 → 4.5, WSW's five imported infections 3.5 → 3.35.
+- **Risk of trichomoniasis falls a little for the same reason** (network notebook Table 1.2, five new partners a year, no routine testing): women 21.7% → 19.4%, WSW 11.0% → 9.7%, men unchanged at 21%. Any infection except HPV: women 42% → 41%, men 36%, WSW 18% → 16%. Twenty partners against two: women 2.3 → 2.4, men 2.4 → 2.5, WSW 2.1 → 2.2 (Table 1.1).
+- **A partner's recent negative test is worth much less to heterosexual people and WSW** (network notebook Table 2.1; expected infections except HPV ÷ the usual mix). Tested a week ago: women's partners 0.20 → 0.47, men's 0.12 → 0.44, WSW's 0.11 → 0.51; MSM unchanged at 0.25. Ninety days ago: 0.51–0.81 → 0.69–0.81 over the four populations. The test on joining a closed group (Table 3.1): a woman's risk from a male member 0.6% → 1.2%, a man's from a female member 1.2% → 5.3%, WSW 0.3% → 2.0%.
+- **Standing tests: 52 of 58 within a factor of two, 55 of 58 intervals overlapping, as in v0.43.** The trichomoniasis ratio between partner bands (NHANES 2013–2016) 1.00 → 1.06. CDC's trichomoniasis estimates (a consistency check): women 1.06 → 0.90, men 1.56 → 1.53.
+- **Strategy headline, hardly moved** (strategy notebook Table 1.1; QALYs, 2026 biomedical ÷ the 2016 ideal, perfect adherence): women 1.24 → 1.23 (the 2016 ideal ahead in 81% → 80% of draws), men 1.25, WSW 0.55 → 0.56, MSM unchanged. Realistic adherence 0.54–0.74 as before.
+- **The split** (Table 1.1, perfect adherence). Chlamydia, gonorrhea and syphilis together, biomedical ÷ 2016 ideal: women 1.10 (0.81–1.51), men 0.59 (0.44–0.81), WSW 0.47, receptive MSM 1.03, versatile 0.87, insertive 0.58. Trichomoniasis: 4.1 for women, 4.0 for men. The combined "curable infection" row is 1.76 and 1.75 (1.80 and 1.74 in v0.43).
+- **Untreated days turn round for women** (strategy appendix Table A3.1; biomedical ÷ 2016 ideal, perfect adherence): 0.80 → 1.82 (1.33–2.65); men 0.71 → 0.97 (0.67–1.47). Medians (strategy notebook Table 2.1): women under biomedical 18 → 48 days a year, under the 2016 ideal 22 → 26.
+- **Crediting testing in QALYs helps biomedical less** (strategy appendix Table A6.4, an upper bound on what testing is worth): women 0.68 (biomedical ahead in 96% of draws) → 0.77 (87%); men 1.22 → 1.25; WSW 0.47 → 0.52.
+- **Asking for the test** (strategy appendix Tables A6.3, A6.3b; 2026 biomedical, perfect adherence). A woman with male partners: 41 days a year with untreated trichomoniasis (27–66) on the routine panel alone, 21 if she asks once a year (0.52 times, 0.40–0.65), 10 if at every test (0.24). Days untreated per infection: 158, 82, 38. Men: 10, 9.4 and 6.9 days (0.91 and 0.67). WSW: 16, 8.3, 3.8. With testing credited in QALYs, asking once a year gives a woman 0.92 times the QALYs lost (0.83–0.99).
+
+**Tests.** The risk fixture (`tests/fixtures/risk_regression_v0.25.json`) was regenerated: per-partner risk is unchanged in every cell, and the only change is trichomoniasis untreated days in the 30 of 40 cells with routine testing (1.1 to 4.2 times). `reference_output.csv` was regenerated from the changed reference model. New tests: the mixture, the asked interval and the strategy key (`test_only_some_routine_tests_look_for_trichomoniasis`), the two-part population (`test_trichomoniasis_test_coverage`), and the split groups in `test_pathogen_groups_partition_the_infections`.
+
+**Not done, and why.** The population keeps its survey prevalence whatever is assumed about testing, so the model cannot say what would happen to trichomoniasis if everyone were tested for it: a multiplier absorbs the change. The two asking variants change one person only.
+
 ## v0.43
 
 The heterosexual exposure elasticity refitted with a third survey, after the fair test. The project owner asked whether to update the model on the held-out studies or keep them as tests; Claude recommended changing one thing only, and the owner agreed ("yes, do it"). The rules for the refit, how the row is built from the fit and the leave-one-out check are Claude's work and the owner has not reviewed them.
