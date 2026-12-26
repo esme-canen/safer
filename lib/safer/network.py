@@ -1020,8 +1020,8 @@ class Equilibrium:
         mean_rel = (pos * rel[None]).sum((0, 1)) / np.maximum(pos.sum((0, 1)), 1e-300)
         ub = np.clip(u * rel / mean_rel, 0, 1)                                             # (B, D)
         per_aware = aware / np.maximum(1 - u, 1e-12)                                       # weight of one diagnosed person
-        self.undx_years[(k, side)] = (ub * g("prevalent_years_per_infection", k, self.era))[None, :, None, :] \
-            if not nw.imported(k, self.system) else (rel * u / mean_rel)[None, :, None, :]
+        # years an infection stays undiagnosed, by behaviour: the undiagnosed share of the years it is counted in prevalence
+        self.undx_years[(k, side)] = (ub * g("prevalent_years_per_infection", k, self.era))[None, :, None, :]
         return ub[None, :, None, :], ((1 - ub) * per_aware)[None, :, None, :]
 
     def _survey_weight(self, k, side) -> np.ndarray:
@@ -1451,7 +1451,7 @@ class Equilibrium:
         src = self._partner_state(k, side)[a2, b2]
         hs = np.maximum(h, 1e-12)
         during = 1 + np.expm1(-hs) / hs                                           # mean of 1 - exp(-h (1 - s)) over the year
-        new = lam2 * (1 - self.immune[k][s2]) * (1 - prev2)
+        new = lam2 * np.maximum((1 - self.immune[k][s2]) - prev2, 0.0)          # prevalence is a share of the whole type
         return 1 - np.prod(1 - src * -np.expm1(-h), axis=0) * np.exp(-(new * during).sum(0))
 
     def closed_group_member(self, k, side, own, partner_class, partner_behaviour, tested=True) -> np.ndarray:

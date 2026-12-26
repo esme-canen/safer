@@ -159,6 +159,18 @@ def test_lasting_infections(nw):
     assert (msm.per_partner("hiv", "men", "unscreened", own_class="p5_9", days_since_test=30) < usual).all()
     assert np.allclose(msm.per_partner("hsv2", "men", "unscreened", own_class="p5_9", days_since_test=30),
                        msm.per_partner("hsv2", "men", "unscreened", own_class="p5_9"))
+    # the time an infection stays undiagnosed is in years, also where HIV is imported, so a partner's negative test
+    # today leaves only what the window period hides
+    for eq in (msm, het, nw.solve("wsw", "2026")):
+        for s in eq.st.sides:
+            years = eq.undx_years[("hiv", s)]
+            assert np.allclose(years, eq.w["hiv"][s][0] * g("prevalent_years_per_infection", "hiv", "2026"))
+            b = eq.st.behaviours[s].index("unscreened")
+            assert np.median(years[0, b, 0]) > 1
+            asked_of = eq.st.partner[s]                                      # the side whose partners are on side `s`
+            usual_state = eq._partner_state("hiv", asked_of)[:, b]
+            tested = eq._partner_state("hiv", asked_of, days_since_test=0)[:, b]
+            assert np.median(tested[usual_state > 0] / usual_state[usual_state > 0]) < 0.05
     # a person's own PrEP and vaccines count
     none = msm.annual_risk("men", 5, "none")
     bio = msm.annual_risk("men", 5, "ideal_2026_biomedical_perfect")
@@ -437,6 +449,13 @@ def test_ongoing_and_closed_group(nw):
         a, b = eq.st.classes.index("p10_19"), eq.st.behaviours["men"].index("unscreened")
         infected = 1 - np.prod(1 - eq.prev[k]["men"][a, b], axis=0)
         assert (open_ <= infected + 1e-12).all()
+        if k not in CURABLE:
+            # during the year the partner can acquire it only if neither protected by vaccination nor already infected
+            h = np.maximum(eq._encounter_hazard(k, "men", "quarterly")[b], 1e-12)
+            able = np.maximum(1 - eq.immune[k]["men"] - eq.prev[k]["men"][a, b], 0)
+            carried = np.prod(1 - eq._partner_state(k, "men")[a, b] * -np.expm1(-h), axis=0)
+            acquired = (eq.lam[k]["men"][a, b] * able * (1 + np.expm1(-h) / h)).sum(0)
+            assert np.allclose(ongoing, 1 - carried * np.exp(-acquired))
 
 
 def test_risk_is_counted_per_person_not_per_site(nw):

@@ -27,6 +27,13 @@ The main count of infections in all four notebooks is now "any infection except 
 
 **Tests.** New assertions that the new measure combines exactly the infections it should, in the strategy model, the person-level calculation and the network model.
 
+**Two fixes to the network model's person-level calculation, after this version (26 December 2026; no data change).** Both were found while reading the code for the scenario model.
+
+- **A partner's negative HIV test, outside MSM.** How long an HIV infection stays undiagnosed was stored in years for MSM and as a share for heterosexual people and WSW, where HIV is imported, and then used as years (`Equilibrium._weights`, `_partner_state`). A heterosexual or WSW partner who tested negative today was left with about 30% of the usual undiagnosed HIV; with the unit put right it is about 1%, as for MSM. Network notebook Table 2.1 moves only in its QALY column, for the rows with a recent negative test (a week ago, QALYs lost ÷ the usual mix: women's partners 0.261 → 0.256, men's 0.625 → 0.616, WSW 0.383 unchanged), because HIV among heterosexual people is rare; the counts of infections are the same to three figures.
+- **What an ongoing partner may acquire during the year** (`Equilibrium.ongoing_partner`, lasting infections). The share of the partner's type still able to acquire the infection was taken as (1 − protected) × (1 − prevalence); prevalence is already a share of the whole type, so it is 1 − protected − prevalence, as elsewhere in the model. It matters where many people are vaccinated and many infected, which is HPV: in network notebook Table 3.1 the chance of HPV from one ongoing partner falls by one or two points (MSM, partner with 5–9 partners and no testing, 47.5% → 46.5%; women 34.9% → 34.4%). Hepatitis B moves in the fourth figure.
+
+All four notebooks were re-executed, one at a time. Outside those two tables and their figures (network notebook Figures 2.1 and 3.1) every output is identical, the validation and fair-test tables included. Two new assertions in `tests/test_network.py` pin both.
+
 ## v0.45
 
 The two 2026 ideals ask for a trichomoniasis test at every routine test. The project owner's decision (25 December 2026): someone who cares about trichomoniasis will get tested for it. At v0.44 the 2026 ideals' quarterly tests looked for it only for the population's share (34% of women, 22% of men), like everyone's.
