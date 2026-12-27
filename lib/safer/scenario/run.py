@@ -21,7 +21,9 @@ own outside partners (a flow), by site, and `engine` says how much of it reaches
 
     curable infections    the reach reading (the headline): flow x reach, and for someone all of whose partnerships
                           are new the stock, read as "ever". For one established partner of a population type it is
-                          `Equilibrium.ongoing_partner`, for a new closed one `closed_group_member`. Beside it the
+                          `Equilibrium.ongoing_partner`, for a new closed one `closed_group_member`. Where some
+                          partnerships are new and some are not, what the established part of the group holds on
+                          the day is counted by the reach the new partnerships open (flow x carry). Beside it the
                           joint chain of the whole group: first passage, infections per year, days infected.
     lasting infections    the group's history is replayed (`lasting="history"`): your risk this year given that you
                           have not been reached so far, with HPV cleared and HIV diagnosed along the way
@@ -34,13 +36,30 @@ own outside partners (a flow), by site, and `engine` says how much of it reaches
                           protected, in both readings, as with no named group: HPV clears, so "not reached so far"
                           is not "uninfected today", and nobody knows it of themselves.
 
-So far the named people other than you are population types (an activity class and a behaviour, `Person.cls`),
-each partnered with you alone, and a named group has the network calculation only.
+A named person is described by what they do (outside partners a year, a routine, an act profile) or as a
+population type (an activity class and a behaviour, `Person.cls`). A described person's rate from outside is
+`outside`'s, with the encounters of someone in a group, and their infections last as their own routine has them.
+What they carry is the population's figure for people like them: the behaviour nearest their routine
+(`_nearest`), between the activity classes that bracket their partner count, until they joined
+(`Person.partners_before`) for what they brought and now for what they still catch. A type is read from the
+solved arrays as they stand.
+
+The named people may be partnered with each other as well as with you: a group is any connected set of up to six
+people. An infection that enters at a named person's site keeps that site until it ends; whoever it infects on
+the way to you is one state per person. With `Scenario.tell` a diagnosis of anyone clears everyone, which in a
+group of three or more also lowers the reach: a relay is cleared before passing the infection on.
 
 Two calculations, as in the strategy notebook. The network calculation takes what comes from outside partners from
 the solved population (`outside`), with its multipliers kappa and its exposure elasticity gamma. The simple
 calculation (`simple()`) takes it from `Model.per_partner_risk_by_site`: survey prevalence, every partner adding
-equally, no kappa, no gamma.
+equally, no kappa, no gamma. A named person's own infections come the same way in each (`_brings`,
+`_brings_simple`). Everything inside the group is shared, so where the two agree that says nothing about the
+hazard across a named partnership.
+
+The rules for reading the results are functions at the end of the file, as docs/scenario_model.md fixed them before
+any result ("Rules fixed before the numbers"): `compare` (a ratio, its interval and a verdict in words),
+`reading_gap` (the reach reading against first passage), `threshold` (how uncertain a scenario's ratio already is)
+and `screen` (which inputs a tool would offer).
 
 The population is left as it was. `Equilibrium` keeps the tables its ego layer builds in `_L`, `_cache` and `_dur`,
 keyed by strategy name and partner count; every call into it from here is followed by taking out what the call
@@ -55,10 +74,14 @@ import copy
 import hashlib
 import itertools
 import json
+import math
 from dataclasses import asdict, replace
+from types import SimpleNamespace
 
 import numpy as np
+import pandas as pd
 
+from ..analysis import paired
 from ..model import COUNTED_APART, CURABLE, HPV_TYPES, TRICH
 from ..network import Network, _condoms
 from ..person import KNOWN_AND_IN_POOL
@@ -71,6 +94,10 @@ ERA = "2026"            # the only era a scenario is evaluated in
 GROUPS = {"any": lambda k: True, "any_ex_hpv": lambda k: k not in HPV_TYPES, "any_ex_hpv_trich": lambda k: k not in COUNTED_APART,
           "hpv": lambda k: k in HPV_TYPES, "curable": lambda k: k in CURABLE}
 FP_GROUPS = ("any", "any_ex_hpv_trich", "hpv")
+CARRIES_MORE = 1.25     # the flag "entry floored": what a named person carries today over the population's figure. Fixed before any result
+CROWDED = 0.2           # the flag "overlap": the crowding index, the odds that an infection is somewhere in the group. Fixed before any result
+BAND = 1.1              # the verdict: a median ratio within this factor of 1 is "same". Fixed before any result
+JUDGED = 0.9            # the share of draws that must give a finite number for E, W and D to be read. Fixed before any result
 
 
 def _days(x) -> float | None:
@@ -98,6 +125,17 @@ def edge_name(mode: str, doxypep: bool, prep: str) -> str:
     return f"net__scn_edge_{mode}{'_doxy' if doxypep else ''}{'' if prep == 'none' else '_' + prep}"
 
 
+def wrong_settings(**settings) -> list[str]:
+    """What is wrong with the values of these settings of `ScenarioRun`, as messages; `describe.validate` asks the same of an input's levels."""
+    allowed = {"calculation": ("network", "simple"), "below_one": ("linear", "power"), "lasting": ("history", "history_no_removal", "steady"),
+               "backdate": (True, False)}
+    wrong = [f"{name}={x!r}: one of {allowed[name]}" for name, x in settings.items() if name in allowed and x not in allowed[name]]
+    budget = settings.get("couple_budget")
+    if budget is not None and not (describe._number(budget) and budget > 0):
+        wrong.append(f"couple_budget={budget!r}: a positive number of new partners a year, or None")
+    return wrong
+
+
 class ScenarioRun:
     """Scenarios evaluated on one `Network`; every result is per draw, and runs on one network are paired.
 
@@ -113,7 +151,8 @@ class ScenarioRun:
                    None: the encounters of someone dating with their own count
     lasting        how a named group's lasting infections are read: "history" (the group's past is replayed; HPV clears
                    and HIV is diagnosed along the way), "history_no_removal" (the same with nothing ending) or "steady"
-                   (as curable infections, each lasting the years the population counts it as transmissible)
+                   (as curable infections, each lasting the years the population counts it as transmissible in a
+                   type: nan where it counts none, an imported infection or a partner who is not described as a type)
     backdate       what a named person carried on entering is set so that they carry the population's figure today;
                    False: the population's figure is what they carried on entering
     chunk          draws per block where the engine holds a matrix for every draw
@@ -129,19 +168,17 @@ class ScenarioRun:
                    if getattr(network.opt, name) == value]
         if refused:
             raise ValueError(f"the scenario model does not run on a network built with NetOptions({', '.join(refused)})")
-        for name, value, allowed in (("calculation", calculation, ("network", "simple")), ("below_one", below_one, ("linear", "power")),
-                                     ("lasting", lasting, ("history", "history_no_removal", "steady"))):
-            if value not in allowed:
-                raise ValueError(f"{name}={value!r}: one of {allowed}")
-        if couple_budget is not None and not couple_budget > 0:
-            raise ValueError(f"couple_budget={couple_budget!r}: a positive number of new partners a year, or None")
+        wrong = wrong_settings(calculation=calculation, below_one=below_one, couple_budget=couple_budget, lasting=lasting, backdate=backdate)
+        if wrong:
+            raise ValueError("; ".join(wrong))
         self.network, self.model = network, network.model
         self.calculation, self.calibrated, self.below_one, self.couple_budget = calculation, calibrated, below_one, couple_budget
         self.lasting, self.backdate, self.chunk = lasting, backdate, chunk
         self.scenarios: dict[str, Scenario] = {}
         self._results: dict = {}        # Scenario -> (risk, parts)
         self._bg: dict = {}             # outside rates
-        self._H: dict = {}              # one-encounter log-escapes; they do not depend on the background, so `simple()` shares them
+        self._H: dict = {}              # one-encounter log-escapes, and
+        self._tables: dict = {}         # what the engine makes of a group's hazards: neither depends on the background, so `variant` shares both
         self._eq: dict = {}             # system -> the population as this run reads it
         misfiled = [f"scenario {sc.name}: filed under {key!r} (a scenario is asked for by its own name)" for key, sc in (scenarios or {}).items()
                     if key != sc.name]
@@ -151,9 +188,13 @@ class ScenarioRun:
 
     def simple(self) -> "ScenarioRun":
         """The second calculation: the same network, scenarios and options, with the background from the strategy model."""
-        other = ScenarioRun(self.network, self.scenarios, calculation="simple", calibrated=self.calibrated, below_one=self.below_one,
-                            couple_budget=self.couple_budget, lasting=self.lasting, backdate=self.backdate, chunk=self.chunk)
-        other._H = self._H
+        return self.variant(calculation="simple")
+
+    def variant(self, **options) -> "ScenarioRun":
+        """A run on the same network with the same scenarios and settings, but for the ones given."""
+        now = {name: getattr(self, name) for name in ("calculation", "calibrated", "below_one", "couple_budget", "lasting", "backdate", "chunk")}
+        other = ScenarioRun(self.network, self.scenarios, **{**now, **options})
+        other._H, other._tables = self._H, self._tables
         return other
 
     # ---------------------------------------------------------------------------------------------- scenarios
@@ -216,6 +257,16 @@ class ScenarioRun:
         run_b=other)` works as it stands."""
         return self.risk(scenario)
 
+    def like_for_like(self, scenario: Scenario | str) -> dict[str, np.ndarray]:
+        """`risk` of the scenario with your unnamed ongoing partners taken out: `risk(scenario)` itself where you have
+        none. It is the reference the simple calculation, which has no such partners, compares with. The altered
+        scenario is not taken into the run: it is nobody's to ask for by name."""
+        sc = self._scenario(scenario)
+        bare = replace(sc, people=(replace(sc.people[0], ongoing=0.0), *sc.people[1:])) if sc.people[0].ongoing != 0 else sc
+        if bare not in self._results:
+            self._results[bare] = self._evaluate(bare)
+        return self._results[bare][0]
+
     def parts(self, scenario: Scenario | str) -> dict:
         """What a scenario's result is made of, per infection k, each (D,):
 
@@ -225,19 +276,39 @@ class ScenarioRun:
                            partnership that chance given that the group has not reached you so far
             first_passage  chance of being infected within a year, given uninfected today and unprotected
             per_year       infections per calendar year (curable infections)
-            overlap        the odds that the infection is somewhere in the group at a random moment (curable
-                           infections and HPV); with no named group the group is you
+            overlap        the crowding index: the odds that the infection is somewhere in the group, you included, at a
+                           random moment, if you are not protected (curable infections and HPV, the ones the joint
+                           chain is solved for); with no named group the group is you alone
             group          cumulative hazard a year that the named group adds to `new` (the reach reading)
             group_intro    expected first acquisitions a year from the group, per introduction
+            group_lumped   curable infections: `group` with every named person taken as one state from the start, as
+                           the joint chain takes them, where `group` keeps the site at which an infection enters.
+                           The headline rebuilt on it (`susceptible` x (1 - exp(-(`new` + `group_lumped`)))) against
+                           the headline is the part of the gap between the two readings that lumping makes. Equal
+                           to `group` for an infection with one compartment
+            group_path     curable infections: what a table could give in place of the chain: `group` with each
+                           seed's `path` in place of its `reach`, and nothing for what an established part holds on
+                           the day (a path product has no `carry`)
             seeds          a list with, for each named person's site, a dict: `member` (the name), `site`, `stock`
                            (the chance that they carry it there today, if they are not protected), `flow` (their
                            acquisitions there a year from their own outside partners) and `reach` (the chance that
                            one such infection reaches you; for a replayed infection, within the year, given that it
-                           was there when the person entered and has not reached you so far); for a replayed
-                           infection also `entry` (what they carried on entering) and, where that was back-dated,
-                           `carried` (what the replay's own dynamics make them carry today)
-            group_lumped   not filled yet
-            flags          warnings to print beside the scenario's row
+                           was there when the person entered and has not reached you so far). For an infection
+                           read by reach, `stock` is only what someone all of whose partnerships are new brought
+                           on the day. It is 0 for anyone with an established partnership, which does not say that
+                           they carry nothing today: what the established part of the group holds on the day, of
+                           what this seed brings in, is `flow` x `carry`, and a table of what people carry should
+                           print that beside `stock`. `carry` is per unit of `flow`, counted by the reach that only
+                           the new partnerships open: 0 unless some partnerships are new and some are not, and it
+                           can be below 0 with telling, which is a limit of the reading and no measurement of
+                           what telling does (`_reach_reading`). Also `path` (`engine.path_product`). For a
+                           replayed infection also `entry` (what they carried on entering) and `carried` (what
+                           that and `flow`, less what has ended, make them carry today: `stock` itself where the
+                           entry was back-dated and neither of its limits binds)
+            flags          warnings to print beside the scenario's row, in the order of the system's infections; they
+                           change no figure. "entry floored: <k>" where a named person carries more of a lasting
+                           infection today than the population does (`_carries_more`); "overlap: <k>" ("several at
+                           once") where the median of `overlap` over draws is above `CROWDED`, with nobody named too
 
         The group's entries are empty where there is no named group."""
         return self._result(scenario)[1]
@@ -259,14 +330,16 @@ class ScenarioRun:
         "history_no_removal" HPV therefore never ends in them (`rho` is 0), while `fp_<k>` and `days_infected_<k>`
         come from the joint chain of the same arrays with HPV's clearance put back (`_joint_chain`): only there is
         `engine.first_passage` of these arrays not `fp_<k>`. Under "steady" there are no rates for a lasting
-        infection the system imports (the population counts no duration for it): ValueError."""
+        infection the system imports, or with a named person who is not described as a population type (the
+        population counts no duration for either): ValueError."""
         sc = self._scenario(scenario)
         self._refuse_unbuilt(sc)
         unknown = [what for _, what in pattern if what != "protected"]
         if not sc.partnerships or unknown:
             raise ValueError(f"scenario {sc.name}: " + (f"pattern alternative {unknown[0]!r} is not 'protected'" if unknown else "has no named group"))
-        if self._no_steady_figure(sc, k):
-            raise ValueError(f"scenario {sc.name}: lasting='steady' has no rates for {k}, which the {sc.system} system imports")
+        missing = self._no_steady_figure(sc, k)
+        if missing:
+            raise ValueError(f"scenario {sc.name}: lasting='steady' has no rates for {k}, {missing}")
         rates, gone = self._rates(sc, k)["rates"], sorted(member for member, _ in pattern)
         return rates.protected(gone) if gone else rates
 
@@ -274,10 +347,7 @@ class ScenarioRun:
         """NotImplementedError for a named group the arithmetic does not cover yet."""
         if not sc.partnerships:
             return
-        reasons = ["the simple calculation of a named group"] if self.calculation == "simple" else []
-        reasons += [f"person {p.name} is described by attributes, not as a population type (cls)" for p in sc.people[1:] if p.cls is None]
-        reasons += [f"person {p.name} has a known status" for p in sc.people[1:] if p.status.hsv2 is not None or p.status.hiv is not None]
-        reasons += [f"partnership {ps.a}-{ps.b} is between two named partners" for ps in sc.partnerships if "you" not in (ps.a, ps.b)]
+        reasons = [f"person {p.name} has a known status" for p in sc.people[1:] if p.status.hsv2 is not None or p.status.hiv is not None]
         if reasons:
             raise NotImplementedError(f"scenario {sc.name}: cannot be evaluated yet: " + "; ".join(reasons))
 
@@ -293,7 +363,7 @@ class ScenarioRun:
         established = any(describe.age(ps) > 0 for ps in sc.partnerships)
         out, extra = {}, {}
         parts = {name: {} for name in ("new", "immune", "susceptible", "first_passage", "per_year", "overlap", "group", "group_intro",
-                                       "group_lumped", "seeds")}
+                                       "group_lumped", "group_path", "seeds")}
         parts["flags"] = []
         log_escape, count = ({name: np.zeros(D) for name in GROUPS} for _ in range(2))
         fp_log_escape = {name: np.zeros(D) for name in FP_GROUPS}
@@ -311,6 +381,10 @@ class ScenarioRun:
                 if established and "unreached" in group and k not in HPV_TYPES:
                     sus = self._unprotected(immune, group["unreached"])
                 parts["group"][k], parts["group_intro"][k], parts["seeds"][k] = group["first"], group["intro"], group["seeds"]
+                if self._carries_more(group["seeds"]):
+                    parts["flags"].append(f"entry floored: {k}")
+                if k in CURABLE:
+                    parts["group_lumped"][k], parts["group_path"][k] = group["lumped"], group["path"]
             out[k] = sus * -np.expm1(-first)
             out[f"qaly_{k}"] = sus * intro * g("qaly_loss_per_infection", k, ERA, host=host)
             qaly = qaly + out[f"qaly_{k}"]
@@ -335,6 +409,8 @@ class ScenarioRun:
             parts["new"][k], parts["immune"][k], parts["susceptible"][k] = hazard, immune, sus
             if chained:
                 parts["overlap"][k] = chain["overlap"]
+                if np.median(chain["overlap"]) > CROWDED:            # nan, where the reading has no figure for the infection, is not above it
+                    parts["flags"].append(f"overlap: {k}")
                 extra[f"days_infected_{k}"] = (1 - immune) * (365.0 * chain["infected"])
                 if k in CURABLE:
                     extra[f"per_year_{k}"] = parts["per_year"][k] = chain["per_year"]
@@ -349,6 +425,20 @@ class ScenarioRun:
         out.update({f"fp_{name}": -np.expm1(fp_log_escape[name]) for name in FP_GROUPS})
         out.update(per_year=per_year, per_year_ex_trich=per_year_ex_trich, days_infected=days, days_infected_ex_trich=days_ex_trich)
         return out, parts
+
+    @staticmethod
+    def _carries_more(seeds) -> bool:
+        """Whether some named person, at some site, carries more of a replayed infection today than the population's
+        figure for people like them: the median of `carried` / `stock` above `CARRIES_MORE`, over the draws in which
+        the population's figure is above 0. It happens where their outside partners alone, over the years since they
+        joined, bring more than that figure, so that the entry was floored at 0; with `backdate=False`, also where
+        the inflow is counted on top of the figure. For someone whose past is stated the figure is the one for that
+        past. A warning only: nothing is corrected. `seeds`: `parts`' dicts; one read by reach has no `carried`."""
+        for seed in seeds:
+            some = seed["stock"] > 0
+            if "carried" in seed and some.any() and np.median(seed["carried"][some] / seed["stock"][some]) > CARRIES_MORE:
+                return True
+        return False
 
     @staticmethod
     def _unprotected(immune, unreached) -> np.ndarray:
@@ -366,6 +456,7 @@ class ScenarioRun:
 
             first, intro    the cumulative hazard a year that the group adds to your own outside partners' (the reach
                             reading), and the expected first acquisitions, per introduction
+            lumped, path    curable infections: `first` with every person one state, and from path products (`_reach_reading`)
             unreached       replayed infections: the chance that the group has not reached you so far, if you are not protected
             seeds           `parts`' list of dicts
 
@@ -383,34 +474,91 @@ class ScenarioRun:
         own and they are combined by their chances."""
         D, curable = self.network.D, k in CURABLE
         if self._no_steady_figure(sc, k):
-            return dict(first=np.full(D, np.nan), intro=np.full(D, np.nan), seeds=[])
+            nan = np.full(D, np.nan)
+            return dict(first=nan, intro=nan, seeds=[], first_passage=nan, fp=nan, infected=nan, overlap=nan)
         built = self._rates(sc, k)
         base = built["rates"]
         patterns = self._patterns(built["immune"])
         weights = np.stack([w for _, w in patterns])
-        # for the reach chain and the replay a protected person is left out, which makes the chain smaller
-        each = [base.without(gone) if gone else base for gone, _ in patterns]
-        table = lambda rates, name: np.stack([getattr(seed, name) for seed in rates.seeds]) if rates.seeds else np.zeros((0, D))
+
+        def kept(gone, work, rates):
+            key = (sc, k, gone, self.lasting)
+            if key not in self._tables:
+                self._tables[key] = work(rates)
+            return self._tables[key]
+
         if curable or self.lasting == "steady":
-            reach = [engine.reach(rates) for rates in each]
-            intro = sum(w * ((table(rates, "flow") + table(rates, "stock")) * R).sum(0) for rates, R, w in zip(each, reach, weights))
-            # What someone brought on the day is one infection that reaches you or does not; what arrives over the year is a rate.
+            # a protected person stays in the group, idle: `engine.carry` reads from the partnerships who is established
+            each = [(gone, base.protected(gone) if gone else base) for gone, _ in patterns]
+            read = [self._reach_reading(rates, kept(gone, self._reach_tables, rates)) for gone, rates in each]
+            intro = sum(w * r["intro"] for r, w in zip(read, weights))
             # No curable infection has a vaccine, so there is one pattern. The steady reading is linear in the introductions.
-            first = (table(base, "flow") * reach[0]).sum(0) - np.log1p(-table(base, "stock") * reach[0]).sum(0) if curable else intro
-            out, reached = dict(first=first, intro=intro), reach[0]
+            out = dict(first=read[0]["first"], intro=intro, lumped=read[0]["lumped"], path=read[0]["path"]) if curable else dict(first=intro, intro=intro)
+            per_seed = [dict(reach=r, carry=c, path=p) for r, c, p in zip(read[0]["reach"], read[0]["carry"], read[0]["path_product"])]
         else:
-            tables = [dict(engine.replay(rates, chunk=self.chunk), stock=table(rates, "stock"), flow=table(rates, "flow")) for rates in each]
+            # for the replay a protected person is left out, which makes the chain smaller
+            each = [(gone, base.without(gone) if gone else base) for gone, _ in patterns]
+            replayed = lambda rates: engine.replay(rates, chunk=self.chunk)
+            table = lambda rates, name: np.stack([getattr(seed, name) for seed in rates.seeds]) if rates.seeds else np.zeros((0, D))
+            tables = [dict(kept(gone, replayed, rates), stock=table(rates, "stock"), flow=table(rates, "flow")) for gone, rates in each]
             year = engine.year_risk(tables, weights)
-            out, reached = dict(first=year["first"], intro=year["intro"], unreached=year["U0"]), tables[0]["K"]
-        out["seeds"] = [dict(note, reach=r) for note, r in zip(built["seeds"], reached)]
+            out = dict(first=year["first"], intro=year["intro"], unreached=year["U0"])
+            per_seed = [dict(reach=r) for r in tables[0]["K"]]
+        out["seeds"] = [dict(note, **more) for note, more in zip(built["seeds"], per_seed)]
         if curable or k in HPV_TYPES:
             out.update(self._joint_chain(k, base, patterns, immune))
         return out
 
-    def _no_steady_figure(self, sc: Scenario, k) -> bool:
-        """Whether infection k has no figure in this run's reading of a named group: the population counts no duration
-        for a lasting infection it imports, so `lasting="steady"` has none to read it with."""
-        return k not in CURABLE and self.lasting == "steady" and self.network.imported(k, sc.system)
+    @staticmethod
+    def _reach_tables(rates: engine.GroupRates) -> dict:
+        """What the engine makes of the hazards and clearances of one group, whatever its people bring: `reach`, `carry` and
+        `path_product`, each (S, D) with a row for each seed, and `person` (n, D), the reach of each member taken as one state."""
+        return dict(reach=engine.reach(rates), carry=engine.carry(rates), path_product=engine.path_product(rates), person=engine.reach_lumped(rates))
+
+    @staticmethod
+    def _reach_reading(rates: engine.GroupRates, tables: dict) -> dict:
+        """The reach reading of one infection in one group, one pattern of who is protected (`tables`: the group's
+        `_reach_tables`). Each (D,):
+
+            first    the cumulative hazard a year that the group adds to your own outside partners'. Each seed counts
+                     its person's new infections a year (`flow`) times the chance that one reaches you (`reach`),
+                     plus, where some partnerships are new and others are not, `flow` times `carry`: what the
+                     established part of the group holds of that seed's infections on the day, counted by the reach
+                     that only the new partnerships open. What someone all of whose partnerships are new brought on
+                     the day (`stock`) is one infection that reaches you or does not: -log(1 - stock x reach).
+            intro    the same as expected first acquisitions: the stock counts stock x reach
+            lumped   `first` with a person's lumped reach (`engine.reach_lumped`) in place of each of their seeds',
+                     and the chance that a joining person carries it at any site in place of the stock by site
+            path     `first` from path products: `engine.path_product` in place of `reach`, and no `carry`
+
+        and (S, D), one row for each seed of `rates`: `reach`, `carry`, `path_product`.
+
+        A seed whose `reach` + `carry` is below 0 counts for nothing: a person's infections cannot make your risk lower
+        than if that person caught none. It happens with telling, where you are in the established part and someone
+        in it starts seeing a person who is diagnosed soon. `carry` then takes off what the established part would
+        have passed on had it stayed as it was, which is more than there is to take off once everyone is being
+        treated. The figure is too low there well before it reaches 0, and 0 is too low as well (the infections that
+        reach you within the year are more than none), so in such a group the difference between telling and not
+        telling is exaggerated and is not to be read as the effect of telling."""
+        D = rates.D
+        table = lambda name: np.stack([getattr(seed, name) for seed in rates.seeds]) if rates.seeds else np.zeros((0, D))
+        flow, stock = table("flow"), table("stock")
+        reach, carry, path, person = (tables[name] for name in ("reach", "carry", "path_product", "person"))
+        arriving = lambda r: (flow * np.maximum(r + carry, 0.0)).sum(0)     # (D,) from the infections caught over the year
+        return dict(first=arriving(reach) - np.log1p(-stock * reach).sum(0), intro=arriving(reach) + (stock * reach).sum(0),
+                    lumped=arriving(person[[seed.member for seed in rates.seeds]]) - np.log1p(-rates.prior * person).sum(0),
+                    path=(flow * path).sum(0) - np.log1p(-stock * path).sum(0), reach=reach, carry=carry, path_product=path)
+
+    def _no_steady_figure(self, sc: Scenario, k) -> str | None:
+        """Why infection k has no figure in this run's reading of a named group; None where it has one. `lasting="steady"`
+        reads a lasting infection with the years the population counts it as able to transmit in a type: it counts
+        none for an infection the system imports, and a named person who is not described as a type has none."""
+        if k in CURABLE or self.lasting != "steady":
+            return None
+        if self.network.imported(k, sc.system):
+            return f"which the {sc.system} system imports"
+        described = [p.name for p in sc.people[1:] if p.cls is None]
+        return f"with person {described[0]}, who is not described as a population type (cls)" if described else None
 
     def _joint_chain(self, k, base, patterns, immune) -> dict:
         """The joint chain's part of `_group`: `first_passage`, `fp`, `infected`, `overlap` and, for a curable infection,
@@ -493,11 +641,9 @@ class ScenarioRun:
                 today = b["prior"][y]
                 note = dict(member=people[j].name, site=site, stock=today, flow=flow[y])
                 if replayed:
-                    stock = today
-                    if self.backdate and people[j].partners_before is None:
-                        back = engine.backdate(today, flow[y], e["rho"][y], entered)
-                        stock, note["carried"] = back["entry"], back["carried"]
-                    note["entry"] = stock
+                    dated = self.backdate and people[j].partners_before is None
+                    stock = engine.backdate(today, flow[y], e["rho"][y], entered)["entry"] if dated else today
+                    note.update(entry=stock, carried=engine.carried(stock, flow[y], e["rho"][y], entered))
                 else:
                     stock = note["stock"] = today if joining else np.zeros(D)
                 seeds.append(engine.Seed(member=j, site=site, h=h, rho=e["rho"][y], delta=e["delta"][y], stock=stock, flow=flow[y], entered=entered))
@@ -507,32 +653,124 @@ class ScenarioRun:
         return dict(rates=rates, seeds=notes, immune={j: brings[j]["immune"] for j in brings})
 
     def _brings(self, sc: Scenario, k, p) -> dict:
-        """What a named person described as a population type (class a, behaviour b) has of infection k, read from the
-        solved arrays as `Equilibrium.ongoing_partner` and `closed_group_member` read them:
+        """What a named person has of infection k:
 
-            lam      (X, D) rate a year at which they acquire it from their own outside partners, by site: the type's
-                     solved rate with the population's unnamed ongoing partners (`ongoing="population"`), the same
-                     without what those give (`Equilibrium.person`'s form for its partners), or zeros with no outside partners
-            prev     (X, D) share of the type's unprotected members who carry it
+            lam      (X, D) rate a year at which they acquire it from their own outside partners, by site
+            prev     (X, D) share of the unprotected people like them who carry it
             prior    (X, D) share of them who carry it and can pass it on unknowingly today; after a negative test
                      (`Status.tested_days_ago`), what the test missed and what has come since (`_partner_state`)
-            immune   (D,) share of the type protected by vaccination
+            immune   (D,) the chance that they are protected by vaccination
 
-        The population's `prev` and state are shares of the whole type, protected or not; dividing by the unprotected
-        share gives what one of its unprotected members carries."""
+        A population type (class a, behaviour b) is read from the solved arrays as `Equilibrium.ongoing_partner` and
+        `closed_group_member` read them. `lam` is the type's solved rate with the population's unnamed ongoing
+        partners (`ongoing="population"`), the same without what those give (`Equilibrium.person`'s form for its
+        partners), or zeros with no outside partners; `immune` is the type's protected share.
+
+        A person described by what they do has `outside`'s rate for someone in a group with their partners a year,
+        routine and profile, and their own vaccination. What they carry is the population's figure for people like
+        them, with no formula added: the held behaviour nearest their routine (`_nearest`), between the activity
+        classes that bracket a partner count: for `prior` the count until they joined (`partners_before`; their
+        present one where that is not stated), for `prev` the present one.
+
+        The population's `prev` and state are shares of everyone like the person, protected or not; dividing by the
+        population's unprotected share gives what an unprotected one carries. The person's own vaccination enters
+        once, as `immune`. All of this is the network calculation's; `_brings_simple` has the simple one's."""
+        if self.calculation == "simple":
+            return self._brings_simple(sc, k, p)
         nw, eq = self.network, self._population(sc.system)
         st, side = eq.st_of(k), describe.side_of(nw.ds, sc, p)
-        a, b = st.classes.index(p.cls), st.behaviours[side].index(p.routine)
-        lam = eq.lam[k][side][a, b]
-        if p.partners == 0:
-            lam = np.zeros_like(lam)
-        elif p.ongoing != "population" and k in eq.inflow:
-            lam = np.maximum(lam - eq.inflow[k][side][a, b], 0.0)
         # `_partner_state` is asked from the other side: it gives the state of the side its asker's partners are on
-        state = self._background(eq, lambda: eq._partner_state(k, st.partner[side], p.status.tested_days_ago, True))[a, b]
-        immune = eq.immune[k][side]
-        unprotected = np.maximum(1 - immune, 1e-12)
-        return dict(lam=lam, prev=np.clip(eq.prev[k][side][a, b] / unprotected, 0, 1), prior=np.clip(state / unprotected, 0, 1), immune=immune)
+        state = self._background(eq, lambda: eq._partner_state(k, st.partner[side], p.status.tested_days_ago, True))
+        unprotected = np.maximum(1 - eq.immune[k][side], 1e-12)
+        if p.cls is not None:
+            a, b = st.classes.index(p.cls), st.behaviours[side].index(p.routine)
+            lam = eq.lam[k][side][a, b]
+            if p.partners == 0:
+                lam = np.zeros_like(lam)
+            elif p.ongoing != "population" and k in eq.inflow:
+                lam = np.maximum(lam - eq.inflow[k][side][a, b], 0.0)
+            return dict(lam=lam, prev=np.clip(eq.prev[k][side][a, b] / unprotected, 0, 1), prior=np.clip(state[a, b] / unprotected, 0, 1),
+                        immune=eq.immune[k][side])
+        own = p.routine if isinstance(p.routine, str) else strategy_name(p.routine)
+        outside = self.outside(k, sc.system, side, p.partners, own, in_group=True, profile=self._profile(sc, p), ongoing=p.ongoing)
+        b = self._nearest(sc.system, side, k, p.routine)
+        past = p.partners if p.partners_before is None else p.partners_before       # a stated past of none is a statement, not "not stated"
+        now, before = (self._class_weights(st, side, N)[:, None, :] for N in (p.partners, past))
+        prev, prior = (now * eq.prev[k][side][:, b]).sum(0), (before * state[:, b]).sum(0)
+        return dict(lam=outside["lam"], prev=np.clip(prev / unprotected, 0, 1), prior=np.clip(prior / unprotected, 0, 1), immune=outside["immune"])
+
+    def _brings_simple(self, sc: Scenario, k, p) -> dict:
+        """`_brings` in the simple calculation, where a named person is an average member of their side who meets partners
+        from one pool, every one adding equally:
+
+            lam      N partners a year times the infections one of them brings to each site (`per_partner_risk_by_site`)
+            prev     survey prevalence, whatever the person's partner count or routine; 0 at a site no survey covers
+            prior    the same less the carriers who know (`Network.source_weights`). After a negative test, the two
+                     formulas of `Equilibrium._partner_state` with these figures: of a curable infection, what the test
+                     missed, relaxing back at the rate the person caught it while they acquired what the test looked
+                     for (their partners until they joined) plus the rate at which it ends in them; of HIV, what came
+                     since about one window period before the test
+            immune   by their own vaccination
+
+        A population type is read as what its members do: the class's own partner count, and the behaviour as a strategy.
+        Unnamed ongoing partners are left out: this calculation has none."""
+        nw, eq = self.network, self._population(sc.system)
+        st, side = eq.st_of(k), describe.side_of(nw.ds, sc, p)
+        if p.cls is not None:
+            past = st.partners[side][st.classes.index(p.cls)]                       # (D,)
+            now = past if p.partners is None else 0.0
+        else:
+            now, past = p.partners, p.partners if p.partners_before is None else p.partners_before
+        P, by_site, strategy = self._per_partner(sc, k, p)
+        comps, nothing = eq.comps[k][side], np.zeros(nw.D)
+        # an infection with one compartment counts a partner once, however many of the person's sites they expose
+        each = P[None] if len(comps) == 1 else np.stack([by_site.get(nw._site(sc.system, side, x), nothing) for x in comps])
+        surveyed = nw.survey_prevalence(k, sc.system, ERA)[side]
+        prev = np.stack([surveyed.get(x, nothing) for x in comps])
+        prior = prev * nw.source_weights(k, ERA, nw.side_cfg(sc.system, side)["population"])[0]
+        if p.status.tested_days_ago is not None:
+            years = p.status.tested_days_ago / 365.0
+            if k in CURABLE:
+                finds = np.stack([nw.test_sensitivity(k, sc.system, side, x, ERA) for x in comps])
+                prior = prior - finds * prior * np.exp(-(past * each + self._ends(sc, k, p)["rho"]) * years)
+            elif k == "hiv":
+                prior = prior * -np.expm1(-(years + nw.g("hiv_test_window_days", "hiv") / 365.0) * self._removal(k, p.routine))
+        # as in the network calculation: the surveyed are protected or not, and what is asked for is what an unprotected one carries
+        unprotected = np.maximum(1 - nw.population_immune_share(k, sc.system, side, ERA), 1e-12)
+        return dict(lam=now * each, prev=np.clip(prev / unprotected, 0, 1), prior=np.clip(prior / unprotected, 0, 1),
+                    immune=nw.immune_share(k, sc.system, side, ERA, strategy))
+
+    def _nearest(self, system, side, k, routine) -> int:
+        """The behaviour, among those the side holds (its number there), whose members stand for a person with this
+        routine in what they carry of infection k. Chosen per infection: an HIV prior is first of all about PrEP
+        (taken or not), then for every infection the testing interval (the distance in logs; no testing matches only
+        no testing), then doxyPEP, then PrEP. So an MSM man who tests every three months without PrEP carries HIV as
+        the yearly testers do and chlamydia as the quarterly testers do, and a heterosexual person who tests every
+        three months carries what the yearly testers carry: their side holds no quarterly testers. The first of the
+        held behaviours where two are as near."""
+        spec, behaviours = self._spec(routine), self.network.net["behaviours"]
+        interval, prep = spec["testing_interval_days"], spec["prep"] != "none"
+
+        def apart(name) -> tuple:
+            b = behaviours[name]
+            theirs, differs = b["testing_interval_days"], (b["prep"] != "none") != prep
+            if interval is None or theirs is None:
+                tests = 0.0 if interval is None and theirs is None else math.inf
+            else:
+                tests = abs(math.log(interval) - math.log(theirs))
+            return (differs and k == "hiv", tests, b["doxypep"] != spec["doxypep"], differs)
+
+        held = self._population(system).st_of(k).behaviours[side]
+        return min(range(len(held)), key=lambda i: apart(held[i]))
+
+    @staticmethod
+    def _class_weights(st, side, partners) -> np.ndarray:
+        """(A, D) `Structure.class_weights`: someone with this many new partners a year, placed between the two activity
+        classes that bracket the count. With none, all the weight on the lowest class (the population's own rule
+        takes a logarithm)."""
+        if partners == 0:
+            return np.eye(len(st.classes))[0][:, None] * np.ones(st.partners[side].shape[1])
+        return st.class_weights(side, partners)
 
     def _hazard(self, sc: Scenario, k, ps, i, j) -> np.ndarray:
         """(X_j, D) hazard a year, across partnership `ps`, that an infection at each site of person j infects person i
@@ -590,15 +828,22 @@ class ScenarioRun:
         them; whom you meet (`who`) and unnamed ongoing partners are not in it: it has one partner pool."""
         nw, you = self.network, sc.people[0]
         side = describe.side_of(nw.ds, sc, you)
-        own = you.routine if isinstance(you.routine, str) else strategy_name(you.routine)
         if self.calculation == "network":
+            own = you.routine if isinstance(you.routine, str) else strategy_name(you.routine)
             p = self.outside(k, sc.system, side, you.partners, own, in_group=bool(sc.partnerships), profile=self._profile(sc, you),
                              ongoing=you.ongoing, who=you.who)
             return p["lam_any"], p["lam_any"], p["immune"]
-        cfg = nw.side_cfg(sc.system, side)
-        strategy = f"net_{own}" if own in nw.net["behaviours"] else own
-        P = self.model.per_partner_risk_by_site(k, ERA, you.profile or cfg["profile"], cfg["partner_pool"], strategy)[0]
+        P, _, strategy = self._per_partner(sc, k, you)
         return -(you.partners * np.log1p(-P)), you.partners * P, self.model.vaccine_effect(k, ERA, nw.host(sc.system, side), strategy)
+
+    def _per_partner(self, sc: Scenario, k, person) -> tuple:
+        """The simple calculation's outside partner, for you or a named person: (the chance (D,) that one infects them with
+        k, {exposure site: (D,) infections one brings to it}, the name of the person's strategy, a behaviour b as `net_<b>`)."""
+        nw = self.network
+        cfg = nw.side_cfg(sc.system, describe.side_of(nw.ds, sc, person))
+        own = person.routine if isinstance(person.routine, str) else strategy_name(person.routine)
+        strategy = f"net_{own}" if own in nw.net["behaviours"] else own
+        return *self.model.per_partner_risk_by_site(k, ERA, person.profile or cfg["profile"], cfg["partner_pool"], strategy), strategy
 
     def _profile(self, sc: Scenario, person) -> str | None:
         """The act profile to hand the network for a person. With a strategy or pieces: theirs, or the side's, by name,
@@ -795,3 +1040,261 @@ class ScenarioRun:
         if key not in self._H:
             self._H[key] = self.network.log_escape(k, system, side, ERA, strategy, scale, encounters=1, any_site=any_site, profile=profile)
         return self._H[key]
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# Reading the results: the rules of docs/scenario_model.md, fixed before any result
+# ------------------------------------------------------------------------------------------------------------------
+# `run` is a run of the network calculation and `check` the same scenarios in the simple one (`run.simple()`). What the
+# functions below ask of either is `scenarios`, `risk`, `metrics`, `like_for_like`, `parts` and `variant`.
+
+STATISTICS = ("ratio_median", "ratio_p05", "ratio_p95", "diff_median", "diff_p05", "diff_p95", "p_a_better", "tie_share")
+# the headline probability that goes with a measure that counts a group of infections; `infections_<k>` goes with <k>
+HEADLINE = {"infections": "any", "infections_ex_hpv_trich": "any_ex_hpv_trich"}
+
+
+def _described(run, scenario) -> Scenario:
+    return run.scenarios[scenario] if isinstance(scenario, str) else scenario
+
+
+def _reference(run, scenario: Scenario) -> Scenario:
+    if scenario.reference is None:
+        raise ValueError(f"scenario {scenario.name}: names no reference to be compared with")
+    if scenario.reference not in run.scenarios:
+        raise ValueError(f"scenario {scenario.name}: its reference {scenario.reference!r} is not in this run")
+    return run.scenarios[scenario.reference]
+
+
+def _finite_ratio(x, y) -> np.ndarray:
+    """x / y in the draws in which it is a finite number, the ones `analysis.paired` keeps."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ratio = x / y
+    return ratio[np.isfinite(ratio)]
+
+
+def _median_ratio(x, y) -> float:
+    """median_d(x / y) over the finite draws. Where y is zero in every draw there is none: infinite, or 1 if x is zero as well."""
+    if not y.any():
+        return np.inf if x.any() else 1.0
+    ratio = _finite_ratio(x, y)
+    return float(np.median(ratio)) if len(ratio) else np.nan
+
+
+def _change(x, y) -> float:
+    """The ratio by which a measure goes from x to y, two levels of an input: median_d(y / x), or 1 / median_d(x / y) if that is
+    the farther from 1. With an even number of draws the two differ a little, by where a median falls between two draws. They
+    differ much for a level that is zero in some draws: those have no finite ratio over it and a ratio of 0 the other way
+    round, so one way alone would make an effect depend on the order of the levels."""
+    forth, back = _median_ratio(y, x), _median_ratio(x, y)
+    return max((forth, 1 / back if back else np.inf), key=_factor)
+
+
+def _factor(ratio) -> float:
+    """A ratio as a factor of 1 or more, whichever way it goes: exp(|log ratio|), infinite for a ratio of 0."""
+    with np.errstate(divide="ignore"):
+        return float(np.exp(np.abs(np.log(ratio))))
+
+
+def direction(ratio) -> str:
+    """"lower", "same" or "higher": a median ratio against the band of `BAND` either side of 1."""
+    return "lower" if ratio < 1 / BAND else "higher" if ratio > BAND else "same"
+
+
+def verdict(network, simple=None) -> str:
+    """The verdict in words on a ratio, from each calculation's (median, 5th percentile, 95th percentile). Without
+    `simple` it rests on the network calculation alone. The two calculations share everything inside the group, so
+    "cannot say" shows only that a result hangs on kappa, gamma and the activity classes."""
+    if np.isnan(network[0]):
+        return "not applicable"
+    both = [network] if simple is None else [network, simple]
+    ways = {direction(median) for median, _, _ in both}
+    if ways == {"same"}:
+        return "about the same"
+    if ways == {"lower", "higher"}:
+        return "cannot say"
+    way = (ways - {"same"}).pop()
+    if "same" in ways:
+        return f"{way} or about the same"
+    clear = all(p95 < 1 if way == "lower" else p05 > 1 for _, p05, p95 in both)
+    return way if clear else f"likely {way}"
+
+
+def compare(run, a, b, metric=None, check=None) -> dict:
+    """Scenario a against scenario b (each a `Scenario` or a name in `run`) on `metric`, a's own measure unless given:
+
+        network_<statistic>         the network calculation, a against b as written: the headline ratio. `STATISTICS`
+                                    are `analysis.paired`'s: the per-draw ratio a / b (median, 5th and 95th percentile),
+                                    the difference, the chance that a is the lower, the share of ties
+        network_like_<statistic>    the same against b without your unnamed ongoing partners, which only MSM have: the
+                                    person the simple calculation compares with. The same numbers where b has none. Only
+                                    b loses them, as the committed rule says: where a has them too, the verdict can go
+                                    the other way from the headline ratio
+        simple_<statistic>          the simple calculation, if `check` is given
+        verdict                     `verdict` of the last two, so of `network_like`, not of the headline ratio
+        calculations                "both", or "network only" where the verdict has no simple calculation to rest on:
+                                    none is given, it has no finite ratio, or a has unnamed ongoing partners itself,
+                                    which that calculation leaves out
+
+    A calculation with no finite ratio in any draw has nan for its statistics; if that is the network's, the verdict is
+    "not applicable"."""
+    a, b = _described(run, a), _described(run, b)
+    metric = a.measure if metric is None else metric
+
+    def statistics(which, against=None) -> dict:
+        # `paired` takes quantiles of the finite ratios, which raises where there are none
+        if not len(_finite_ratio(which.metrics(a, None)[metric], (against or which).metrics(b, None)[metric])):
+            return dict.fromkeys(STATISTICS, np.nan)
+        found = paired(which, a, b, metric, None, run_b=against)
+        return {name: float(found[name]) for name in STATISTICS}
+
+    alike = SimpleNamespace(metrics=lambda scenario, partners: run.like_for_like(scenario))
+    found = {"network": statistics(run), "network_like": statistics(run, alike),
+             "simple": dict.fromkeys(STATISTICS, np.nan) if check is None else statistics(check)}
+    ratio = lambda name: tuple(found[name][q] for q in ("ratio_median", "ratio_p05", "ratio_p95"))
+    both = a.people[0].ongoing == 0 and not np.isnan(found["simple"]["ratio_median"])
+    return dict(metric=metric, **{f"{name}_{q}": value for name, of in found.items() for q, value in of.items()},
+                verdict=verdict(ratio("network_like"), ratio("simple") if both else None), calculations="both" if both else "network only")
+
+
+def reading_gap(run, scenario) -> dict:
+    """How far a scenario's ratio to its reference hangs on the reading of risk, on the headline probability that goes
+    with the scenario's measure (`HEADLINE`), as a cumulative hazard c(x) = -log(1 - x):
+
+        E         the factor by which the ratio would change if first passage replaced the reach reading: with
+                  g = c(first passage) / c(headline), exp(|log median_d(g(scenario) / g(reference))|). To be compared with
+                  `threshold`'s T for the same scenario on its own measure
+        E_lump    the part of it that comes from averaging body sites: the same with, in place of first passage, the
+                  headline whose curable infections take every named person as one state (`parts`' `group_lumped`).
+                  Not computed for one kind of HPV
+        finite    the share of draws in which g(scenario) / g(reference) is a finite number
+
+    E is 1 where both readings of the scenario are zero in every draw. A figure with fewer than `JUDGED` of the draws
+    is not computed: nan, which is a finding to be listed and not a rule that was met."""
+    sc = _described(run, scenario)
+    ref = _reference(run, sc)
+    name = HEADLINE.get(sc.measure, sc.measure.removeprefix("infections_"))
+    if not sc.measure.startswith("infections") or f"fp_{name}" not in run.risk(sc):
+        raise ValueError(f"scenario {sc.name}: no headline probability goes with the measure {sc.measure!r}")
+
+    def readings(which) -> tuple:
+        """(headline, first passage, headline from lumped people) of one scenario, as cumulative hazards, each (D,)."""
+        risk, parts = run.risk(which), run.parts(which)
+        lumped = 0.0
+        for k in parts["new"]:
+            if GROUPS[name](k) if name in GROUPS else k == name:
+                p = risk[k]
+                if k in parts["group_lumped"]:
+                    p = parts["susceptible"][k] * -np.expm1(-(parts["new"][k] + parts["group_lumped"][k]))
+                lumped = lumped - np.log1p(-p)
+        return -np.log1p(-risk[name]), -np.log1p(-risk[f"fp_{name}"]), lumped
+
+    def gap(of_scenario, of_reference) -> tuple:
+        ratio = of_scenario / of_reference
+        finite = np.isfinite(ratio)
+        return (_factor(np.median(ratio[finite])) if finite.mean() >= JUDGED else np.nan), float(finite.mean())
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        (head, first, lumped), (ref_head, ref_first, ref_lumped) = readings(sc), readings(ref)
+        E, finite = gap(first / head, ref_first / ref_head)
+        E_lump, _ = gap(lumped / head, ref_lumped / ref_head)
+    if not head.any() and not first.any():
+        E = E_lump = 1.0
+    return dict(E=E, E_lump=np.nan if name in HPV_TYPES else E_lump, finite=finite)
+
+
+def threshold(run, check, scenario, measure=None) -> dict:
+    """How uncertain a scenario's ratio r to its reference already is, on `measure` (its own unless given):
+
+        W              the width of the 90% interval on r in the network calculation: 95th over 5th percentile
+        D              the factor between the two calculations: exp(|log median_d(r(network) / r(simple))|), where the
+                       network's r is against the reference without your unnamed ongoing partners (`like_for_like`)
+        T              the larger: what the reading gap E and an input's effect F are compared with
+        W_draws, D_draws    the share of draws in which each has a finite number to take
+
+    W or D, and T with it, is nan where that share is below `JUDGED`, or where r is zero almost everywhere and has no width."""
+    sc = _described(run, scenario)
+    ref, measure = _reference(run, sc), sc.measure if measure is None else measure
+    with np.errstate(divide="ignore", invalid="ignore"):
+        mine = run.risk(sc)[measure]
+        written, alike = mine / run.risk(ref)[measure], mine / run.like_for_like(ref)[measure]
+        simple = check.risk(sc)[measure] / check.risk(ref)[measure]
+        apart = np.where(np.isfinite(simple), alike / simple, np.nan)          # a number over an infinite ratio is 0, and not a gap
+        W_draws, D_draws = (float(np.isfinite(x).mean()) for x in (written, apart))
+        W = D = np.nan
+        if W_draws >= JUDGED:
+            low, high = np.quantile(written[np.isfinite(written)], (0.05, 0.95))
+            W = float(high / low)
+        if D_draws >= JUDGED:
+            D = _factor(np.median(apart[np.isfinite(apart)]))
+    return dict(W=W, D=D, T=float(np.maximum(W, D)), W_draws=W_draws, D_draws=D_draws)
+
+
+def outcome(F, limit) -> str:
+    """What becomes of an input whose largest effect is F, against `limit` (W in the owner's rule, T in the stricter one).
+    An infinite F, from a level at which the measure is zero, stays whatever the limit; without a limit nothing is judged."""
+    if np.isnan(F) or np.isnan(limit):
+        return "not judged"
+    return "stays" if F == np.inf or F > limit else "two levels" if F > np.sqrt(limit) else "fixed"
+
+
+def _levels_left(names, measured, limit, decided) -> tuple:
+    """The levels a tool would offer, as a tuple of tuples of names: for an input that stays, each level merged with the
+    one before it where the factor between the two is below the square root of `limit`; the first and the last for one with
+    two levels; none for one that is fixed (it keeps the scenario's own value) or not judged. `measured`: (D,) for each."""
+    if decided == "two levels":
+        return (names[0],), (names[-1],)
+    if decided != "stays":
+        return ()
+    groups = [[names[0]]]
+    for name, x, before in zip(names[1:], measured[1:], measured):
+        if _factor(_change(before, x)) < np.sqrt(limit):
+            groups[-1].append(name)
+        else:
+            groups.append([name])
+    return tuple(map(tuple, groups))
+
+
+def screen(run, check, entry) -> pd.DataFrame:
+    """One input of a tool (`describe.Input`) judged in every place it exists in, a row for each:
+
+        F               the largest factor between the input's measure at two of its levels (median over draws, network
+                        calculation); infinite where the measure is zero in every draw at some levels and not at others
+        F_nonzero       the same among the levels at which it is not zero in every draw. For the table: with a zero level the
+                        input stays, and its other levels are merged with their neighbours like those of any that stays
+        W, D, T, W_draws, D_draws    `threshold` of the base scenario as it is written, on the input's measure
+        E               the base scenario's `reading_gap`, where the input is judged on the scenario's own measure
+        direction       which way the measure goes from the first level to the last: "lower", "same" or "higher", or
+                        "cannot say" where the two calculations go opposite ways
+        owner, strict   the outcome under the owner's rule (F against W) and under T: "stays", "two levels", "fixed",
+                        "not judged"; or "cannot say", which is not offered whatever F is
+        owner_levels, strict_levels    the levels left (`_levels_left`)
+        equal           pairs of levels whose measure is the same number in every draw
+
+    Levels are taken in the input's order, those that exist in the place. One with `options` is evaluated by a run with
+    those settings, on the same draws. An input that exists only in the simulation is not judged here."""
+    if any(level.sim for level in entry.levels):
+        raise NotImplementedError(f"input {entry.name}: its levels are settings of the simulation, which judges it")
+    runs, rows = {(): (run, check)}, []
+    for place, base in entry.bases:
+        levels = [(level, dict(level.scenarios)[place]) for level in entry.levels if place in dict(level.scenarios)]
+        names, network, simple = [level.name for level, _ in levels], [], []
+        for level, sc in levels:
+            changed = tuple((name, value) for name, value in level.options if getattr(run, name) != value)
+            if changed not in runs:
+                runs[changed] = tuple(which.variant(**dict(changed)) for which in (run, check))
+            for measured, which in zip((network, simple), runs[changed]):
+                measured.append(which.risk(sc)[entry.measure])
+        # `np.max`, which passes a nan on where `max` may lose it: the input is then not judged. 1 is no effect, for a single level
+        largest = lambda xs: float(np.max([1.0, *(_factor(_change(x, y)) for x, y in itertools.combinations(xs, 2))]))
+        F, limits = largest(network), threshold(run, check, base, entry.measure)
+        ways = [direction(_change(xs[0], xs[-1])) for xs in (network, simple)]
+        opposite = set(ways) == {"lower", "higher"}
+        row = dict(input=entry.name, place=place, base=base.name, measure=entry.measure, levels=tuple(names), F=F,
+                   F_nonzero=largest([x for x in network if x.any()]), **limits,
+                   E=reading_gap(run, base)["E"] if entry.measure == base.measure else np.nan, direction="cannot say" if opposite else ways[0])
+        for rule, limit in (("owner", limits["W"]), ("strict", limits["T"])):
+            row[rule] = "cannot say" if opposite else outcome(F, limit)
+            row[f"{rule}_levels"] = _levels_left(names, network, limit, row[rule])
+        row["equal"] = tuple((m, n) for (m, x), (n, y) in itertools.combinations(zip(names, network), 2) if np.array_equal(x, y))
+        rows.append(row)
+    return pd.DataFrame(rows)

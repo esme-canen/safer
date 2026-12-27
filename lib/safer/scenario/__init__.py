@@ -1,16 +1,20 @@
 """The scenario model: one person's risk from a described situation (their new partners, their ongoing partners
 and those partners' partners), as a layer on the network model's solved populations.
 
-    describe   the description: `Prevention`, `Status`, `Person`, `Partnership`, `Scenario`, and `check`
+    describe   the description: `Prevention`, `Status`, `Person`, `Partnership`, `Scenario`, and `check`; and the scenarios
+               themselves, read from safer-dataset/data/scenarios.yaml: `load`, `load_inputs`, `validate`
     engine     the group arithmetic, pure numpy on plain arrays, with no population
-    run        `ScenarioRun`: scenarios evaluated on a `Network`
+    run        `ScenarioRun`: scenarios evaluated on a `Network`, in two calculations; and the rules for reading the
+               results: `compare`, `reading_gap`, `threshold`, `screen`
 
-So far a scenario can be evaluated with no named group (dating), or with named partners who are each described as
-a population type and partnered with you alone. The package is outside the solve hash on
-purpose (`network._code_hash` reads `lib/safer/*.py` only): nothing in `lib/safer/*.py` may import it."""
+So far a scenario can be evaluated with no named group (dating), or with a named group of up to six people, each
+described by what they do or as a population type, partnered with you or with each other; nobody in it has a
+known status yet. The package is outside the solve hash on purpose (`network._code_hash` reads `lib/safer/*.py`
+only): nothing in `lib/safer/*.py` may import it."""
 
 from . import engine
-from .describe import Partnership, Person, Prevention, Scenario, Status, check
-from .run import ScenarioRun
+from .describe import Input, Level, Partnership, Person, Prevention, Scenario, Status, check, load, load_inputs, validate
+from .run import ScenarioRun, compare, reading_gap, screen, threshold
 
-__all__ = ["Partnership", "Person", "Prevention", "Scenario", "ScenarioRun", "Status", "check", "engine"]
+__all__ = ["Input", "Level", "Partnership", "Person", "Prevention", "Scenario", "ScenarioRun", "Status", "check", "compare", "engine",
+           "load", "load_inputs", "reading_gap", "screen", "threshold", "validate"]

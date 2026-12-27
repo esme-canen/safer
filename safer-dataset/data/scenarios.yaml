@@ -1,0 +1,840 @@
+# The scenarios of the scenario model (lib/safer/scenario): described situations, the places each is evaluated in, and
+# the inputs a tool could offer. Read by `safer.scenario.load` and `load_inputs`, never by `Dataset.load`: every solved
+# population is named by a hash of the dataset's configuration, so a scenario in there would re-solve them all.
+#
+# The places, the routines, the fields of every scenario and the `screening:` block are the ones fixed in
+# docs/scenario_model.md ("Rules fixed before the numbers") before any scenario had been evaluated. A test reads that
+# document's tables and compares. Change the document first, and record it there as a change made after the numbers.
+#
+# Work in progress: not part of the versioned dataset yet.
+
+# Where a scenario is evaluated: one description for each of its `places`, named <scenario>@<place>. `place` in a
+# scenario stands for the values here: `routine: place`, `encounters: place` (couple_encounters) and, for you,
+# `ongoing: place` (dating_ongoing: unnamed ongoing partners, which only MSM have in the network model).
+places:
+  msm:       {label: MSM,                       system: msm, side: men,   routine: quarterly,  couple_encounters: main, dating_ongoing: casual}
+  het_women: {label: Women with male partners,  system: het, side: women, routine: unscreened, couple_encounters: established}
+  het_men:   {label: Men with female partners,  system: het, side: men,   routine: unscreened, couple_encounters: established}
+  wsw:       {label: WSW,                       system: wsw, side: women, routine: unscreened, couple_encounters: established}
+
+# What a person does with outside partners, by name. A name here is never one of a network behaviour or of a strategy.
+# `by_place` writes a routine out for a place; `default` is every place it does not list. Some names say the same
+# thing: each input of `screening:` names its own levels, and a comparison has named routines on both sides. A routine
+# written out here tests every site; the network behaviour of the same content that is MSM's `place` routine tests the
+# rectum and the throat for a share of men only, so `affair` and `outside_bare` do not give its numbers exactly.
+routines:
+  tests_none:
+    by_place:
+      msm:     {condoms: realistic, prep: oral_typical}
+      default: {condoms: realistic}
+  tests_yearly:
+    by_place:
+      msm:     {condoms: realistic, prep: oral_typical, testing_interval_days: 365}
+      default: {condoms: realistic, testing_interval_days: 365}
+  tests_quarterly:
+    by_place:
+      msm:     {condoms: realistic, prep: oral_typical, testing_interval_days: 91}
+      default: {condoms: realistic, testing_interval_days: 91}
+  tests_quarterly_doxy:
+    by_place:
+      msm:     {condoms: realistic, prep: oral_typical, testing_interval_days: 91, doxypep: true}
+      default: {condoms: realistic, testing_interval_days: 91, doxypep: true}
+  affair:
+    by_place:
+      msm:     {condoms: none, prep: oral_typical, testing_interval_days: 91}
+      default: {condoms: none}
+  outside_bare:
+    by_place:
+      msm:     {condoms: none, prep: oral_typical, testing_interval_days: 91}
+      default: {condoms: none, testing_interval_days: 91}
+  outside_always:
+    by_place:
+      msm:     {condoms: always, prep: oral_typical, testing_interval_days: 91}
+      default: {condoms: always, testing_interval_days: 91}
+  prep_off:     {condoms: realistic, testing_interval_days: 91}
+  prep_typical: {condoms: realistic, testing_interval_days: 91, prep: oral_typical}
+  prep_high:    {condoms: realistic, testing_interval_days: 91, prep: oral_high_adherence}
+  doxy_off:
+    by_place:
+      msm:     {condoms: realistic, prep: oral_typical, testing_interval_days: 91}
+      default: {condoms: realistic, testing_interval_days: 91}
+  doxy_on:
+    by_place:
+      msm:     {condoms: realistic, prep: oral_typical, testing_interval_days: 91, doxypep: true}
+      default: {condoms: realistic, testing_interval_days: 91, doxypep: true}
+  vaccinated:
+    by_place:
+      msm:     {condoms: realistic, prep: oral_typical, vaccines: [hbv, hpv]}
+      default: {condoms: realistic, vaccines: [hbv, hpv]}
+
+# What a scenario is compared with, unless it names another.
+reference: dating_5
+
+# `partners` are outside partners a year; `partners_before` the same until the person joined the group, stated only
+# where the scenario is about it. `group: {closed: true}`: nobody has outside partners since they joined, whatever
+# `partners` says (which is then what they had before). `tested_on_joining`: every named person had a negative routine
+# panel on the day. `tell`: a diagnosis of one treats everyone the same day.
+scenarios:
+
+  # ---- family 0: dating
+
+  dating_2:
+    label: Dating, two new partners a year
+    family: 0
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 2, routine: place, ongoing: place}
+    measure: infections_ex_hpv_trich
+
+  dating_5:
+    label: Dating, five new partners a year
+    family: 0
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 5, routine: place, ongoing: place}
+    measure: infections_ex_hpv_trich
+
+  dating_15:
+    label: Dating, fifteen new partners a year
+    family: 0
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 15, routine: place, ongoing: place}
+    measure: infections_ex_hpv_trich
+
+  # ---- family 1: a couple of many years, with or without outside partners
+
+  couple_exclusive:
+    label: A couple of many years, neither with anyone else
+    family: 1
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 0, routine: place}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: long}
+    group: {closed: true, tell: false}
+    measure: infections_ex_hpv_trich
+
+  couple_yours_1:
+    label: A couple of many years; you have one outside partner a year
+    family: 1
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 1, routine: place}
+    people:
+      partner: {partners: 0, routine: place}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: long}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  couple_yours_2:
+    label: A couple of many years; you have two outside partners a year
+    family: 1
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 2, routine: place}
+    people:
+      partner: {partners: 0, routine: place}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: long}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  couple_yours_5:
+    label: A couple of many years; you have five outside partners a year
+    family: 1
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 5, routine: place}
+    people:
+      partner: {partners: 0, routine: place}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: long}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  couple_yours_2_casual:
+    label: A couple of many years; you have two outside partners a year and casual partners you see again
+    family: 1
+    places: [msm]
+    you: {partners: 2, routine: place, ongoing: casual}
+    people:
+      partner: {partners: 0, routine: place}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: long}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  couple_theirs_known_1:
+    label: A couple of many years; your partner has one outside partner a year, uses condoms with them as people do, and tests every three months
+    family: 1
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 1, routine: tests_quarterly}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: long}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  couple_theirs_known_2:
+    label: A couple of many years; your partner has two outside partners a year, uses condoms with them as people do, and tests every three months
+    family: 1
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 2, routine: tests_quarterly}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: long}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  couple_theirs_known_5:
+    label: A couple of many years; your partner has five outside partners a year, uses condoms with them as people do, and tests every three months
+    family: 1
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 5, routine: tests_quarterly}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: long}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  couple_theirs_affair_2:
+    label: A couple of many years; your partner has two outside partners a year you do not know about, and uses no condoms with them
+    family: 1
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 2, routine: affair}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: long}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  couple_both_known_2:
+    label: A couple of many years; each of you has two outside partners a year, and your partner tests every three months
+    family: 1
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 2, routine: place}
+    people:
+      partner: {partners: 2, routine: tests_quarterly}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: long}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  # ---- family 2: several ongoing partners
+
+  group_closed_untested:
+    label: You and two new ongoing partners, each with five partners a year until now; nobody has anyone else from now on
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 0, routine: place}
+    people:
+      a: {partners: 0, partners_before: 5, routine: tests_none}
+      b: {partners: 0, partners_before: 5, routine: tests_none}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: new}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: new}
+    group: {closed: true, tell: false}
+    measure: infections
+
+  group_closed_tested:
+    label: The same closed group, where both of your partners tested negative on the day it began
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 0, routine: place}
+    people:
+      a: {partners: 0, partners_before: 5, routine: tests_none}
+      b: {partners: 0, partners_before: 5, routine: tests_none}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: new}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: new}
+    group: {closed: true, tested_on_joining: true, tell: false}
+    measure: infections
+
+  group_open_1hop:
+    label: An ongoing partner who has five outside partners a year
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 0, routine: tests_none}
+    people:
+      a: {partners: 5, routine: tests_none}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  group_open_2hop:
+    label: An ongoing partner whose other ongoing partner has five outside partners a year
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 0, routine: tests_none}
+    people:
+      a: {partners: 0, routine: tests_none}
+      a2: {partners: 5, routine: tests_none}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [a, a2], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  group_open_3hop:
+    label: The five outside partners a year are one step further away, with your partner's partner's partner
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 0, routine: tests_none}
+    people:
+      a: {partners: 0, routine: tests_none}
+      a2: {partners: 0, routine: tests_none}
+      a3: {partners: 5, routine: tests_none}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [a, a2], encounters: ongoing, condoms: none, together: years}
+      - {between: [a2, a3], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  group_two_open:
+    label: Two ongoing partners, each with five outside partners a year; nobody tests
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 0, routine: tests_none}
+    people:
+      a: {partners: 5, routine: tests_none}
+      b: {partners: 5, routine: tests_none}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  group_three_open:
+    label: Three ongoing partners, each with five outside partners a year; nobody tests
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 0, routine: tests_none}
+    people:
+      a: {partners: 5, routine: tests_none}
+      b: {partners: 5, routine: tests_none}
+      c: {partners: 5, routine: tests_none}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, c], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  group_two_open_tests:
+    label: Two ongoing partners, each with five outside partners a year; all three of you test every three months
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_two_open
+    you: {partners: 0, routine: tests_quarterly}
+    people:
+      a: {partners: 5, routine: tests_quarterly}
+      b: {partners: 5, routine: tests_quarterly}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  group_two_open_tests_tell:
+    label: Two ongoing partners, each with five outside partners a year; all three of you test every three months, and a diagnosis of one treats everyone the same day
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_two_open
+    you: {partners: 0, routine: tests_quarterly}
+    people:
+      a: {partners: 5, routine: tests_quarterly}
+      b: {partners: 5, routine: tests_quarterly}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: true}
+    measure: infections_ex_hpv_trich
+
+  group_two_open_tests_doxy:
+    label: Two ongoing partners, each with five outside partners a year; all three of you test every three months and take doxyPEP
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_two_open
+    you: {partners: 0, routine: tests_quarterly_doxy}
+    people:
+      a: {partners: 5, routine: tests_quarterly_doxy}
+      b: {partners: 5, routine: tests_quarterly_doxy}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  newpartner_has_partner:
+    label: You start seeing someone who has a partner of many years, and that partner has two outside partners a year
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 0, routine: place}
+    people:
+      b: {partners: 0, routine: tests_none}
+      c: {partners: 2, routine: tests_none}
+    partnerships:
+      - {between: [you, b], encounters: ongoing, condoms: none, together: new}
+      - {between: [b, c], encounters: place, condoms: none, together: long}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  # ---- family 3: a partner with a known status (those with one are under `not_yet`; here, the same couples with nothing
+  # known, which they are compared with), and a new partner's test
+
+  status_unknown:
+    label: A couple of two years, neither with anyone else; your partner has not tested, and whether they have herpes is not known
+    family: 3
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 0, routine: tests_none}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: years}
+    group: {closed: true, tell: false}
+    measure: infections_hsv2
+
+  status_hiv_unknown:
+    label: A couple of two years, neither with anyone else nor on PrEP; whether your partner has HIV is not known
+    family: 3
+    places: [msm, het_women, het_men]
+    you: {partners: 0, routine: prep_off}
+    people:
+      partner: {partners: 0, routine: prep_off}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: years}
+    group: {closed: true, tell: false}
+    measure: infections_hiv
+
+  newpartner_untested:
+    label: A new ongoing partner who has five outside partners a year and has not tested
+    family: 3
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 5, routine: tests_none}
+    partnerships:
+      - {between: [you, partner], encounters: ongoing, condoms: none, together: new}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  newpartner_tested_0:
+    label: A new ongoing partner who has five outside partners a year and tested negative today
+    family: 3
+    places: [msm, het_women, het_men, wsw]
+    reference: newpartner_untested
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 5, routine: tests_none, status: {tested_days_ago: 0}}
+    partnerships:
+      - {between: [you, partner], encounters: ongoing, condoms: none, together: new}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  newpartner_tested_7:
+    label: A new ongoing partner who has five outside partners a year and tested negative a week ago
+    family: 3
+    places: [msm, het_women, het_men, wsw]
+    reference: newpartner_untested
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 5, routine: tests_none, status: {tested_days_ago: 7}}
+    partnerships:
+      - {between: [you, partner], encounters: ongoing, condoms: none, together: new}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  newpartner_tested_90:
+    label: A new ongoing partner who has five outside partners a year and tested negative three months ago
+    family: 3
+    places: [msm, het_women, het_men, wsw]
+    reference: newpartner_untested
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 5, routine: tests_none, status: {tested_days_ago: 90}}
+    partnerships:
+      - {between: [you, partner], encounters: ongoing, condoms: none, together: new}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  newpartner_tested_365:
+    label: A new ongoing partner who has five outside partners a year and tested negative a year ago
+    family: 3
+    places: [msm, het_women, het_men, wsw]
+    reference: newpartner_untested
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 5, routine: tests_none, status: {tested_days_ago: 365}}
+    partnerships:
+      - {between: [you, partner], encounters: ongoing, condoms: none, together: new}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  # ---- family 4: a new couple settling down
+
+  newcouple_untested:
+    label: A new couple; your partner had five partners a year until now and has not tested, and there is no one else from now on
+    family: 4
+    places: [msm, het_women, het_men, wsw]
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 0, partners_before: 5, routine: tests_none}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: new}
+    group: {closed: true, tell: false}
+    measure: infections
+
+  newcouple_tested:
+    label: The same new couple, where your partner tested negative on the day you began
+    family: 4
+    places: [msm, het_women, het_men, wsw]
+    reference: newcouple_untested
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 0, partners_before: 5, routine: tests_none}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: new}
+    group: {closed: true, tested_on_joining: true, tell: false}
+    measure: infections
+
+  couple_years:
+    label: The same couple two years on
+    family: 4
+    places: [msm, het_women, het_men, wsw]
+    reference: newcouple_untested
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 0, partners_before: 5, routine: tests_none}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: years}
+    group: {closed: true, tell: false}
+    measure: infections
+
+  couple_long:
+    label: The same couple ten years on
+    family: 4
+    places: [msm, het_women, het_men, wsw]
+    reference: newcouple_untested
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 0, partners_before: 5, routine: tests_none}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: long}
+    group: {closed: true, tell: false}
+    measure: infections
+
+# Scenarios of the committed table that are not above yet: a partner with a known status needs dataset rows that do not
+# exist. An input below whose base is listed here stays in the file and is left out of what `load_inputs` returns; a base
+# that is in neither place is an error.
+not_yet: [status_hsv2, status_hsv2_suppressive, status_hsv2_condoms, status_hsv2_suppressive_condoms,
+          status_hiv_suppressed, status_hiv_on_treatment, status_hiv_on_treatment_prep]
+
+# The inputs a tool could offer, each judged by `safer.scenario.screen` on one base scenario and one measure. This block
+# is the one committed in docs/scenario_model.md ("Which inputs a tool would offer"), which explains its format.
+screening:
+  # 1
+  - input: your_partners_dating
+    base: dating_2
+    measure: infections_ex_hpv_trich
+    levels:
+      one:     {you: {partners: 1}}
+      two:     {you: {partners: 2}}
+      five:    {you: {partners: 5}}
+      fifteen: {you: {partners: 15}}
+  # 2
+  - input: your_outside_partners
+    base: couple_yours_2
+    measure: infections_ex_hpv_trich
+    levels:
+      zero: {you: {partners: 0}}
+      one:  {you: {partners: 1}}
+      two:  {you: {partners: 2}}
+      five: {you: {partners: 5}}
+  # 3
+  - input: partner_outside_partners
+    base: couple_theirs_known_2
+    measure: infections_ex_hpv_trich
+    levels:
+      zero:    {people: {partner: {partners: 0}}}
+      half:    {people: {partner: {partners: 0.5}}}
+      one:     {people: {partner: {partners: 1}}}
+      two:     {people: {partner: {partners: 2}}}
+      five:    {people: {partner: {partners: 5}}}
+      fifteen: {people: {partner: {partners: 15}}}
+  # 4
+  - input: closed_or_open
+    base: group_open_1hop
+    measure: infections_ex_hpv_trich
+    levels:
+      closed: {group: {closed: true}}
+      open:   {group: {closed: false}}
+  # 5
+  - input: time_together
+    base: newcouple_untested
+    measure: infections
+    levels:
+      new:   {partnerships: [{between: [you, partner], together: new}]}
+      years: {partnerships: [{between: [you, partner], together: years}]}
+      long:  {partnerships: [{between: [you, partner], together: long}]}
+  # 6
+  - input: partner_test_days_ago
+    base: newpartner_untested
+    measure: infections_ex_hpv_trich
+    levels:
+      days_0:   {people: {partner: {status: {tested_days_ago: 0}}}}
+      days_7:   {people: {partner: {status: {tested_days_ago: 7}}}}
+      days_90:  {people: {partner: {status: {tested_days_ago: 90}}}}
+      days_365: {people: {partner: {status: {tested_days_ago: 365}}}}
+      never:    {people: {partner: {status: {tested_days_ago: null}}}}
+  # 7
+  - input: tested_on_joining
+    base: group_closed_untested
+    measure: infections
+    levels:
+      not_tested: {group: {tested_on_joining: false}}
+      tested:     {group: {tested_on_joining: true}}
+  # 8
+  - input: known_hsv2
+    base: status_hsv2
+    measure: infections_hsv2
+    levels:
+      unknown:     {people: {partner: {status: {hsv2: null}}}}
+      positive:    {people: {partner: {status: {hsv2: positive}}}}
+      suppressive: {places: [msm, het_women, het_men], people: {partner: {status: {hsv2: positive_suppressive}}}}
+  # 9
+  - input: known_hiv
+    base: status_hiv_on_treatment
+    measure: infections_hiv
+    levels:
+      unknown:      {people: {partner: {status: {hiv: null}}}}
+      suppressed:   {people: {partner: {status: {hiv: suppressed}}}}
+      on_treatment: {people: {partner: {status: {hiv: on_treatment}}}}
+      untreated:    {people: {partner: {status: {hiv: untreated}}}}
+  # 10, two inputs
+  - input: your_prep_known_hiv
+    base: status_hiv_on_treatment
+    measure: infections_hiv
+    levels:
+      prep_off:     {you: {routine: prep_off}}
+      prep_typical: {you: {routine: prep_typical}}
+      prep_high:    {you: {routine: prep_high}}
+  - input: your_prep_dating
+    base: dating_2
+    measure: infections_ex_hpv_trich
+    levels:
+      prep_off:     {you: {routine: prep_off}}
+      prep_typical: {you: {routine: prep_typical}}
+      prep_high:    {you: {routine: prep_high}}
+  # 11, two inputs
+  - input: your_doxypep
+    base: dating_2
+    measure: infections_ex_hpv_trich
+    levels:
+      doxy_off: {you: {routine: doxy_off}}
+      doxy_on:  {you: {routine: doxy_on}}
+  - input: your_vaccines
+    base: dating_2
+    measure: infections
+    levels:
+      cohort:     {you: {routine: tests_none}}
+      vaccinated: {you: {routine: vaccinated}}
+  # 12
+  - input: your_act_profile
+    base: dating_2
+    measure: infections_ex_hpv_trich
+    places: [msm]
+    levels:
+      receptive_anal: {you: {routine: outside_bare, profile: receptive_anal}}
+      versatile_anal: {you: {routine: outside_bare, profile: versatile_anal}}
+      insertive_anal: {you: {routine: outside_bare, profile: insertive_anal}}
+  # 13, two inputs
+  - input: condoms_in_partnership
+    base: couple_theirs_known_2
+    measure: infections_ex_hpv_trich
+    places: [msm, het_women, het_men]
+    levels:
+      no_condoms: {partnerships: [{between: [you, partner], condoms: none}]}
+      half:       {partnerships: [{between: [you, partner], condoms: 0.5}]}
+      always:     {partnerships: [{between: [you, partner], condoms: always}]}
+  - input: condoms_with_known_hsv2
+    base: status_hsv2
+    measure: infections_hsv2
+    places: [msm, het_women, het_men]
+    levels:
+      no_condoms: {partnerships: [{between: [you, partner], condoms: none}]}
+      half:       {partnerships: [{between: [you, partner], condoms: 0.5}]}
+      always:     {partnerships: [{between: [you, partner], condoms: always}]}
+  # 14, two inputs
+  - input: your_condoms_outside
+    base: couple_yours_2
+    measure: infections_ex_hpv_trich
+    places: [msm, het_women, het_men]
+    levels:
+      outside_bare:    {you: {routine: outside_bare}}
+      tests_quarterly: {you: {routine: tests_quarterly}}
+      outside_always:  {you: {routine: outside_always}}
+  - input: partner_condoms_outside
+    base: couple_theirs_known_2
+    measure: infections_ex_hpv_trich
+    places: [msm, het_women, het_men]
+    levels:
+      outside_bare:    {people: {partner: {routine: outside_bare}}}
+      tests_quarterly: {people: {partner: {routine: tests_quarterly}}}
+      outside_always:  {people: {partner: {routine: outside_always}}}
+  # 15
+  - input: partner_testing
+    base: couple_theirs_known_2
+    measure: infections_ex_hpv_trich
+    levels:
+      none:      {people: {partner: {routine: tests_none}}}
+      yearly:    {people: {partner: {routine: tests_yearly}}}
+      quarterly: {people: {partner: {routine: tests_quarterly}}}
+  # 16, two inputs
+  - input: partner_doxypep
+    base: couple_theirs_known_2
+    measure: infections_ex_hpv_trich
+    levels:
+      doxy_off: {people: {partner: {routine: doxy_off}}}
+      doxy_on:  {people: {partner: {routine: doxy_on}}}
+  - input: partner_prep
+    base: couple_theirs_known_2
+    measure: infections_hiv
+    levels:
+      prep_off:     {people: {partner: {routine: prep_off}}}
+      prep_typical: {people: {partner: {routine: prep_typical}}}
+  # 17
+  - input: telling
+    base: group_two_open_tests
+    measure: days_infected_ex_trich
+    levels:
+      no_telling: {group: {tell: false}}
+      telling:    {group: {tell: true}}
+  # 18
+  - input: ongoing_partners
+    base: group_two_open
+    measure: infections_ex_hpv_trich
+    levels:
+      one:   {people: {b: null}}
+      two:   {people: {b: {partners: 5, routine: tests_none}}}
+      three: {people: {c: {partners: 5, routine: tests_none}},
+              partnerships: [{between: [you, c], encounters: ongoing, condoms: none, together: years}]}
+  # 19
+  - input: hops
+    base: group_open_1hop
+    measure: infections_ex_hpv_trich
+    levels:
+      one:   {people: {a: {partners: 5}}}
+      two:   {people: {a: {partners: 0}, a2: {partners: 5, routine: tests_none}},
+              partnerships: [{between: [a, a2], encounters: ongoing, condoms: none, together: years}]}
+      three: {people: {a: {partners: 0}, a2: {partners: 0, routine: tests_none}, a3: {partners: 5, routine: tests_none}},
+              partnerships: [{between: [a, a2], encounters: ongoing, condoms: none, together: years},
+                             {between: [a2, a3], encounters: ongoing, condoms: none, together: years}]}
+  # 20
+  - input: outside_encounters
+    base: couple_theirs_known_2
+    measure: infections
+    places: [het_women, het_men, wsw]
+    levels:
+      as_dating: {options: {couple_budget: null}}
+      five:      {options: {couple_budget: 5}}
+      fifteen:   {options: {couple_budget: 15}}
+  # 21, two inputs
+  - input: partnership_encounters
+    base: couple_theirs_known_2
+    measure: infections_ex_hpv_trich
+    levels:
+      enc_20:  {partnerships: [{between: [you, partner], encounters: 20}]}
+      enc_50:  {partnerships: [{between: [you, partner], encounters: 50}]}
+      place:   {partnerships: [{between: [you, partner], encounters: place}]}
+      enc_150: {partnerships: [{between: [you, partner], encounters: 150}]}
+  - input: partnership_encounters_known_hsv2
+    base: status_hsv2
+    measure: infections_hsv2
+    levels:
+      enc_20:  {partnerships: [{between: [you, partner], encounters: 20}]}
+      enc_50:  {partnerships: [{between: [you, partner], encounters: 50}]}
+      place:   {partnerships: [{between: [you, partner], encounters: place}]}
+      enc_150: {partnerships: [{between: [you, partner], encounters: 150}]}
+  # 22
+  - input: your_testing
+    base: couple_theirs_known_2
+    measure: days_infected_ex_trich
+    levels:
+      none:      {you: {routine: tests_none}}
+      yearly:    {you: {routine: tests_yearly}}
+      quarterly: {you: {routine: tests_quarterly}}
+  # 23, three inputs
+  - input: new_partners_class
+    base: dating_2
+    measure: infections_ex_hpv_trich
+    levels:
+      usual_mix: {you: {who: {}}}
+      p0_1:      {you: {who: {partner_class: p0_1}}}
+      p2:        {places: [het_women, het_men, wsw], you: {who: {partner_class: p2}}}
+      p2_4:      {places: [msm], you: {who: {partner_class: p2_4}}}
+      p3_4:      {places: [het_women, het_men, wsw], you: {who: {partner_class: p3_4}}}
+      p5_9:      {you: {who: {partner_class: p5_9}}}
+      p10_19:    {places: [msm], you: {who: {partner_class: p10_19}}}
+      p10plus:   {places: [het_women, het_men, wsw], you: {who: {partner_class: p10plus}}}
+      p20_49:    {places: [msm], you: {who: {partner_class: p20_49}}}
+      p50plus:   {places: [msm], you: {who: {partner_class: p50plus}}}
+  - input: new_partners_routine
+    base: dating_2
+    measure: infections_ex_hpv_trich
+    levels:
+      usual_mix:      {you: {who: {}}}
+      unscreened:     {you: {who: {partner_behaviour: unscreened}}}
+      annual:         {you: {who: {partner_behaviour: annual}}}
+      quarterly:      {places: [msm], you: {who: {partner_behaviour: quarterly}}}
+      quarterly_doxy: {places: [msm], you: {who: {partner_behaviour: quarterly_doxy}}}
+  - input: new_partners_test_days_ago
+    base: dating_2
+    measure: infections_ex_hpv_trich
+    levels:
+      none_stated: {you: {who: {}}}
+      days_365:    {you: {who: {days_since_test: 365}}}
+      days_90:     {you: {who: {days_since_test: 90}}}
+      days_30:     {you: {who: {days_since_test: 30}}}
+      days_7:      {you: {who: {days_since_test: 7}}}
+  # 24
+  - input: test_dates
+    base: group_two_open_tests
+    measure: days_infected_ex_trich
+    levels:
+      together:    {sim: {tests: together}}
+      staggered:   {sim: {tests: staggered}}
+      alternating: {sim: {tests: alternating}}
+  # 25
+  - input: partner_unnamed_ongoing
+    base: couple_theirs_known_2
+    measure: infections_ex_hpv_trich
+    places: [msm]
+    levels:
+      no_casual: {people: {partner: {ongoing: 0}}}
+      casual:    {people: {partner: {ongoing: casual}}}
+  # 26
+  - input: partner_vaccination
+    base: newcouple_untested
+    measure: infections_hpv9v
+    levels:
+      cohort:     {people: {partner: {routine: tests_none}}}
+      vaccinated: {people: {partner: {routine: vaccinated}}}
+  # 27
+  - input: partner_partners_before
+    base: newcouple_untested
+    measure: infections
+    levels:
+      two:     {people: {partner: {partners_before: 2}}}
+      five:    {people: {partner: {partners_before: 5}}}
+      fifteen: {people: {partner: {partners_before: 15}}}
+  # 28
+  - input: your_unnamed_casual
+    base: couple_yours_2
+    measure: infections_ex_hpv_trich
+    places: [msm]
+    levels:
+      no_casual: {you: {ongoing: 0}}
+      casual:    {you: {ongoing: casual}}

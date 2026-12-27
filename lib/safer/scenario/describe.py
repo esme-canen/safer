@@ -9,6 +9,7 @@ solved population. The classes here only describe; `run.py` turns a description 
     Person       outside partners a year, routine, act profile; or a population type (`cls`)
     Partnership  two named people: encounters a year, condom use, how long they have been together
     Scenario     the people ("you" first), their partnerships, and whether a diagnosis is told to the group
+    Input        something a tool could ask for: the scenarios it is judged in, and its levels (`Level`)
 
 All are frozen and hashable and none holds an array, so a scenario can key a cache.
 
@@ -16,13 +17,21 @@ All are frozen and hashable and none holds an array, so a scenario can key a cac
 (a list of messages, empty when all is well). It lives here and not in `data.py`, which is in the solve hash.
 `ScenarioRun.add` calls it, so no scenario reaches the arithmetic unchecked, however it was built. What can only
 be seen with a solved population at hand (whether a system holds a behaviour in 2026) is checked there.
+
+The scenarios themselves are in safer-dataset/data/scenarios.yaml, where one entry describes a situation for several
+places (MSM, women with male partners, ...). `load(ds)` gives {"<scenario>@<place>": Scenario} and `load_inputs(ds)`
+the inputs a tool could offer; `validate(ds, raw)` lists everything wrong with the file as read, `check`'s messages on
+every scenario it describes among them, and the two loaders raise with that list.
 """
 
 from __future__ import annotations
 
 import math
 import numbers
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, fields, replace
+
+import yaml
 
 from ..model import CURABLE, HPV_TYPES
 
@@ -103,6 +112,24 @@ class Scenario:
     family: int = 0
     measure: str = "infections_ex_hpv_trich"   # the scenario's screening measure, fixed before the numbers
     reference: str | None = None
+
+
+@dataclass(frozen=True)
+class Level:
+    """One value of an input a tool could offer."""
+    name: str
+    scenarios: tuple                        # ((place, Scenario), ...): the base scenario at this level, in the places the level exists in
+    options: tuple = ()                     # ((setting of `ScenarioRun`, value), ...), for a level that is a setting of the calculation
+    sim: tuple = ()                         # the same for the simulation; such an input is judged there
+
+
+@dataclass(frozen=True)
+class Input:
+    """An input a tool could offer, as `run.screen` judges it."""
+    name: str
+    measure: str                            # the count it is judged on, a key of `ScenarioRun.risk`
+    bases: tuple                            # ((place, Scenario), ...): the base scenario as it is written, in each place the input is judged in
+    levels: tuple                           # Level, in order
 
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -378,3 +405,349 @@ def _check_partnership(ds, scenario, ps, a, b, say) -> None:
         profiles = [p.profile or sysm["sides"][s]["profile"] for p, s in zip((a, b), sides)]
         if profiles[0] in MIRROR and profiles[1] != MIRROR[profiles[0]]:
             say(f"{pair}: act profiles {profiles[0]} and {profiles[1]} do not fit in one partnership")
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# The scenario file
+# ------------------------------------------------------------------------------------------------------------------
+
+_names = lambda cls, *but: tuple(f.name for f in fields(cls) if f.name not in but)
+FILE = ("places", "routines", "reference", "scenarios", "not_yet", "screening")
+PLACE = ("label", "system", "side", "routine", "couple_encounters", "dating_ongoing")           # the last where a place has any
+DESCRIPTION = ("you", "people", "partnerships", "group")        # what an input's level can change of its base scenario
+SCENARIO = ("label", "family", "places", "measure", "reference", *DESCRIPTION)
+PERSON, PARTNERSHIP = _names(Person, "name"), ("between", *_names(Partnership, "a", "b"))
+GROUP = ("closed", "tested_on_joining", "tell")
+LEVEL = ("places", *DESCRIPTION, "options", "sim")
+OPTIONS = ("below_one", "couple_budget", "lasting", "backdate")     # the settings of `ScenarioRun` a level can change: not which calculation
+SIM = {"tests": ("together", "staggered", "alternating")}           # those of the simulation, with their values
+
+
+class _Loader(yaml.SafeLoader):
+    """Refuses a mapping with the same key twice (two people or two scenarios of one name), of which YAML would keep the
+    last without a word."""
+
+    def construct_mapping(self, node, deep=False):
+        twice = [key for key, n in Counter(key.value for key, _ in node.value if isinstance(key.value, str)).items() if n > 1]
+        if twice:
+            raise ValueError(f"scenario file, line {node.start_mark.line + 1}: {twice[0]!r} is there twice")
+        return super().construct_mapping(node, deep)
+
+
+def load(ds, path=None) -> dict[str, Scenario]:
+    """{"<scenario>@<place>": Scenario} from scenarios.yaml (`ds`'s own, or the file at `path`), in the file's order, a
+    scenario's places together. Raises ValueError with everything `validate` finds."""
+    return _from_file(ds, path)[0]
+
+
+def load_inputs(ds, path=None) -> tuple:
+    """The inputs a tool could offer (`Input`), from the file's `screening:` block, each level worked into its base scenario
+    in every place it exists in. An input whose base scenario is listed under `not_yet` is left out."""
+    return _from_file(ds, path)[1]
+
+
+def validate(ds, raw) -> list[str]:
+    """Everything wrong with a scenario file as YAML gives it, as a list of messages; empty when it can be loaded."""
+    return _read(ds, raw)[2]
+
+
+def _from_file(ds, path) -> tuple:
+    with open(path or ds.root / "data" / "scenarios.yaml") as f:
+        scenarios, inputs, errors = _read(ds, yaml.load(f, _Loader))
+    if errors:
+        raise ValueError("scenario validation failed:\n  " + "\n  ".join(errors))
+    return scenarios, inputs
+
+
+def _read(ds, raw) -> tuple:
+    """({name@place: Scenario}, (Input, ...), [message, ...]) of a scenario file. A part that is not well formed is left
+    out of the first two, with a message."""
+    errors = []
+    say = errors.append
+    if not _mapping(say, "scenario file", raw, FILE, FILE) or not all(
+            [_mapping(say, part, raw[part]) for part in ("places", "routines", "scenarios")]
+            + [_list(say, part, raw[part]) for part in ("not_yet", "screening")]):
+        return {}, (), errors
+    _check_places_and_routines(ds, raw, say)
+    for name in raw["not_yet"]:
+        if _in(name, raw["scenarios"]):
+            say(f"not_yet: {name} is in the file")
+    if errors:                                  # nothing below can be read without them
+        return {}, (), errors
+
+    scenarios, sound = {}, set()
+    for name, spec in raw["scenarios"].items():
+        what = f"scenario {name}"
+        # `all` of a list, here and below: every message, not the first
+        if not (_mapping(say, what, spec, SCENARIO, ("label", "family", "places", "measure", "you")) and all(
+                [_places(say, what, spec["places"], raw["places"]), _well_formed(say, what, spec)])):
+            continue
+        if not isinstance(spec["label"], str):
+            say(f"{what}: label {spec['label']!r} is not text")
+        if not isinstance(spec["family"], int) or isinstance(spec["family"], bool):
+            say(f"{what}: family {spec['family']!r} is not a whole number")
+        ref = spec.get("reference", raw["reference"])
+        if name != raw["reference"] or "reference" in spec:
+            if not _in(ref, raw["scenarios"]):
+                say(f"{what}: reference {ref!r} is not a scenario")
+            elif ref == name:
+                say(f"{what}: is its own reference")
+            elif isinstance(raw["scenarios"][ref], dict) and isinstance(raw["scenarios"][ref].get("places"), list):     # else it has its own message
+                for place in [p for p in spec["places"] if p not in raw["scenarios"][ref]["places"]]:
+                    say(f"{what}: its reference {ref} is not evaluated in {place}")
+        for place in spec["places"]:
+            sc = _expand(ds, raw, name, place, spec, say)
+            errors += check(ds, sc)
+            scenarios[sc.name] = sc
+        sound.add(name)
+    inputs = [_input(ds, raw, entry, scenarios, sound, say) for entry in raw["screening"]]
+    for name, n in Counter(str(entry.get("input")) for entry in raw["screening"] if isinstance(entry, dict)).items():
+        if n > 1:
+            say(f"input {name}: is there {n} times")
+    return scenarios, tuple(x for x in inputs if x is not None), errors
+
+
+# the shape of the file: each says what is wrong and returns whether what follows can read on
+
+def _in(x, names) -> bool:
+    return isinstance(x, str) and x in names
+
+
+def _mapping(say, what, x, known=None, needed=()) -> bool:
+    """Whether x is a mapping with every key of `needed` and none outside `known` (None: any)."""
+    if not isinstance(x, dict):
+        say(f"{what}: {x!r} is not a mapping")
+        return False
+    wrong = [f"unknown key {key!r}" for key in x if known is not None and key not in known]
+    wrong += [f"does not state {key}" for key in needed if key not in x]
+    for problem in wrong:
+        say(f"{what}: {problem}")
+    return not wrong
+
+
+def _list(say, what, x) -> bool:
+    if not isinstance(x, list):
+        say(f"{what}: {x!r} is not a list")
+    return isinstance(x, list)
+
+
+def _places(say, what, places, among) -> bool:
+    if not _list(say, f"{what}: places", places):
+        return False
+    wrong = [p for p in places if not _in(p, among)]
+    if wrong or not places:
+        say(f"{what}: place {wrong[0]!r} is not one of {list(among)}" if wrong else f"{what}: has no place")
+    elif len(set(places)) < len(places):
+        say(f"{what}: a place is there twice in {places}")
+    return bool(places) and not wrong
+
+
+def _well_formed(say, what, spec, edit=False) -> bool:
+    """Whether the people, partnerships and group of a scenario can be read: which keys are there, not their values (`check`
+    sees those). `edit`: they are what a level changes, so nothing need be stated and a person may be null."""
+    fine = []
+    people = spec.get("people", {})
+    fine.append(_mapping(say, f"{what}: people", people))
+    those = [("you", spec["you"])] if "you" in spec else []
+    for name, p in those + [(n, p) for n, p in (people.items() if fine[0] else ()) if not (edit and p is None)]:
+        me = f"{what}: person {name}"
+        fine.append(_mapping(say, me, p, PERSON, () if edit else ("partners",)))
+        if fine[-1]:
+            fine += [_mapping(say, f"{me}: {part}", p[part], known) for part, known in (("who", WHO), ("status", _names(Status)))
+                     if p.get(part) is not None]
+    fine.append(_list(say, f"{what}: partnerships", spec.get("partnerships", [])))
+    for ps in spec.get("partnerships", []) if fine[-1] else ():
+        between = ps.get("between") if isinstance(ps, dict) else None
+        named = isinstance(between, list) and len(between) == 2 and all(isinstance(x, str) for x in between)
+        fine.append(_mapping(say, f"{what}: partnership {'-'.join(between) if named else ''}".rstrip(), ps, PARTNERSHIP,
+                             ("between",) if edit else ("between", "together")))
+        if fine[-1] and not named:
+            say(f"{what}: partnership: between {between!r} is not the names of two people")
+            fine.append(False)
+    group = spec.get("group", {})
+    fine.append(_mapping(say, f"{what}: group", group, GROUP))
+    for key in ("closed", "tested_on_joining") if fine[-1] else ():         # `tell` is a field of `Scenario`
+        if not isinstance(group.get(key, False), bool):
+            say(f"{what}: group: {key} {group[key]!r} is not true or false")
+            fine.append(False)
+    return all(fine)
+
+
+def _check_places_and_routines(ds, raw, say) -> None:
+    net = ds.config["network"]
+    for name, place in raw["places"].items():
+        if _mapping(say, f"place {name}", place, PLACE, PLACE[:-1]):
+            if not _in(place["system"], net["systems"]) or not _in(place["side"], net["systems"][place["system"]]["sides"]):
+                say(f"place {name}: {place['system']!r}, {place['side']!r} is not a system and a side of it")
+    for name, routine in raw["routines"].items():
+        what = f"routine {name}"
+        if name == "place" or name in net["behaviours"] or name in ds.config["strategies"]:
+            say(f"{what}: is also the name of a network behaviour or a strategy, or `place`")
+        written = {what: routine}
+        if isinstance(routine, dict) and "by_place" in routine:
+            by_place = routine["by_place"]
+            if not (_mapping(say, what, routine, ("by_place",)) and _mapping(say, f"{what}: by_place", by_place, (*raw["places"], "default"))):
+                continue
+            written = {f"{what}: {place}": pieces for place, pieces in by_place.items()}
+        for tag, pieces in written.items():
+            if _mapping(say, tag, pieces, _names(Prevention)):
+                if _hashable(_pieces(pieces)):
+                    _check_pieces(ds, _pieces(pieces), lambda problem: say(f"{tag}: {problem}"))
+                else:
+                    say(f"{tag}: has a mapping or a list of lists in it")
+
+
+# from the file to `Scenario`
+
+def _pieces(stated) -> Prevention:
+    return Prevention(**{key: tuple(x) if isinstance(x, list) else x for key, x in stated.items()})
+
+
+def _routine(raw, name, place, say):
+    """What a person's `routine` in the file stands for in a place: the place's own, or `Prevention` for a name under
+    `routines:`; any other name as it is, a strategy or a network behaviour (`check` knows)."""
+    if name == "place":
+        name = raw["places"][place]["routine"]
+    if not _in(name, raw["routines"]):
+        return name
+    stated = raw["routines"][name]
+    if "by_place" in stated:
+        stated = stated["by_place"].get(place, stated["by_place"].get("default"))
+        if stated is None:
+            say(f"routine {name}: says nothing for {place}, where it is used, and has no default")
+            return name
+    return _pieces(stated)
+
+
+def _expand(ds, raw, name, place, spec, say) -> Scenario:
+    """The scenario `name` as described by `spec` (well formed), in one place."""
+    here, group = raw["places"][place], spec.get("group", {})
+    or_place = lambda x, own: own if x == "place" else x
+    partnerships = tuple(Partnership(*ps["between"], **{key: or_place(x, here["couple_encounters"]) if key == "encounters" else x
+                                                        for key, x in ps.items() if key != "between"}) for ps in spec.get("partnerships", []))
+    # everyone is on the side the person they were reached through has partners from, walking out from you
+    sides, frontier = {"you": here["side"]}, ["you"]
+    for at in frontier:
+        for ps in partnerships:
+            if at in (ps.a, ps.b) and (other := ps.b if at == ps.a else ps.a) not in sides:
+                sides[other] = ds.config["network"]["systems"][here["system"]]["sides"][sides[at]]["partner_side"]
+                frontier.append(other)
+
+    def person(who, stated) -> Person:
+        said = {"side": sides.get(who), "routine": "place", **stated}
+        said["routine"] = _routine(raw, said["routine"], place, say)
+        said["who"] = tuple(sorted((said.get("who") or {}).items()))
+        said["status"] = Status(**(said.get("status") or {}))
+        if who == "you":
+            said["ongoing"] = or_place(said.get("ongoing", 0.0), here.get("dating_ongoing", 0.0))
+        elif group.get("tested_on_joining"):
+            said["status"] = replace(said["status"], tested_days_ago=0)
+        n = said["partners"]
+        if group.get("closed") and (said.get("cls") is not None if n is None else _number(n) and n > 0):    # `check` sees any other value
+            # who had outside partners had them until they joined; for who has none anyway, no past is stated by this
+            if said.get("partners_before") is None:
+                said["partners_before"] = n
+            said["partners"] = 0
+        return Person(who, **said)
+
+    reference = spec.get("reference", None if name == raw["reference"] else raw["reference"])
+    people = (person("you", spec["you"]), *(person(n, p) for n, p in spec.get("people", {}).items()))
+    return Scenario(f"{name}@{place}", spec["label"], here["system"], people, partnerships, tell=group.get("tell"), family=spec["family"],
+                    measure=spec["measure"], reference=reference and f"{reference}@{place}")
+
+
+def _merged(base, edit) -> dict:
+    """`base` with what `edit` states in place of its own, mapping by mapping; null takes a key out. A mapping stated where the
+    base has a plain value replaces it, for `check` to refuse."""
+    out = dict(base) if isinstance(base, dict) else {}
+    for key, x in edit.items():
+        if x is None:
+            out.pop(key, None)
+        else:
+            out[key] = _merged(out.get(key), x) if isinstance(x, dict) else x
+    return out
+
+
+def _edited(spec, edit) -> dict:
+    """A scenario's `spec` with a level's changes: a person set to null leaves with their partnerships; a partnership is
+    matched by the two people it is between, and added where the base has none between them."""
+    out = _merged(spec, {key: edit[key] for key in ("you", "people", "group") if key in edit})
+    gone = {name for name, p in edit.get("people", {}).items() if p is None}
+    pairs = {frozenset(ps["between"]): ps for ps in spec.get("partnerships", []) if not gone & set(ps["between"])}
+    for ps in edit.get("partnerships", []):
+        pair = frozenset(ps["between"])
+        pairs[pair] = _merged(pairs.get(pair), ps)
+    return {**out, "partnerships": list(pairs.values())}
+
+
+def _input(ds, raw, entry, scenarios, sound, say) -> Input | None:
+    """One entry of `screening:`; None where it cannot be read, or its base scenario is not in the file yet. `sound`: the names
+    of the scenarios that could be read."""
+    from .run import wrong_settings             # which itself imports this module
+    what = f"input {entry.get('input') if isinstance(entry, dict) else repr(entry)}"
+    if not _mapping(say, what, entry, ("input", "base", "measure", "places", "levels"), ("input", "base", "measure", "levels")):
+        return None
+    base, levels = entry["base"], entry["levels"]
+    if not _mapping(say, f"{what}: levels", levels):
+        return None
+    fine = ["places" not in entry or _places(say, what, entry["places"], raw["places"])]
+    if not isinstance(entry["input"], str):
+        say(f"{what}: its name is not text")
+    if len(levels) < 2:
+        say(f"{what}: has fewer than two levels")
+    for name, level in levels.items():
+        tag = f"{what}: level {name}"
+        fine.append(_mapping(say, tag, level, LEVEL))
+        if fine[-1]:
+            if not set(level) - {"places"}:
+                say(f"{tag}: changes nothing (it needs one of {list(LEVEL[1:])})")
+            options, sim = level.get("options", {}), level.get("sim", {})
+            if _mapping(say, f"{tag}: options", options, OPTIONS):
+                for problem in wrong_settings(**options):
+                    say(f"{tag}: options: {problem}")
+            else:
+                fine.append(False)
+            if _mapping(say, f"{tag}: sim", sim, SIM):
+                for key in [key for key, x in sim.items() if x not in SIM[key]]:
+                    say(f"{tag}: sim: {key}={sim[key]!r}: one of {SIM[key]}")
+            else:
+                fine.append(False)
+            fine += ["places" not in level or _places(say, tag, level["places"], raw["places"]), _well_formed(say, tag, level, edit=True)]
+    if not _in(base, raw["scenarios"]) and not _in(base, raw["not_yet"]):
+        say(f"{what}: base {base!r} is neither a scenario nor listed under not_yet")
+    if base == raw["reference"]:
+        say(f"{what}: base {base!r} is the file's reference, which has none itself")
+    if not all(fine) or not _in(base, sound):
+        return None
+
+    spec = raw["scenarios"][base]
+    places = entry.get("places", spec["places"])
+    beyond = [f"{what}: place {p} is not one of its base scenario's, {spec['places']}" for p in places if p not in spec["places"]]
+    beyond += [f"{what}: level {name}: place {p} is not one of its input's, {places}"
+               for name, level in levels.items() for p in level.get("places", []) if p not in places]
+    if beyond:
+        for problem in beyond:
+            say(problem)
+        return None
+    for system in dict.fromkeys(raw["places"][place]["system"] for place in places):
+        if entry["measure"] not in output_keys(ds, system):
+            say(f"{what}: measure {entry['measure']!r} is not an output of the {system} system")
+    out = []
+    for name, level in levels.items():
+        tag = f"{what}: level {name}"
+        for person in [n for n, p in level.get("people", {}).items() if p is None and n not in spec.get("people", {})]:
+            say(f"{tag}: takes out {person}, whom {base} does not have")
+        changed, expanded = _edited(spec, level), []
+        if not _well_formed(say, tag, changed):
+            continue
+        for place in level.get("places", places):
+            written = scenarios[f"{base}@{place}"]
+            sc = replace(_expand(ds, raw, base, place, changed, say), name=f"{entry['input']}={name}@{place}")
+            if replace(sc, name=written.name) == written:
+                sc = written                    # the scenario's own value: the base itself, which a run has evaluated
+            else:
+                for message in check(ds, sc):
+                    say(f"{what}: {message}")
+            expanded.append((place, sc))
+        out.append(Level(name, tuple(expanded), *(tuple(level.get(part, {}).items()) for part in ("options", "sim"))))
+    return Input(entry["input"], entry["measure"], tuple((place, scenarios[f"{base}@{place}"]) for place in places), tuple(out))

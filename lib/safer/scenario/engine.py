@@ -16,7 +16,8 @@ Three chains, all continuous-time Markov chains over which named people are infe
                   group's history: each partnership has an age, and between two ages the set of partnerships
                   is fixed. `replay` gives, for each seed, the chance that you have not been reached by
                   today and the chance that you are within the read-out period; `year_risk` combines seeds
-                  and the patterns of who is protected; `backdate` gives what a person carried on entering.
+                  and the patterns of who is protected; `backdate` gives what a person carried on entering and
+                  `carried` what that makes them carry today.
     joint chain   Everyone, you included, with everyone's outside partners on: 2**n states. `stationary`
                   (infections per calendar year, time infected, the overlap index), `today` (who is infected
                   today, given that you are not) and `first_passage` (the chance that you are infected at
@@ -54,6 +55,7 @@ import numpy as np
 from scipy.linalg import expm
 
 CHUNK = 1000        # draws per block where a generator is held for every draw: (1000, 64, 64) is 33 MB
+LONGEST = 10.0      # years of history the replay takes in one matrix exponential (`replay`)
 
 
 @dataclass(frozen=True, eq=False)
@@ -258,9 +260,11 @@ def carry(rates: GroupRates) -> np.ndarray:
                             x (reach from there with the new partnerships - reach from there without them)
 
     To first order in the inflows. With `tell` it is signed: a new partner who is diagnosed quickly gets the
-    group treated, and the figure is negative. Without, a partnership more can only add reach, and it is at or
-    above 0. It is 0 where no partnership is new, and for a seed of someone all of whose partnerships are new
-    (they were not in the group before the day)."""
+    group treated, and where you are in the established part the figure can be negative, even below minus the seed's
+    reach. That is not the size of what telling does: the term taken off assumes that the established part goes
+    on as it was. Without `tell`, a partnership more can only add reach, and it is at or above 0. It is 0 where no
+    partnership is new, and for a seed of someone all of whose partnerships are new (they were not in the group
+    before the day)."""
     out = np.zeros((len(rates.seeds), rates.D))
     old = rates.age > 0
     if not out.size or not (rates.age == 0).any() or not old.any():
@@ -339,8 +343,11 @@ def replay(rates: GroupRates, years: float = 1.0, chunk: int = CHUNK) -> dict:
 
     `rates.tell` and the deltas are not read: telling acts on curable infections only. The surviving share is read
     from the states that survive and renormalised at the end of every stretch, never formed as one minus the
-    reached share, so a risk given "not reached so far" keeps its digits when almost nobody is unreached. Where
-    nothing survives a single stretch in double precision (hazard x years beyond about 700), FloatingPointError."""
+    reached share, so a risk given "not reached so far" keeps its digits when almost nobody is unreached. That holds
+    only while the exponential of a stretch is itself accurate to a share of each entry. Over some decades (from 30
+    years in made-up pairs) it is accurate to about 1e-16 of the total only, and a surviving share near that is lost
+    or comes out negative. So a stretch longer than `LONGEST` is worked in equal pieces. Where nothing survives a
+    single piece in double precision (a hazard beyond about 70 a year over ten years), FloatingPointError."""
     S, D, n = len(rates.seeds), rates.D, rates.n
     out = {name: np.zeros((S, D)) for name in ("logV0", "K", "A0", "A1")}
     quiet = np.zeros((n, D))
@@ -353,7 +360,11 @@ def replay(rates: GroupRates, years: float = 1.0, chunk: int = CHUNK) -> dict:
         # History is cut where the seed's person entered and wherever a partnership began after that; then the read-out.
         starts = {float(a) for a in rates.age[rates.age > 0] if a < seed.entered} | ({float(seed.entered)} if seed.entered > 0 else set())
         starts = sorted(starts, reverse=True)
-        stretches = [(a, a - b) for a, b in zip(starts, starts[1:] + [0.0])] + [(0.0, years)]      # (began this long ago, lasts)
+        stretches = []                                      # (began this long ago, lasts)
+        for a, b in zip(starts, starts[1:] + [0.0]):
+            pieces = int(np.ceil((a - b) / LONGEST))
+            stretches += [(a - piece * (a - b) / pieces, (a - b) / pieces) for piece in range(pieces)]
+        stretches.append((0.0, years))
         for sl in _blocks(D, chunk):
             c = sl.stop - sl.start
             v = np.zeros((c, N))                            # stock: the chain's state given the seed was there on entering and you are unreached
@@ -380,7 +391,7 @@ def replay(rates: GroupRates, years: float = 1.0, chunk: int = CHUNK) -> dict:
                     unreached = v.sum(1)
                     if not np.all(unreached >= np.finfo(float).tiny):
                         raise FloatingPointError(f"replay: in some draw nothing is left unreached after {lasts:g} years of the seed at member {j}, "
-                                                 f"site {seed.site!r} (hazard x years beyond about 700)")
+                                                 f"site {seed.site!r} (hazard x years beyond about 700 in one piece of the history)")
                     v /= unreached[:, None]
                     out["logV0"][s, sl] += np.minimum(np.log(unreached), 0.0)
                     out["A0"][s, sl] = np.maximum(w[:, HIT], 0.0)
@@ -396,15 +407,22 @@ def backdate(p, f, rho, a) -> dict:
         entry    clip(p - (f - rho p) x grow, 0, p),  grow = a, or expm1(rho a) / rho with removal. Floored at 0
                  (the inflow alone gives more than p: the person entered clean) and never raised above p
                  (running a decaying stock backwards is ill-conditioned).
-        carried  what those dynamics make the person carry today from `entry`: p where neither limit binds,
-                 above p where the floor does, below it where the cap does."""
+        carried  what those dynamics make the person carry today from `entry` (`carried`): p where neither limit
+                 binds, above p where the floor does, below it where the cap does."""
     p, f, rho = np.broadcast_arrays(np.asarray(p, dtype=float), np.asarray(f, dtype=float), np.asarray(rho, dtype=float))
     ends = rho > 0
-    rate = np.where(ends, rho, 1.0)
-    grow = np.where(ends, np.expm1(np.minimum(rho * a, 700.0)) / rate, a)
+    grow = np.where(ends, np.expm1(np.minimum(rho * a, 700.0)) / np.where(ends, rho, 1.0), a)
     entry = np.clip(p - (f - rho * p) * grow, 0.0, p)
-    carried = np.where(ends, entry * np.exp(-rho * a) - f * np.expm1(-rho * a) / rate, entry + f * a)
-    return {"entry": entry, "carried": carried}
+    return {"entry": entry, "carried": carried(entry, f, rho, a)}
+
+
+def carried(entry, f, rho, a) -> np.ndarray:
+    """(D,): what a person who carried `entry` on entering, `a` years ago, carries today under the first-order dynamics
+    of the replay (dP/dt = f - rho P): what is left of the entry stock and what came in since. A sum of first-order
+    terms, so with a large inflow it can pass 1."""
+    entry, f, rho = np.broadcast_arrays(np.asarray(entry, dtype=float), np.asarray(f, dtype=float), np.asarray(rho, dtype=float))
+    ends = rho > 0
+    return np.where(ends, entry * np.exp(-rho * a) - f * np.expm1(-rho * a) / np.where(ends, rho, 1.0), entry + f * a)
 
 
 def year_risk(patterns, weights) -> dict:
