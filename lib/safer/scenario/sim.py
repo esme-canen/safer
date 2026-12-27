@@ -150,9 +150,8 @@ def extract(run, scenario, k: str, draw: int) -> dict:
             spec["T1"][i, j] = -np.expm1(escape[..., draw])
     for i, (p, side) in enumerate(zip(people, sides)):
         brings, sites = run._brings(sc, k, p), comps[side]
-        lam = brings["lam"][:, draw]
-        if i == 0 and lam.sum() > 0:
-            lam = lam * (rates.inflow[0, draw] / lam.sum())
+        # your own rate is the any-site rate the chain has, shared among your sites as the partners you meet (`who`) infect them
+        lam = run._your_inflow(sc, k, rates.inflow[0])[:, draw] if i == 0 else brings["lam"][:, draw]
         if curable:
             dur, det = run._course(k, sc.system, side, p.routine)
             spec["nat"].append([tuple(map(at, nw.natural_history(k, sc.system, side, x, ERA))) for x in sites])
