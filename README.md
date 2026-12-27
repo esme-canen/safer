@@ -6,16 +6,17 @@ This is a project to research what some are calling The New Safer Sex. With tech
 
 Many people choose these newer interventions in place of using condoms some of the time, or they forego them altogether. For example, PrEP has supplanted condom use within large segments of the gay (MSM) community for about a decade now.
 
-Within the limits of the existing research, I'm attempting to answer two questions:
+Within the limits of the existing research, I'm attempting to answer a few questions:
 
-1. How much risk am I accepting by adopting a given safer sex strategy in 2026, and how does it compare to the risk I was comfortable accepting in previous decades?
-2. How much risk am I accepting by having a given number of partners? As in, how much of a slut am I comfortable being, and with whom?
+1. How much risk am I accepting by adopting a given safer sex strategy in 2026? Do my practices around condom use still make sense, or are they outdated?
+2. In terms of risk, how do modern strategies compare to what I was comfortable accepting in previous decades?
+3. How much risk do I take by having a given number of partners? As in, how much of a slut am I comfortable being, and with whom?
 
 Performing any kind of personal cost-benefit calculation for these things requires a clear understanding of the benefits (easy) and the costs (the purpose of this project).
 
 ## What about pregnancy?
 
-Contraception is also becoming more complex, with IUDs, SERMs, implants, and vasectomy (w/ sperm freezing) becoming more common. That is a topic for a later analysis though. For now we're only talking about disease risk.
+Contraception is also becoming more complex, what with IUDs, SERMs, implants, voluntary sterilization with gamete/embryo banking, etc. That is a topic for a later analysis though. For now we're only talking about disease risk.
 
 ## What about the gender binary?
 
