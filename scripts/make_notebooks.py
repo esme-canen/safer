@@ -1,16 +1,17 @@
-"""Regenerate all four notebooks at the same time.
+"""Regenerate all six notebooks.
 
-    .venv/bin/python scripts/make_notebooks.py --execute     # all four, executed in parallel
-    .venv/bin/python scripts/make_notebooks.py --quick       # all four quick runs (*.quick.ipynb)
-    .venv/bin/python scripts/make_notebooks.py --text-only   # copy markdown into the executed notebooks
+    .venv/bin/python scripts/make_notebooks.py --execute     # all six, executed one after the other
+    .venv/bin/python scripts/make_notebooks.py --quick       # all six quick runs (*.quick.ipynb), one after the other
+    .venv/bin/python scripts/make_notebooks.py --text-only   # copy markdown into the executed notebooks, all at once
 
 Each model has a main notebook and an appendix: prevention_strategy.ipynb and
-prevention_strategy_appendix.ipynb, network.ipynb and network_appendix.ipynb. Any flag is passed
-to the four generators, which run as separate processes. The notebooks are independent, so
-running them together changes no output. Each one's log is printed when it finishes, so they
-don't interleave.
+prevention_strategy_appendix.ipynb, network.ipynb and network_appendix.ipynb, scenarios.ipynb and
+scenarios_appendix.ipynb. Any flag is passed to the six generators, which run as separate processes.
+The notebooks are independent, so the order changes no output. Those that execute run one at a time,
+because several together need more memory than this machine's 16 GB. Each one's log is printed when it
+finishes.
 
-All four notebooks start from the same solved populations (the network model's, one per system and
+All six notebooks start from the same solved populations (the network model's, one per system and
 decade), and the two strategy notebooks from the same person-level results, so those are worked out
 here first, once, in parallel processes, and the notebooks read them from a directory
 (`solve_many(..., shared=True)` in lib/safer/network.py, `PersonRun.precompute` in lib/safer/person.py).
@@ -38,7 +39,8 @@ sys.path.insert(0, str(HERE))
 from nbgen import solve_cache  # noqa: E402
 
 T0 = time.time()
-GENERATORS = ["make_strategy_notebook.py", "make_strategy_appendix.py", "make_network_notebook.py", "make_network_appendix.py"]
+GENERATORS = ["make_strategy_notebook.py", "make_strategy_appendix.py", "make_network_notebook.py", "make_network_appendix.py",
+              "make_scenario_notebook.py", "make_scenario_appendix.py"]
 
 
 def solve_shared(quick: bool) -> None:
@@ -65,7 +67,8 @@ def main() -> int:
         return 0
     t0 = time.time()
     made = None
-    if "--execute" in args or "--quick" in args:
+    executes = "--execute" in args or "--quick" in args
+    if executes:
         kept = solve_cache()
         if not kept:
             kept = made = tempfile.mkdtemp(prefix="safer-solves-")
@@ -74,15 +77,17 @@ def main() -> int:
         print(f"shared populations and person-level results ready after {time.time() - t0:.0f} s", flush=True)
     failed = []
     try:
-        procs = {g: subprocess.Popen([sys.executable, str(HERE / g), *args], cwd=HERE.parent,
-                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-                 for g in GENERATORS}
-        for g, p in procs.items():
-            out, _ = p.communicate()
-            print(f"===== {g} (exit {p.returncode}, {time.time() - t0:.0f} s since start) =====")
-            print(out.rstrip())
-            if p.returncode:
-                failed.append(g)
+        # executing notebooks go one at a time, to keep within the machine's memory; the rest take seconds and go together
+        for group in [[g] for g in GENERATORS] if executes else [GENERATORS]:
+            procs = {g: subprocess.Popen([sys.executable, str(HERE / g), *args], cwd=HERE.parent,
+                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                     for g in group}
+            for g, p in procs.items():
+                out, _ = p.communicate()
+                print(f"===== {g} (exit {p.returncode}, {time.time() - t0:.0f} s since start) =====")
+                print(out.rstrip(), flush=True)
+                if p.returncode:
+                    failed.append(g)
     finally:
         if made:
             shutil.rmtree(made, ignore_errors=True)

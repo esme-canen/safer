@@ -5463,3 +5463,62 @@ def test_the_simulation_shares_no_arithmetic_with_the_engine_and_refuses_what_it
         sim.simulate_rates(sure, sim.SimOptions(encounters="smooth"))
     with pytest.raises(ValueError, match="no named group"):
         sim.extract(run, filed.scenarios["dating_5@msm"], "chlamydia", 0)
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# The notebooks' charts
+# ------------------------------------------------------------------------------------------------------------------
+
+def test_the_two_scenario_figure_helpers_draw_without_error():
+    """Made-up intervals, with everything a cell can hold: a ratio of zero, one beyond either end of the axis, no simple calculation, a
+    place without the row, a row with a reason for being empty, and a wide and a narrow axis."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from safer import plots
+    from safer.plots import Interval
+    from safer.scenario.figures import interval, ratio_figure, readings_figure
+    q = interval([1.0, 2.0, 3.0, np.inf, np.nan])
+    assert q[1] == 2 and np.isnan(interval([np.inf, np.nan])).all()
+    places = {"msm": "MSM", "het_women": "Women", "wsw": "WSW"}
+    zero, low, high = Interval(0, 0, 0.5), Interval(1e-9, 1e-8, 1e-7), Interval(0.5, 50, 5000)
+    blocks = [("against something", [("a long label that has to be broken over more than one line of the chart", {
+                  "msm": dict(network=q, simple=zero, like=low, note="higher or about the same*\n(†) ‡"), "het_women": dict(network=low, simple=None, like=q)}),
+                                     ("another", {"msm": dict(network=high, simple=interval([np.nan])), "wsw": dict(absent="no such thing")})]),
+              (None, [("without a heading", {"wsw": dict(network=q, simple=q)})])]
+    for lo, hi in ((0.01, 30), (0.25, 5)):
+        fig = ratio_figure(blocks, places, lo, hi, "Figure 0", ("a note", "another"))
+        assert len(fig.axes) == len(places)
+        labels = {t.get_text() for t in fig.legends[0].get_texts()}
+        assert {"network calculation", "simple calculation (the check)", "MSM: the ratio the verdict uses (median)"} <= labels
+        arrows = lambda ax: [line for line in ax.lines if line.get_marker() == "<" and line.get_markeredgecolor() == plots.INK]
+        assert len(arrows(fig.axes[0])) == 1 and not arrows(fig.axes[1])          # the verdict's ratio (`low`) is off the axis: drawn at its end, not dropped
+        fig.canvas.draw()
+    fig = readings_figure([(None, [("a row", {p: dict(reach=q, first=high, note="gap") for p in places})])], places, 0.1, 10, "Figure 0")
+    assert any("first-passage" in t.get_text() for t in fig.legends[0].get_texts())
+    fig.canvas.draw()
+    plt.close("all")
+
+
+def test_the_appendix_figure_helpers_draw_without_error():
+    """Made-up numbers, with values beyond the axes, points close enough to share a label, and a place without the row."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from safer.plots import Interval
+    from safer.scenario.figures import gap_figure, inputs_figure, reach_figure, simulation_figure, variants_figure
+    places, q = {"msm": "MSM", "wsw": "WSW"}, Interval(0.5, 1, 2)
+    fig = variants_figure([("against something", [("a row", {p: dict(network=q, person=q, lumped=Interval(0, 0, 9), note="1\n1\n0") for p in places})])], places, ("network", "person", "lumped"), 0.1, 10, "Figure 0",
+                          labels={"network": "the model's own"})
+    assert "the model's own" in {t.get_text() for t in fig.legends[0].get_texts()}
+    fig.canvas.draw()
+    beyond = lambda ax, marker: sum(line.get_marker() == marker for line in ax.lines)
+    fig = gap_figure([("msm", 1.3, 1.50, 5), ("msm", 1.3, 1.52, 2), ("msm", 1.2, 4.0, 3), ("msm", 2.0, 1.0, None), ("msm", 2070.0, 1.0, None), ("wsw", 400, 99.0, 1)], places, "Figure 0", ("a note",))
+    assert {"2, 5", "3"} <= {t.get_text() for t in fig.axes[0].texts}
+    assert beyond(fig.axes[0], ">") == 1 and beyond(fig.axes[1], "^") == 1        # a limit, and a gap, beyond the axis: drawn at its end
+    fig.canvas.draw()
+    for fig in (reach_figure({p: {"Chlamydia": ("k", [0.5, 0.2, 0.1])} for p in places}, places, ["1", "2", "3"], "Figure 0"),
+                simulation_figure([("days", "msm", 1.0, 1.1, True), ("days", "wsw", 1.0, 2.0, False)], {"days": "days infected"}, places, "Figure 0"),
+                inputs_figure([("an input", {"msm": dict(F=np.inf, W=2.0, T=3.0, note="stays / two"), "wsw": None}), ("another", {p: dict(F=1.0, W=1.5, T=99.0, note="fixed") for p in places})], places, "Figure 0")):
+        fig.canvas.draw()
+    plt.close("all")
