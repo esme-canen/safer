@@ -4,9 +4,13 @@ The scenario model gives one person's risk of each infection over the coming yea
 
 The limit of six keeps the arithmetic small: it follows every combination of who in the group is infected, and six people have 64 of them. No scenario below has more than four people.
 
-The sections on how the model works, its limitations and its open questions will be written when the model is built, alongside its two notebooks (`scenarios.ipynb` for results, `scenarios_appendix.ipynb` for the analysis behind them). The section below was written and committed before any scenario had been evaluated, so that the rules for reading the results could not be shaped by the results. When it was committed, the only code of this model that existed was the arithmetic for a group, which had been run on made-up rates and never on the solved populations.
+Seven of the 42 scenarios in the rules have no results yet: those with a partner known to have herpes or HIV. They wait for papers that have still to be fetched, and for a decision on what the HIV ones are compared with (under "Decisions open with the project's owner"). Five of the 36 inputs a tool might ask about wait with them, so 31 have been judged.
 
-The commit that fixed these rules is the one that added this file (`git log --diff-filter=A -- docs/scenario_model.md`). Commit in which the notebooks were first executed: (to be filled in then).
+The results are in [scenarios.ipynb](../scenarios.ipynb), and the analysis behind them in [scenarios_appendix.ipynb](../scenarios_appendix.ipynb). Below, a table or figure with an A in its number is in the appendix, and one without is in the results notebook.
+
+After the rules come six sections: how the model works, the decisions open with the project's owner, what was changed after numbers had been seen, how the results compare with the rules, the limitations, and the open questions.
+
+The section "Rules fixed before the numbers" was written and committed before any scenario had been evaluated, so that the rules for reading the results could not be shaped by the results. When it was committed, the only code of this model that existed was the arithmetic for a group, which had been run on made-up rates and never on the solved populations. The commit that fixed these rules is the one that added this file (`git log --diff-filter=A -- docs/scenario_model.md`), on 26 December 2026. The notebooks were first executed on 27 December 2026. The commit that added them is found in the same way (`git log --diff-filter=A -- scenarios.ipynb`).
 
 ## Rules fixed before the numbers
 
@@ -717,3 +721,236 @@ The figures below come from arithmetic on made-up cases, done to check the formu
 **The inputs.** The last column of the inputs table has what is expected of each.
 
 Any later change to this section is recorded here as a change made after the numbers were seen.
+
+## How the model works
+
+This describes the model as it stands. The [network model's document](network_model.md) describes the populations that outside partners come from. Terms defined in the section above keep their meaning. Except where a line says otherwise, each choice below is Claude's, and the project's owner has not reviewed it.
+
+**The people and the partnerships**
+
+- **The group.** You and up to five named people, joined by partnerships in any arrangement: a couple, a line, or one person with several partners. A partnership is described by how often the pair has sex in a year, whether they use condoms, and how long they have been together. Nobody's age, ethnicity or where they live enters, and only 2026 is modelled.
+- **Partners who are not named.** Anyone in the group can also have outside partners, a stated number of new ones a year. MSM can have unnamed ongoing partners as well. Neither is followed one by one.
+- **Someone who is dating** has no named partners. Their risk is then exactly the network model's figure for that person.
+
+**What each named person brings**
+
+- **What they catch while you are together.** A named person catches infections from their outside partners at the rate the network model gives someone with their number of new partners and their prevention.
+- **What they already carried.** Someone who joined the group today may carry an infection. The chance of that is the share of people like them in the population who carry it. "People like them" had the same number of partners before they joined and, as nearly as the population allows, the same testing. A recent negative test lowers the chance, for the infections that the test looks for.
+- **What an older partnership holds.** A new partner may come with a partner of ten years. What those two hold between them on the day you join is counted as well.
+- **What a couple of some years holds.** In a partnership that did not start today, the four curable infections are counted only as they come in from outside partners. So a couple or group of some years in which nobody has outside partners is given none of them.
+
+**How an infection in the group reaches you**
+
+- **Passing it on.** In a named partnership, an infected person passes the infection on at a steady rate through the year. The rate comes from how often they have sex, what they do, and the chance of transmission each time, less what condoms, PrEP and doxyPEP prevent.
+- **Ending.** An infection that can be cured ends when it clears by itself, when symptoms bring treatment, or when a test finds it.
+- **Reach.** At each step between two people, one of two things happens first: the infection is passed on, or it ends. Suppose passing it on takes four months on average and the infection lasts a year on average. Then it is passed on three times in four. The reach of an infection is the chance that it gets to you by any route through the group. Where people tell each other, a diagnosis of anyone ends it in everyone at once.
+- **Body sites.** An infection that enters keeps the site where it was caught until it is passed on. After that, each person it passes through is simply infected or not. How readily they pass it on, and how long it lasts, are averages over the sites where they could have it.
+- **Your count.** The headline is a sum. Each infection expected to enter the group is counted by its reach, and the infections expected from your own outside partners are added.
+
+**Lasting infections and the history of a partnership**
+
+- **Which ones.** Herpes (HSV-2 in the rules), HIV and hepatitis B stay for life in this model. HPV clears, but slowly. If a partner of ten years could have passed you one of these, they have probably done so already.
+- **The past is worked through.** The model starts on the day each partnership began and follows the infection through the group until now. It then gives your risk in the coming year if the group has not infected you so far. Along the way HPV clears, and HIV stops being passed on once it is diagnosed.
+- **What a partner carried at the start** is worked backwards from the share of people like them who carry it today, on the assumption that they have had the same number of outside partners all along (section "The flags").
+- **Vaccines protect a person entirely or not at all**, which is the owner's decision. The model works through each combination of who among the named people is protected, and weighs each by how likely it is.
+
+**Following the whole group at once: the joint chain**
+
+- **What it follows.** Every body site of every person, you included, is infected or not. The model works out how the combination of infected sites changes over time. Two people reinfecting each other, and an infection going round a group, are included. This differs from the rules, which had each person infected or not. It is the first change under "Changes made after the numbers were seen".
+- **What it gives.** It gives the first-passage reading, infections per year, days infected, and the crowding index behind the mark "several at once". (The rules call the marks flags.)
+- **What a diagnosis clears.** A diagnosis clears the body site where the infection was found, as in the network model. Where people tell each other it clears everyone. The appendix shows the results if it cleared every site of the person (Tables A5.1 to A5.4).
+- **Which infections.** The joint chain is used for the curable infections and HPV. The other three never end, so nothing goes back and forth.
+- **Its limit.** It follows at most twelve body sites in the whole group for one infection, which is 4,096 combinations. In a larger group each person would be followed as infected or not. No scenario in the notebooks needs that.
+
+**Two calculations and a simulation**
+
+- **The network calculation** is the result. The **simple calculation** is the check. They differ in what outside partners bring, and in nothing else.
+- **The simulation** follows the same group event by event: each time people have sex, each test on its date, symptoms, and treatment. It uses the model's inputs and none of its arithmetic. So it can show an error in the arithmetic, and not an error in the inputs (appendix §A6).
+
+**What is taken from the network model, and what is not**
+
+- *Taken:*
+  - how common each infection is among outside partners;
+  - the network model's *multipliers*: it multiplies the rates at which people catch each infection until its populations match surveys;
+  - its *exposure elasticity*: in it, risk rises more slowly than the number of partners;
+  - how often heterosexual people and WSW have sex with a new partner;
+  - transmission each time people have sex, how long infections last, symptoms, testing and vaccination.
+- *Not taken.* The multipliers and the exposure elasticity do not act on anything passed within a named partnership. In the network model, heterosexual people and WSW move between bands of partner count from year to year. Named people keep the number the scenario gives them. The populations are left as solved: nothing a group does changes them.
+- *Added for sex with outside partners.* This is for heterosexual people and WSW who have a named partner. They have sex with each outside partner as often as someone who is dating with five new partners a year, or with their own number if that is more than five. The network model's own rule would give those with fewer partners more, because there people with fewer partners have more sex with each.
+- *Added below one outside partner a year.* Risk is in proportion to the number: one partner every two years brings half the risk of one a year. The network model's slower rise was measured only from one partner a year upwards.
+
+## Decisions open with the project's owner
+
+None of these has been made. Each line says what the notebooks do meanwhile.
+
+- **Which reading is the headline.** The rules send this to the owner where the choice moves a ratio by more than its uncertainty, which happens in some comparisons (Table 6.1; limitations, "Your risk, read in two ways"). HPV may need its own answer. In an established couple neither reading is what a person knows about themselves: the headline is for someone the group has not reached so far, and first passage lets you have had HPV and cleared it (Figure 6.2). Meanwhile the headline is the reach reading.
+- **Which man MSM are compared with in the verdict.** The choices are to keep the rule, to take casual partners out of both sides, or to base the verdict on the ratio shown. Claude suggests the last. The same choice moves five of the results for inputs (appendix Table A8.3). Meanwhile the rule is applied, and rows where it does not fit carry a star.
+- **Whether the joint chain follows body sites** (change 1 below). Meanwhile it does.
+- **What a diagnosis clears:** the site, as now, or the whole person (appendix Tables A5.1 to A5.4).
+- **How to show couples and groups where nobody tests.** The model may count some of their infection twice, and whether it does is a question for research (open question 2). Until that is known, their results can be shown as they are, shown with a warning, or held back. Meanwhile they are shown, with the warning in the results notebook's §7.
+- **What to give a couple of some years with nobody else.** They could have none of the curable infections, as now, or some carried from before.
+- **Whether to correct what a partner of many years carries** where it comes out above the population's figure (appendix Table A4.2). Meanwhile it is marked and not corrected.
+- **Whether named MSM are tested as the population is.** A named man's tests check more body sites (limitations, "Tests and treatment").
+- **What the scenarios with a partner's known HIV status are compared with.** The rules name the same couple with the status unknown. After two years with nobody else, that couple's risk of HIV is almost nil: below 0.001 times that of dating (appendix Table A2.1). Every ratio to it would be enormous and would mean little. Changing it means changing the table of scenarios fixed beforehand. Meanwhile these scenarios are not evaluated, and the couple with unknown status is compared with dating, in the appendix only.
+- **How a named partner is described.** It can be by what they do, as now, or as one of the network model's kinds of person (a band of partner count and a way of testing). The two differ for herpes, HIV and hepatitis B: someone described by what they do asks their own outside partners about those infections.
+- **Which rule decides the inputs of a tool:** the owner's, with W, or the stricter one, with T (appendix Table A8.1).
+- **Whether the number of steps (input 19) should be judged on one step against three** for heterosexual people. At two steps the person with the outside partners is of the other sex than at one or three, so the levels differ in more than distance. Meanwhile all three levels are used, as the rules say.
+- **The rules for testing the model on studies of couples** ([scenario_tests.md](scenario_tests.md)). They are written, no comparison has been run, and the owner has not reviewed them.
+- **Whether to build a tool for the public, and what it would show.**
+
+## Changes made after the numbers were seen
+
+The first of these was made after the scenarios had been evaluated in full. The next three were made while the model was being built, from trial runs. The fifth lists how the rules were read where they left something open. All are Claude's.
+
+Every result is computed 4,000 times, each time with a different set of values for the uncertain inputs. One such set is a **draw**. The trial runs used 50 to 200 draws or made-up rates. The rules' threshold T is called the *limit* in the notebooks.
+
+There are 132 comparisons: each of the 34 scenarios other than the reference, in every place it applies to. The results notebook shows 125 of them. It leaves out the two couples whose herpes or HIV status is not known, which are there for the scenarios still to come.
+
+1. **The joint chain follows body sites (27 December 2026).**
+   - *The rules say* that each person is infected or not, and that no joint chain by body site is built.
+   - *What was seen.* The simulation agreed with that chain in 93 of 216 checks. It agrees with a chain that follows every body site in 209 (appendix Table A6.1).
+   - *What changed.* The first-passage reading, the reading gap E, the mark "several at once", infections per year and days infected now come from the chain over body sites. So do the outcomes of the two inputs judged on days infected in the model, telling (17) and your own tests (22). E_lump is still computed as the rules define it. It no longer explains any part of E, because the chain no longer averages body sites.
+   - *What did not change.* Every headline, every verdict and every threshold T.
+   - *The effect on the reading gap.* E is above T in two comparisons fewer than with the earlier chain (appendix Table A5.1).
+   - *The effect on the marks.* "Several at once" is given for gonorrhea in five more rows: four for women with male partners, and one for men with female partners (appendix Table A5.3).
+   - *The effect on days infected.* It is largest for gonorrhea in couples and groups. There the earlier chain gave between 0.30 and 1.6 times the present figure for heterosexual people, and between 0.55 and 2.3 times for MSM (medians; appendix Table A5.4 has the intervals).
+   - *The effect on inputs.* Two come out differently (appendix Table A8.3). Telling, for men with female partners under the stricter rule, goes from two levels to staying. Your own tests, for MSM under both rules, go from staying to two levels.
+2. **Your own protection against the HPV types the vaccine covers is the share of people like you who are protected (26 December 2026).**
+   - *The rules say* that the headline is your risk given that the group has not infected you so far. Applied to your own vaccination, that makes you more likely to be protected the longer you have been exposed.
+   - *What was seen.* In a trial run, your risk of HPV went down when a partner of ten years had outside partners, even the risk from your own outside partners.
+   - *What changed.* Your own protection against HPV no longer depends on the group's past, in either reading. Hepatitis B still works as the rules say, because for hepatitis B "not reached so far" does mean "not infected today".
+   - *What remains.* Your partner's protection is still weighed by the group's past, as the rules say. In trial runs this makes your risk of the vaccine's types alone fall slightly, outside WSW, when a partner of ten years goes from two outside partners a year to five. No notebook table shows those types alone. With both kinds of HPV together the risk rises, in every place (Table 2.2).
+3. **No entering infection is counted as less than zero (26 December 2026).**
+   - *What was seen.* Where a new partnership links older ones and people tell each other, the count for one entering infection could come out below zero. The group would then have protected you from your own outside partners.
+   - *What changed.* Such a count is set to zero. It happens in none of the scenarios in the notebooks.
+4. **The marks are read from the network calculation (26 December 2026).**
+   - *The rules do not say* which calculation decides them.
+   - *What was seen.* In a trial run, for someone dating with six new partners a year, the network calculation gave HPV the mark "several at once" and the simple one did not.
+   - *What was settled.* The headline is the network calculation's, so the marks are too. They also apply to a scenario with no named people, as the rules' wording has it.
+5. **How the rules were read where they left something open (26 and 27 December 2026).**
+   - *"Network only".* The rules give this verdict where you have unnamed ongoing partners yourself, and name `couple_yours_2_casual` as the only such scenario. Among MSM the dating scenarios have them too, so `dating_2` and `dating_15` also get it. For `dating_2` it matters. With both calculations the verdict would be "cannot say", and it is "higher (network only)" (Table 1.1).
+   - *Marks for HPV alone.* HPV meets the condition for "several at once" in nearly every scenario with outside partners. The notebooks still give the mark, as the rules require, but put it in brackets where HPV is the only infection. Counts are given with and without those rows.
+   - *What the mark "carries more than the population" compares with.* A partner whose past is stated is compared with people in the population who have that past, not with people who have the partner's present number of partners.
+   - *Your own vaccination is not in the crowding index.* It is the index for someone who is not protected.
+   - *Pairs of levels.* The effect F of an input takes each pair of levels both ways round and keeps the larger factor.
+   - *Inputs with a level at which the measure is zero* stay, and their other levels are merged like any input's. An input whose direction the model cannot say is listed as "cannot say", whatever else applies to it.
+   - *The order of test dates (24).* The simulation was run on three draws, chosen to give a low, a middle and a high risk. This input is judged on the middle one. The rules do not name a draw.
+   - *Your PrEP while dating (10b)* is not compared with an expectation, because the one written down is about HIV with a partner who has it.
+   - *A closed group's past.* A past is stated only for people who had outside partners before the group closed. The others have a past like their present: no outside partners.
+
+## How the results compare with the rules
+
+**One rule was kept although its verdict contradicts the ratio shown beside it.** For MSM the verdict compares with a man who has no casual partners, while the ratio shown is against a man who has them. In five comparisons the two disagree. For example, dating with two new partners a year reads "higher" beside a ratio of 0.80 (0.72–0.89). In two of the five you have casual partners yourself, and the verdict is wrong for the question a reader would ask. In the other three it answers a different question: how you compare with a man who has no casual partners (Table 7.1).
+
+**What was expected beforehand, and what came out.** The expectations are left in the rules as written. These are the main ones, in their order there:
+
+| Expected | Came out |
+|---|---|
+| The two readings are close where partners test | Yes. In couples whose partner tests every three months the reading gap is 1.02 to 1.06 (appendix Table A2.1) |
+| Reach is 0.6 to 0.8 of first passage where long infections go untested | About so. In heterosexual and WSW couples whose partner does not test, the gap is 1.2 to 1.4 on the main count, which mixes long and short infections (appendix Table A2.1) |
+| The gap is much larger in untested groups of three or more | Yes, though smaller than in the made-up cases: 1.4 to 2.3 in a line of three people, and 1.8 to 4.6 in a line of four (appendix Table A2.1) |
+| The two readings agree for a new couple with nobody else | Yes (appendix Table A2.1) |
+| For a new partner who has a long-term partner, reach is above first passage | Only for WSW. Elsewhere it is slightly below (appendix Table A2.1) |
+| For HPV in an established couple, the headline is about half of first passage | About so, or a little less. With a partner who has two known outside partners, women's ratio to dating is 0.25 (0.17–0.37) in the headline and 0.56 (0.35–0.88) in first passage (appendix Table A2.2) |
+| The two readings are the same for herpes, HIV and hepatitis B | Yes (appendix Table A2.1) |
+| Averaging body sites explains part of the gap, by a factor of 1.14 to 1.25 | Yes for the chain the rules were written for, in untested heterosexual groups. It no longer applies (appendix Table A5.2) |
+| E exceeds T for some couples with untested partners | Yes, but only for couples in which you have five outside partners. The other cases are groups (Table 6.1) |
+| Your own testing lowers days infected | Yes (appendix Table A8.1, input 22). It was also expected to raise infections per year, which no table shows by itself |
+| Telling lowers infections per year | Yes in the group where it is shown (appendix Table A2.2). Not always: in trial runs of a couple in which you have outside partners, it raised them in some draws |
+| The two calculations agree on curable infections in a closed, established group | Yes: both give none, by assumption |
+| For MSM, the reference man's casual partners raise his risk about 2.4 times | About so. The two MSM ratios for dating with two partners, 0.80 (0.72–0.89) with them and 1.88 (1.53–2.32) without, differ by about that much (Table 1.1) |
+| The headline is too high where infections coincide in an older couple | Not shown by any table |
+| The share a partner of ten years carried on joining is set to 0 for herpes | No. It almost never is. This happens for HPV and hepatitis B instead (appendix Table A4.2) |
+| An exclusive couple of many years has a small risk of herpes, HIV and hepatitis B, and next to none of the rest | Yes (Table 2.2) |
+
+**The inputs.** An expectation was written for 65 cases, a case being one input in one place. 40 came out as expected under the owner's rule and 35 under the stricter one (appendix Table A8.2). The clearest misses are a partner's negative test (6), tests on joining (7) and how many partners a new partner had until now (27). They were expected to stay, and stay nowhere.
+
+## Limitations
+
+Grouped, with the ones that matter most first. The results notebook (§7) has the short list.
+
+### What nothing checks
+
+- **No data on groups.** We know of no study that measures infection in a group of several ongoing partners. The size of every result for a group rests on the model alone.
+- **How easily an infection passes within a named partnership.** Both calculations and the simulation use the same rate, so none of them can show that it is wrong. Studies of couples could (open question 1).
+- **Agreement between the two calculations is weak evidence for some results.** The two differ only in what outside partners bring. When one group is compared with another, most of what differs is inside the groups, where the two are identical. So their agreement is no check there. The results notebook has 40 such comparisons, and 36 read "lower" (Table 7.2).
+- **The simulation's checks cover a small part.** They are for six scenarios, women with male partners and MSM, chlamydia and gonorrhea, and three draws (appendix Table A6.1). An error in the arithmetic for the other places or infections would not have been found.
+
+### What comes from the network model
+
+- **Its multipliers have no clear meaning.** They act on what outside partners bring and not on what a named partner already carries, so they can decide the direction of a comparison between the two. Without them 16 of 132 ratios change side, and 14 of those set a new partner, a new couple or a closed group against dating. For a new MSM couple, with every infection counted, the ratio to dating goes from 0.38 (0.26–0.54) to 2.8 (2.1–3.8) (appendix Table A7.1).
+- **Its exposure elasticity is a pattern between people, and its cause is not known.** It says nothing certain about one person who adds partners. The model uses it for you and for everyone in the group. Every ratio to dating leans on it. With fifteen new partners a year the model gives 1.3 to 1.8 times the infections of five, where counting every partner in full gives 3 (Table 1.1).
+- **Its misses.** It gives too little HIV among MSM. It is off in both directions for chlamydia and gonorrhea at the urethra among MSM. Among heterosexual people, chlamydia probably rises faster with partner count than it says. No study checks how high risk is for heterosexual people, or anything for WSW. Its inputs were corrected after some of its misses had been seen ([network_model.md](network_model.md), "Limitations"). Everything that comes from outside the group inherits these.
+- **Who the outside partners are.** For heterosexual people and WSW they are drawn from people who are dating. In life, some are in a couple of their own. Which way this moves the results is not known. Someone in a couple has one more source of infection, but may have fewer new partners.
+
+### Your risk, read in two ways
+
+- **The two readings can disagree by more than the uncertainty.** They do in 13 of the 132 comparisons. All 13 are among the 125 in the results notebook, and 11 are for heterosexual people (Table 6.1). For men with three ongoing female partners, each of whom has five outside partners a year, the ratio to dating is 3.3 (2.4–4.5) in the reach reading and 8.5 (4.7–15) in the first-passage reading.
+- **The headline leaves out reinfection.** It counts each infection that enters the group once. A woman in a couple with five outside partners of her own has a main count of 1.00 times (1.00–1.01) that of someone dating five. With reinfection counted she has 1.9 times (1.5–2.3) the chlamydia, gonorrhea and syphilis (appendix Table A2.2).
+- **First passage can fall when a risk to you rises** (see "What the first-passage reading cannot be used for", in the rules). So protection that acts on you alone is never judged on it.
+- **For lasting infections, the risk is for someone the group has not reached so far.** After years together, someone who has not caught it is most likely with partners who do not carry it. So what makes an infection easier to pass on can lower the risk this year. In trial runs on 200 draws, more sex in a couple of ten years lowered the risk of herpes for MSM. No notebook table shows this by itself. On the main count more sex still raises the risk, and condoms lower it (appendix Table A8.1, inputs 21a and 13a).
+- **Your own testing does not lower the headline.** It shortens your infections. That shows in the days infected.
+
+### Couples and groups where nobody tests
+
+- **An untested couple holds more curable infection than the population does.** In the model, the untested male partner of a woman, with two outside partners a year, has chlamydia 23% (15–34) of the time. Among men like him it is 6.2% (4.5–8.5) (appendix Table A4.3). The two pass it back and forth, on top of rates that were already matched to surveys. Overlapping partnerships in the population are one of the things the multipliers may stand for, so some infection may be counted twice.
+- **In a group the figure can be implausible.** For a man with three ongoing female partners, where nobody tests, the median is about 690 days infected a year, added over three infections (appendix Table A2.1). That is 17 times (9.2–28) the days of someone dating (appendix Table A2.2).
+- **A couple of some years with nobody else is given none of the four curable infections.** Yet untreated chlamydia lasts more than a year in women on average. So for those infections the result for such a couple is the assumption itself, not something the model found. The first finding of the results notebook's summary rests on it.
+
+### The verdict and the marks
+
+- **For MSM the verdict can contradict the ratio beside it.** It does in five comparisons (Table 7.1), for the reason given under "How the results compare with the rules".
+- **The thresholds are round figures.** A ratio within a factor of 1.1 of 1 counts as the same. The marks use 0.2 and 1.25. None has a derivation, and a different figure would move some verdicts and marks.
+
+### What the arithmetic simplifies
+
+- **One infection at a time.** The reach reading takes each entering infection as if no other were in the group. The mark "several at once" is given in 97 of 125 comparisons, and in 37 for an infection other than HPV, mostly among heterosexual people (Table 7.2). The main count may be too high in those 37.
+- **Every infection lasts the average time.** In life some cause symptoms in days and others go unnoticed for a year. Against the simulation, the reach is too high in 33 of 312 cases, mostly for chlamydia (appendix Table A6.3). This is the likely reason.
+- **Sites are averaged after the first step.** After an infection has been passed on once, the reach reading uses averages over the body sites it could be at. This is the likely reason why the reach is too low in 13 of the 312 cases, 11 of them gonorrhea among MSM (appendix Table A6.3).
+- **Sex is spread evenly.** Each partnership has one yearly number, with no time apart. Each person has one set of acts, the same with everyone. The simulation puts each time people have sex on a date, and mostly agrees with the model (appendix Table A6.1). What time apart, or different acts with different partners, would do has not been checked.
+- **A new partner who has a long-term partner** is counted approximately. What the older couple holds on the first day is counted as if each infection in it were alone. The model should not be used for one case: your own long-term partner starts seeing someone new, and people tell each other. There the count comes out too low.
+- **Groups do not change.** Nobody joins, leaves or alters their number of outside partners after today. People who overlap for a while and move on are not modelled. Six people is the most.
+
+### Partners of many years
+
+- **What they carry is worked out, not measured, and for HPV it often comes out too high.** The model assumes that a partner of ten years has had the same number of outside partners all along, and works out what they must have carried at the start. Outside MSM, a partner with five a year ends up carrying 1.4 to 1.6 times the population's HPV even if they started with none (appendix Table A4.2). What that partner brings of HPV is then probably too high. The mark "carries more than the population" shows where, and corrects nothing.
+- **For HIV, and for HPV among MSM, they carry less than the population, and no mark shows it.** A male partner of ten years with two outside partners a year carries 0.044 times (0.031–0.066) the population's HIV, and 0.055 times (0.035–0.088) its HPV at the urethra (appendix Table A4.2). For HIV this is intended: a partner who had it would mostly have been diagnosed by now, and would have said so. HPV clears over the years, and two one-time partners a year replace little of it. Men like him in the population also catch it from ongoing partners.
+
+### Tests and treatment
+
+- **What a diagnosis clears.** The model clears the site where the infection was found, because the network model does and the rates come from it. The usual treatment clears the whole person. Doing that instead leaves 0.53 to 0.77 times as many days with gonorrhea for heterosexual people in couples and groups where people don't tell each other. The ratio between a group that tests and one that does not moves by about a fifth at most (appendix Table A5.4, Figure A5.1).
+- **Tests have no dates.** In the model a test comes at a random moment. In the simulation, when three people test on the same day they clear the group together, and you are infected on fewer days. Evenly spaced dates give 1.5 to 2.5 times as many on the middle draw, and up to 3.7 times on a high one. The model's figure is close to the one for people who each have their own date (appendix Table A6.4).
+- **Telling is instant and complete, and is only about curable infections.** Everyone is treated the same day and the treatment always works. So what telling does is probably overstated.
+- **A named man's tests check every body site.** In the population only a share of MSM have the throat and rectum checked. So a named man's infections are found sooner than those of men like him.
+- **A testing routine does not always change what a partner brings on the first day.** The heterosexual and WSW populations have nobody who tests every three months. Someone described that way carries what a person who tests once a year does, unless they have a recent negative test. That is probably too much.
+- **A recent negative test can be given only for a new partner.** So the model cannot say what last month's test by a partner of two years is worth.
+
+### Assumed behaviour
+
+- **How often people have sex with an ongoing partner who is not a main partner** is an assumption: about weekly. The dataset's range is 20 to 100 times a year. Over the draws the median is 53 (30–79; appendix Table A1.1). It is first or second among the inputs that matter most for two ongoing partners and for a new partner (appendix Table A7.5). WSW couples are assumed to have sex as often as heterosexual couples.
+- **What people in a couple do with outside partners.** The model takes them to have sex with each as often as someone dating with five partners a year does. Other assumptions move the ratios for couples by up to about 1.6 times (appendix Table A7.3). What the model has people do with partners they keep secret (no condoms and, outside MSM, no tests) is Claude's choice. No survey measures it.
+- **For MSM, some comparisons change several things.** In the groups of the results notebook's §3, men use condoms with outside partners as often as surveys find, and nobody tests. The dating man they are compared with uses no condoms, tests every three months, and has casual partners. The condoms, and his casual partners, make a group look safer against him. The lack of tests works the other way.
+- **Herpes transmission between women is assumed**, and it is among the inputs that matter most for WSW (appendix Table A7.5).
+- **A named person's vaccination is that of a 25-year-old**, unless the scenario names the vaccines.
+
+### Not modelled
+
+- What treatment does for the partners of someone with herpes or HIV: not yet (see the opening).
+- Any year but 2026.
+- How much harm an infection does. The results count infections, and do not weigh them.
+
+## Open questions
+
+Most important first. Things the project's owner has decided to do are in [TODO.md](../TODO.md), and decisions that are the owner's to make are listed above, under "Decisions open with the project's owner".
+
+1. **How often do infections pass within couples?** Everything about a named partner depends on it and nothing here checks it. Studies that tested both partners exist. The rules for comparing the model with them are written, and no comparison has been run ([scenario_tests.md](scenario_tests.md)).
+2. **How much chlamydia, gonorrhea and trichomoniasis do couples hold when nobody tests?** The model has far more in an untested couple with outside partners than in similar people in the population (appendix Table A4.3). A survey that tested both members of couples and asked each about other partners would show whether it counts some infection twice. It may also show what the network model's multipliers stand for.
+3. **How far can a new partner, a new couple or a closed group be compared with dating?** The multipliers raise what comes from outside partners and not what passes within a named partnership, so the two sides are not on the same footing. New partner against dating is the plainest question a reader could ask, and one the model mostly cannot answer (Table 4.2, appendix Table A7.1). Matching what a new partner carries to a survey of people with that many partners might help.
+4. **Has any group been observed?** Contact tracing, or a study that tests everyone in a set of linked partners over time, could give a first check. It could show how risk changes with the number of steps between you and the outside partners, and with testing together.
+5. **How often do people have sex with ongoing partners who are not their main partner?** The number is assumed, and it is the unmeasured input with the most influence (appendix Table A7.5). National surveys may hold it.
+6. **What do people in couples do with outside partners?** How often do they have sex with each, do they use condoms, and do they test? The US National Survey of Family Growth (NSFG) and the ARTnet survey of MSM may have part of it (appendix Table A7.3).
+7. **What does a partner of many years really carry?** Assuming a steady ten years gives too much HPV and hepatitis B (appendix Table A4.2). A partner count that falls with age, or a limit on what they caught, would lower it.
+8. **Should short infections with symptoms be followed apart from long silent ones?** That would remove most of the cases where the reach is too high (appendix Table A6.3). But one named partner would then no longer match the network model's figure, unless the network model changed as well.
+9. **How should tests with dates enter the model?** Only the simulation has them. Test dates matter (appendix Table A6.4), and the project's owner has asked for them in a network model ([TODO.md](../TODO.md)).
+10. **How transmissible is herpes between women?** It is among the most influential inputs for WSW and rests on an assumption (appendix Table A7.5).
+11. **How should partnerships that begin and end within the year be modelled?** Someone may see several people for a few months each, with overlaps. The model has one-time outside partners and named partners, with nothing between.

@@ -1,9 +1,10 @@
 # Safer — project guide for Claude
 
-Research project on "the New Safer Sex". Disease risk only; contraception is out of scope. See README.md for the framing. There are two analyses:
+Research project on "the New Safer Sex". Disease risk only; contraception is out of scope. See README.md for the framing. There are two analyses, and a third in progress on the branch `scenario-model`:
 
 - **The prevention strategy model** (`prevention_strategy.ipynb`): what you do when you have sex. How annual STI risk compares across safer-sex strategies (condoms, testing, HBV/HPV vaccines, PrEP, doxyPEP), and how today's options compare with what a careful person did in 1996, 2006 and 2016.
 - **The network model** (`network.ipynb`): how many partners you have and who they are. All nine infections.
+- **The scenario model** (`scenarios.ipynb`, in progress): how risk compares between described situations: dating, a couple with outside partners, several ongoing partners, a new partner. It takes outside partners from the network model.
 
 Each analysis is three things: a short **results notebook**, an **appendix notebook** with the analysis that backs it, and a **markdown document** in `docs/` with the model description, the full limitations and the open questions. See "Notebook structure" under Working conventions.
 
@@ -13,13 +14,14 @@ Each analysis is three things: a short **results notebook**, an **appendix noteb
 |---|---|
 | Changing `data.py`, `model.py`, `person.py`, `analysis.py`, `condoms.py` or `strategies.yaml` | `docs/dev/strategy_code.md` |
 | Changing `network.py`, `abm.py`, `network.yaml` or `validation_targets.csv` | `docs/dev/network_code.md` |
+| Changing `lib/safer/scenario/`, `scenarios.yaml` or the scenario notebooks | `docs/dev/scenario_code.md`; and `docs/scenario_model.md`, whose section "Rules fixed before the numbers" is never edited |
 | Changing how populations are solved in parallel or cached, or a notebook's scan and variant cells | `docs/dev/solve_cache.md` |
 | Adding or changing a source or a dataset row | `safer-dataset/CLAUDE.md` |
 | Quoting a current number, or after results move | `docs/dev/results.md` |
 | Saying where a value or a design choice came from; before proposing a change to the model's structure or inputs | `docs/dev/model_choices.md` |
 | What a version changed and why, what was tried, the numbers at the time | `safer-dataset/CHANGELOG.md` |
 | A reference that was considered and set aside | `safer-dataset/EXCLUDED_REFERENCES.md` |
-| How a model works in prose, its limitations, the open research questions | `docs/strategy_model.md`, `docs/network_model.md` |
+| How a model works in prose, its limitations, the open research questions | `docs/strategy_model.md`, `docs/network_model.md`, `docs/scenario_model.md` |
 | The test on studies the network model had not seen | `docs/fair_test.md` |
 | What the user wants done next | `TODO.md` |
 
@@ -40,22 +42,27 @@ Keeping it that way:
 | `prevention_strategy_appendix.ipynb` ← `scripts/make_strategy_appendix.py` | The strategy model's **appendix** (A1–A8): dataset at a glance, per-infection detail, each decade's ideal by infection group (Figures A2.13–A2.18), every paired comparison (Table A3.1, with the simple calculation beside it), the cross grid, sensitivity, other assumptions (A6a vaccines, A6b strategy variants, A6c structural choices, A6d which WSW acts matter), §A7 the simple calculation (the bridge to the network one, cohorts, the condom studies reproduced, Tables A7.3–A7.6, its own variants), §A8 model checks. | This repo |
 | `network.ipynb` ← `scripts/make_network_notebook.py` | The network model's **results** notebook (numbered 1, 2, …): what the model can and cannot tell you, a summary, then §1 risk by your number of partners, §2 who your partners are, §3 ongoing partners and closed groups, §4 why risk rises slowly (activity classes, the exposure elasticity), §5 how far to trust it (validation figure and tally, top limitations). The generator's `SETUP` and `VALIDATION` cell sources are imported by the appendix generator. | This repo |
 | `network_appendix.ipynb` ← `scripts/make_network_appendix.py` | The network model's **appendix** (A1–A8): activity classes (with encounters per partnership, ongoing partners, and what NSFG finds about new and established partners), the exposure-elasticity fit for each population, the model with and without its three additions and movement between classes against γ, calibration, every validation target, what made the levels fit, sensitivity, agent-based check, and §A8 the test on studies the model had not seen. | This repo |
+| `lib/safer/scenario/` | The scenario model: `describe.py` (what a scenario is, and the file's loader), `engine.py` (the arithmetic for one infection in one group), `run.py` (`ScenarioRun`, and the rules for reading results), `sim.py` (an event-by-event simulation that checks it), `figures.py`. A subpackage so that editing it does not solve the populations again; nothing in `lib/safer/*.py` may import it. | This repo |
+| `safer-dataset/data/scenarios.yaml` | The scenario model's 35 scenarios, their routines, and the inputs a tool could offer. Hand-written from the tables in `docs/scenario_model.md`. Not part of the versioned dataset yet. | This repo |
+| `scenarios.ipynb` ← `scripts/make_scenario_notebook.py` | The scenario model's **results** notebook: §1 what is being compared, §2 a couple with outside partners, §3 several ongoing partners, §4 a new partner, §5 a new couple settling down, §6 two ways to read "your risk this year", §7 how far to trust it. Its `SETUP` and `RUN` are imported by the appendix generator. | This repo |
+| `scenarios_appendix.ipynb` ← `scripts/make_scenario_appendix.py` | The scenario model's **appendix** (A1–A8): the scenarios, every scenario in every place, against the two existing models, what each person brings, ways of following the group, the simulation, what the results owe to the model's choices, which inputs a tool would offer. | This repo |
+| `docs/scenario_model.md`, `docs/scenario_tests.md` | The scenario model in prose: the rules fixed before any result, how it works, what was changed after numbers were seen, what is open with the user, limitations, open questions. And the rules for testing it on studies of couples, written before any comparison; not run yet. | This repo |
 | `docs/strategy_model.md`, `docs/network_model.md` | Prose that needs no data: how each model works, the full limitations (the notebooks carry only the top few), and the open research questions. Hand-written; they cite notebook tables and figures, so keep the numbers in step when a notebook is renumbered. | This repo |
 | `docs/fair_test.md` | The test of the network model on studies it had not seen: the rules, written before any comparison (December 2026), the search, every candidate with the reason it was kept or left out, and the results. | This repo |
-| `scripts/nbgen.py`, `scripts/make_notebooks.py` | The shared notebook-writing helper (`Notebook.md`, `.code`, `.main`; `solve_cache`) used by all four generators, and the script that runs all four at once with the same flag. | This repo |
-| `tests/` | pytest suite (`test_network.py` covers the network model and the agent-based check, `test_person.py` the person-level calculation): regression against `safer-dataset/scripts/reference_output.csv` (reference mode), a risk fixture (`tests/fixtures/risk_regression_v0.25.json`; regenerate only on a deliberate model or data change that moves per-partner risk or untreated days, and say so), reachability of every dataset row, config validation, closed forms vs brute force, plot smoke tests. | This repo |
-| `docs/dev/` | Working notes this file points to: `strategy_code.md` and `network_code.md` (how the code works, and what to know before changing it), `solve_cache.md` (solving in parallel, the kept cache), `model_choices.md` (Claude's choices the user has not reviewed; what was tried and not adopted), `results.md` (where the results stand). Hand-written. | This repo |
+| `scripts/nbgen.py`, `scripts/make_notebooks.py` | The shared notebook-writing helper (`Notebook.md`, `.code`, `.main`; `solve_cache`) used by all six generators, and the script that runs them all with the same flag (`--execute` and `--quick` one at a time, `--text-only` together). | This repo |
+| `tests/` | pytest suite (`test_network.py` covers the network model and the agent-based check, `test_person.py` the person-level calculation, `test_scenario.py` the scenario model): regression against `safer-dataset/scripts/reference_output.csv` (reference mode), a risk fixture (`tests/fixtures/risk_regression_v0.25.json`; regenerate only on a deliberate model or data change that moves per-partner risk or untreated days, and say so), reachability of every dataset row, config validation, closed forms vs brute force, plot smoke tests. | This repo |
+| `docs/dev/` | Working notes this file points to: `strategy_code.md`, `network_code.md` and `scenario_code.md` (how the code works, and what to know before changing it), `solve_cache.md` (solving in parallel, the kept cache), `model_choices.md` (Claude's choices the user has not reviewed; what was tried and not adopted), `results.md` (where the results stand). Hand-written. | This repo |
 | `safer-dataset/CLAUDE.md` | Rules for handling sources, and the queue of sources still cited secondhand. | This repo |
 | `TODO.md` | Things the user has decided they want but that aren't done yet. | Shared: the user edits it too. |
 
-All four notebooks are **generated (don't hand-edit)** and committed **with outputs**.
+All six notebooks are **generated (don't hand-edit)** and committed **with outputs**.
 
 **Dataset versioning.** Every change to the data (`build_dataset.py`, `strategies.yaml`) increments the dataset version, e.g. v0.6 → v0.7. Update it in all of these:
 - the `build_dataset.py` docstring
 - a new section at the top of `safer-dataset/CHANGELOG.md` (what changed and why)
 - the `safer-dataset/README.md` title, row/source counts and the grade/basis tables
 - the `CLAUDE.md` layout row above; and if results moved, `docs/dev/results.md` (its title too)
-- both results notebooks' "Summary" headings (in `scripts/make_strategy_notebook.py` and `scripts/make_network_notebook.py`)
+- the results notebooks' "Summary" headings (in `scripts/make_strategy_notebook.py`, `make_network_notebook.py` and `make_scenario_notebook.py`)
 
 `.gitignore` has a generic `lib/` rule from the Python template. `!/lib/` re-includes ours; keep that line.
 
@@ -65,19 +72,21 @@ All four notebooks are **generated (don't hand-edit)** and committed **with outp
 /opt/homebrew/bin/python3.13 -m venv .venv          # already created; Python 3.13
 .venv/bin/pip install -e '.[dev]'                   # numpy scipy pandas matplotlib pyyaml + pytest/jupyter
 .venv/bin/pip install -r requirements.lock            # the exact versions behind the committed outputs; refresh with pip freeze after an upgrade
-.venv/bin/python -m pytest                          # ~130 s
-.venv/bin/python scripts/make_notebooks.py --execute           # all four notebooks, in parallel (~27 min on this 16 GB machine, from the kept cache or not: the variant populations in the strategy appendix and the network appendix set the pace); also --quick (~10 min) and --text-only
+.venv/bin/python -m pytest                          # ~4.5 min, half of it test_scenario.py
+.venv/bin/python scripts/make_notebooks.py --execute           # all six notebooks, one after the other, because several at once run this 16 GB machine out of memory (~50 min: the strategy and network ones ~27, the scenario ones ~23); also --quick and --text-only
 .venv/bin/python scripts/make_strategy_notebook.py --execute   # regenerate prevention_strategy.ipynb from the script and execute it (under 1 min from the kept cache; ~7 min in a joint run after the data or lib/ changed)
 .venv/bin/python scripts/make_strategy_appendix.py --execute   # prevention_strategy_appendix.ipynb (~27 min when run with the others: the structural variants solve 60 populations)
 .venv/bin/python scripts/make_network_notebook.py --execute    # network.ipynb (~6 min)
 .venv/bin/python scripts/make_network_appendix.py --execute    # network_appendix.ipynb (~26 min when run with the others, ~9 min --quick: the γ scans in §A2, the model versions in §A2 and §A5, the agent-based check)
+.venv/bin/python scripts/make_scenario_notebook.py --execute   # scenarios.ipynb (~5 min)
+.venv/bin/python scripts/make_scenario_appendix.py --execute   # scenarios_appendix.ipynb (~18 min)
 .venv/bin/python scripts/make_network_notebook.py --text-only  # markdown-only change: copy the script's text into the executed notebook, keep outputs (~1 s)
 .venv/bin/python scripts/make_network_notebook.py --quick      # check a code change: writes network.quick.ipynb (gitignored), 300 draws
 ```
 
 - **Python.** The shell's default `python3` belongs to an unrelated virtualenv and lacks numpy. Always use `.venv/bin/python`. The notebooks import the library by inserting `lib/` into `sys.path`, so they work without an editable install. pytest gets `lib` from `pyproject.toml`.
 - **Flags.** The same three flags work for every generator. Quick runs use 300 draws instead of 4,000 (the network appendix's also uses quarter-size simulations), go to `*.quick.ipynb` and carry a banner, so they can't be committed by mistake; never take findings numbers from them. `--text-only` refuses if any code cell changed, since its outputs would be stale.
-- **Changing a notebook.** Edit its generator script and rerun it with `--execute` (or `--text-only` if only markdown changed); edits made directly in the `.ipynb` are lost on the next regeneration. While iterating on code, use `--quick`, then `--execute` once before committing. After changing library code or the dataset, rerun all four so the committed outputs stay current, together with `make_notebooks.py` rather than one after the other (they are independent processes; outputs are identical either way). A cell source shared with an appendix (`SETUP`, `RUN`, …) changes both notebooks, so re-execute both.
+- **Changing a notebook.** Edit its generator script and rerun it with `--execute` (or `--text-only` if only markdown changed); edits made directly in the `.ipynb` are lost on the next regeneration. While iterating on code, use `--quick`, then `--execute` once before committing. After changing library code or the dataset, rerun all six with `make_notebooks.py` so the committed outputs stay current; after changing only `lib/safer/scenario/` or `scenarios.yaml`, the two scenario ones. Execute one notebook at a time. A cell source shared with an appendix (`SETUP`, `RUN`, …) changes both notebooks, so re-execute both.
 - **Hand-written numbers.** Each results notebook's "Summary" and the opening text of each section (in the script) have hand-written numbers, and so do `docs/*.md` and `docs/dev/results.md`: update them when results move.
 - **Same numbers in both notebooks.** A results notebook and its appendix use the same seed and draw count and share their setup cells, so a number that appears in both is identical.
 - **Long jobs** run in the background under `caffeinate -is`: if the machine sleeps mid-run (closing the lid does it), a notebook kernel can be left waiting for worker processes that are gone, and the run never ends.
@@ -86,13 +95,15 @@ All four notebooks are **generated (don't hand-edit)** and committed **with outp
 
 Populations are solved in separate processes and the nine default ones are kept between runs in `.cache/solves/<version>/` (gitignored, about 2 GB a version; delete it at will; `SAFER_SOLVE_CACHE=off` keeps nothing). Never point the cache into `safer-dataset/cache`, which is a link into a synced folder. The variant and scan populations are solved again every run, and they are what a run's time goes on; the machine has 16 GB and is usually short of memory. Details: `docs/dev/solve_cache.md`.
 
-## The two models in brief
+## The models in brief
 
-The code notes (`docs/dev/strategy_code.md`, `docs/dev/network_code.md`) have the full description and the list of things to know before changing each.
+The code notes (`docs/dev/strategy_code.md`, `docs/dev/network_code.md`, `docs/dev/scenario_code.md`) have the full description and the list of things to know before changing each.
 
 **Strategy model.** The strategy notebook reports the **network calculation** (`PersonRun` in `person.py`): one person placed in the network model's solved population for each decade, with the scenario's own acts and the strategy's prevention. The **simple calculation** (`Run`, `PersonRun.simple()`) is the check shown beside it: for each pathogen and each new partner, partner prevalence × undiagnosed fraction × probability of transmission over the partnership's encounters, and annual risk `1 − (1 − P)^N` over N new partners. Transmission per act, condoms, PrEP, doxyPEP, vaccines, testing, untreated days and QALYs are shared code. Condoms and PrEP act per act, doxyPEP per exposure site, vaccines per person. Testing does not change acquisition; it changes days with an untreated curable infection, and only a share of people's routine tests look for trichomoniasis (`trich_test_share`), unless the strategy has the person ask for it (`trich_test_interval_days`: the 2026 ideals do, at every test). HPV is two pathogens (`hpv9v`, `hpv_other`). Every cell (profile × era × strategy) uses the same parameter draws, so comparisons are paired (`analysis.paired`).
 
 **Network model.** People are grouped into **types**: side (`msm`; `het`, women and men; `wsw`) × activity class (bands of new partners a year) × behaviour (`unscreened`, `annual`, `quarterly`, `quarterly_doxy`). For each pathogen and draw, `Network.solve(system, era)` finds the prevalence of every type and site that is consistent with that type's own acquisition rate. Exposure is `(new partners)^γ`, not the partner count, with one γ for MSM and one for the other systems. A multiplier κ per surveyed site and sex is solved in every draw so that each survey prevalence is reproduced. For MSM a new partnership is one encounter, and men in the population hold ongoing main and casual partners alongside. In the heterosexual and WSW systems it is the number of encounters NSFG finds with a new partner, people change activity class about once every two years, the lowest class is *settled* (an exclusive couple, which passes nothing on) and everyone else is *dating*. The **ego layer** (`Equilibrium.annual_risk`, `.person`, …) gives one person's risk by their partner count and by who their partners are; `Equilibrium.validate(cohort)` compares with `validation_targets.csv`. An agent-based simulation (`abm.py`) checks the model as it was before its three additions (encounter rules, ongoing partners, movement between classes); nothing checks those independently.
+
+**Scenario model.** A scenario is you and up to five **named people** joined by partnerships. Partners outside the group come from the network model's solved 2026 populations, which are not changed. Each infection that a named person catches outside, or brings on the first day, counts by its **reach**: the chance that it gets to you before it ends. Lasting infections are followed from the day each partnership began. Beside this headline, a **joint chain** follows every body site of everyone at once and gives first passage, days infected and the warning "several at once". The simple calculation changes only what outside partners bring, so nothing but the simulation checks what happens inside a group, and the simulation shares its inputs. Results are ratios between scenarios with a verdict in words, never one person's percentage.
 
 The traps that come up most:
 
@@ -112,6 +123,14 @@ The traps that come up most:
 - Per-year risk with **2, 5 and 15 new partners/yr**. **The strategy notebook has no curves of risk against partner count (25 December 2026): the network notebook covers that.** It keeps the headline comparison at 2, 5 and 15 partners (Table 2.2). **Keep the per-act numbers.** A per-partnership simplification was considered and rejected.
 - Transmission is keyed by **act and role** (`vaginal_receptive`, `fellatio_giving`, …), not by gender or orientation. Population enters only through the **partner pool** (`msw`, `wsm`, `msm`, `wsw`). Host anatomy (`f`/`m`) is used only for biology: sequelae, clearance, symptoms, vaccine licensure.
 - Scenarios: receptive/insertive vaginal × msw/wsm, receptive/insertive/versatile anal × msm, and `wsw` × `wsw`.
+
+**The scenario model** (25 and 26 December 2026)
+
+- A third model for scenarios, checked against the first two.
+- It covers all four families: a couple with outside partners, several ongoing partners, a partner with a known status or a recent test, and a new couple settling down.
+- If a useful tool for the general public is feasible, that comes later. It is decided after seeing which analysis is credible.
+- The work stays on a branch.
+- The design is Claude's (`docs/dev/model_choices.md`). What is open for the user to decide is listed in `docs/scenario_model.md`.
 
 **Strategies and adherence**
 
@@ -171,7 +190,7 @@ The ones results lean on most:
 
 ## Reporting results
 
-Current numbers for both models are in `docs/dev/results.md`, with table references; take numbers for a report from the notebooks themselves.
+Current numbers for the models are in `docs/dev/results.md`, with table references; take numbers for a report from the notebooks themselves.
 
 - **Every number in a notebook's "Summary" or section text must come from a cell of that notebook** (or of its appendix, cited as such) and cite its table or figure. The same goes for numbers in `docs/*.md`. Don't quote ratios of medians from separate tables; use `analysis.paired` (it works across variant runs).
 - **Strategy results** come from the network calculation; give the simple calculation's answer too where the two disagree. The infection count to lead with is **any infection except HPV and trichomoniasis**; always give trichomoniasis and HPV beside it, and say for heterosexual people that trichomoniasis is what dropping condoms raises most, since leaving it out favours biomedical. Quote 90% intervals or paired P(A beats B), not bare medians, and give both adherence levels where they disagree.

@@ -52,6 +52,23 @@ The user asked for the work in each case; the values, derivations and implementa
 - **HPV per act, anal:** the HYPER cohort (Zou 2015: 200 Melbourne men aged 16–20), its per-partner estimates converted over the standard partnership. Receptive PERT 10% / 22% / 55%, insertive 0.2% / 1.1% / 3.4% (grade C). The per-partner estimates are not observations: partners were not tested, and for transmission to the anus their prevalence is borrowed from a vaccine trial's men with few partners, which probably puts the estimate too high. Heterosexual anal sex takes the same rows; `hpv_other` takes the same values (grade X). The change was made after seeing a rectal multiplier of 77, so its fall is calibration, not a test.
 - **Test tolerances:** the reference test's QALY tolerance was raised from 10% to 12% when HPV's per-act values changed, and the risk fixture regenerated.
 
+**The scenario model** (`docs/scenario_model.md`, `docs/dev/scenario_code.md`). The user asked for a third model for scenarios, checked against the first two. Everything below is Claude's. What is open with the user is listed in `docs/scenario_model.md`, "Decisions open with the project's owner".
+
+- *The design.* A group of up to six described people, with the network model's populations around it and unchanged by it. Every result a ratio to the scenario's reference, `dating_5` for most. The 42 scenarios, the four places, what "known about" and "not known about" mean, and 2 and 10 years for "established".
+- *The reach reading as the headline*: each entering infection counted once, first passage beside it. The choice of headline is one of the open decisions, because the gap exceeds its limit in 13 comparisons.
+- *The thresholds*, all round figures with nothing behind them: 1.1 for "same", 0.2 for "several at once", 1.25 for "carries more than the population", nine draws in ten finite. All fixed before any result.
+- *The input rule.* The user asked for an input's effect to be compared with the width of the interval (W). Claude's: how the effect is measured (F), the two-level band at the square root of the limit, merging neighbours, the stricter version with T, the 36 inputs, their levels and the expectations.
+- *The verdict for MSM*: the reference loses his casual partners, because the simple calculation has none. In five rows it contradicts the ratio drawn. Claude suggests basing the verdict on the ratio drawn; the user has not decided. "Network only" is given wherever you have unnamed ongoing partners, so to `dating_2` and `dating_15` for MSM too, where the rules name `couple_yours_2_casual` alone.
+- *What a partner of many years carries*: worked backwards from today's population figure, stopped at 0 and at that figure. Then the group's past is replayed, HPV clearing and HIV being diagnosed on the way.
+- *The nearest behaviour.* What a described person carries is the figure for the population behaviour closest to their testing, chosen for each infection. Heterosexual people and WSW who test every three months so carry a yearly tester's.
+- *Your own protection against vaccine-type HPV* is the share of people like you, whatever the group's past. Hepatitis B is weighed by not having been reached. (Changed after a trial run.)
+- *Encounters with outside partners for anyone with a named partner* (heterosexual people and WSW): those of someone dating five a year, or by their own number if that is more. MSM: one encounter, as in the network model.
+- *Below one outside partner a year*, risk in proportion to the number; `below_one="power"` is the population's pattern.
+- *The joint chain over body sites* as the default (27 December 2026, after the simulation), a diagnosis clearing the site, and a limit of 12 sites. Your own outside rate is scaled over your sites to the rate of catching the infection anywhere.
+- *A seed whose reach plus carry is below 0 counts for nothing.* The marks are read from the network calculation, and one for HPV alone is put in brackets.
+- *The simulation*: its scenarios, its three draws and the rule for agreement (within 15% or three standard errors), written before its first run.
+- *The rules for the studies of couples* (`docs/scenario_tests.md`, 27 December 2026): the 30 rules, the criteria for a study, how each is compared, and which misses are expected. No comparison has been run. The user asked for checks on observed data; this form of them is Claude's.
+
 **Inputs and structure were corrected after seeing the misfit**, more than once (the durations and targets above, swab coverage, the MSM urethral duration, anal HPV), so the standing tests are weaker evidence than for a pre-specified model. Age structure was not tested.
 
 ## Tried and not adopted
@@ -69,3 +86,16 @@ So they are not tried again without a new reason. Evidence is in the changelog, 
 - **Steady partners for heterosexual people with assumed numbers** (scratch).
 - **Routes through the throat** for the rectal multipliers: not added. The rectal multipliers are mostly the other face of γ and the small urethral reservoir.
 - **Feeding partner prevalence back into the simple calculation:** replaced by the common person-level calculation.
+
+For the scenario model:
+
+- **The group's steady state as the headline** (the plan's form). The reach reading replaced it, so that one named partner gives exactly the network model's figure. First passage from the joint chain is shown beside it.
+- **Judging lasting infections over the first year only** (the plan's form): replaced by replaying the group's past, which a partner of ten years needs.
+- **One state a person in the joint chain.** The form the rules were written for. It agrees with the simulation in 93 of 216 checks, against 209 with body sites (scenario appendix Table A6.1). Kept as `joint="lumped"`.
+- **Weighing your own HPV protection by not having been reached so far.** It made your risk fall when a long-term partner had outside partners.
+- **Following short infections with symptoms apart from silent ones.** It would remove most of the cases where the reach is too high, and one named partner would no longer equal the network model's ongoing partner.
+- **The product of the steps along a path**, in place of the reach: a simple table would do for it, but it leaves out what older partnerships hold on the first day, and was well below the headline there.
+- **Giving the simple calculation's dating man casual partners** as named people (considered, not tried): the reference without them is used instead.
+- **Correcting what a long-term partner carries** by capping what they caught (considered, not tried): left for the user, with the mark to show where it matters.
+- **More body sites than 12**: 15 take minutes for each infection and 18 hours. No scenario in the file needs it.
+- **Narrowing the solve hash** so that `lib/safer/` could hold the scenario code: the subpackage does it with no change to the kept cache.

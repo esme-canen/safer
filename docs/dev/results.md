@@ -1,6 +1,6 @@
 # Where the results stand (dataset v0.46)
 
-Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo root is the starting point and points here. One place for the current headline numbers of both models, so that nobody has to piece them together from the changelog.
+Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo root is the starting point and points here. One place for the current headline numbers of all three models, so that nobody has to piece them together from the changelog.
 
 **Update these in place when results move**; `CLAUDE.md` carries no results, so this is the only copy outside the notebooks and `docs/*.md`. Each is from the notebooks named; quote from the notebooks, not from here, when a number matters. How to report them is under "Reporting results" in `CLAUDE.md`; the caveats that go with any network headline are at the end of this file.
 
@@ -51,6 +51,37 @@ Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo r
 - Hechter 2022 has no copy yet (`TODO.md`): judge it by the same criteria and run it against the same frozen model. No WSW study met the criteria; nothing in the test covers herpes, syphilis, trichomoniasis or the heterosexual level. Candidates that failed the criteria: `EXCLUDED_REFERENCES.md`, section 7.
 
 **Multipliers (κ), a cost to report** (network appendix Tables A3.1, A3.2). Heterosexual: chlamydia 3.5, gonorrhea 7.4, syphilis 3.7, trichomoniasis 8.8 (women 14, men 5.8), HSV-2 2.1, HPV about 4–6. MSM: HPV 4–9 over the sites, vaccine types 25 at the rectum, 16 at the throat, 1.7 at the urethra. WSW HPV 3–6. Imported infections: heterosexual 4.3–4.5, MSM hepatitis B 4.5–4.7, WSW 3.1–3.4. Transmission between new couples as HITCH measured it does not sustain survey HPV prevalence in this model. Established partners alongside new ones would halve women's gonorrhea and trichomoniasis multipliers.
+
+## The scenario model
+
+On the branch `scenario-model`, in `scenarios.ipynb` ("Table 2.1") and `scenarios_appendix.ipynb` ("Table A2.1"). 35 scenarios in up to four places, 4,000 draws. Every figure is a ratio, median and 90% interval, on the main count (any infection except HPV and trichomoniasis) and against dating with five new partners a year unless it says otherwise. The network calculation's, unless the simple one is named. Read the verdict before the ratio, and never quote either as one person's risk.
+
+- **Dating** (Table 1.1). Fifteen partners a year ÷ five: 1.3 for WSW to 1.8 for women and men; two ÷ five: 0.63–0.80. The simple calculation gives 3 and 0.4.
+- **A couple of ten years with nobody else** (Table 2.2): below 0.1 in both calculations, except WSW, 0.06 (0.016–0.10; simple 0.15). Curable infections are zero there by assumption.
+- **You have five outside partners in a couple** (Table 2.2): 1.00–1.06 outside MSM, and 0.43 (0.37–0.51) for MSM, who then have no casual partners. With reinfection counted, women have 1.9 times (1.5–2.3) the chlamydia, gonorrhea and syphilis of someone dating five, and men 3.5 times (2.7–5.2) (Table A2.2).
+- **Your partner's two outside partners, not known about ÷ your own two** (Table 2.1): MSM 0.32 (0.22–0.44) and WSW 0.70 (0.62–0.76), lower. Women 0.65 (simple 0.91) and men 1.5 (simple 1.03): no clear verdict.
+- **Not known about ÷ known about** (Table 2.1): 1.6 women, 1.8 men, 1.8 WSW, higher; 1.07 MSM, about the same.
+- **Ongoing partners who each have five outside partners, nobody testing** (Table 3.3). One: men 1.1, women 0.54, WSW 0.68, MSM 0.19. Three: men 3.3 (2.4–4.5), women 1.6 (1.2–2.2), WSW 2.0 (1.4–2.8), all higher; MSM 0.56 (0.37–0.79), where the rule's verdict is "likely higher" because it takes the reference man's casual partners away.
+- **Testing in a group of three** (Table 3.3), ÷ the same group untested: 0.51–0.67; with doxyPEP 0.20–0.32. Telling each other does not change the count. Days infected fall to 0.02–0.08 with testing and about 0.01 with telling (Figure 3.2).
+- **Five outside partners three steps away ÷ one step** (Table 3.1): women 0.87 (0.70–0.95), men 0.89, WSW 0.76, MSM 0.58 (0.38–0.96). Under first passage it is 2.7 for women and 3.1 for men.
+- **A new partner who sees five others** (Table 4.2): men 1.6 (1.2–2.2), higher; women and MSM cannot say; WSW higher or about the same. A negative test today ÷ no test: MSM 0.59 (0.51–0.69), the others 0.72–0.75; three months ago 0.81–0.82; a year ago 0.92–0.98.
+- **A new partner with a partner of ten years ÷ a new partner with five** (Table 4.1): women 2.2 (1.5–3.5), higher; nothing clear elsewhere.
+- **A new couple with nobody else** (Table 5.1). Every infection, ÷ dating: 0.40–0.50 outside MSM, cannot say; MSM 0.38 (0.26–0.54), lower, but 2.8 without the multipliers (Table A7.1). A negative test on the first day: 0.13–0.50 on the main count, 0.70–0.88 on every infection, nothing for HPV.
+
+**How the comparisons come out** (Table 7.2). Of 125: 73 lower, 9 likely lower, 7 lower or about the same, 5 about the same, 3 higher or about the same, 3 likely higher, 13 higher, 12 cannot say. Against dating 50 of 85 are clear ("lower" or "higher"). Of the other 40, 36 read "lower", but the two calculations share nearly all that differs there. In five MSM rows the verdict does not fit the ratio drawn (Table 7.1).
+
+**The reading gap is above its limit in 13 comparisons** (Tables 6.1, A5.1). That is 13 of the 125 (and of the appendix's 132). There the choice between the reach reading and first passage moves the ratio by more than its uncertainty: women 5, men 6, WSW 1, MSM 1. The largest changes are with five outside partners three steps away: men 0.97 (0.62–1.4) → 4.6 (1.6–11), women 0.46 (0.30–0.65) → 1.8 (0.71–3.9). Men with three ongoing partners go from 3.3 (2.4–4.5) to 8.5 (4.7–15). The choice of headline is therefore put to the user, and stays the reach reading until they decide. With the joint chain the rule was written for it would be 15.
+
+**The simulation** (Tables A6.1–A6.4). The 216 checks cover six scenarios, women with male partners and MSM, chlamydia and gonorrhea, and three draws. The joint chain agrees with the simulation in 209 of them (93 with one state a person), and first passage in 70 of 72. The reach of single infections agrees in 266 of 312; 33 are too high, mostly chlamydia, and 13 too low, mostly gonorrhea among MSM. Evenly spaced test dates give 1.5–2.5 times the days infected of a shared date on the middle draw, and up to 3.7 times on a high one (all four places, Table A6.4).
+
+**Which inputs a tool would offer** (Tables A8.1–A8.4). 31 inputs judged. Under the user's rule 23 stay in at least one place, 6 keep two levels, 1 is fixed (your PrEP while dating), 1 cannot be judged (being receptive, versatile or insertive). Under the stricter rule 21, 6, 3 and 1. Of 65 expectations, 40 held under the first and 35 under the second. A partner's negative test, tests on joining a closed group and a new partner's past number of partners were expected to stay, and stay nowhere. Five inputs wait for partners of known status.
+
+**What to report alongside any scenario result**
+
+- *What the results rest on.* Everything the network model rests on (next section), for whatever comes from outside partners. Without the multipliers 16 of 132 ratios change side, 14 of them a new partner, a new couple or a closed group against dating (Table A7.1). Then: how often people have sex with an ongoing partner, which is assumed (about 53 times a year, Table A1.1; first or second in influence, Table A7.5); what people in a couple do with outside partners (Table A7.3); that a couple of some years with nobody else has no curable infection; and that a diagnosis clears the site and not the person (Table A5.4).
+- *What is probably overstated.* Curable infections in couples and groups where nobody tests: a woman's male partner with two outside partners a year has chlamydia 23% (15–34) of the time, against 6.2% (4.5–8.5) of men like him (Table A4.3). A man with three ongoing partners comes to about 690 infected days a year over three infections (a median), which is not plausible (Table A2.1). The mark "several at once" is given in 97 of 125 comparisons, and in 37 for an infection other than HPV; the count takes infections one at a time (Table 7.2).
+- *What nothing checks.* The size of any result for a group of several ongoing partners. How easily infection passes within a named partnership: both calculations and the simulation share it, and the test on studies of couples (`docs/scenario_tests.md`) has not been run. Anything for WSW.
+- *What changed after numbers were seen*, above all the joint chain over body sites, and *what is open with the user*: both lists are in `docs/scenario_model.md` ("Changes made after the numbers were seen", "Decisions open with the project's owner").
 
 ## What to report alongside any network headline
 
