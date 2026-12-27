@@ -420,7 +420,7 @@ PERSON, PARTNERSHIP = _names(Person, "name"), ("between", *_names(Partnership, "
 GROUP = ("closed", "tested_on_joining", "tell")
 LEVEL = ("places", *DESCRIPTION, "options", "sim")
 OPTIONS = ("below_one", "couple_budget", "lasting", "backdate")     # the settings of `ScenarioRun` a level can change: not which calculation
-SIM = {"tests": ("together", "staggered", "alternating")}           # those of the simulation, with their values
+SIM = ("tests",)                # of the simulation (`sim.SimOptions`): its test schedule. The rest belongs to the rule that judges such an input
 
 
 class _Loader(yaml.SafeLoader):
@@ -683,7 +683,8 @@ def _edited(spec, edit) -> dict:
 def _input(ds, raw, entry, scenarios, sound, say) -> Input | None:
     """One entry of `screening:`; None where it cannot be read, or its base scenario is not in the file yet. `sound`: the names
     of the scenarios that could be read."""
-    from .run import wrong_settings             # which itself imports this module
+    from .run import wrong_settings             # which itself imports this module, as `sim` does
+    from .sim import wrong_options
     what = f"input {entry.get('input') if isinstance(entry, dict) else repr(entry)}"
     if not _mapping(say, what, entry, ("input", "base", "measure", "places", "levels"), ("input", "base", "measure", "levels")):
         return None
@@ -708,8 +709,8 @@ def _input(ds, raw, entry, scenarios, sound, say) -> Input | None:
             else:
                 fine.append(False)
             if _mapping(say, f"{tag}: sim", sim, SIM):
-                for key in [key for key, x in sim.items() if x not in SIM[key]]:
-                    say(f"{tag}: sim: {key}={sim[key]!r}: one of {SIM[key]}")
+                for problem in wrong_options(**sim):
+                    say(f"{tag}: sim: {problem}")
             else:
                 fine.append(False)
             fine += ["places" not in level or _places(say, tag, level["places"], raw["places"]), _well_formed(say, tag, level, edit=True)]

@@ -22,9 +22,9 @@ from scipy.integrate import quad, solve_ivp
 
 import safer
 from safer import Cell, Dataset, Network, NetOptions, PersonRun
-from safer.model import CURABLE, HPV_TYPES
+from safer.model import CURABLE, HPV_TYPES, detection_probability, expected_untreated_days
 from safer.scenario import (Input, Level, Partnership, Person, Prevention, Scenario, ScenarioRun, Status, check, compare, describe, engine,
-                            load, load_inputs, reading_gap, screen, threshold, validate)
+                            load, load_inputs, reading_gap, screen, sim, threshold, validate)
 from safer.scenario.engine import GroupRates, Seed
 from safer.scenario.run import _levels_left, edge_name, outcome, strategy_name, strategy_spec
 
@@ -4490,6 +4490,8 @@ def test_validation_rejects_each_broken_description(ds, raw, tmp_path):
         (lambda x: level(x, "outside_encounters")["levels"]["five"]["options"].update(backdate="no"), "level five: options: backdate='no': one of"),
         (lambda x: level(x, "test_dates")["levels"]["together"]["sim"].update(dates=5), "level together: sim: unknown key 'dates'"),
         (lambda x: level(x, "test_dates")["levels"]["together"]["sim"].update(tests="weekly"), "level together: sim: tests='weekly': one of"),
+        (lambda x: level(x, "test_dates")["levels"]["together"]["sim"].update(replicates=0), "level together: sim: unknown key 'replicates'"),
+        (lambda x: level(x, "test_dates")["levels"]["together"]["sim"].update(seed=7), "level together: sim: unknown key 'seed'"),
         (lambda x: level(x, "new_partners_class")["levels"]["p2"]["places"].append("moon"), "level p2: place 'moon'"),
         (lambda x: level(x, "condoms_in_partnership")["levels"]["half"].update(places=["wsw"]), "level half: place wsw is not one of its input's"),
         (lambda x: x["scenarios"]["couple_yours_2"].update(places=["msm"]), "input your_condoms_outside: place het_women is not one of its base scenario's"),
@@ -4602,3 +4604,460 @@ def test_every_notebook_scenario_loads_and_evaluates_at_four_draws(ds, filed):
                 if key.startswith("days_infected_") and key != "days_infected_ex_trich":
                     assert (x <= 365).all(), (name, key)
             assert not sc.partnerships or isinstance(sc.tell, bool)
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# The independent simulation (`safer.scenario.sim`)
+# ------------------------------------------------------------------------------------------------------------------
+# Its error is known (each result has a standard error, `_se`), so every comparison is within `NEAR` of them, with the random
+# numbers fixed by the seed. That says something only where the error is small: `power` asks how many standard errors a rate
+# 10% off would move the expected value, and the tests want `FAR` of them: `NEAR` and two more. Neither depends on where
+# this seed's results happen to lie, so another stream of random numbers would do as well.
+
+NEAR, FAR = 4, 6
+IN_LAW = dict(course="exponential", encounters="smooth")        # with `sim.lumped`: the joint chain in law
+
+
+def made_up_spec(**given):
+    """A spec for `simulate_rates` of people with one compartment each: silent infections of `years` years, never tested for,
+    unless `given` says otherwise. `T1` and `encounters` say who is joined to whom."""
+    n = given["n"]
+    plain = dict(scenario="made up", infection="any", draw=0, sites=[["any"]] * n, T1={}, encounters={}, age=dict.fromkeys(given.get("encounters", {}), 2.0),
+                 nat=[[(365.0 * years, 0.0, 0.0, 0.0)] for years in given.get("years", [1.0] * n)], mean=[[(1.0, 0.0)]] * n, interval=[None] * n,
+                 covers=[[1.0]] * n, asked=[None] * n, inflow=[[0.0]] * n, prior=[[0.0]] * n, protected=[0.0] * n, tell=False, lasting=False,
+                 seeds=[(j, 0) for j in range(1, n)])
+    return {**plain, **{name: x for name, x in given.items() if name != "years"}}
+
+
+def apart(got, one, other):
+    """How many of a result's standard errors lie between two values of it, {name: value}, at the name where they are most."""
+    return max(abs(one[name] - other[name]) / got[f"{name}_se"] for name in one)
+
+
+def near(got, want, within=NEAR):
+    """Whether every result of the simulation named in `want` is within `within` standard errors of it."""
+    return apart(got, {name: got[name] for name in want}, want) <= within
+
+
+def power(results, formulas, rates, changes=(0.9, 1.1)):
+    """How far the simulation's error lets a mistake be seen: for the rate and the direction hardest to see, how many standard
+    errors one rate 10% off moves the expected value of `results`, each beside a formula {name: value} of the list `rates`."""
+    off = lambda which, by: [x * (by if at == which else 1.0) for at, x in enumerate(rates)]
+    return min(max(apart(got, formula(*off(which, by)), formula(*rates)) for got, formula in zip(results, formulas)) for which in range(len(rates)) for by in changes)
+
+
+def one_seed(spec, at=0, **options):
+    """Mode "seed" for one of a spec's seeds (its number): reach and its error; for a lasting infection by today and by the read-out."""
+    got = sim.simulate_rates(dict(spec, seeds=[spec["seeds"][at]]), sim.SimOptions(**options))
+    if not spec["lasting"]:
+        return dict(reach=got["reach"][0], reach_se=got["reach_se"][0])
+    return {f"{name}{end}": x for end in ("", "_se") for name, x in zip(("by_today", "by_then"), got[f"reach{end}"][0])}
+
+
+def year_of_a_group(Q, you=lambda m: m & 1):
+    """per_year, share_infected and first_passage of a joint chain's generator, for the states in which `you` are infected."""
+    pi, sick = dense_pi(Q), np.array([bool(you(m)) for m in range(len(Q))])
+    free, into = ~sick, Q[np.ix_(~sick, sick)].sum(1)
+    held = expm_series(Q[np.ix_(free, free)])
+    return dict(per_year=pi[free] @ into, share_infected=pi[sick].sum(), first_passage=1 - pi[free] @ held.sum(1) / pi[free].sum())
+
+
+def path(spec, **options):
+    return sim.simulate_rates(spec, sim.SimOptions(mode="path", **{"path_years": 1e6, **options}))
+
+
+def test_the_simulation_of_one_person_alone_has_the_closed_forms_with_symptoms_tests_and_a_share_of_people_tested():
+    """One person: infections arrive at `lam` a year; some show symptoms and are treated after a while, the rest clear or are
+    found by a dated test that can miss them; and only some people's tests look for it. With D the untreated years of
+    `model.expected_untreated_days`: lam / (1 + lam D) a year, infected lam D / (1 + lam D) of the time, each averaged over
+    the two kinds of people, and first passage 1 - exp(-lam) whoever they are."""
+    def alone(lam, days, symptoms, treat, finds, interval, covers):
+        D = [expected_untreated_days(days, symptoms, treat, finds, every) / 365 for every in (interval, None)]
+        mix = lambda f: covers * f(D[0]) + (1 - covers) * f(D[1])
+        return dict(per_year=mix(lambda x: lam / (1 + lam * x)), share_infected=mix(lambda x: lam * x / (1 + lam * x)), first_passage=1 - np.exp(-lam))
+
+    # nobody is tested; most have symptoms; all have, and wait for treatment; all are tested, by a poor test; a share are
+    cases = [[0.5, 150.0, 0.0, 50.0, 0.5, 900.0, 0.0], [0.3, 2000.0, 0.9, 50.0, 0.5, 100.0, 0.0], [0.5, 1500.0, 1.0, 100.0, 0.5, 100.0, 0.0],
+             [0.4, 3000.0, 0.0, 100.0, 0.3, 100.0, 1.0], [0.4, 500.0, 0.0, 1.0, 0.8, 60.0, 0.75]]
+    person = lambda lam, days, symptoms, treat, finds, **tested: made_up_spec(n=1, nat=[[(days, symptoms, treat, finds)]], inflow=[[lam]], **tested)
+    results = [path(person(*own[:5], interval=[own[5]], covers=[[own[6]]]), enough=30000) for own in cases]
+    for got, own in zip(results, cases):
+        assert near(got, alone(*own)) and got["infections_of_you"] == round(got["per_year"] * got["years"]), own
+    assert power(results, [lambda *off, own=own: alone(*np.multiply(off, own)) for own in cases], [1.0] * 7) > FAR
+    # the tests that someone whose routine tests do not look for it asks for
+    for interval, covers in (None, 1.0), (500.0, 0.0):
+        assert near(path(person(*cases[3][:5], interval=[interval], covers=[[covers]], asked=[100.0]), enough=3000), alone(*cases[3]))
+
+
+def test_the_simulation_of_a_silent_untested_pair_with_poisson_encounters_agrees_with_the_closed_form():
+    """Test 27. By seed: one infection of the partner reaches you with chance h / (h + rho), h the encounters a year times the
+    chance in each (encounters at random times, of which a share transmit). As a path: the four states of the pair, solved here."""
+    n, spec = 25.0, lambda into, rho, inflow: made_up_spec(
+        n=2, years=[1 / x for x in rho], encounters={(0, 1): n}, inflow=[[x] for x in inflow], T1={(0, 1): np.array([[into[0] / n]]), (1, 0): np.array([[into[1] / n]])})
+    got = one_seed(spec((0.5, 0.1), (1.0, 1.2), (0.0, 0.0)), encounters="poisson")
+    assert got["reach_se"] < 0.007 and near(got, dict(reach=0.5 / 1.7))
+
+    def pair(lam_you, lam_partner, into_you, into_partner, rho_you, rho_partner):
+        return year_of_a_group(dense_joint(np.array([[0, into_you], [into_partner, 0]]), [rho_you, rho_partner], [0, 0], [lam_you, lam_partner]))
+
+    results, formulas = [], []
+    # the infections are your partner's; then they are yours, and come back to you
+    for enough, own in (40000, [0.05, 0.5, 0.8, 1.0, 1.5, 1.0]), (45000, [0.06, 0.002, 7.0, 1.5, 1.5, 0.3]):
+        lam_you, lam_partner, into_you, into_partner, *rho = own
+        got = path(spec((into_you, into_partner), rho, (lam_you, lam_partner)), encounters="poisson", enough=enough)
+        assert near(got, pair(*own)) and abs(got["per_year"] / pair(*own)["per_year"] - 1) < 0.05
+        results.append(got)
+        # what gets into the partner shows too little here: the next test has it
+        formulas.append(lambda lam_you, lam_partner, into_you, rho_you, rho_partner, own=own: pair(*np.multiply(own, [lam_you, lam_partner, into_you, 1, rho_you, rho_partner])))
+    assert power(results, formulas, [1.0] * 5) > FAR
+
+
+def test_the_simulation_passes_an_infection_on_through_someone_else_at_the_given_rates():
+    """One infection of the far end of a line, whose middle is the last by number (so it is passed the other way from the pairs
+    above): the chance that it reaches you, against the reach chain written out here. What it shows is what gets into
+    someone who is not you."""
+    def line(into_middle, rho_far):
+        return make_group(3, {(1, 2): (0.2, into_middle), (0, 2): (2.0, 0.1)}, [1.0, rho_far, 1.0], D=2)
+
+    def far_end(*own):
+        rates = line(*own)
+        return dict(reach=dense_reach(rates, 1, person_seed(rates, 1))[0])
+
+    own = [2.0, 1.0]
+    got = one_seed(sim.lumped(line(*own), 1), replicates=30000, **IN_LAW)
+    assert near(got, far_end(*own)) and power([got], [far_end], own) > FAR
+
+
+def test_the_simulation_gives_the_same_numbers_for_the_same_seed():
+    """Test 28, in both modes, and with a partnership that is new; another seed gives others."""
+    rates = make_group(3, {(0, 1): (3.0, 5.0), (1, 2): 2.0}, [1.2, 0.9, 1.5], ages={(1, 2): 2.0}, delta=0.5, inflow=0.3, tell=True, D=2)
+    for options in (dict(mode="seed", replicates=200), dict(mode="path", enough=100, replicates=100)):
+        one, two, other = (sim.simulate_rates(sim.lumped(rates, 0), sim.SimOptions(**options, **IN_LAW, seed=seed)) for seed in (5, 5, 6))
+        assert one == two and one != other
+
+
+@pytest.mark.parametrize("tell", [False, True], ids=["not telling", "telling"])
+def test_the_simulation_with_the_chains_own_rates_is_the_joint_chain(tell):
+    """Three people all joined to each other: `sim.lumped` with constant rates of ending and the smooth hazard is the
+    eight-state chain written out here, with and without telling; its first passage where partnerships are new is the
+    chain from the state on the day they begin."""
+    pairs = {(0, 1): (3.0, 5.0), (1, 2): (4.0, 2.0), (0, 2): (1.0, 2.0)}
+    group = lambda **more: make_group(3, pairs, [1.2, 0.9, 1.5], delta=[0.6, 0.5, 0.7], inflow=[0.3, 0.2, 0.4], tell=tell, D=2, **more)
+    rates = group(ages=dict.fromkeys(pairs, 2.0))
+    got = path(sim.lumped(rates, 1), enough=10000, **IN_LAW)
+    assert near(got, year_of_a_group(joint_of(rates, 1))) and got["per_year_se"] < 0.02 * got["per_year"]
+    assert apart(got, year_of_a_group(joint_of(rates, 1)), year_of_a_group(joint_of(replace(rates, tell=not tell), 1))) > FAR
+    for j in (1, 2):
+        got = one_seed(sim.lumped(rates, 1), j - 1, **IN_LAW)
+        assert near(got, dict(reach=dense_reach(rates, 1, person_seed(rates, j))[0]))
+    # you join a couple; someone who may carry it joins you and your partner; everyone is new to everyone
+    for ages, prior in (({(1, 2): 5.0}, 0.0), ({(0, 1): 5.0}, [0.0, 0.0, 0.5]), ({}, [0.0, 0.3, 0.5])):
+        rates = group(ages=ages, prior=prior)
+        assert near(path(sim.lumped(rates, 1), enough=1, replicates=2500, **IN_LAW), dict(first_passage=engine.first_passage(rates)[1])), ages
+
+
+def test_the_first_year_with_a_new_partner_is_simulated_from_what_they_carry():
+    """You and someone new, and what is seen of it: what they carry (`prior`), the hazard and the length of the year; that they
+    bring no infection that their outside partners gave them before; that who is protected carries nothing."""
+    def carried(prior, h, year, lam=0.0, protected=0.0):
+        """You and someone who carries it with chance `prior` and is infected from outside at `lam`; and the chance that you have it within `year` years."""
+        rates = make_group(2, {(0, 1): (h, 0.5)}, [1.0, 0.1], prior=[0.0, prior], inflow=[0.0, lam], D=2)
+        return rates, dict(first_passage=(1 - protected) * engine.first_passage(rates, years=year)[1])
+
+    def first_year(rates, replicates=2500, **more):
+        return path(dict(sim.lumped(rates, 1), **more), enough=1, replicates=replicates, **IN_LAW)
+
+    rates, want = carried(0.9, 0.9, 1.0)
+    got = first_year(rates, 24000)
+    assert near(got, want) and close(want["first_passage"], 0.9 * 0.9 * (1 - np.exp(-1.0)), 1e-9)
+    assert power([got], [lambda *own: carried(*own)[1]], [0.9, 0.9, 1.0]) > FAR
+    rates, want = carried(0.0, 0.8, 1.0, lam=0.5)
+    assert near(first_year(rates), want)
+    rates, want = carried(0.9, 2.0, 1.0, protected=0.5)
+    assert near(first_year(rates, protected=[0.0, 0.5]), want)
+
+
+def test_a_diagnosis_is_told_only_to_those_joined_to_the_diagnosed_through_partnerships_in_force():
+    """Two couples, both telling, on the day you, of one, begin with someone of the other. Your partner so far has it often and
+    is diagnosed within weeks, which does nothing for the couple you do not know yet, one of whom has it for years."""
+    pairs = {(0, 1): 0.1, (2, 3): 0.5, (0, 2): (3.0, 0.1)}
+    rates = make_group(4, pairs, [10.0, 10.0, 0.3, 0.3], ages={(0, 1): 5.0, (2, 3): 5.0}, delta=[10.0, 10.0, 0.0, 0.0], inflow=[0.0, 6.0, 0.3, 0.1], tell=True, D=2)
+    got = path(sim.lumped(rates, 1), enough=1, replicates=2500, **IN_LAW)
+    assert near(got, dict(first_passage=engine.first_passage(rates)[1]))
+
+
+def test_a_lasting_seed_with_a_history_agrees_between_simulation_and_replay():
+    """Test 29: the chance of having been reached by today, and by a year from now, for a pair and for three in a line whose
+    partnerships began on different days, with infections that never end and with ones that do."""
+    groups = [make_group(2, {(0, 1): (0.3, 0.5)}, [0.0, 0.0], ages={(0, 1): 2.0}, D=2), make_group(2, {(0, 1): (0.8, 0.5)}, [0.5, 0.5], ages={(0, 1): 2.0}, D=2),
+              make_group(3, {(0, 1): (0.3, 0.5), (1, 2): (0.4, 0.2)}, [0.0, 0.0, 0.0], ages={(0, 1): 2.0, (1, 2): 6.0}, D=2),
+              make_group(3, {(0, 1): (0.9, 0.5), (1, 2): (0.7, 0.2)}, [0.5, 0.2, 0.3], ages={(0, 1): 3.0, (1, 2): 1.0}, D=2)]
+    for rates in groups:
+        rates = seeded(rates, *(person_seed(rates, j) for j in range(1, rates.n)))
+        table = engine.replay(rates)
+        unreached = np.exp(table["logV0"][:, 1])
+        for at, (by_today, by_then) in enumerate(zip(1 - unreached, 1 - unreached * (1 - table["K"][:, 1]))):
+            got = one_seed(sim.lumped(rates, 1, lasting=True), at, **IN_LAW)
+            for name, want in dict(by_today=by_today, by_then=by_then).items():
+                assert abs(got[name] - want) < max(NEAR * got[f"{name}_se"], 0.05 * want)
+
+    def pair(h, rho, age, years):
+        rates = make_group(2, {(0, 1): (h, 0.5)}, [0.0, rho], ages={(0, 1): age}, D=2)
+        table = engine.replay(seeded(rates, person_seed(rates, 1)), years=years)
+        unreached = np.exp(table["logV0"][0, 1])
+        return rates, dict(by_today=1 - unreached, by_then=1 - unreached * (1 - table["K"][0, 1]))
+
+    # where the answers move in step with the rates, within the error alone: an infection that never ends, and one that soon does
+    for own, replicates, sees in (([0.5, 0.0, 0.5, 2.0], 25000, (0, 2, 3)), ([2.0, 2.0, 1.0, 1.0], 25000, (1,))):
+        rates, want = pair(*own)
+        got = one_seed(sim.lumped(rates, 1, lasting=True), years=own[3], replicates=replicates, **IN_LAW)
+        assert near(got, want)
+        assert power([got], [lambda *by: pair(*(x * dict(zip(sees, by)).get(at, 1.0) for at, x in enumerate(own)))[1]], [1.0] * len(sees)) > FAR
+
+
+def test_regular_encounters_are_dated_and_each_has_its_chance():
+    """A partner who carries for good, together for two years, 12 encounters a year each passing it on with chance 0.1: not
+    reached by today with chance 0.9 ** 24, in a year from now 0.9 ** 36. A partner infected for D years on average, 10
+    encounters a year that always pass it on: the first comes after a share u of a tenth of a year, any u alike, so you
+    are reached with chance 10 D (1 - exp(-1 / (10 D)))."""
+    spec = made_up_spec(n=2, nat=[[(np.inf, 0.0, 0.0, 0.0)]] * 2, T1={(0, 1): np.array([[0.1]]), (1, 0): np.array([[0.1]])}, encounters={(0, 1): 12.0}, lasting=True)
+    got = sim.simulate_rates(spec, sim.SimOptions(replicates=10000))
+    for x, se, times in zip(got["reach"][0], got["reach_se"][0], (24, 36)):
+        assert abs(x - (1 - 0.9 ** times)) < NEAR * se
+    spec = made_up_spec(n=2, years=[1.0, 0.05], T1={(0, 1): np.array([[1.0]]), (1, 0): np.array([[1.0]])}, encounters={(0, 1): 10.0})
+    got = sim.simulate_rates(spec, sim.SimOptions())
+    assert abs(got["reach"][0] - 0.5 * (1 - np.exp(-2))) < NEAR * got["reach_se"][0]
+
+
+def test_a_protected_person_neither_catches_it_nor_passes_it_on():
+    """A relay who is protected in a share v of cases lets the infection of the person behind them through in 1 - v of
+    them. On a path, a partner who is protected in a share v of lives leaves you alone for v of the time."""
+    sure = {pair: np.array([[1.0]]) for pair in ((0, 1), (1, 0), (1, 2), (2, 1))}
+    line = made_up_spec(n=3, nat=[[(np.inf, 0.0, 0.0, 0.0)]] * 3, T1=sure, encounters={(0, 1): 12.0, (1, 2): 12.0}, lasting=True, protected=[0.0, 0.5, 0.6])
+    assert one_seed(line, 0, replicates=200)["by_then"] == 1.0
+    got = one_seed(line, 1, replicates=9000)
+    assert near(got, dict(by_then=0.5)) and power([got], [lambda v: dict(by_then=1 - v)], [0.5]) > FAR
+    # the seed's own person has the infection, so they are not protected: once cleared they can catch it again and give it back
+    rates = make_group(3, {(0, 1): 0.5, (1, 2): 8.0}, 1.0, D=2)
+    got = one_seed(dict(sim.lumped(rates, 1), protected=[0.0, 0.0, 1.0]), 1, **IN_LAW)
+    assert near(got, dict(reach=dense_reach(rates, 1, person_seed(rates, 2))[0]))
+    rates = make_group(2, {(0, 1): (4.0, 2.0)}, [1.0, 1.2], ages={(0, 1): 2.0}, inflow=[0.1, 0.5], D=2)
+    got = path(dict(sim.lumped(rates, 1), protected=[0.0, 0.4]), enough=10000, **IN_LAW)
+    pair, alone = year_of_a_group(joint_of(rates, 1)), dict(per_year=0.1 / 1.1, share_infected=0.1 / 1.1)
+    assert near(got, {name: 0.6 * pair[name] + 0.4 * alone[name] for name in alone})
+
+
+def test_test_dates_matter_as_a_hand_argument_says():
+    """You and a partner who are both infected at once whenever one is, tested every 91 days by tests that miss nothing, and
+    nothing clears by itself. Tested on the same day, both are cleared together and an outbreak lasts until the next date:
+    telling or not. With telling, two people's dates 91 / 2 days apart halve the wait, and dates at random leave the average
+    between. Without telling, whoever is cleared first is infected again by the other, so there the same day is the best and
+    evenly spaced dates the worst. With L infections a year from outside and a date every J years that clears everyone,
+    you are uninfected from each date until the first infection after it: (1 - exp(-L J)) / L of the J years. Where everyone
+    tells, the two are joined through a third, who is never tested: they are told, and count for nothing in how dates are spaced."""
+    I, L = 91 / 365, 2.0
+    def days(tests, tell, passes=1.0, **options):
+        n, pairs = (3, [(0, 1), (1, 2)]) if tell and passes == 1 else (2, [(0, 1)])
+        spec = made_up_spec(n=n, nat=[[(1e7, 0.0, 0.0, 1.0)]] * n, interval=[91.0, None, 91.0] if n == 3 else [91.0] * 2, inflow=[[L / n]] * n, tell=tell,
+                            T1={pair: np.array([[passes]]) for a, b in pairs for pair in ((a, b), (b, a))}, encounters=dict.fromkeys(pairs, 500.0 if passes == 1 else 25.0))
+        return path(spec, tests=tests, **options)
+
+    clean = lambda J: -np.expm1(-L * J) / L
+    any_two = 1 - quad(lambda u: clean(u * I) + clean((1 - u) * I), 0, 1)[0] / I                       # dates a share u of the interval apart, any u alike
+    for tests, tell, want in (("together", False, 1 - clean(I) / I), ("together", True, 1 - clean(I) / I), ("alternating", True, 1 - clean(I / 2) / (I / 2)),
+                              ("staggered", True, any_two)):
+        got = days(tests, tell, enough=3000 if tests == "together" else 12000)
+        assert abs(got["share_infected"] - want) < max(NEAR * got["share_infected_se"], 0.01 * want) and got["share_infected_se"] < 0.03 * want, (tests, tell)
+    # an encounter every two weeks that passes it on half the time: how far apart the dates are is what counts. The three cover the same years
+    same_years = dict(enough=None, path_years=5000.0)
+    for tell, order in ((False, ("together", "staggered", "alternating")), (True, ("alternating", "staggered", "together"))):
+        got = [days(tests, tell, 0.5, **same_years) for tests in order]
+        for less, more in zip(got, got[1:]):
+            assert more["share_infected"] - less["share_infected"] > NEAR * np.hypot(more["share_infected_se"], less["share_infected_se"]), tell
+    # common random numbers: where nobody is tested the schedule changes nothing at all
+    untested = made_up_spec(n=2, T1={(0, 1): np.array([[0.1]]), (1, 0): np.array([[0.1]])}, encounters={(0, 1): 25.0}, inflow=[[0.3]] * 2)
+    assert path(untested, tests="together", enough=200) == path(untested, tests="staggered", enough=200) == path(untested, tests="alternating", enough=200)
+
+
+def test_who_tells_when_infections_end_by_symptoms_or_by_themselves():
+    """With symptoms, tests and clearance as they come (`course="dated"`) and everyone telling: you and a partner; a share s of infections show symptoms
+    and are treated at once, and with them everyone; the others end by themselves, and nobody hears of it. That is a
+    chain of four states in which a share s of infections, yours included, leads straight to nobody infected."""
+    lam, h, rho, s = [0.5, 0.8], [3.0, 1.5], [0.8, 0.5], 0.3
+    def pair(symptoms_tell=True, clearance_tells=False):
+        Q, held, into = np.zeros((4, 4)), np.zeros((4, 4)), np.zeros(4)
+        for m in range(4):
+            for i in (0, 1):
+                if m >> i & 1:
+                    moves, yours = [(0 if clearance_tells else m ^ 1 << i, rho[i])], False
+                else:
+                    force = lam[i] + (h[i] if m else 0.0)
+                    moves, yours = [(m | 1 << i, (1 - s) * force), (0 if symptoms_tell else m, s * force)], i == 0
+                for to, rate in moves:
+                    Q[m, to] += rate
+                    Q[m, m] -= rate
+                    held[m, to] += 0.0 if yours else rate               # you have not been infected yet
+                    held[m, m] -= rate
+                    into[m] += rate if yours else 0.0
+        pi, free = dense_pi(Q), [0, 2]
+        still = expm_series(held[np.ix_(free, free)]).sum(1)
+        return dict(per_year=pi @ into, share_infected=pi[1] + pi[3], first_passage=1 - pi[free] @ still / pi[free].sum())
+
+    spec = made_up_spec(n=2, nat=[[(365 / x, s, 0.0, 0.0)] for x in rho], inflow=[[x] for x in lam], encounters={(0, 1): 100.0}, tell=True,
+                        T1={(0, 1): np.array([[h[0] / 100]]), (1, 0): np.array([[h[1] / 100]])})
+    got = path(spec, encounters="poisson", enough=10000)
+    assert near(got, pair()) and min(apart(got, pair(), pair(*wrong)) for wrong in ((False, False), (True, True))) > FAR
+
+
+def site_chain(spec, treats="site", encounters="poisson"):
+    """Generator over the sets of infected SITES of a spec, each infection ending at its constant rate, a diagnosis clearing the site, the
+    person or (telling) everyone; encounters at random times, in one of which any number of sites can be infected, or the
+    smooth hazard, in which one is at a time; and, for each state, whether you are infected."""
+    sites = [(i, x) for i in range(spec["n"]) for x in range(len(spec["sites"][i]))]
+    Q = np.zeros((1 << len(sites),) * 2)
+    for m in range(len(Q)):
+        on = {at for b, at in enumerate(sites) if m >> b & 1}
+        for b, (i, x) in enumerate(sites):
+            years, found = spec["mean"][i][x]
+            if (i, x) not in on:
+                Q[m, m | 1 << b] += spec["inflow"][i][x]
+            else:
+                Q[m, m ^ 1 << b] += (1 - found) / years
+                cleared = [c for c, (j, _) in enumerate(sites) if spec["tell"] or c == b or treats == "person" and j == i]
+                Q[m, m & ~sum(1 << c for c in cleared)] += found / years
+        for (a, c), rate in spec["encounters"].items():
+            into = {b: 1 - np.prod([1 - spec["T1"][i, j][x, y] for l, y in on if l == j]) for b, (i, x) in enumerate(sites)
+                    for j in {a: [c], c: [a]}.get(i, []) if (i, x) not in on}
+            into = {b: chance for b, chance in into.items() if chance > 0}
+            if encounters == "smooth":
+                for b, chance in into.items():
+                    Q[m, m | 1 << b] -= rate * np.log1p(-chance)
+                continue
+            for hits in itertools.product((False, True), repeat=len(into)):
+                if any(hits):
+                    Q[m, m | sum(1 << b for b, hit in zip(into, hits) if hit)] += rate * np.prod([p if hit else 1 - p for p, hit in zip(into.values(), hits)])
+    np.fill_diagonal(Q, 0.0)
+    np.fill_diagonal(Q, -Q.sum(1))
+    return Q, lambda m: m & (1 << len(spec["sites"][0])) - 1
+
+
+def test_the_simulation_keeps_every_site_of_every_person():
+    """You and a partner of two sites each, every site infecting every other, one encounter often infecting two, one of each
+    person's sites the one that is found: with constant rates and encounters at random times the simulation is the chain
+    over sets of infected sites written out here. So it is with each of the ways to be like the chain (`treats`, `encounters`)
+    and with telling, and each of them is told from the first."""
+    spec = made_up_spec(n=2, sites=[["one", "two"]] * 2, encounters={(0, 1): 4.0}, inflow=[[0.1, 0.2], [0.3, 0.3]], nat=None, covers=[[1.0, 1.0]] * 2,
+                        T1={(0, 1): np.array([[0.6, 0.4], [0.3, 0.7]]), (1, 0): np.array([[0.5, 0.3], [0.3, 0.6]])},
+                        mean=[[(0.5, 0.0), (0.25, 0.8)], [(1.0, 0.1), (0.4, 0.9)]])
+    first = None
+    for tell, options in ((False, {}), (False, dict(treats="person")), (False, dict(encounters="smooth")), (True, {})):
+        given, options = dict(spec, tell=tell), dict(treats="site", encounters="poisson") | options
+        got, want = path(given, course="exponential", enough=15000, **options), year_of_a_group(*site_chain(given, **options))
+        first = first or want
+        assert near(got, want) and (want is first or apart(got, want, first) > FAR), (tell, options)
+
+
+def test_a_real_couple_with_every_site_kept_is_the_chain_over_sites(run, filed):
+    """Gonorrhea at three sites of a woman and two of a man, from the scenario file, as `extract` hands it over."""
+    spec = sim.extract(run, filed.scenarios["couple_yours_2@het_women"], "gonorrhea", 70)
+    got = path(spec, enough=3000, course="exponential", encounters="poisson")
+    assert near(got, year_of_a_group(*site_chain(spec))) and got["per_year_se"] < 0.04 * got["per_year"]
+
+
+def test_what_the_simulation_is_given_is_what_the_chain_is_given_and_plain(run, filed):
+    """`extract` for every infection: numbers, lists and small arrays, no object of this package, under 100 kB; and, taken
+    together by the closed forms, exactly the rates of `group_rates`. Two people whose tests are not all alike: one whose
+    tests leave out the sites (MSM) or trichomoniasis (heterosexual) as the population's do, one who asks for trichomoniasis; and a man who is only ever receptive."""
+    def plain(x):
+        if isinstance(x, dict):
+            return all(plain(key) and plain(value) for key, value in x.items())
+        return all(map(plain, x)) if isinstance(x, (list, tuple)) else x is None or type(x) in (str, int, float, bool) or type(x) is np.ndarray and x.dtype == float
+
+    odd = Prevention(testing_interval_days=91, swabs="usual", prep="oral_typical"), Prevention(testing_interval_days=182, trich_test_interval_days=365, condoms="realistic")
+    mine = [Scenario(f"extracted {system}", "", system, (Person("you", odd[0], partners=3, side=side), Person("a", odd[1], partners=2, side="men"),
+                                                         Person("b", own, partners=1, side=side)),
+                     (Partnership("you", "a", condoms=0.5), Partnership("a", "b", together="new")), tell=True) for _, _, system, side, own in PLACES[:2]]
+    mine.append(Scenario("extracted roles", "", "msm", (Person("you", odd[0], partners=3, profile="receptive_anal"), Person("a", odd[1], profile="insertive_anal")),
+                         (Partnership("you", "a"),), tell=False))
+    d, clinics = 33, set()
+    for sc in (*mine, filed.scenarios["group_open_2hop@het_women"], filed.scenarios["group_two_open_tests_tell@msm"], filed.scenarios["newpartner_has_partner@wsw"]):
+        for k in run.network.solve(sc.system, "2026").pathogens:
+            spec, rates = sim.extract(run, sc, k, d), run.group_rates(sc, k)
+            assert plain(spec) and len(pickle.dumps(spec)) < 1e5 and (spec["n"], spec["tell"], spec["lasting"]) == (rates.n, rates.tell, k not in CURABLE)
+            assert close([sum(lam) for lam in spec["inflow"]], rates.inflow[:, d], 1e-12)
+            held, brought = run._rates(sc, k), [run._brings(sc, k, p) for p in sc.people]
+            # site by site, what each brings: yours in the shares of the site rates. You are taken as not protected
+            assert close(np.array(spec["inflow"][0]) * brought[0]["lam"][:, d].sum(), brought[0]["lam"][:, d] * rates.inflow[0, d], 1e-12)
+            assert spec["protected"] == [0.0] + [held["immune"][j][d] for j in range(1, spec["n"])]
+            for (j, x), seed, note in zip(spec["seeds"], rates.seeds, held["seeds"]):
+                assert close(spec["inflow"][j][x] * (1 - brought[j]["prev"][x, d]), seed.flow[d], 1e-12)
+                assert close(spec["prior"][j][x], note["stock"][d], 1e-12) or (k in CURABLE and seed.entered > 0)
+            assert close([1 - np.prod(1 - np.array(spec["prior"][j])) for j in range(1, spec["n"]) if not np.nanmax(rates.age[j]) > 0],
+                         [rates.prior[j, d] for j in range(1, spec["n"]) if not np.nanmax(rates.age[j]) > 0], 1e-12)
+            # what you pass on, by your sites: the chain's hazard out of you is their mean, weighed by where you have it
+            for i in np.flatnonzero(~np.isnan(rates.age[0])):
+                each = -spec["encounters"][0, i] * np.log1p(-spec["T1"][i, 0]).sum(0)
+                assert close(run._ends(sc, k, sc.people[0])["q"][:, d] @ each, rates.eta[i, 0, d], 1e-9)
+            for i in range(spec["n"]):
+                for x, nat in enumerate(spec["nat"][i]):
+                    covers = 0.0 if spec["interval"][i] is None else spec["covers"][i][x]
+                    clinics.add((k, i, 0 < covers < 1, spec["asked"][i] is not None))
+                    mean = lambda form: covers * form(*nat, spec["interval"][i]) + (1 - covers) * form(*nat, spec["asked"][i])
+                    if k in CURABLE:
+                        assert close(spec["mean"][i][x], [mean(expected_untreated_days) / 365, mean(detection_probability)], 1e-12), (sc.name, k)
+                    else:
+                        assert spec["nat"][i][x] == (365 * spec["mean"][i][x][0], 0, 0, 0)
+            assert [(seed.member, seed.site) for seed in rates.seeds] == [(j, spec["sites"][j][x]) for j, x in spec["seeds"]]
+            for seed, (j, x) in zip(rates.seeds, spec["seeds"]):
+                years, found = spec["mean"][j][x]
+                assert close([1 / years, found / years], [seed.rho[d], seed.delta[d]], 1e-12)
+                for i in range(spec["n"]):
+                    pair = tuple(sorted((i, j)))
+                    # the chance of infecting some site in one encounter, against the chain's hazard a year
+                    assert close(-spec["encounters"][pair] * np.log1p(-spec["T1"][i, j][:, x]).sum() if pair in spec["age"] else 0.0, seed.h[i, d], 1e-9)
+                    assert pair not in spec["age"] or spec["age"][pair] == rates.age[i, j]
+    assert {("trichomoniasis", 0, True, False), ("trichomoniasis", 1, True, True), ("chlamydia", 0, True, False), ("chlamydia", 1, False, False)} <= clinics
+
+
+def test_a_lasting_infection_of_a_real_group_is_replayed_alike_by_encounters_and_by_rates(run, filed):
+    """Three in a line for a year and a half, from the scenario file but meeting so seldom that nothing is near certain: herpes,
+    and vaccine-type HPV with each named person protected or not. The replay's chance that the nearest and the farthest person's infection
+    has reached you by today and within the year, against encounters on dates. A check of the wiring from end to end: it would see an
+    error of about 10% in the nearest one's hazard and of 25% in the farthest one's; the rates themselves are compared above."""
+    base, d = filed.scenarios["group_open_2hop@het_women"], 100
+    for k, encounters in ("hsv2", 40.0), ("hpv9v", 8.0):
+        sc = replace(base, name=f"line {k}", partnerships=tuple(replace(ps, encounters=encounters, together=1.5) for ps in base.partnerships))
+        spec = sim.extract(run, sc, k, d)
+        for at, (j, _) in enumerate(spec["seeds"]):
+            other, want, nobody = 3 - j, {}, None                 # the seed's own person has it, so they are not protected
+            for gone, chance in (((), 1 - spec["protected"][other]), (((other, "protected"),), spec["protected"][other])):
+                rates = run.group_rates(sc, k, gone)
+                table, row = engine.replay(rates), [seed.member for seed in rates.seeds].index(j)
+                unreached = np.exp(table["logV0"][row, d])
+                x = dict(by_today=1 - unreached, by_then=1 - unreached * (1 - table["K"][row, d]))
+                nobody, want = nobody or x, {name: want.get(name, 0.0) + chance * x[name] for name in x}
+            got = one_seed(spec, at, replicates=8000)
+            assert near(got, want), (k, j, got, want)
+            assert k == "hsv2" or j == 1 or apart(got, want, nobody) > FAR
+
+
+def test_the_simulation_shares_no_arithmetic_with_the_engine_and_refuses_what_it_cannot_do(run, filed):
+    source = pathlib.Path(sim.__file__).read_text()
+    names = {node.attr for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Attribute)} | {node.id for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Name)}
+    assert not names & {"engine", "reach_lumped", "carry", "replay", "stationary", "today", "first_passage", "year_risk", "expm", "linalg", "solve", "_ends", "_joint_chain"}
+    assert not [name for name in imported_names(source) if "engine" in name or "scipy" in name]
+    for wrong in (dict(mode="both"), dict(tests="weekly"), dict(encounters="steady"), dict(course="mean"), dict(treats="couple"), dict(replicates=0), dict(replicates=2.5), dict(enough=0),
+                  dict(years=0), dict(path_years=float("nan")), dict(seed=-1)):
+        with pytest.raises(ValueError, match=next(iter(wrong))):
+            sim.SimOptions(**wrong)
+    assert sim.SimOptions(enough=None).enough is None
+    rates = make_group(2, {(0, 1): 1.0}, [0.0, 1.0], inflow=0.1, D=2)
+    with pytest.raises(ValueError, match="lumped group.*no dated course"):
+        sim.simulate_rates(sim.lumped(rates, 0))
+    with pytest.raises(ValueError, match="never ends"):
+        path(sim.lumped(rates, 0), **IN_LAW)
+    sure = made_up_spec(n=2, T1={(0, 1): np.array([[1.0]]), (1, 0): np.array([[1.0]])}, encounters={(0, 1): 1.0})
+    with pytest.raises(ValueError, match="no smooth hazard"):
+        sim.simulate_rates(sure, sim.SimOptions(encounters="smooth"))
+    with pytest.raises(ValueError, match="no named group"):
+        sim.extract(run, filed.scenarios["dating_5@msm"], "chlamydia", 0)
