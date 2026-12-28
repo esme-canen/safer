@@ -949,6 +949,7 @@ That is 17 new scenarios: 2 for the first group, 4 each for the next three, and 
 - **The variations** go in the appendix, for `group_two_open_tests` and `couple_theirs_known_2`.
 - **Two candidates for a tool's inputs** come from this, *the chance that people notify* and *whether partners are treated at once*. Each is judged on days infected from `group_two_open_tests_notify_usual` by the existing input rule, at the lowest and highest values of the table.
 - **The simulation checks the arithmetic.** It follows the same process event by event, notice by notice.
+- **The simulation also shows what waiting would do**, beside the results and not mixed into them. It runs the five groups for chlamydia, gonorrhea and syphilis with days between the steps, once with people pausing sex while they wait and once with nobody pausing. The days are: from a diagnosis to the notice 0, **2** or 14 (assumed); from the notice to being seen 1, **3** or 7 (Hall 2025, abstract only); from a test to treatment 5, **7** or 8, for those not treated at once (Teker 2026, read in full). Those who pause are the people who were notified and will go to be seen. They have no sex with any named partner until they are treated or have a negative result.
 
 ### What is expected beforehand
 
@@ -970,7 +971,7 @@ These come from reasoning and arithmetic on the values above. None has been eval
 
 ### Limits known beforehand
 
-- **Notification is instant.** In life it takes days: partners come about 3 days after being notified (Hall 2025, abstract only), and a result can take a week. In that time an infection can be passed on. Against infections that last weeks to months this is little, and it makes notification do slightly too much. Pausing sex while waiting is left out for the curable infections, since there is no wait.
+- **Notification is instant.** In life it takes days. If people pause sex while they wait, this changes little. **If they don't, it matters:** two partners can pass an infection back and forth until both are treated. So the instant version comes close to describing people who pause, and makes notification do too much for people who carry on. The simulation shows how much, for the curable infections. Nobody has measured whether partners who are notified pause.
 - **The values are what patients said**, mostly in clinics, and in part about partners who could be reached. People who agreed to be asked probably notify more often than others.
 - **Whether a casual partner is notified depends on the people.** Some stay in touch with casual partners and some do not. The five studies differ from 3% to 95%, and none is near the usual value. The tool, if there is one, may have to ask.
 - **The studies come from places that differ in law, stigma and care**: the UK, the Netherlands, the US, Australia, China, Thailand and Peru. The same values are used in all four places of the model, and none was measured among women who have sex with women.
@@ -993,6 +994,13 @@ These come from reasoning and arithmetic on the values above. None has been eval
 - *Delays and the pause are out.* The first version had both in the simulation, and multiplied the results by a factor taken from it. The owner decided that notification is instant for now.
 - *Who is treated at once* was put to the owner, who confirmed it: partners of the person diagnosed.
 - *The word.* The first version said "telling" and "news". The owner prefers "notification". The file's key is still `tell`, because the scenarios fixed beforehand use it.
+
+**28 December 2026, later the same day, after trial results had been seen.** The owner asked whether the delays matter and suggested keeping them. They were tried in the simulation, on the five groups for women with male partners and for MSM, at two draws each, for chlamydia, gonorrhea and syphilis together.
+
+- *What was seen.* Your days infected, as a share of those with nobody notified. In the group with two ongoing partners where all test every three months, for the four cases run: 0.24 to 0.50 with instant notification, 0.28 to 0.55 with the usual delays and a pause, 0.40 to 0.62 with the delays and no pause, and 0.10 to 0.21 with perfect notification. Over all five groups the delays with a pause added at most 0.07 to that share, and without a pause up to 0.19.
+- *What changed.* The delays and the pause stay in the simulation and are shown beside the results. The arithmetic stays instant, as the owner decided, and is not multiplied by anything. No value, no rule of the process and no expectation was changed.
+- *What this means for the expectations.* They were written before. Whoever reads the results should know that trial figures for days infected and infections per year in these groups have been seen since. Some of the shares seen lie outside the bands above.
+- *An expectation of the first version was wrong.* It had the delays make a factor of at most 1.2 without a pause. In several cases it was 1.5 or more.
 
 ## How the model works
 
