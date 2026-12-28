@@ -475,7 +475,7 @@ def test_what_a_test_of_cure_finds_is_not_counted_and_whoever_it_takes_out_is_in
         raw, stayed = {}, {}
         for treated in (True, False):
             raw[treated], stayed[treated] = np.array(hand.study(1.7, "just_treated", looked, visits, treated)), hand.stayed
-        assert (stayed[False] < 0.99) == leave and stayed[False] <= stayed[True]
+        assert (stayed[False] < 0.99) == leave and stayed[False] <= stayed[True] + 1e-9   # both are 1 where nobody leaves, to rounding
         for share in (1.0, 0.4, 0.0):
             got, there = follow_up(run, sc, k, sites, visits, share), share * stayed[True] + (1 - share) * stayed[False]
             assert close((got["ever"][d], got["counted"][d]), (share * raw[True] + (1 - share) * raw[False]) / there, rtol=1e-8), (leave, share)

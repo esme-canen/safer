@@ -1,6 +1,8 @@
-# Where the results stand (dataset v0.48)
+# Where the results stand (dataset v0.48; the dataset is v0.52)
 
 Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo root is the starting point and points here. One place for the current headline numbers of all three models, so that nobody has to piece them together from the changelog.
+
+**The numbers here are from the notebooks as they stand, dataset v0.48. Eight changes to the scenario model and one to the dataset have been made since (`safer-dataset/CHANGELOG.md`, v0.49 to v0.52), the last of which, chlamydia's transmission per act, moves every heterosexual chlamydia figure below. Nothing here has been recomputed; the notebooks have not been run again.**
 
 **Update these in place when results move**; `CLAUDE.md` carries no results, so this is the only copy outside the notebooks and `docs/*.md`. Each is from the notebooks named; quote from the notebooks, not from here, when a number matters. How to report them is under "Reporting results" in `CLAUDE.md`; the caveats that go with any network headline are at the end of this file.
 
@@ -98,3 +100,4 @@ Where validation fails and what the model rests on. Keep this in step with the r
 - Gonorrhea and trichomoniasis need large multipliers among heterosexual people, and HPV needs one too, since its per-act values came from couples and from one cohort of young men. Imported infections borrow the mean multiplier of the fitted ones and so move with unrelated inputs.
 - Ongoing partners did not improve the fit.
 - The γ caveats: no mechanism, a pattern between people, nothing certain about one person adding partners (`CLAUDE.md`, "Claude's choices the user has not reviewed").
+- **Chlamydia's transmission per act was cut by a factor of about 2.2 in dataset v0.52**, after the scenario model's test on studies of couples, and nothing has ever measured that quantity. The heterosexual chlamydia multiplier rose from 3.57 to 5.20 to absorb it, the model's chlamydia gradient is flatter than before (a woman's annual risk +13% at one new partner a year and −10% at fifteen), and the γ fit would now prefer about 0.62 against the row's 0.59. The anal and WSW rows keep the old value, so nothing for MSM moves. Say this with any chlamydia result for heterosexual people (`docs/scenario_tests.md`, `docs/dev/model_choices.md`).

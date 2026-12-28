@@ -535,7 +535,10 @@ def test_regression_against_pre_refactor_fixture(ds):
     up for receptive anal sex and to 0.73-0.89 for insertive, and nothing else moves), and at v0.44 (only a share of
     people's routine tests look for trichomoniasis: its untreated days per infection rise in the 30 cells with routine
     testing, 1.1-4.2 times, and nothing else moves), and at v0.45 (the 2026 ideals ask for the trichomoniasis test at every
-    routine test: its untreated days go back to their v0.43 values in the 2026 ideals' cells, and nothing else moves).
+    routine test: its untreated days go back to their v0.43 values in the 2026 ideals' cells, and nothing else moves),
+    and at v0.52 (chlamydia transmission per act of vaginal sex, derived from the fit that also gives this dataset's
+    number of acts: its per-partner risk falls to 0.59-0.86 of its earlier value in the 16 heterosexual cells, untreated
+    days do not move, and nothing else moves, the 24 MSM cells included, because the anal rows were left alone).
     Regenerate it only for a deliberate model or data change, and say so in the commit."""
     import json, pathlib
     fx = json.load(open(pathlib.Path(__file__).parent / "fixtures" / "risk_regression_v0.25.json"))

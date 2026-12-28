@@ -682,7 +682,8 @@ def test_nobody_goes_to_be_tested_for_hiv(network, scenarios, monkeypatch):
 
 
 def test_your_risk_of_hiv_is_that_of_the_chain_of_diagnoses(runs, scenarios):
-    """The chain on the run's own rates, and on what each person carried on joining as the population has it: unknowingly, or knowing of it (which someone with a negative test, or on PrEP, does not). Your own outside
+    """The chain on the run's own rates, and on what each person carried on joining as the population has it: unknowingly, since nobody in a named group has HIV without having said so
+    (28 December 2026), not even someone who takes no PrEP and has no recent test, where the share of people like them who know used to be carried as `aware`. Your own outside
     partners come beside it. In the simple calculation too, and in a group that begins today."""
     you = replace(scenarios["group_open_3hop_tests_notify_usual@msm"].people[0], partners=2.0)
     line = replace(scenarios["group_open_3hop_tests_notify_usual@msm"], name="and yours", people=(you, *scenarios["group_open_3hop_tests_notify_usual@msm"].people[1:]))
@@ -694,10 +695,14 @@ def test_your_risk_of_hiv_is_that_of_the_chain_of_diagnoses(runs, scenarios):
             risk, rates = run.risk(sc)["hiv"], run.group_rates(sc, "hiv")
             start, aware = np.zeros((2, rates.n, run.network.D))
             for i, p in enumerate(sc.people[1:], 1):
-                past = replace(p, partners=p.partners_before, status=Status())
+                start[i] = run._carries(sc, "hiv", p)[1][0]
+                aware[i] = run._nobody_keeps_a_diagnosis_quiet(sc, p)
+            if sc is no_prep:
+                # the share of people like them who know used to stand in `aware`, and does so no longer: without PrEP and without a recent test it was not nothing
+                past = replace(sc.people[1], partners=sc.people[1].partners_before, status=Status())
                 has, unaware = run._carries(sc, "hiv", past)
-                start[i], aware[i] = run._carries(sc, "hiv", p)[1][0], (has - unaware)[0] if p.status.tested_days_ago is None and prep_of(run.network.ds, p.routine) == "none" else 0.0
-            assert aware.any() == (sc is no_prep)
+                assert np.all((has - unaware)[0] > 0) and prep_of(run.network.ds, sc.people[1].routine) == "none"
+            assert not aware.any()
             missed = 1 - engine.replay_found(rates, start, hiv_notices(run, sc), aware=aware)["K"][0]
             assert close(risk, 1 - np.exp(-run.parts(sc)["new"]["hiv"]) * missed, rtol=1e-9), (which, sc.name)
             assert all("reach" not in seed for seed in run.parts(sc)["seeds"]["hiv"])

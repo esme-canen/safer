@@ -675,7 +675,7 @@ class ScenarioRun:
         """What the chain of diagnoses takes: [(`_rates`' `GroupRates`, (n, D) the chance that each person carried HIV unknowingly on the day they joined, (n, D) the
         chance that they had it and knew (`_aware`), (D,) the chance of this alternative)], one for each alternative of who is suppressed among the people on treatment. You alone with nobody named."""
         first, out = self._rates(sc, "hiv"), []
-        aware = np.stack([np.zeros(self.network.D)] + [self._aware(sc, p) for p in sc.people[1:]])          # your figures are for someone who doesn't know of any
+        aware = None                                                # nobody in a named group has HIV without having said so: `_nobody_keeps_a_diagnosis_quiet`
         for some, w in self._alternatives(sc, "hiv", first) if sc.partnerships else [((), np.ones(self.network.D))]:
             rates = self._rates(sc, "hiv", some)["rates"] if some else first["rates"]
             clear = np.ones((rates.n, rates.D))
@@ -685,14 +685,17 @@ class ScenarioRun:
             out.append((rates, 1 - clear, aware, w))
         return out
 
-    def _aware(self, sc: Scenario, p) -> np.ndarray:
-        """(D,) the chance that a named person had HIV when they joined and knew of it, so that they pass nothing on and can't catch it: the share of people with their past who carry
-        it, less those who don't know. 0 for someone with a negative test; for someone who takes PrEP, which a person who knows of their HIV does not (`describe.check` refuses the two
-        together); and for someone whose HIV status is stated, which says it all."""
-        if self._known(p, "hiv") or p.status.tested_days_ago is not None or describe.prep_of(self.network.ds, p.routine) != "none":
-            return np.zeros(self.network.D)
-        has, unaware = self._carries(sc, "hiv", p if p.partners_before is None else replace(p, partners=p.partners_before))
-        return np.maximum(has[0] - unaware[0], 0.0)                                 # HIV is one state in a person
+    def _nobody_keeps_a_diagnosis_quiet(self, sc: Scenario, p) -> np.ndarray:
+        """(D,) the chance that a named person had HIV when they joined and knew of it: **zero, for everyone** (the project owner's decision of 28 December 2026). Someone who has
+        not said that they have HIV does not know that they have it, or knows it to be negative; people who do know tell their partners, and the exceptions are too rare to model.
+
+        Until that decision the figure was the share of people with this person's past who carry it less those who don't know, so that a named partner could be a carrier who knew and
+        had not said so. That share is now taken to be people who know themselves to be uninfected. What anyone carries unknowingly (`_carries`' `prior`) is unchanged, which keeps the
+        rule that a named person's entry is the population's own figure for people like them with no formula added.
+
+        Kept as a method so that what it stands for is in one place, and because the engine and the simulation still take any figure: `tests/test_notification_engine.py` and
+        `tests/test_notification_cross.py` give them their own."""
+        return np.zeros(self.network.D)
 
     def _unaware(self, sc: Scenario) -> np.ndarray:
         """(D,) the share of the coming year in which you have HIV and don't know it (`engine.unaware_share`), from what you carried on joining, what your outside

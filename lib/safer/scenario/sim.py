@@ -166,7 +166,8 @@ def extract(run, scenario, k: str, draw: int) -> dict:
                                     but for HIV with tests on dates it is always given
         protected[i]                the chance that i is protected by vaccination; 0 for you: results are for someone who is not
         aware[i]                    only in HIV with tests on dates: the chance that i has HIV on joining and knows of it, beside the chance in `prior` or `start` that they
-                                    have it and don't. 0 for you, for the same reason; for someone who tested negative, or takes PrEP; and for someone whose status is stated
+                                    have it and don't. 0 for everyone since 28 December 2026: nobody in a named group has HIV without having said so
+                                    (`ScenarioRun._nobody_keeps_a_diagnosis_quiet`). The engine and this simulation still take any figure, and the tests give them their own
         tell                        False: nobody is notified | True: a diagnosis of one treats everyone the same day | the numbers of `_notification`, where people
                                     notify as *poor* or *usual* has it; False then for an infection that notices are not about (herpes, hepatitis B,
                                     HPV). For HIV the numbers with True as well, every chance 1
@@ -235,12 +236,8 @@ def extract(run, scenario, k: str, draw: int) -> dict:
     if curable and by_chance:
         spec["tell"] = _notification(run, sc, draw, [[sensitivity for *_, sensitivity in own] for own in spec["nat"]])
     if dated:
-        spec["window"], spec["aware"] = at(nw.g("hiv_test_window_days", "hiv")), [0.0] * spec["n"]
-        for i, p in enumerate(people[1:], 1):
-            if i not in known and p.status.tested_days_ago is None and describe.prep_of(nw.ds, p.routine) == "none":           # nobody who knows takes PrEP
-                # everyone like them who has it, less those who don't know, both by the partners they had until they joined
-                has, unaware = run._carries(sc, k, p if p.partners_before is None else replace(p, partners=p.partners_before))
-                spec["aware"][i] = max(at(has[0]) - at(unaware[0]), 0.0)
+        # nobody in a named group has HIV without having said so (`ScenarioRun._nobody_keeps_a_diagnosis_quiet`)
+        spec["window"], spec["aware"] = at(nw.g("hiv_test_window_days", "hiv")), [at(run._nobody_keeps_a_diagnosis_quiet(sc, p)) for p in people]
         if sc.tell is not False:
             sure = [[float((min(i, j), max(i, j)) in spec["encounters"]) for j in range(spec["n"])] for i in range(spec["n"])]
             chances = _notification(run, sc, draw, None) if by_chance else dict(onward=sure, care=sure)

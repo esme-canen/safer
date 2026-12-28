@@ -815,23 +815,27 @@ def test_what_is_taken_from_a_run(run):
             assert of["delays"] == dict(lowest=(0, 1, 5), usual=(2, 3, 7), highest=(14, 7, 8)) and of["finds"] == [[x[3] for x in sites] for sites in got["nat"]]
 
 
-def test_who_knows_of_their_hiv_on_joining(run):
-    """Everyone like a named person who has HIV has it knowingly or not: the two chances add up to the population's share among people with the partners they had until they joined, in both calculations.
-    Nobody is counted as knowing who tested negative, who takes PrEP or whose status is stated; nor are you."""
+def test_nobody_in_a_group_has_hiv_without_having_said_so(run):
+    """Nobody is counted as having HIV and knowing it on joining (the project owner's decision of 28 December 2026), whatever they do about PrEP, tests or saying so, and nor are you:
+    someone who has not said that they have it does not know of it, or knows it to be negative. What a named person carries on joining is still the population's own figure for the
+    people with their past who have it and do not know, in both calculations, and the people like them who know are not carried at all."""
     d = 2
     people = lambda routine="annual", **status: (Person("you", "annual", partners=0, partners_before=5), Person("a", routine, partners=2, partners_before=10, **status))
     joined = lambda which, name, together, **status: sim.extract(which, Scenario(name, "", "msm", people(**status), (Partnership("you", "a", "main", "none", together),), tell=False), "hiv", d)
     for which in (run, run.simple()):
         alike = Scenario("alike", "", "msm", (Person("you", "annual", partners=0), Person("a", "annual", partners=10)), (Partnership("you", "a", "main", "none", "years"),))
-        share = float(which._brings(alike, "hiv", alike.people[1])["prev"][0][d])
+        brings = which._brings(alike, "hiv", alike.people[1])
+        share, unknowing = (float(brings[x][0][d]) for x in ("prev", "prior"))
         got, new = joined(which, "joined", "years"), joined(which, "joins today", "new")
-        assert got["aware"][0] == 0 < got["aware"][1] and got["aware"] == new["aware"]
-        assert got["aware"][1] + got["start"][1][0] == pytest.approx(share, rel=1e-12) and new["prior"][1] == got["start"][1] and new["start"][1] == [0.0]
+        assert got["aware"] == [0.0, 0.0] and got["aware"] == new["aware"]
+        # what they carry unknowingly is the population's figure, and those of them who know are left out and not carried over to it
+        assert got["start"][1][0] == pytest.approx(unknowing, rel=1e-12) and unknowing < share
+        assert new["prior"][1] == got["start"][1] and new["start"][1] == [0.0]
         for status in (Status(tested_days_ago=30), Status(hiv="untreated")):
             assert joined(which, f"{status}", "new", status=status)["aware"] == [0.0, 0.0]
-        for prep, knows in (("none", True), ("oral_typical", False)):
+        for prep in ("none", "oral_typical"):
             routine = Prevention(testing_interval_days=91, prep=prep)
-            assert (joined(which, f"PrEP {prep}", "new", routine=routine)["aware"][1] > 0) is knows
+            assert joined(which, f"PrEP {prep}", "new", routine=routine)["aware"] == [0.0, 0.0]
 
 
 def test_what_is_taken_from_a_run_for_hiv(run):

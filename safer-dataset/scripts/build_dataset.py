@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.51).
+"""Build the Safer STI risk parameter dataset (v0.52).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -596,16 +596,52 @@ P("per_act", G, "gonorrhea", "all", "all", "cunnilingus_receiving", "pert", 0.0,
   notes="Assumed: pharyngeal->vulvovaginal transmission is plausible but unquantified; no estimate found.")
 
 # Chlamydia -------------------------------------------------------------------
-P("per_act", G, "chlamydia", "all", "all", "vaginal_receptive", "pert", 0.04, 0.10, 0.17, U, "C", "lewis2021_ct;davies2014;althaus2012",
-  "Models use 0.0375-0.154 per act; heterosexual pair model 9.5% (IQR 6.0-16.7%; Althaus 2012). Per-partnership male->female 32-35% (Lewis 2021) for validation.")
-P("per_act", G, "chlamydia", "all", "all", "vaginal_insertive", "pert", 0.02, 0.07, 0.15, U, "C", "lewis2021_ct;quinn1996",
-  "Per-partnership female->male 21.4% (Natsal-2) vs 4.6% (NHANES): direction asymmetry uncertain; Quinn 1996 found bidirectional and equal.")
-P("per_act", G, "chlamydia", "all", "all", "anal_receptive", "pert", 0.04, 0.10, 0.17, U, "X", "althaus2012;althaus2011_abstract", basis="extrapolated",
-  notes="Extrapolated from penile-vaginal transmission (the vaginal_receptive row; Althaus 2012 heterosexual pair model 9.5%, IQR 6.0-16.7%; "
-        "the 2011 abstract's 4.5%). No per-act estimate for anal sex found. (Until v0.16 this row cited a '5.8% anal fit in MSM' to the Althaus "
-        "abstract, which reports heterosexual couples only.)")
+# Per act, DERIVED since v0.52, when the vaginal rows were cut by a factor of about 2.2. Nothing has ever measured a per-act probability for
+# chlamydia: the observed quantities are per partnership (Lewis 2021, Katz 1992), and every per-act figure in the literature is a parameter
+# fitted inside a transmission model, where its value is tied to that model's assumed number of sex acts. Until v0.52 this row took its value
+# from one fit (Althaus 2012, 9.5%, one act assumed every five days) and its act rate from another (Althaus 2015, 86 acts a year, counted from
+# Natsal-2), which are not compatible: a per-act probability fitted at a low act rate, used at a high one, gives an established couple about
+# twice the risk the studies of couples observed. The value now comes from the same fit as the act rate. See docs/scenario_tests.md.
+_CT_BETA      = 0.030   # Althaus 2015 Table 3: maximum-likelihood per-act probability for Natsal-2, 3.0% (1.9-4.1%), fitted with the linear
+_CT_BETA_HIGH = 0.044   #   act model (Table 2) this dataset's established_partnership_encounters_per_year also uses. High end: the largest of
+                        #   the three per-act rates that Althaus 2012 (J R Soc Interface) Table 1 fitted to Natsal-2000 prevalence with three
+                        #   models harmonised on the same behaviour data (Kretzschmar 4.4%, Turner 3.5%, ClaSS 2.2%).
+_CT_CONDOM = 0.378 * 0.91   # Althaus 2015's estimates "include protected and unprotected sexual intercourse" (p. 9), so they are divided by the
+                            # share of acts a condom does not stop: condom_use_prob_realistic (vaginal, 1996/2006, Natsal-2's own years) x
+                            # condom_effectiveness (0.91 per act). 3.0% -> 4.6%, 4.4% -> 6.7%.
+_CT_VAGINAL = (0.019, round(_CT_BETA / (1 - _CT_CONDOM), 3), round(_CT_BETA_HIGH / (1 - _CT_CONDOM), 3))   # (0.019, 0.046, 0.067)
+_CT_PRE_V052 = (0.04, 0.10, 0.17)   # what the vaginal_receptive row held until v0.52; the extrapolated rows below still rest on it
+P("per_act", G, "chlamydia", "all", "all", "vaginal_receptive", "pert", *_CT_VAGINAL, U, "C",
+  "althaus2015_sex_acts;althaus2012_ct_models;althaus2012;lewis2021_ct;davies2014", basis="derived", notes=
+  "DERIVED (v0.52) from Althaus 2015's per-act probability for Natsal-2, 3.0% (1.9-4.1%) (Table 3), which was fitted with the same counted act "
+  "model as this dataset's 86 encounters a year in an established partnership (6.64 + 0.17 x new partners per 4 weeks, Table 2). Because that "
+  "estimate covers protected and unprotected acts alike (the paper says so, and gives it as the reason its values are 'somewhat lower than "
+  "previous estimates (9.5%...)'), it is divided by 1 - 0.378 x 0.91, leaving 4.6% per unprotected act. The high end, 6.7%, is the largest of "
+  "the three per-act rates fitted to Natsal-2000 by the three models Althaus 2012 (J R Soc Interface) harmonised on the same behaviour data "
+  "(Kretzschmar 4.4%, Turner 3.5%, ClaSS 2.2%, Table 1), adjusted the same way; the low end, 1.9%, is Althaus 2015's own lower confidence limit "
+  "taken at face value, as if it had already excluded protected acts. Grade C, basis derived, and the quantity itself has never been measured: "
+  "a research priority, not a finding. Until v0.52: PERT(0.04, 0.10, 0.17), around Althaus 2012's (Sex Transm Dis) 9.5% (IQR 6.0-16.7%), a fit "
+  "whose exposure window was assumed rather than counted; Davies 2014 is a review of what nine models assumed (0.0375-0.154), not a measurement. "
+  "CHANGED AFTER RESULTS WERE SEEN, in response to the test on studies of couples (docs/scenario_tests.md, docs/dev/model_choices.md): at the old "
+  "value an established couple's chlamydia came out 1.4 to 3.3 times the observed figure across the chlamydia comparisons with couples, and at this "
+  "one 1.1 to 1.7, Golden 2005's within 10%. The per-partnership check this row used to name is weaker than it was: over the simple calculation's encounters with one infected "
+  "new partner (2006, realistic condom use) it gives 0.20 male->female and 0.17 female->male, where it gave 0.30 and 0.25 before, against Lewis "
+  "2021's 0.32 (Natsal-2) and 0.35 (NHANES) one way and 0.21 and 0.05 the other. Still within a factor of two of the male-to-female figures, but no "
+  "longer a match, and nothing here reconciles the two.")
+P("per_act", G, "chlamydia", "all", "all", "vaginal_insertive", "pert", *[round(x * 0.7, 3) for x in _CT_VAGINAL], U, "C",
+  "althaus2015_sex_acts;lewis2021_ct;quinn1996", basis="derived", notes=
+  "DERIVED (v0.52): 0.7 x the vaginal_receptive row, the mode ratio this row has carried since v0.1 (0.07 against 0.10). Per-partnership "
+  "female->male 21.4% (Natsal-2) vs 4.6% (NHANES): direction asymmetry uncertain; Quinn 1996 found bidirectional and equal.")
+P("per_act", G, "chlamydia", "all", "all", "anal_receptive", "pert", *_CT_PRE_V052, U, "X", "althaus2012;althaus2011_abstract", basis="extrapolated",
+  notes="Extrapolated from penile-vaginal transmission as that row stood before v0.52 (Althaus 2012 heterosexual pair model 9.5%, IQR 6.0-16.7%; "
+        "the 2011 abstract's 4.5%). No per-act estimate for anal sex found. NOT rescaled when the vaginal rows were cut (v0.52): that cut rests on "
+        "a counted act rate for heterosexual partnerships, which says nothing about rectal infection, while rescaling this row would raise the MSM "
+        "chlamydia multiplier from about 16 to about 27 and move every MSM result the fair test bears on. It is therefore now an assumption "
+        "standing on its own, not a multiple of a current row - which is also why it stays grade X. (Until v0.16 this row cited a '5.8% anal fit "
+        "in MSM' to the Althaus abstract, which reports heterosexual couples only.)")
 P("per_act", G, "chlamydia", "all", "all", "anal_insertive", "pert", 0.01, 0.04, 0.10, U, "X", "lewis2021_ct", basis="extrapolated",
-  notes="Extrapolated: rectal->urethral assumed somewhat below the vaginal->penile range (0.02-0.15); no direct estimate.")
+  notes="Extrapolated: rectal->urethral assumed somewhat below the vaginal->penile range as it stood before v0.52 (0.02-0.15); no direct estimate. "
+        "Not rescaled with the vaginal rows in v0.52, for the reasons in the anal_receptive note.")
 P("per_act", G, "chlamydia", "all", "all", "fellatio_giving;cunnilingus_giving", "pert", 0.0, 0.02, 0.05, U, "X", "", basis="assumed",
   notes="Assumed: pharyngeal chlamydia is uncommon and genital->pharyngeal transmission appears inefficient; no per-act estimate found.")
 P("per_act", G, "chlamydia", "all", "all", "fellatio_receiving;cunnilingus_receiving", "pert", 0.0, 0.01, 0.03, U, "X", "", basis="assumed",
@@ -768,7 +804,7 @@ P("per_act", G, "hbv", "all", "all", "fellatio_giving;cunnilingus_giving;fellati
 # mucosa without penetration, so infections spread by skin contact (HSV-2, HPV, syphilis) keep a
 # good share of their risk and those needing secretions (HIV, HBV, chlamydia, gonorrhea) little;
 # a shared toy carries the partner's vaginal fluid, so the secretion-borne infections keep more.
-_WSW_BASE = {"hiv": (0.0006, 0.0008, 0.0011), "gonorrhea": (0.21, 0.5, 0.79), "chlamydia": (0.04, 0.10, 0.17),
+_WSW_BASE = {"hiv": (0.0006, 0.0008, 0.0011), "gonorrhea": (0.21, 0.5, 0.79), "chlamydia": _CT_PRE_V052,
              "trichomoniasis": _TV_PER_ACT, "hpv9v": _HPV_PER_ACT, "hpv_other": _HPV_PER_ACT,
              "hbv": (0.0001, 0.003, 0.02), "syphilis": tuple(per_act_from_partnership(x) for x in _SYPH_PARTNERSHIP)}
 _WSW_FACTOR = {   # (fingers, vulva to vulva, shared toy), each (low, mode, high)
@@ -783,10 +819,15 @@ _WSW_FACTOR = {   # (fingers, vulva to vulva, shared toy), each (low, mode, high
     "hbv":            ((0, 0.01, 0.05), (0, 0.05, 0.2), (0.05, 0.3, 0.7)),
 }
 _WSW_ACT_TEXT = {"digital_genital": "partner's fingers", "genital_genital": "vulva-to-vulva contact", "toy_shared": "a shared toy"}
+_WSW_EXTRA_NOTE = {"chlamydia":   # see the chlamydia vaginal_receptive and anal_receptive notes
+    " The receptive vaginal value here is the one that row held before v0.52, PERT(0.04, 0.10, 0.17): these rows were deliberately not rescaled "
+    "when it was cut, because that cut rests on a counted act rate in heterosexual partnerships and says nothing about sex between women. They "
+    "are assumptions standing on their own, not multiples of a current row."}
 for _k, _fs in _WSW_FACTOR.items():
     for _act, (_flo, _fmo, _fhi) in zip(_WSW_ACT_TEXT, _fs):
         _note = (f"Assumed: {_WSW_ACT_TEXT[_act]}, {_fmo:g} (range {_flo:g}-{_fhi:g}) times the "
-                 f"{'all-acts' if _k == 'syphilis' else 'receptive vaginal'} value. No per-act estimate exists for sex between women.")
+                 f"{'all-acts' if _k == 'syphilis' else 'receptive vaginal'} value. No per-act estimate exists for sex between women."
+                 + _WSW_EXTRA_NOTE.get(_k, ""))
         if _k == "hsv2":   # lognormal like the vaginal rows: scale median and 97.5th by the mode factor
             P("per_act", G, _k, "all", "all", _act, "lognormal", 0.00089 * _fmo, 0.005 * _fmo, 0.0285 * _fmo, U, "X", "", basis="assumed",
               notes=f"Assumed: {_WSW_ACT_TEXT[_act]}, {_fmo:g} times the receptive vaginal value (same lognormal spread). "

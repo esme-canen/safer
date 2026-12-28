@@ -4,6 +4,8 @@
 
 **After the test (18 December 2026, dataset v0.43):** the project's owner decided to refit one input, the heterosexual exposure elasticity, with Natsal-2 added to its data, by rules written before the refit. It went from 0.53 to 0.59. The result above is for the model as frozen and stands; Natsal-2's rows are fitted from here on. See "After the test" and "Results of the refit".
 
+**A second change after the test (28 December 2026, dataset v0.52):** chlamydia's transmission per act in vaginal sex was cut by a factor of about 2.2, because the scenario model's test on studies of couples found it about twice too high inside a couple ([scenario_tests.md](scenario_tests.md)). It was not made for anything this test found, and the chlamydia gradient was not refitted with it, although the fit would now prefer γ ≈ 0.62 against the row's 0.59 (inside its range): a second post-test change to that one value was judged worse than leaving it. The multiplier the heterosexual chlamydia fit needs rises by about half. The anal and WSW rows keep the old value, so the nine MSM rows of this test do not move at all; the nine heterosexual rows were already fitted or seen before the refit above, so none of the eighteen is independent evidence for the model as it now stands.
+
 Written on 17 December 2026, before any of the cohorts below was compared with the model. The project's owner asked for the test; the rules are Claude's and have not been reviewed. Extended on 18 December 2026, after the candidate papers were read and still before any comparison: the frozen version, the section "Settled while reading the papers" and the screening results.
 
 ## Why
