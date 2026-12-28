@@ -11,6 +11,7 @@ import pathlib
 import pickle
 import random
 import re
+import sys
 import time
 import warnings
 from dataclasses import replace
@@ -1791,6 +1792,27 @@ def test_evaluating_scenarios_leaves_the_population_as_it_was():
             ScenarioRun(Network(ds, NetOptions(n_draws=4, **{option: option != "budget"})))
 
 
+def test_evaluating_one_scenario_of_each_family_leaves_the_population_as_it_was(ds):
+    """The same for the scenario file: one scenario of each family in each place, and one of each kind of known status, in both
+    calculations. On a network of this test's own, for the reason given above."""
+    nw, scenarios = Network(ds, NetOptions(n_draws=4)), load(ds)
+    caches = lambda eq: {name: set(getattr(eq, name)) for name in ("_L", "_cache", "_dur")}
+    systems = ("msm", "het", "wsw")
+    kept = {system: (caches(nw.solve(system, "2026")), nw._solve_key(system, "2026", None), nw.solve(system, "2026").kap) for system in systems}
+    run, families = ScenarioRun(nw), set()
+    for name in ("dating_2", "couple_both_known_2", "group_two_open_tests_tell", "status_hsv2_suppressive_condoms", "status_hiv_on_treatment_prep", "newpartner_tested_7", "newcouple_tested"):
+        for sc in (sc for key, sc in scenarios.items() if key.split("@")[0] == name):
+            run.risk(sc)
+            families.add(sc.family)
+    simple = run.simple()
+    for name in run.scenarios:
+        simple.risk(name)
+    assert families == {0, 1, 2, 3, 4}
+    for system in systems:
+        eq = nw.solve(system, "2026")
+        assert (caches(eq), nw._solve_key(system, "2026", None)) == kept[system][:2] and eq.kap is kept[system][2], system
+
+
 def test_a_description_built_from_the_dataclasses_is_checked_before_it_is_evaluated(nw, run):
     """`check` finds nothing in a couple and in a dating scenario that are well formed, and names each fault of a
     broken one beside the scenario's name. `ScenarioRun.add` runs it, and adds what only the population's structure
@@ -2365,8 +2387,10 @@ def test_first_passage_for_hpv_is_the_joint_chain_with_each_alternative_counted_
     assert close(risk["fp_hpv"], 1 - (1 - risk["fp_hpv9v"]) * (1 - risk["fp_hpv_other"]), rtol=1e-12)
     assert np.all(lumped.parts(sc)["susceptible"]["hbv"] < 1 - nw.immune_share("hbv", system, side, "2026", f"net_{own}"))
     assert group_joins_your_own_partners(nw, lumped, eq, sc, side, own, 2)
-    with pytest.raises(ValueError, match="'suppressed' is not 'protected'"):
+    with pytest.raises(ValueError, match="of each member on treatment, .*, and of nobody else"):
         lumped.group_rates(sc, "hiv", ((1, "suppressed"),))
+    with pytest.raises(ValueError, match="alternative 'immune' is not 'protected', 'suppressed' or 'untreated'"):
+        lumped.group_rates(sc, "hbv", ((1, "immune"),))
     with pytest.raises(ValueError, match="has no named group"):
         lumped.group_rates(dating(system, side, own, 5), "hsv2")
 
@@ -2632,26 +2656,6 @@ def test_a_star_with_an_established_and_a_new_partner_is_its_two_pairs_and_one_j
     together = unreached(with_old) * unreached(with_other)
     assert close(lumped.parts(both)["susceptible"]["hbv"], (1 - v0) * together / (v0 + (1 - v0) * together), rtol=1e-9)
     assert np.all(together < unreached(with_old)) and np.all(together < unreached(with_other))
-
-
-def test_what_the_arithmetic_for_named_groups_does_not_cover_yet_is_refused_by_name(nw, lumped):
-    """What the arithmetic for named groups does not cover yet is refused by name, never evaluated as something else:
-    a partner with a known status, who would otherwise be read as one of unknown status, in either calculation. A
-    partnership between two of your partners is evaluated, in both."""
-    a, b = typed(nw, "msm", "men", "p2_4", "annual", name="a"), typed(nw, "msm", "men", "p5_9", "quarterly", name="b")
-    triangle = Scenario("triangle", "Three men", "msm", (Person("you", "quarterly"), a, b),
-                        (Partnership("you", "a"), Partnership("you", "b"), Partnership("a", "b")), tell=False)
-    pair = typed_pair(nw, "het", "women", "unscreened", "p2", "annual")
-    known = [described_pair(nw, "het", "women", "unscreened", Prevention(), 0, status=status) for status in (Status(hsv2="positive"), Status(hiv="suppressed"))]
-    known.append(typed_pair(nw, "het", "women", "unscreened", "p2", "annual", status=Status(hsv2="positive")))
-    for sc, why, calculation in ((sc, "person partner has a known status", which) for sc in known for which in (lumped, lumped.simple())):
-        for refused in (lambda: calculation.risk(sc), lambda: calculation.parts(sc), lambda: calculation.group_rates(sc, "hsv2")):
-            with pytest.raises(NotImplementedError, match="cannot be evaluated yet") as raised:
-                refused()
-            assert str(raised.value).startswith(f"scenario {sc.name}: ") and why in str(raised.value)
-    for which in (lumped, lumped.simple()):
-        assert np.all(which.risk(pair)["hsv2"] > 0) and np.all(which.risk(dating("het", "women", "unscreened", 5))["any"] > 0)
-        assert which.group_rates(triangle, "hsv2").n == 3 and all(np.all(which.risk(triangle)[k] > 0) for k in ("hsv2", "chlamydia"))
 
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -3666,6 +3670,274 @@ def test_the_flag_takes_the_median_over_the_draws_in_which_the_population_carrie
 
 
 # ------------------------------------------------------------------------------------------------------------------
+# On a population: a named partner known to have herpes or HIV
+# ------------------------------------------------------------------------------------------------------------------
+
+NO_PREP = Prevention(condoms="realistic", testing_interval_days=91)         # a person with HIV takes none
+
+
+def known_pair(nw, system, side, own, status, *, together="years", partners=2, routine=NO_PREP, encounters=40.0, **how):
+    """You and one described partner with `status`, who has outside partners unless told otherwise: what they catch from them of an
+    infection they have already must not count."""
+    return described_pair(nw, system, side, own, routine, partners, together=together, encounters=encounters, status=Status(**status), **how)
+
+
+def hazard_unknowing(nw, system, side, k, own, encounters=40.0, multiplied=None):
+    """(D,) the hazard a year from an infected partner who does not know, no condoms, to someone on a network behaviour."""
+    return -(multiplied or nw).log_escape(k, system, side, "2026", f"net_{own}", 0.0, encounters=1, any_site=True)[0, 0] * encounters
+
+
+@places
+def test_a_known_status_hazard_follows_the_stated_rule(nw, run, ds, profile, pool, system, side, own):
+    """A partner known to have herpes passes it on at the hazard of one who does not know times d / u, the population's own weight for
+    a diagnosed partner who is in the pool; one with untreated HIV at that hazard over u, the multiplier for people who do not
+    know. u comes out: a table built without it gives the same within 2%. They have had it since they joined: carried for certain,
+    never ending, nothing coming in and nothing passed to them, no figure back-dated. So your risk is 1 - exp(-hazard), in
+    both calculations and both readings, however long you have been together, and after a recent negative test for other things. Every other
+    infection is as with a partner of whom nothing is known."""
+    s2 = nw.net["systems"][system]["sides"][side]["partner_side"]
+    u, d = (lambda k: nw.g("undiagnosed_infectivity_multiplier", k)), nw.g("diagnosed_relative_transmission", "hsv2", "2026", nw.side_cfg(system, s2)["population"])
+    unaware, aware = nw.source_weights("hsv2", "2026", nw.side_cfg(system, s2)["population"])
+    assert close(aware / (1 - unaware), d / u("hsv2"), rtol=1e-12)
+    without = Network(ds, NetOptions(n_draws=nw.D, overrides={"undiagnosed_infectivity_multiplier": 1.0}))
+    check = run.simple()
+    for k, status, weight in (("hsv2", {"hsv2": "positive"}, d), ("hiv", {"hiv": "untreated"}, np.ones(nw.D))):
+        h = hazard_unknowing(nw, system, side, k, own)
+        assert close(h, run.group_rates(known_pair(nw, system, side, own, {}), k).eta[0, 1], rtol=1e-12)
+        for together, tested in (("years", {}), ("long", {}), ("new", {}), ("new", {"tested_days_ago": 7})):
+            sc, nothing = (known_pair(nw, system, side, own, {**x, **tested}, together=together) for x in (status, {}))
+            for calculation in (run, check):
+                rates, unknown = calculation.group_rates(sc, k), calculation.group_rates(nothing, k)
+                seed, = rates.seeds
+                assert close(rates.eta[0, 1] * u(k), h * weight, rtol=1e-12) and np.array_equal(seed.h[0], rates.eta[0, 1])
+                assert close(rates.eta[0, 1], hazard_unknowing(nw, system, side, k, own, multiplied=without) * weight, rtol=0.02)
+                assert not rates.eta[1, 0].any() and unknown.eta[1, 0].all() and not seed.rho.any() and not rates.rho[1].any()
+                assert np.all(seed.stock == 1) and not seed.flow.any() and not rates.inflow[1].any() and np.array_equal(rates.rho[0], unknown.rho[0])
+                risk, parts, other = calculation.risk(sc), calculation.parts(sc), calculation.risk(nothing)
+                assert close(risk[k], -np.expm1(-h * weight / u(k)), rtol=1e-9) and np.array_equal(risk[f"fp_{k}"], risk[k])
+                note, = parts["seeds"][k]
+                assert note["known"] == status[k] and np.all(note["stock"] == 1) and np.all(note["entry"] == 1) and np.all(note["carried"] == 1)
+                assert close(note["reach"], risk[k], rtol=1e-12) and f"entry floored: {k}" not in parts["flags"]
+                for other_k in parts["new"]:
+                    if other_k != k:
+                        assert np.array_equal(risk[other_k], other[other_k]) and np.array_equal(risk[f"fp_{other_k}"], other[f"fp_{other_k}"]), other_k
+                        assert all("known" not in seed for seed in parts["seeds"][other_k])
+
+
+@places
+def test_therapy_never_raises_the_hazard(nw, run, profile, pool, system, side, own):
+    """Herpes: on suppressive therapy the smaller of the trial's ratio and what the population gives a diagnosed partner, so never
+    above therapy not stated and equal to it in the draws where the trial's ratio is the larger. HIV: suppressed, on
+    treatment, untreated, in that order in every draw. On treatment is suppressed with the measured share and untreated otherwise, each
+    weighed by not having infected you so far: written out for a new partner, two years and ten. Two such partners are two such
+    chances, independent of each other. The simple calculation gives the same for all three. Your PrEP lowers the risk from a new one. After some years it need not: not to have been infected
+    without PrEP says more about the partner being suppressed than not to have been infected on it."""
+    s2 = nw.net["systems"][system]["sides"][side]["partner_side"]
+    g, h = nw.g, hazard_unknowing(nw, system, side, "hsv2", own) / nw.g("undiagnosed_infectivity_multiplier", "hsv2")
+    d, trial = g("diagnosed_relative_transmission", "hsv2", "2026", nw.side_cfg(system, s2)["population"]), g("suppressive_therapy_relative_transmission", "hsv2")
+    on, off = (run.group_rates(known_pair(nw, system, side, own, {"hsv2": x}), "hsv2").eta[0, 1] for x in ("positive_suppressive", "positive"))
+    assert np.all(on <= off) and np.any(on == off) and np.mean(on < off) > 0.5
+    assert close(on, h * np.where(trial < d, trial, d), rtol=1e-12)
+
+    check = run.simple()
+    untreated = hazard_unknowing(nw, system, side, "hiv", own) / g("undiagnosed_infectivity_multiplier", "hiv")
+    ratio = g("hiv_suppressed_relative_transmission", "hiv", population="msm" if system == "msm" else "all")
+    suppressed, share = untreated * ratio, g("hiv_on_treatment_suppressed_share", "hiv", "2026")
+    for together, years in (("new", 0), ("years", 2), ("long", 10)):
+        scenarios = {x: known_pair(nw, system, side, own, {"hiv": x}, together=together, encounters=40.0) for x in ("suppressed", "on_treatment", "untreated")}
+        low, mid, high = (run.risk(sc)["hiv"] for sc in scenarios.values())
+        assert np.all(low <= mid) and np.all(mid <= high) and np.all(low < high)
+        assert close(low, -np.expm1(-suppressed), rtol=1e-9) and close(high, -np.expm1(-untreated), rtol=1e-9)
+        for x, sc in scenarios.items():             # nothing comes in from outside, so the simple calculation has the same, the share included
+            assert np.array_equal(check.risk(sc)["hiv"], run.risk(sc)["hiv"]) and np.array_equal(check.risk(sc)["fp_hiv"], run.risk(sc)["hiv"]), x
+        still = share * np.exp(-suppressed * years), (1 - share) * np.exp(-untreated * years)
+        assert close(mid, (still[0] * -np.expm1(-suppressed) + still[1] * -np.expm1(-untreated)) / sum(still), rtol=1e-9), together
+        both = scenarios["on_treatment"]
+        both = replace(both, name=f"two {both.name}", people=(*both.people, replace(both.people[1], name="second")),
+                       partnerships=(*both.partnerships, replace(both.partnerships[0], b="second")))
+        assert close(run.risk(both)["hiv"], 1 - (1 - mid) ** 2, rtol=1e-9) and len(run.parts(both)["seeds"]["hiv"]) == 2
+        with_prep, without = (replace(scenarios["on_treatment"], name=f"{x} {scenarios['on_treatment'].name}",
+                                      people=(Person("you", replace(NO_PREP, prep=x), side=side), scenarios["on_treatment"].people[1])) for x in ("oral_typical", "none"))
+        lower = run.risk(with_prep)["hiv"] < run.risk(without)["hiv"]
+        if together == "new":
+            assert np.all(lower)
+        elif (system, together) == ("msm", "long"):
+            assert not np.any(lower)
+        for x, sc in scenarios.items():
+            assert np.array_equal(run.risk(sc)["hsv2"], run.risk(scenarios["untreated"])["hsv2"])
+    sc = scenarios["on_treatment"]
+    assert run.parts(sc)["seeds"]["hiv"][0]["known"] == "on_treatment" and close(run.parts(sc)["seeds"]["hiv"][0]["reach"], -np.expm1(-untreated), rtol=1e-9)
+    assert close(run.group_rates(sc, "hiv", ((1, "suppressed"),)).eta[0, 1], suppressed, rtol=1e-12) and close(run.group_rates(sc, "hiv", ((1, "untreated"),)).eta[0, 1], untreated, rtol=1e-12)
+    for refused, pattern in ((sc, ()), (sc, ((2, "suppressed"),)), (sc, ((1, "suppressed"), (1, "untreated"))), (scenarios["suppressed"], ((1, "suppressed"),))):
+        with pytest.raises(ValueError, match="'suppressed' or 'untreated' for hiv"):
+            run.group_rates(refused, "hiv", pattern)
+    with pytest.raises(ValueError, match="'cured' is not"):
+        run.group_rates(sc, "hiv", ((1, "cured"),))
+
+
+def test_what_a_suppressed_partner_passes_on_is_read_from_studies_of_the_same_kind_of_couple(nw, run):
+    """Men with male partners take the ratio of the two studies of male couples, women and men with each other that of the
+    heterosexual couples, and WSW, of whom there is no study, the second too. The two are different rows: heterosexual couples
+    rule out about ten times less."""
+    men, others = (nw.ds.rows[nw.ds.match("hiv_suppressed_relative_transmission", "hiv", "2026", x)] for x in ("msm", "msw"))
+    assert (men["population"], others["population"]) == ("msm", "all") and 5 < float(others["high"]) / float(men["high"]) < 20
+    assert {float(row[x]) for row in (men, others) for x in ("low", "mode")} == {0.0}
+    for profile, pool, system, side, own in PLACES:
+        s2 = nw.net["systems"][system]["sides"][side]["partner_side"]
+        low, high = (run.group_rates(known_pair(nw, system, side, own, {"hiv": x}), "hiv").eta[0, 1] for x in ("suppressed", "untreated"))
+        want = nw.model.draws.row(nw.ds.rows.index(men if system == "msm" else others))
+        assert close(low / high, want, rtol=1e-9) and nw.side_cfg(system, s2)["population"] == pool, system
+
+
+@places
+def test_what_a_known_partner_gives_someone_else_is_passed_on_as_by_someone_who_does_not_know(nw, lumped, profile, pool, system, side, own):
+    """You - a - b, b known to have herpes, or HIV and suppressed. b's weight is on what a catches and on nothing a passes on: a does
+    not know. a cannot give it to b. For herpes in closed form from the day both partnerships began; for HIV, which a's own tests
+    find, from the chain written out (not among MSM, where `what_they_bring` takes everyone to be on PrEP). b with HIV that is not
+    surely suppressed is refused: `test_hiv_that_may_not_be_suppressed_is_refused_behind_someone_whose_status_is_not_known`."""
+    eq, s2 = nw.solve(system, "2026"), nw.net["systems"][system]["sides"][side]["partner_side"]
+    a, b = Person("a", NO_PREP, partners=1, side=s2), Person("b", NO_PREP, partners=3, side=side)
+    for k, status in (("hsv2", Status(hsv2="positive")), *([] if system == "msm" else [("hiv", Status(hiv="suppressed"))])):
+        weight = nw.g("diagnosed_relative_transmission" if k == "hsv2" else "hiv_suppressed_relative_transmission", k, "2026", nw.side_cfg(system, side)["population"])
+        weight = weight / nw.g("undiagnosed_infectivity_multiplier", k)
+        for together in ((2.0, 2.0), (0.0, 10.0)):
+            sc = Scenario(f"known at the far end {k} {system} {side} {together}", "A line", system, (Person("you", own, side=side), a, replace(b, status=status)),
+                          (Partnership("you", "a", 60.0, "none", together[0]), Partnership("a", "b", 40.0, "none", together[1])), tell=False)
+            lumped.add(sc)
+            hand = line_by_hand(nw, lumped, eq, k, side, own, a, b, (60.0, 40.0), together)
+            eta, nobody = hand.eta.copy(), np.zeros(nw.D)
+            eta[1, 2], eta[2, 1] = eta[1, 2] * weight, 0.0
+            of_a, of_b = hand.seeds
+            seeds = (replace(of_a, h=of_a.h * np.array([1.0, 0.0, 0.0])[:, None]), replace(of_b, h=of_b.h * weight, rho=nobody, stock=nobody + 1, flow=nobody))
+            hand = seeded(replace(hand, eta=eta), *seeds)
+            if k == "hsv2":
+                draws = slice(None)
+                want, *_ = risk_given_not_reached([(s.stock, s.flow, *figures) for s, figures in zip(hand.seeds, line_that_stays(hand))])
+            else:
+                draws = [0, nw.D - 1]
+                want = np.array([from_the_dense_replay(hand, i, hand.seeds)[0] for i in draws])
+            assert close(lumped.parts(sc)["group"][k][draws], want, rtol=1e-8, atol=1e-13), (k, together)
+
+
+@places
+def test_hiv_that_may_not_be_suppressed_is_refused_behind_someone_whose_status_is_not_known(nw, run, profile, pool, system, side, own):
+    """You - a - b. The replay returns someone whose HIV has been diagnosed to being able to catch it, which matters only beside a source
+    that infects them again and again: with b's HIV untreated it is refused, on treatment too, wherever b is in the group. With b
+    suppressed it is evaluated, and there, after ten years, the shortcut is worth less than 2% in the median, and 10% in any draw, against a
+    chain, written out here, in which a diagnosis is for good. Untreated, it would be worth more than a tenth in the median, except among
+    WSW. A known HIV status of a's own is no reason to refuse; nor is herpes, which no diagnosis ends."""
+    s2 = nw.net["systems"][system]["sides"][side]["partner_side"]
+    a, b = Person("a", NO_PREP, partners=0, partners_before=0, side=s2), lambda **status: Person("b", NO_PREP, side=side, status=Status(**status))
+
+    def line(name, far, near=a, more=(), together=10.0):
+        return Scenario(f"{name} {system} {side}", "A line", system, (Person("you", own, side=side), near, far),
+                        (Partnership("you", "a", 80.0, "none", 2.0), Partnership("a", "b", 80.0, "none", together), *more), tell=False)
+
+    refused = [line(x, b(hiv=x)) for x in ("untreated", "on_treatment")] + [line("herpes too", b(hiv="untreated", hsv2="positive"))]
+    refused += [line("a's herpes", b(hiv="untreated"), replace(a, status=Status(hsv2="positive")))]
+    if system != "het":
+        refused.append(line("triangle", b(hiv="untreated"), more=(Partnership("you", "b", 80.0, "none", 2.0),)))
+    for sc in refused:
+        assert [e for e in check(nw.ds, sc) if "person b: HIV status" in e and "than you, a, whose HIV status is not known" in e], sc.name
+        with pytest.raises(ValueError, match="infect a over and over"):
+            run.risk(sc)
+    allowed = line("suppressed", b(hiv="suppressed"))
+    for sc in (allowed, line("herpes", b(hsv2="positive")), line("both", b(hiv="untreated"), replace(a, status=Status(hiv="on_treatment")))):
+        assert check(nw.ds, sc) == [], sc.name
+
+    rates, draws = run.group_rates(allowed, "hiv"), range(nw.D)
+
+    def year(caught, for_good):
+        """(D,) your risk in the year from what b gives a at `caught` a year, given not reached so far. a: clean, infected and
+        unknowing, diagnosed; and you, reached."""
+        def generator(d, on):
+            Q = np.zeros((4, 4))
+            Q[0, 1], Q[1, 2 if for_good else 0], Q[1, 3] = caught[d], rates.rho[1, d], rates.eta[0, 1, d] * on
+            return Q - np.diag(Q.sum(1))
+        out = []
+        for d in draws:
+            today = np.array([1.0, 0, 0, 0]) @ expm_series(generator(d, 0) * 8) @ expm_series(generator(d, 1) * 2) * [1, 1, 1, 0]
+            out.append((today / today.sum() @ expm_series(generator(d, 1)))[3])
+        return np.array(out)
+
+    suppressed, untreated = rates.eta[1, 2], hazard_unknowing(nw, system, s2, "hiv", "annual", 80.0) / nw.g("undiagnosed_infectivity_multiplier", "hiv")
+    assert close(run.parts(allowed)["seeds"]["hiv"][1]["reach"], year(suppressed, False), rtol=1e-6)
+    over = lambda caught: year(caught, False) / year(caught, True) - 1
+    assert np.median(over(suppressed)) < 0.02 and np.all(over(suppressed) < 0.1)
+    assert system == "wsw" or np.median(over(untreated)) > 0.1
+
+
+@pytest.mark.parametrize("profile,pool,system,side,own", PLACES[1:2], ids=["het-women"])
+def test_the_herpes_spread_read_as_couples_who_differ_is_one_risk_that_falls_with_the_years(nw, run, profile, pool, system, side, own):
+    """`couples_differ`, off unless asked for: with a partner known to have herpes the year's risk is the mean over draws of
+    S(T + 1) - S(T) over the mean of 1 - S(T), S(t) = 1 - exp(-hazard x t), the same in every draw. It falls with the years
+    together, where the usual reading does not move. Nothing else is read that way: not HIV, not herpes with nothing known, no
+    other infection."""
+    differ = run.variant(couples_differ=True)
+    h = run.group_rates(known_pair(nw, system, side, own, {"hsv2": "positive"}, encounters=150.0), "hsv2").eta[0, 1]
+    found = []
+    for years in (0.0, 2.0, 10.0):
+        sc = known_pair(nw, system, side, own, {"hsv2": "positive"}, encounters=150.0, together=years)
+        want = np.mean(np.exp(-h * years) - np.exp(-h * (years + 1))) / np.mean(np.exp(-h * years))
+        got, usual = differ.risk(sc), run.risk(sc)
+        assert close(got["hsv2"], want, rtol=1e-9) and np.ptp(got["hsv2"]) == 0 and close(got["infections_hsv2"], want, rtol=1e-9)
+        assert close(usual["hsv2"], -np.expm1(-h), rtol=1e-9) and np.array_equal(got["hiv"], usual["hiv"]) and np.array_equal(got["chlamydia"], usual["chlamydia"])
+        found.append(want)
+        for status in ({}, {"hiv": "on_treatment"}):
+            other = known_pair(nw, system, side, own, status, encounters=150.0, together=years)
+            assert all(np.array_equal(x, run.risk(other)[key]) for key, x in differ.risk(other).items())
+    assert found[0] > 1.05 * found[1] > 1.05**2 * found[2]
+
+
+def test_the_reference_without_casual_partners_keeps_what_is_known_of_a_named_partner(nw, run):
+    """`like_for_like` takes your unnamed casual partners out and nothing else: your risk of HIV from a partner on treatment is then
+    that of the same couple described without casual partners, status and all."""
+    pair = lambda casual: replace(known_pair(nw, "msm", "men", "quarterly", {"hiv": "on_treatment"}, you=dict(partners=5, ongoing=casual)), name=f"like for like {casual}")
+    for which in (run, run.simple()):
+        bare, without, nothing = which.like_for_like(pair("casual")), which.risk(pair(0.0)), which.risk(replace(pair(0.0), name="nothing known", people=(
+            pair(0.0).people[0], replace(pair(0.0).people[1], status=Status()))))
+        assert all(np.array_equal(bare[key], without[key]) for key in without) and np.all(bare["hiv"] > nothing["hiv"])
+    assert np.all(run.risk(pair("casual"))["hiv"] > run.like_for_like(pair("casual"))["hiv"])
+
+
+def test_a_known_status_has_no_figure_in_the_steady_reading(nw):
+    """`lasting="steady"` counts the years an infection can be passed on in people who do not know: none for a partner who does. The
+    other infection of the same partner, described as a population type, has its figure."""
+    steady = ScenarioRun(nw, lasting="steady", joint="lumped")
+    sc, plain = (typed_pair(nw, "msm", "men", "quarterly", "p2_4", "annual", status=Status(**status)) for status in ({"hsv2": "positive"}, {}))
+    assert np.isnan(steady.risk(sc)["hsv2"]).all() and np.array_equal(steady.risk(sc)["hiv"], steady.risk(plain)["hiv"]) and np.isfinite(steady.risk(plain)["hsv2"]).all()
+    with pytest.raises(ValueError, match="no rates for hsv2, which person partner is known to have"):
+        steady.group_rates(sc, "hsv2")
+
+
+@pytest.mark.parametrize("name, place, known", [("known_hsv2", "het_women", {"hsv2": "positive"}), ("known_hiv", "msm", {"hiv": "on_treatment"})])
+def test_an_input_that_is_a_known_status_is_judged_on_levels_and_a_base_that_carry_it(ds, nw, name, place, known, monkeypatch):
+    """`screen` on the file's two inputs that are a partner's status: the largest effect F is taken between the levels with
+    their statuses, and the width W, the gap D between the calculations and the reading gap E are those of the base with its
+    status, each worked out here from the risks themselves. Without a status every level is the same partner, whose F is 1, and the base's
+    risk is that of its reference. The simple calculation, which has a say in the direction, is asked for the same levels, and the
+    reading gap for that base: neither shows in the numbers here, so what is asked for is noted."""
+    run = ScenarioRun(nw, load(ds), joint="lumped")
+    entry = next(x for x in load_inputs(ds) if x.name == name)
+    levels, base = [dict(level.scenarios)[place] for level in entry.levels], dict(entry.bases)[place]
+    assert base.people[1].status == Status(**known) and len({sc.people[1].status for sc in levels}) == len(levels) >= 3
+    risks = [run.risk(sc)[entry.measure] for sc in levels]
+    effect = max(np.exp(abs(np.log(np.median(y / x)))) for x, y in itertools.combinations(risks, 2))
+    r = run.risk(base)[entry.measure] / run.risk(run.scenarios[base.reference])[entry.measure]
+    width = np.quantile(r, 0.95) / np.quantile(r, 0.05)
+    check, reference = run.simple(), run.scenarios[base.reference]
+    one_place = replace(entry, bases=((place, base),))
+    row = screen(run, check, one_place).iloc[0]
+    assert close([row.F, row.W], [effect, width], rtol=1e-9) and row.F > 1.5 and row.W > 1.5
+    gap = np.median(r / (check.risk(base)[entry.measure] / check.risk(reference)[entry.measure]))
+    assert close(row.D, np.exp(abs(np.log(gap))), rtol=1e-9) and row["T"] == max(row.W, row.D) and row.direction == "higher"
+    asked, given, risk = [], [], check.risk
+    monkeypatch.setattr(check, "risk", lambda sc: asked.append(sc) or risk(sc))
+    monkeypatch.setattr(sys.modules["safer.scenario.run"], "reading_gap", lambda which, sc: given.append(sc) or reading_gap(which, sc))
+    assert screen(run, check, one_place).iloc[0].E == reading_gap(run, base)["E"] == 1 and given == [base] and all(sc in asked for sc in levels)
+
+
+# ------------------------------------------------------------------------------------------------------------------
 # On a population: groups of three to six, the joint chain and the flag for several infections at once
 # ------------------------------------------------------------------------------------------------------------------
 
@@ -4356,7 +4628,7 @@ def test_a_variant_of_a_run_keeps_its_other_settings(nw):
     here differs from its default. On the population a variant gives the figures of a run built with the same settings, and a scenario of its own under
     a name the first run has is not mistaken for the first run's in the tables the two share."""
     settings = dict(calibrated=False, below_one="power", couple_budget=None, lasting="steady", backdate=False, joint="lumped", treats="person",
-                    most_sites=5, chunk=50)
+                    most_sites=5, couples_differ=True, chunk=50)
     held = lambda run: {name: getattr(run, name) for name in ("calculation", *settings)}
     run = ScenarioRun(nw, **settings)
     assert all(getattr(ScenarioRun(nw), name) != value for name, value in settings.items())
@@ -4593,15 +4865,13 @@ def places_in_the_document():
 
 
 def scenarios_in_the_document(net):
-    """{name@place: Scenario} from the scenario table, with no label; and the names of its rows where a partner has a known status,
-    which the file leaves out."""
-    places, routines, out, left_out = places_in_the_document(), routines_in_the_document(), {}, []
+    """{name@place: Scenario} from the scenario table, with no label."""
+    places, routines, out = places_in_the_document(), routines_in_the_document(), {}
+    known = {"herpes, therapy not stated": dict(hsv2="positive"), "herpes, on suppressive therapy": dict(hsv2="positive_suppressive"),
+             "HIV, suppressed": dict(hiv="suppressed"), "HIV, on treatment": dict(hiv="on_treatment")}
     for family, name, where, you, named, pairs, group, measure, reference in table_of("| Family | Name | Places |"):
         name, = coded(name)
-        if name.startswith("status_") and "no status" not in named:
-            left_out.append(name)
-            continue
-        joined = [(a, b, *how) for some, *how in re.findall(r"((?:\w+–\w+, )*\w+–\w+): `(\w+)`, (none), (new|2 y|10 y)", pairs)
+        joined = [(a, b, *how) for some, *how in re.findall(r"((?:\w+–\w+, )*\w+–\w+): `(\w+)`, (none|condoms on half of acts \(0\.5\)), (new|2 y|10 y)", pairs)
                   for a, b in re.findall(r"(\w+)–(\w+)", some)]
         assert (pairs == "none") != bool(joined)
         for place in {"all": list(PLACE_OF), "not WSW": ["msm", "het_women", "het_men"]}.get(where) or coded(where):
@@ -4618,24 +4888,25 @@ def scenarios_in_the_document(net):
             for at, upto in zip(described, [*(m.start() for m in described[1:]), len(named)]):
                 tested = re.search(r"tested negative (\d+) days ago", named[at.end():upto])
                 days = 0 if "tested on joining" in group else int(tested[1]) if tested else None
+                status = [how for words, how in known.items() if words in named[at.end():upto]]
+                assert len(status) == (name.startswith("status_") and "no status" not in named), name
                 for who in at[1].split(", "):                       # "a: 0; a2: 5; both `tests_none`": the routine that comes next is theirs
                     people.append(Person(who, routine(named[at.end():]), partners=int(at[2]), partners_before=int(at[3]) if at[3] else None, side=sides[who],
-                                         status=Status(tested_days_ago=days)))
+                                         status=Status(tested_days_ago=days, **(status[0] if status else {}))))
             assert {p.name for p in people} == set(sides) and group.startswith("closed") <= all(p.partners == 0 for p in people)
             together = {"new": "new", "2 y": "years", "10 y": "long"}
             out[f"{name}@{place}"] = Scenario(
                 f"{name}@{place}", "", system, tuple(people),
-                tuple(Partnership(a, b, couple if sex == "place" else sex, condoms, together[y]) for a, b, sex, condoms, y in joined),
+                tuple(Partnership(a, b, couple if sex == "place" else sex, "none" if condoms == "none" else 0.5, together[y]) for a, b, sex, condoms, y in joined),
                 tell="people tell" in group if joined else None, family=int(family), measure="infections_ex_hpv_trich" if measure == "main" else coded(measure)[0],
                 reference=None if reference.startswith("none") else f"{coded(reference)[0]}@{place}")
-    return out, left_out
+    return out
 
 
 def test_the_scenario_file_is_the_committed_document(ds, raw):
     """The file's places, routines, scenarios and inputs are the ones docs/scenario_model.md fixed before any result. The document's
     tables are read here, cell by cell, into `Scenario` objects without the loader, and compared with what the loader makes of the
-    file, everything but the label. The seven scenarios with a partner's known status are the only ones the file leaves out, and it
-    says so. The `screening:` block is the document's, key for key and in its order, and says what the inputs table says."""
+    file, everything but the label. The `screening:` block is the document's, key for key and in its order, and says what the inputs table says."""
     places = places_in_the_document()
     assert list(places) == list(raw["places"]) == list(PLACE_OF)
     for name, place in raw["places"].items():
@@ -4648,15 +4919,15 @@ def test_the_scenario_file_is_the_committed_document(ds, raw):
         for name, pieces in by_name.items():
             assert describe._routine(raw, name, place, pytest.fail) == pieces, (name, place)
 
-    wanted, left_out = scenarios_in_the_document(ds.config["network"])
+    wanted = scenarios_in_the_document(ds.config["network"])
     got = load(ds)
-    assert len(raw["scenarios"]) == 35 and len(left_out) == 7 and sorted(raw["not_yet"]) == sorted(left_out)
+    assert len(raw["scenarios"]) == 42
     assert list(got) == list(wanted)
     for name, sc in wanted.items():
         assert replace(got[name], label="") == sc and got[name].label, name
     for _, name, *_, group, _, _ in table_of("| Family | Name | Places |"):            # which the `Scenario` of a couple with no one else does not show
         name, = coded(name)
-        assert name in left_out or raw["scenarios"][name].get("group", {}).get("closed", False) == group.startswith("closed"), name
+        assert raw["scenarios"][name].get("group", {}).get("closed", False) == group.startswith("closed"), name
 
     block, = re.findall(r"```yaml\n(screening:\n.*?)```", DOCUMENT.read_text(), re.S)
     committed = yaml.safe_load(block)["screening"]
@@ -4732,7 +5003,7 @@ def test_validation_rejects_each_broken_description(ds, raw, tmp_path):
         (lambda x: x["scenarios"]["newcouple_untested"]["people"]["partner"].update(partners="lots"), "person partner: partners 'lots' is not a finite number"),
         (lambda x: x["scenarios"]["newcouple_untested"]["people"]["partner"].update(partners=None), "person partner: partners None is not a finite number"),
         (lambda x: x["scenarios"]["newcouple_untested"]["people"]["partner"].update(partners=-1), "person partner: partners is negative"),
-        (lambda x: x["not_yet"].append("dating_5"), "not_yet: dating_5 is in the file"),
+        (lambda x: x.update(not_yet=[]), "scenario file: unknown key 'not_yet'"),
         # the places and the routines
         (lambda x: x["places"]["msm"].update(side="women"), "place msm: 'msm', 'women' is not a system and a side of it"),
         (lambda x: x["places"]["msm"].pop("routine"), "place msm: does not state routine"),
@@ -4748,8 +5019,7 @@ def test_validation_rejects_each_broken_description(ds, raw, tmp_path):
         (lambda x: x["routines"]["affair"]["by_place"].update(moon={}), "routine affair: by_place: unknown key 'moon'"),
         (lambda x: x["routines"]["affair"]["by_place"].pop("default"), "routine affair: says nothing for wsw, where it is used, and has no default"),
         # the inputs
-        (lambda x: level(x, "telling").update(base="group_two"), "input telling: base 'group_two' is neither a scenario nor listed under not_yet"),
-        (lambda x: x["not_yet"].remove("status_hsv2"), "input known_hsv2: base 'status_hsv2' is neither"),
+        (lambda x: level(x, "telling").update(base="group_two"), "input telling: base 'group_two' is not a scenario"),
         (lambda x: level(x, "telling").update(input="hops"), "input hops: is there 2 times"),
         (lambda x: level(x, "telling").update(measure="days"), "input telling: measure 'days' is not an output"),
         (lambda x: level(x, "telling").update(measure="infections_trichomoniasis"), "input telling: measure 'infections_trichomoniasis' is not an output of the msm system"),
@@ -4781,7 +5051,11 @@ def test_validation_rejects_each_broken_description(ds, raw, tmp_path):
         (lambda x: level(x, "condoms_in_partnership")["places"].append("wsw"), "input condoms_in_partnership: scenario condoms_in_partnership=half@wsw: "),
         (lambda x: level(x, "ongoing_partners")["levels"]["one"]["people"].update(z=None), "level one: takes out z, whom group_two_open does not have"),
         (lambda x: level(x, "hops")["levels"]["two"]["partnerships"][0].pop("together"), "level two: partnership a-a2: does not state together"),
-        # an input whose base scenario is still to come is read as far as it can be
+        # a partner of known status: who they may be partnered with, a measure that counts another infection, a reading with no figure for it
+        (lambda x: x["scenarios"]["group_open_2hop"]["people"]["a2"].update(status={"hiv": "on_treatment"}, routine="tests_none"), "group_open_2hop@het_men: person a2: HIV status 'on_treatment' with a partner other than you, a,"),
+        (lambda x: x["scenarios"]["status_hiv_on_treatment"].update(measure="infections_hsv2"), "status_hiv_on_treatment@msm: measure 'infections_hsv2' counts hsv2 alone, and what is known of a partner is hiv"),
+        (lambda x: level(x, "known_hsv2").update(measure="infections_hiv"), "input known_hsv2: measure 'infections_hiv' counts hiv alone, and what is known of a partner is hsv2"),
+        (lambda x: level(x, "known_hsv2")["levels"]["positive"].update(options={"lasting": "steady"}), "input known_hsv2: level positive: options: lasting='steady' has no figure"),
         (lambda x: level(x, "known_hsv2")["levels"]["positive"].update(label="x"), "input known_hsv2: level positive: unknown key 'label'"),
         (lambda x: level(x, "known_hsv2")["levels"]["positive"]["people"]["partner"].update(status={"hsv": "positive"}), "level positive: person partner: status: unknown key 'hsv'"),
     ]
@@ -4809,12 +5083,12 @@ def test_a_level_is_its_change_worked_into_the_base_scenario(ds, raw):
     and a partnership are added, and give the group of the scenario that has them; a partnership is matched whichever way round its
     two people are named; null goes back to nothing stated; closing a group gives those who had outside partners a past of as many,
     keeps a past that is stated, and states none for the others or for a population type. Whoever is given no routine has the
-    place's. A level that says what the base says is the base itself. An input whose base is still to come is left out."""
+    place's. A level that says what the base says is the base itself."""
     scenarios, inputs = load(ds), {x.name: x for x in load_inputs(ds)}
     at = lambda name, level, place: dict(next(x for x in inputs[name].levels if x.name == level).scenarios)[place]
     alike = lambda a, b: (a.system, a.people, a.partnerships, a.tell) == (b.system, b.people, b.partnerships, b.tell)
-    waiting = {"known_hsv2", "known_hiv", "your_prep_known_hiv", "condoms_with_known_hsv2", "partnership_encounters_known_hsv2"}
-    assert {x["input"] for x in raw["screening"]} - set(inputs) == waiting and len(inputs) == 31
+    assert {x["input"] for x in raw["screening"]} == set(inputs) and len(inputs) == 36
+    scenarios_of = {name: dict(x.bases) for name, x in inputs.items()}
     for place in PLACE_OF:
         assert alike(at("ongoing_partners", "one", place), scenarios[f"group_open_1hop@{place}"])
         assert at("ongoing_partners", "two", place) is dict(inputs["ongoing_partners"].bases)[place] == scenarios[f"group_two_open@{place}"]
@@ -4824,6 +5098,7 @@ def test_a_level_is_its_change_worked_into_the_base_scenario(ds, raw):
         assert at("partner_test_days_ago", "never", place) == scenarios[f"newpartner_untested@{place}"]
         assert alike(at("tested_on_joining", "tested", place), scenarios[f"group_closed_tested@{place}"])
         assert alike(at("time_together", "long", place), scenarios[f"couple_long@{place}"])
+        assert alike(at("known_hsv2", "unknown", place), scenarios[f"status_unknown@{place}"]) and at("known_hsv2", "positive", place) is scenarios_of["known_hsv2"][place]
         closed, open_ = at("closed_or_open", "closed", place), scenarios[f"group_open_1hop@{place}"]
         assert closed.people == (open_.people[0], replace(open_.people[1], partners=0, partners_before=5)) and closed.partnerships == open_.partnerships
         assert closed.name == f"closed_or_open=closed@{place}" and closed.reference == f"dating_5@{place}"
@@ -4845,13 +5120,18 @@ def test_a_level_is_its_change_worked_into_the_base_scenario(ds, raw):
         people = describe._expand(ds, raw, "made_up", place, spec, pytest.fail).people
         assert [(p.name, p.routine, p.partners, p.partners_before) for p in people] == [("you", own, 0, None), ("a", own, 0, 5), ("b", own, 0, 3), ("c", own, 0, None)]
         assert people[0].who == (("days_since_test", 7), ("partner_class", "p5_9"))         # in one order, however written: it keys the run's caches
+        # everyone tested on joining: beside what is known of a partner, not in place of it
+        known = {**spec, "people": {"a": {"partners": 0, "routine": "tests_none", "status": {"hsv2": "positive", "hiv": "suppressed"}}, "b": {"partners": 0}},
+                 "partnerships": spec["partnerships"][:2], "group": dict(spec["group"], tested_on_joining=True)}
+        assert [p.status for p in describe._expand(ds, raw, "made_up", place, known, pytest.fail).people] == [
+            Status(), Status(hsv2="positive", hiv="suppressed", tested_days_ago=0), Status(tested_days_ago=0)]
 
 
 def test_no_two_levels_of_a_stage_two_input_are_the_same_description_in_any_place(ds, filed):
     """An input's levels differ in every place it is judged in: in what they describe (the scenario, whatever its name, the settings of
     the calculation, those of the simulation), and in the number the network calculation gives, in some of four draws. In both
     calculations that number is finite and not negative in every draw: most levels are no scenario of the file, so nothing else
-    evaluates them. Inputs whose base scenario is in the file; the levels that are settings of the simulation have no number here.
+    evaluates them. The levels that are settings of the simulation have no number here.
     A headline has no joint chain in it, so those are read off the cheaper one."""
     sites, headline = ([run, run.simple()] for run in (filed, filed.variant(joint="lumped")))
     for x in load_inputs(ds):
@@ -4873,7 +5153,7 @@ def test_every_notebook_scenario_loads_and_evaluates_at_four_draws(ds, filed):
     trichomoniasis among MSM), each a finite number in every draw, no probability is outside 0 to 1 and no count or number of days below 0
     or, for days, above 365 for one infection. Every scenario with a partnership says whether people tell."""
     names = list(load(ds))
-    assert len(names) == 136
+    assert len(names) == 158
     for run in (filed, filed.simple()):
         for name in names:
             sc, risk = filed.scenarios[name], run.risk(name)
@@ -4908,7 +5188,7 @@ def made_up_spec(**given):
     n = given["n"]
     plain = dict(scenario="made up", infection="any", draw=0, sites=[["any"]] * n, T1={}, encounters={}, age=dict.fromkeys(given.get("encounters", {}), 2.0),
                  nat=[[(365.0 * years, 0.0, 0.0, 0.0)] for years in given.get("years", [1.0] * n)], mean=[[(1.0, 0.0)]] * n, interval=[None] * n,
-                 covers=[[1.0]] * n, asked=[None] * n, inflow=[[0.0]] * n, prior=[[0.0]] * n, protected=[0.0] * n, tell=False, lasting=False,
+                 covers=[[1.0]] * n, asked=[None] * n, inflow=[[0.0]] * n, prior=[[0.0]] * n, protected=[0.0] * n, alternatives=[None] * n, tell=False, lasting=False,
                  seeds=[(j, 0) for j in range(1, n)])
     return {**plain, **{name: x for name, x in given.items() if name != "years"}}
 
@@ -5131,6 +5411,20 @@ def test_a_protected_person_neither_catches_it_nor_passes_it_on():
     assert near(got, {name: 0.6 * pair[name] + 0.4 * alone[name] for name in alone})
 
 
+def test_someone_on_treatment_is_suppressed_or_not_for_the_whole_history():
+    """A partner of two years on treatment: in three replicates of ten untreated, in the others passing on a tenth of the
+    log-escape. With encounters at random times each case is an exponential wait, and the chance that you are reached is their
+    mean: not the wait at the mean rate, and not the two chances the other way round."""
+    p, a_year = 0.05, 20.0
+    spec = lambda chance: made_up_spec(n=2, T1={(0, 1): np.array([[p]]), (1, 0): np.array([[0.0]])}, encounters={(0, 1): a_year}, lasting=True, years=[np.inf] * 2,
+                                       alternatives=[None, [(chance, 1.0), (1 - chance, 0.1)]])
+    hazards = np.array([p, 1 - (1 - p) ** 0.1]) * a_year
+    want = lambda chance: {name: chance * -np.expm1(-hazards[0] * t) + (1 - chance) * -np.expm1(-hazards[1] * t) for name, t in (("by_today", 2), ("by_then", 3))}
+    blended = {name: -np.expm1(-(0.3 * hazards[0] + 0.7 * hazards[1]) * t) for name, t in (("by_today", 2), ("by_then", 3))}
+    got = one_seed(spec(0.3), encounters="poisson", replicates=6000)
+    assert near(got, want(0.3)) and min(apart(got, want(0.3), want(0.7)), apart(got, want(0.3), blended)) > FAR
+
+
 def test_test_dates_matter_as_a_hand_argument_says():
     """You and a partner who are both infected at once whenever one is, tested every 91 days by tests that miss nothing, and
     nothing clears by itself. Tested on the same day, both are cleared together and an outbreak lasts until the next date:
@@ -5334,7 +5628,8 @@ def test_which_joint_chain_a_result_comes_from_is_a_setting_and_is_said(nw, run,
 def test_what_the_simulation_is_given_is_what_the_chain_is_given_and_plain(run, filed):
     """`extract` for every infection: numbers, lists and small arrays, no object of this package, under 100 kB; and, taken
     together by the closed forms, exactly the rates of `group_rates`. Two people whose tests are not all alike: one whose
-    tests leave out the sites (MSM) or trichomoniasis (heterosexual) as the population's do, one who asks for trichomoniasis; and a man who is only ever receptive."""
+    tests leave out the sites (MSM) or trichomoniasis (heterosexual) as the population's do, one who asks for trichomoniasis; and a man who is only ever receptive. And a partner known to have herpes, or HIV and on treatment:
+    what is handed over then is the untreated rates, and beside them the chance of being suppressed and what that leaves."""
     def plain(x):
         if isinstance(x, dict):
             return all(plain(key) and plain(value) for key, value in x.items())
@@ -5347,9 +5642,15 @@ def test_what_the_simulation_is_given_is_what_the_chain_is_given_and_plain(run, 
     mine.append(Scenario("extracted roles", "", "msm", (Person("you", odd[0], partners=3, profile="receptive_anal"), Person("a", odd[1], profile="insertive_anal")),
                          (Partnership("you", "a"),), tell=False))
     d, clinics = 33, set()
-    for sc in (*mine, filed.scenarios["group_open_2hop@het_women"], filed.scenarios["group_two_open_tests_tell@msm"], filed.scenarios["newpartner_has_partner@wsw"]):
+    named = ("group_open_2hop@het_women", "group_two_open_tests_tell@msm", "newpartner_has_partner@wsw", "status_hsv2_suppressive_condoms@het_men", "status_hiv_on_treatment@msm")
+    for sc in (*mine, *(filed.scenarios[name] for name in named)):
         for k in run.network.solve(sc.system, "2026").pathogens:
-            spec, rates = sim.extract(run, sc, k, d), run.group_rates(sc, k)
+            treated = k == "hiv" and "on_treatment" in sc.name
+            spec, rates = sim.extract(run, sc, k, d), run.group_rates(sc, k, ((1, "untreated"),) if treated else ())
+            assert treated or spec["alternatives"] == [None] * spec["n"]
+            if treated:
+                share, less = (run.network.g(row, "hiv", "2026", "msm")[d] for row in ("hiv_on_treatment_suppressed_share", "hiv_suppressed_relative_transmission"))
+                assert spec["alternatives"][0] is None and close(spec["alternatives"][1], [(1 - share, 1.0), (share, less)], 1e-12)
             assert plain(spec) and len(pickle.dumps(spec)) < 1e5 and (spec["n"], spec["tell"], spec["lasting"]) == (rates.n, rates.tell, k not in CURABLE)
             assert close([sum(lam) for lam in spec["inflow"]], rates.inflow[:, d], 1e-12)
             if k in CURABLE or k in HPV_TYPES:                          # and the chain over sites, site by site

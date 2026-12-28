@@ -57,7 +57,7 @@ It covers men who have sex with men (MSM), women with male partners, men with fe
 
 *Elsewhere:* the [appendix](scenarios_appendix.ipynb) has the analysis behind this notebook. [docs/scenario_model.md](docs/scenario_model.md) has the rules for reading the results. They were written down before any result existed.
 
-## Summary (dataset v0.46, default seed)
+## Summary (dataset v0.47, default seed)
 
 Figures in brackets are 90% intervals. "Between ... and ..." gives the lowest and highest middle estimate over the four groups of people above; the tables cited have the intervals.
 

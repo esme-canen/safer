@@ -37,6 +37,11 @@ own outside partners (a flow), by site, and `engine` says how much of it reaches
                           (`susceptible`). Against vaccine-type HPV it is the share of people like you who are
                           protected, in both readings, as with no named group: HPV clears, so "not reached so far"
                           is not "uninfected today", and nobody knows it of themselves.
+    known status          a named partner known to have herpes or HIV (`describe.Status`) carried it when they joined and
+                          still does: a stock of 1 that never ends, with no inflow and nothing passed to them. What
+                          they pass on is the partnership's hazard times `_known_to_pass`. For someone on HIV treatment
+                          "suppressed" and "untreated" are two alternatives, weighed as vaccination patterns are. No joint
+                          chain is solved for either infection, so the headline is first passage too.
 
 A named person is described by what they do (outside partners a year, a routine, an act profile) or as a
 population type (an activity class and a behaviour, `Person.cls`). A described person's rate from outside is
@@ -131,7 +136,7 @@ def edge_name(mode: str, doxypep: bool, prep: str) -> str:
 def wrong_settings(**settings) -> list[str]:
     """What is wrong with the values of these settings of `ScenarioRun`, as messages; `describe.validate` asks the same of an input's levels."""
     allowed = {"calculation": ("network", "simple"), "below_one": ("linear", "power"), "lasting": ("history", "history_no_removal", "steady"),
-               "backdate": (True, False), "joint": ("sites", "lumped"), "treats": ("site", "person")}
+               "backdate": (True, False), "joint": ("sites", "lumped"), "treats": ("site", "person"), "couples_differ": (True, False)}
     wrong = [f"{name}={x!r}: one of {allowed[name]}" for name, x in settings.items() if name in allowed and x not in allowed[name]]
     budget = settings.get("couple_budget")
     if budget is not None and not (describe._number(budget) and budget > 0):
@@ -173,13 +178,17 @@ class ScenarioRun:
                    man and 13 if you are a woman, so the same group can be worked differently in two places: say which chain
                    beside any figure compared across them. At 4,000 draws a chain of 12 sites takes about 10 s and each site more
                    about three times as long; memory is about 0.6 GB at 15 sites and 4 GB at 18, whatever the draws
+    couples_differ    False: what varies between draws is uncertainty about one figure, as everywhere in the project. True: for
+                   herpes in a group with a partner known to have it, the draws are read as couples who differ, so that the
+                   ones with high hazards have mostly left "not infected so far". The year's risk is then one number,
+                   the same in every draw, and falls with the years together (`_over_couples`)
     chunk          draws per block where the engine holds a matrix for every draw
 
     `model` is the network's, so `analysis.sensitivity(run, x)` works."""
 
     def __init__(self, network: Network, scenarios: dict[str, Scenario] | None = None, *, calculation: str = "network", calibrated: bool = True,
                  below_one: str = "linear", couple_budget: float | None = 5.0, lasting: str = "history", backdate: bool = True,
-                 joint: str = "sites", treats: str = "site", most_sites: int = 12, chunk: int = 1000):
+                 joint: str = "sites", treats: str = "site", most_sites: int = 12, couples_differ: bool = False, chunk: int = 1000):
         # each changes what a scenario would name or count: a second structure for some infections, established partners in
         # the background that a scenario then names again, another definition of a new partnership. With them refused,
         # `eq.st_of(k)` is `eq.st` for every infection; the lines below that repeat `Equilibrium.person` read `eq.st`, as it does
@@ -188,13 +197,13 @@ class ScenarioRun:
         if refused:
             raise ValueError(f"the scenario model does not run on a network built with NetOptions({', '.join(refused)})")
         wrong = wrong_settings(calculation=calculation, below_one=below_one, couple_budget=couple_budget, lasting=lasting, backdate=backdate,
-                               joint=joint, treats=treats, most_sites=most_sites)
+                               joint=joint, treats=treats, most_sites=most_sites, couples_differ=couples_differ)
         if wrong:
             raise ValueError("; ".join(wrong))
         self.network, self.model = network, network.model
         self.calculation, self.calibrated, self.below_one, self.couple_budget = calculation, calibrated, below_one, couple_budget
         self.lasting, self.backdate, self.chunk = lasting, backdate, chunk
-        self.joint, self.treats, self.most_sites = joint, treats, most_sites
+        self.joint, self.treats, self.most_sites, self.couples_differ = joint, treats, most_sites, couples_differ
         self.scenarios: dict[str, Scenario] = {}
         self._results: dict = {}        # Scenario -> (risk, parts)
         self._bg: dict = {}             # outside rates
@@ -215,7 +224,7 @@ class ScenarioRun:
     def variant(self, **options) -> "ScenarioRun":
         """A run on the same network with the same scenarios and settings, but for the ones given."""
         now = {name: getattr(self, name) for name in ("calculation", "calibrated", "below_one", "couple_budget", "lasting", "backdate", "joint", "treats",
-                                                       "most_sites", "chunk")}
+                                                       "most_sites", "couples_differ", "chunk")}
         other = ScenarioRun(self.network, self.scenarios, **{**now, **options})
         other._H, other._tables, other._solved = self._H, self._tables, self._solved
         return other
@@ -338,7 +347,9 @@ class ScenarioRun:
                            what telling does (`_reach_reading`). Also `path` (`engine.path_product`). For a
                            replayed infection also `entry` (what they carried on entering) and `carried` (what
                            that and `flow`, less what has ended, make them carry today: `stock` itself where the
-                           entry was back-dated and neither of its limits binds)
+                           entry was back-dated and neither of its limits binds). And for an infection the person
+                           is known to have, `known`: the status as the scenario gives it. Then `stock` is 1, `flow` 0,
+                           and for someone on HIV treatment `reach` is as if they were not suppressed
             flags          warnings to print beside the scenario's row, in the order of the system's infections; they
                            change no figure. "entry floored: <k>" where a named person carries more of a lasting
                            infection today than the population does (`_carries_more`); "overlap: <k>" ("several at
@@ -355,10 +366,11 @@ class ScenarioRun:
 
     def group_rates(self, scenario: Scenario | str, k, pattern=()) -> engine.GroupRates:
         """The plain arrays `engine` takes for infection k in a scenario's named group: member 0 is you, then the named
-        people in the scenario's order, with one seed for each site of each named person. `pattern` says who is
-        protected by vaccination, as a tuple of (member's number, "protected"): they stay in the group and neither
+        people in the scenario's order, with one seed for each site of each named person. `pattern` is a tuple of
+        (member's number, what is so of them). "protected", by vaccination: they stay in the group and neither
         catch the infection nor pass it on (`GroupRates.protected`, the form every function of the engine takes).
-        Everyone else is taken as not protected, so their stock and flow are shares of the unprotected.
+        Everyone else is taken as not protected, so their stock and flow are shares of the unprotected. For HIV,
+        "suppressed" or "untreated" has to be said of each person on treatment, and of nobody else.
 
         The removal rates are the ones the reach chain and the replay use under this run's `lasting`. Under
         "history_no_removal" HPV therefore never ends in them (`rho` is 0). Under "steady" there are no rates for a lasting
@@ -367,44 +379,49 @@ class ScenarioRun:
 
         `fp_<k>` and `days_infected_<k>` come from these arrays with `joint="lumped"` only, HPV's clearance put back;
         otherwise from `site_rates`."""
-        sc, gone = self._asked(scenario, k, pattern)
-        rates = self._rates(sc, k)["rates"]
+        sc, gone, suppressed = self._asked(scenario, k, pattern)
+        rates = self._rates(sc, k, suppressed)["rates"]
         return rates.protected(gone) if gone else rates
 
     def site_rates(self, scenario: Scenario | str, k, pattern=()) -> engine.SiteRates:
         """The arrays the joint chain over sites takes, for a curable infection or HPV: as `group_rates`, refusals included, with
         every site of every person, yours too, in place of the person (`_by_site`). HPV clears in them whatever `lasting` is."""
-        sc, gone = self._asked(scenario, k, pattern)
+        sc, gone, _ = self._asked(scenario, k, pattern)
         if k not in CURABLE and k not in HPV_TYPES:
             raise ValueError(f"scenario {sc.name}: no joint chain is solved for {k}, which is never lost")
         rates = self._by_site(sc, k, self._rates(sc, k))
         return rates.protected(gone) if gone else rates
 
     def _asked(self, scenario, k, pattern) -> tuple:
-        """(the scenario, [the protected members' numbers]) of a call for a named group's rates; raises where there are none."""
+        """(the scenario, [the protected members' numbers], (the numbers of those on HIV treatment taken as suppressed)) of a call
+        for a named group's rates; raises where there are none, or the pattern does not fit the group."""
         sc = self._scenario(scenario)
-        self._refuse_unbuilt(sc)
-        unknown = [what for _, what in pattern if what != "protected"]
-        if not sc.partnerships or unknown:
-            raise ValueError(f"scenario {sc.name}: " + (f"pattern alternative {unknown[0]!r} is not 'protected'" if unknown else "has no named group"))
+        if not sc.partnerships:
+            raise ValueError(f"scenario {sc.name}: has no named group")
+        unknown = [what for _, what in pattern if what not in ("protected", "suppressed", "untreated")]
+        if unknown:
+            raise ValueError(f"scenario {sc.name}: pattern alternative {unknown[0]!r} is not 'protected', 'suppressed' or 'untreated'")
+        said, treated = [member for member, what in pattern if what != "protected"], self._treated(sc, k)
+        if sorted(said) != treated:
+            raise ValueError(f"scenario {sc.name}: the pattern says 'suppressed' or 'untreated' for {k} of members {sorted(said)}; "
+                             f"it has to say one of them of each member on treatment, {treated}, and of nobody else")
         missing = self._no_steady_figure(sc, k)
         if missing:
             raise ValueError(f"scenario {sc.name}: lasting='steady' has no rates for {k}, {missing}")
-        return sc, sorted(member for member, _ in pattern)
+        return sc, sorted(member for member, what in pattern if what == "protected"), tuple(member for member, what in pattern if what == "suppressed")
 
-    def _refuse_unbuilt(self, sc: Scenario) -> None:
-        """NotImplementedError for a named group the arithmetic does not cover yet."""
-        if not sc.partnerships:
-            return
-        reasons = [f"person {p.name} has a known status" for p in sc.people[1:] if p.status.hsv2 is not None or p.status.hiv is not None]
-        if reasons:
-            raise NotImplementedError(f"scenario {sc.name}: cannot be evaluated yet: " + "; ".join(reasons))
+    def on_treatment(self, scenario: Scenario | str, k) -> list:
+        """The numbers of the named people on HIV treatment of whom nobody knows whether they are suppressed; empty for another infection."""
+        return self._treated(self._scenario(scenario), k)
+
+    def _treated(self, sc: Scenario, k) -> list:
+        """`on_treatment` for a scenario that need not be in the run: `like_for_like` evaluates a copy under the name of the one it is made from."""
+        return [j for j, p in enumerate(sc.people) if self._known(p, k) == "on_treatment"]
 
     def _evaluate(self, sc: Scenario) -> tuple:
         """(risk, parts) of one scenario. The headline keys are built line for line as `Equilibrium.annual_risk`
         builds them, sums accumulated from zeros in the order of the system's infections, and what a named group
         adds is added only where there is one: with none they are `annual_risk`'s arrays bit for bit."""
-        self._refuse_unbuilt(sc)
         nw, you = self.network, sc.people[0]
         eq = self._population(sc.system)
         side = describe.side_of(nw.ds, sc, you)
@@ -521,14 +538,16 @@ class ScenarioRun:
             joint           which chain it was, as `parts` says it
 
         A vaccine protects a named person entirely or not at all: each pattern of who is protected is worked on its
-        own and they are combined by their chances."""
+        own and they are combined by their chances. Someone on HIV treatment is suppressed or untreated in the same way.
+        No infection has both kinds of alternative."""
         D, curable = self.network.D, k in CURABLE
         if self._no_steady_figure(sc, k):
             nan = np.full(D, np.nan)
             return dict(first=nan, intro=nan, seeds=[], first_passage=nan, fp=nan, infected=nan, overlap=nan, joint=self.joint)
         built = self._rates(sc, k)
         base = built["rates"]
-        patterns = self._patterns(built["immune"])
+        treated = {j: self.network.g("hiv_on_treatment_suppressed_share", k, ERA) for j in self._treated(sc, k)}
+        patterns = self._patterns({**built["immune"], **treated})
         weights = np.stack([w for _, w in patterns])
 
         def kept(gone, work, rates):
@@ -546,18 +565,30 @@ class ScenarioRun:
             out = dict(first=read[0]["first"], intro=intro, lumped=read[0]["lumped"], path=read[0]["path"]) if curable else dict(first=intro, intro=intro)
             per_seed = [dict(reach=r, carry=c, path=p) for r, c, p in zip(read[0]["reach"], read[0]["carry"], read[0]["path_product"])]
         else:
-            # for the replay a protected person is left out, which makes the chain smaller
-            each = [(gone, base.without(gone) if gone else base) for gone, _ in patterns]
+            # for the replay a protected person is left out, which makes the chain smaller; a suppressed one stays
+            other = lambda some: self._rates(sc, k, some)["rates"] if treated else base.without(some)
+            each = [(some, other(some) if some else base) for some, _ in patterns]
             replayed = lambda rates: engine.replay(rates, chunk=self.chunk)
             table = lambda rates, name: np.stack([getattr(seed, name) for seed in rates.seeds]) if rates.seeds else np.zeros((0, D))
             tables = [dict(kept(gone, replayed, rates), stock=table(rates, "stock"), flow=table(rates, "flow")) for gone, rates in each]
             year = engine.year_risk(tables, weights)
+            if self.couples_differ and k == "hsv2" and any(self._known(p, k) for p in sc.people):
+                year = self._over_couples(year)
             out = dict(first=year["first"], intro=year["intro"], unreached=year["U0"])
             per_seed = [dict(reach=r) for r in tables[0]["K"]]
         out["seeds"] = [dict(note, **more) for note, more in zip(built["seeds"], per_seed)]
         if curable or k in HPV_TYPES:
             out.update(self._joint_chain(sc, k, built, patterns, immune))
         return out
+
+    @staticmethod
+    def _over_couples(year: dict) -> dict:
+        """`engine.year_risk`'s figures with the draws read as couples who differ and not as uncertainty about one figure. A draw
+        counts by the chance that the group has not reached you so far in it, so with S(t) the chance that a known partner has
+        reached you by year t, the risk is mean(S(T + 1) - S(T)) / mean(1 - S(T)): one number, in every draw. Whatever moves the
+        hazard from draw to draw counts as a difference between couples: transmission, how often they have sex, therapy."""
+        over = lambda x: np.full(len(x), np.average(x, weights=year["U0"]))
+        return dict(year, first=-np.log1p(-over(-np.expm1(-year["first"]))), intro=over(year["intro"]))
 
     @staticmethod
     def _reach_tables(rates: engine.GroupRates) -> dict:
@@ -602,13 +633,17 @@ class ScenarioRun:
     def _no_steady_figure(self, sc: Scenario, k) -> str | None:
         """Why infection k has no figure in this run's reading of a named group; None where it has one. `lasting="steady"`
         reads a lasting infection with the years the population counts it as able to transmit in a type: it counts
-        none for an infection the system imports, and a named person who is not described as a type has none."""
+        none for an infection the system imports, and a named person who is not described as a type, or is known to have it,
+        has none."""
         if k in CURABLE or self.lasting != "steady":
             return None
         if self.network.imported(k, sc.system):
             return f"which the {sc.system} system imports"
         described = [p.name for p in sc.people[1:] if p.cls is None]
-        return f"with person {described[0]}, who is not described as a population type (cls)" if described else None
+        if described:
+            return f"with person {described[0]}, who is not described as a population type (cls)"
+        known = [p.name for p in sc.people if self._known(p, k)]
+        return f"which person {known[0]} is known to have" if known else None
 
     def _joint_chain(self, sc, k, built, patterns, immune) -> dict:
         """The joint chain's part of `_group`: `first_passage`, `fp`, `infected`, `overlap`, `joint` and, for a curable infection,
@@ -717,7 +752,8 @@ class ScenarioRun:
     def _patterns(immune: dict) -> list:
         """[(members protected, a tuple of their numbers; (D,) the chance of exactly that)]: every pattern of who is
         protected among the named people who can be (`immune`: {member: (D,) chance}), nobody protected first. One
-        pattern, with chance 1, for an infection without a vaccine."""
+        pattern, with chance 1, for an infection without a vaccine. The same for who is suppressed among people on
+        HIV treatment, with the chance of that."""
         can = [j for j, v in immune.items() if np.any(v > 0)]
         out = []
         for choice in itertools.product((False, True), repeat=len(can)):
@@ -727,8 +763,33 @@ class ScenarioRun:
             out.append((tuple(j for j, protected in zip(can, choice) if protected), w))
         return out
 
-    def _rates(self, sc: Scenario, k) -> dict:
-        """Infection k in the scenario's named group, with nobody protected:
+    @staticmethod
+    def _known(p, k) -> str | None:
+        """What is known of infection k in a person (`Status`, as the scenario gives it); None where nothing is, or k can have no status."""
+        return getattr(p.status, k, None)
+
+    def _known_to_pass(self, sc: Scenario, k, p, status) -> np.ndarray:
+        """(D,) the hazard from person p, known to have infection k with this status, over the hazard from a partner who does not
+        know (what `_hazard` gives: its one-encounter tables hold the multiplier for people who do not know).
+
+            HSV-2    a partner who knows passes it on as the population's diagnosed people do (`Network.source_weights`).
+                     On daily suppressive therapy: the smaller of that and the trial's ratio, never the product, because
+                     the first already allows for some being on therapy
+            HIV      untreated, or suppressed: the ratio measured under suppression, for men with male partners or for
+                     heterosexual couples (WSW take the second). The population's figure for diagnosed people is not
+                     used: it stands for whom one meets, not for how much a named partner transmits"""
+        g, population = self.network.g, self.network.side_cfg(sc.system, describe.side_of(self.network.ds, sc, p))["population"]
+        if k == "hsv2":
+            passed = g("diagnosed_relative_transmission", k, ERA, population)
+            if status == "positive_suppressive":
+                passed = np.minimum(passed, g("suppressive_therapy_relative_transmission", k, ERA))
+        else:
+            passed = g("hiv_suppressed_relative_transmission", k, ERA, population) if status == "suppressed" else np.ones(self.network.D)
+        return passed / g("undiagnosed_infectivity_multiplier", k)
+
+    def _rates(self, sc: Scenario, k, suppressed=()) -> dict:
+        """Infection k in the scenario's named group, with nobody protected, and of the people on HIV treatment the members
+        in `suppressed` taken as suppressed and the others as untreated:
 
             rates     `engine.GroupRates`: member 0 is you, then the named people in the scenario's order; one seed for
                       each site of each named person, in that order
@@ -740,7 +801,9 @@ class ScenarioRun:
         A curable infection (and a lasting one read as steady) is brought as a stock only by someone all of whose
         partnerships are new: an established person's state on the day is the group's own. A replayed infection is
         brought by everyone, on the day of their first partnership, as the stock from which they carry the
-        population's figure today (`engine.backdate`), unless their past is stated or `backdate` is off."""
+        population's figure today (`engine.backdate`), unless their past is stated or `backdate` is off. Someone known
+        to have the infection entered with it for certain and keeps it: their stock is 1, which with nothing coming in and
+        nothing ending is its own back-dated figure, and nobody can give it to them."""
         nw, eq, D = self.network, self._population(sc.system), self.network.D
         people, n = sc.people, len(sc.people)
         at = {p.name: i for i, p in enumerate(people)}
@@ -748,12 +811,19 @@ class ScenarioRun:
         ends = [self._ends(sc, k, p) for p in people]
         if replayed and self.lasting == "history_no_removal":
             ends = [dict(e, rho=np.zeros_like(e["rho"]), lumped_rho=np.zeros(D)) for e in ends]
+        known = {j: self._known(p, k) for j, p in enumerate(people) if self._known(p, k)}
+        for j, status in known.items():
+            status = status if status != "on_treatment" else "suppressed" if j in suppressed else "untreated"
+            known[j] = self._known_to_pass(sc, k, people[j], status)
+            ends[j] = dict(ends[j], rho=np.zeros_like(ends[j]["rho"]), lumped_rho=np.zeros(D))
         eta, age, H = np.zeros((n, n, D)), np.full((n, n), np.nan), {}
         for ps in sc.partnerships:
             a, b = at[ps.a], at[ps.b]
             age[a, b] = age[b, a] = describe.age(ps)
             for i, j in ((a, b), (b, a)):
                 H[i, j] = self._hazard(sc, k, ps, people[i], people[j])                 # (X_j, D), by j's site
+                if j in known or i in known:
+                    H[i, j] = np.zeros_like(H[i, j]) if i in known else H[i, j] * known[j]
                 eta[i, j] = (ends[j]["q"] * H[i, j]).sum(0)
         brings = {j: self._brings(sc, k, people[j]) for j in range(1, n)}
         # your own rate is the any-site one; a named person's introductions are counted by site and summed, as `ongoing_partner` counts them
@@ -772,6 +842,8 @@ class ScenarioRun:
                         h[i] = hazard[y]
                 today = b["prior"][y]
                 note = dict(member=people[j].name, site=site, stock=today, flow=flow[y])
+                if j in known:
+                    note["known"] = self._known(people[j], k)
                 if replayed:
                     dated = self.backdate and people[j].partners_before is None
                     stock = engine.backdate(today, flow[y], e["rho"][y], entered)["entry"] if dated else today
@@ -806,7 +878,14 @@ class ScenarioRun:
 
         The population's `prev` and state are shares of everyone like the person, protected or not; dividing by the
         population's unprotected share gives what an unprotected one carries. The person's own vaccination enters
-        once, as `immune`. All of this is the network calculation's; `_brings_simple` has the simple one's."""
+        once, as `immune`. All of this is the network calculation's; `_brings_simple` has the simple one's.
+
+        Someone known to have the infection carries it and cannot catch it, in either calculation, whatever a recent
+        test of theirs was negative for."""
+        if self._known(p, k):
+            X = len(self._population(sc.system).comps[k][describe.side_of(self.network.ds, sc, p)])
+            nothing, certain = np.zeros((X, self.network.D)), np.ones((X, self.network.D))
+            return dict(lam=nothing, prev=certain, prior=certain, immune=np.zeros(self.network.D))
         if self.calculation == "simple":
             return self._brings_simple(sc, k, p)
         nw, eq = self.network, self._population(sc.system)
@@ -1115,7 +1194,8 @@ class ScenarioRun:
         HSV-2 and hepatitis B: never. HPV clears, at the rate the population's own steady state uses, and the person
         can be infected again; `routine` is not read. HIV is diagnosed, after which the person is treated or says so,
         after the years the population model takes from infection to diagnosis under the routine's testing
-        (`Equilibrium._weights`)."""
+        (`Equilibrium._weights`). The replay then takes them as able to catch it again, which they are not: little is lost at an
+        outside rate of a few percent a year, and `describe.check` refuses the group in which much would be."""
         g = self.network.g
         if k in HPV_TYPES:
             return 1 / g("prevalent_years_per_infection", k, ERA)

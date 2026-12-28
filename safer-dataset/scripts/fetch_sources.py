@@ -16,7 +16,7 @@ source_links.csv are kept: `resolve` skips rows that are already there unless --
 
 Where the copies go depends on whether the source can be found again:
 - A source with a DOI, PMID or PMCID can always be retrieved again, so its copy is kept in the
-  gitignored cache, `cache/fulltext/<source_id>.<pdf|xml|html>`.
+  gitignored cache, `cache/fulltext/<source_id>.<pdf|xml|html|xlsx>`.
 - A source with none of these (a web page, an agency report, a news item) may change or vanish, so
   its copy is mirrored in `mirror/<source_id>.<ext>`, which is committed. `fetch` moves a cached
   copy into the mirror when it finds one there.
@@ -44,6 +44,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree
+import zipfile
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -319,7 +321,34 @@ def pdf_text(path: Path) -> str | None:
     return "\n\n".join(f"[page {i + 1}]\n" + (page.extract_text() or "") for i, page in enumerate(reader.pages))
 
 
+def xlsx_text(path: Path) -> str:
+    """The cells of a workbook, a line for each row, with the name of each sheet above it."""
+    ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    with zipfile.ZipFile(path) as z:
+        part = lambda name: xml.etree.ElementTree.fromstring(z.read(name))
+        words = lambda x: "".join(t.text or "" for t in x.iter(ns + "t"))
+        shared = [words(x) for x in part("xl/sharedStrings.xml")] if "xl/sharedStrings.xml" in z.namelist() else []
+        target = {r.get("Id"): r.get("Target") for r in part("xl/_rels/workbook.xml.rels")}
+        out = []
+        for sheet in part("xl/workbook.xml").iter(ns + "sheet"):
+            where = target[sheet.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")]
+            out.append(f"\n[sheet {sheet.get('name')}]")
+            for row in part(where.lstrip("/") if where.startswith("/") else f"xl/{where}").iter(ns + "row"):
+                cells = []
+                for c in row.iter(ns + "c"):
+                    v = c.find(ns + "v")
+                    if v is not None and v.text is not None:
+                        cells.append(shared[int(v.text)] if c.get("t") == "s" else v.text)
+                    elif c.get("t") == "inlineStr":
+                        cells.append(words(c))
+                if cells:
+                    out.append(" | ".join(cells))
+    return "\n".join(out).replace("\xa0", " ").strip()
+
+
 def kind_of(body: bytes, content_type: str) -> str:
+    if body[:4] == b"PK\x03\x04" and "spreadsheetml" in content_type:      # before the test for "xml" in the type
+        return "xlsx"
     if body[:5] == b"%PDF-":
         return "pdf"
     head = body[:2000].lstrip().lower()
@@ -357,7 +386,7 @@ def web_only(link: dict) -> bool:
 
 def cached(sid: str) -> Path | None:
     for d in (MIRROR, CACHE):
-        for ext in ("pdf", "xml", "html"):
+        for ext in ("pdf", "xml", "html", "xlsx"):
             p = d / f"{sid}.{ext}"
             if p.exists():
                 return p
@@ -369,7 +398,7 @@ def text_path(sid: str) -> Path:
 
 
 def extract(path: Path) -> Path | None:
-    text = pdf_text(path) if path.suffix == ".pdf" else markup_text(path.read_bytes())
+    text = {".pdf": pdf_text, ".xlsx": xlsx_text}.get(path.suffix, lambda p: markup_text(p.read_bytes()))(path)
     if text is None:
         return None
     out = text_path(path.stem)
@@ -544,7 +573,7 @@ def main(argv: list[str]):
                 continue
             print(f"{sid}: {fetch(link, refresh)}")
         for p in sorted(MIRROR.glob("*.*")) if MIRROR.exists() else []:
-            if p.suffix in (".pdf", ".html", ".xml") and p.stem not in links:
+            if p.suffix in (".pdf", ".html", ".xml", ".xlsx") and p.stem not in links:
                 print(f"note: {p.relative_to(ROOT)} belongs to no source")
 
     if cmd in ("all", "status", "fetch", "resolve"):

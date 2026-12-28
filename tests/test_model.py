@@ -1,3 +1,4 @@
+import importlib.util
 import re
 
 import numpy as np
@@ -10,6 +11,7 @@ from safer import analysis
 from safer.condoms import _pert, grade
 from safer.data import lognormal_params
 from safer.network import NetOptions, Network
+from safer.scenario import Partnership, Person, Prevention, Scenario, ScenarioRun, Status
 
 # The reference model (safer-dataset/scripts/reference_model.py) has a fixed list of eight pathogens
 REFERENCE_PATHOGENS = ("hiv", "hsv2", "gonorrhea", "chlamydia", "syphilis", "trichomoniasis", "hpv9v", "hbv")
@@ -386,6 +388,12 @@ def test_every_dataset_row_is_consulted(ds):
         for era in net.net["eras"]:
             eq = net.solve(system, era)
     eq.ongoing_partner("chlamydia", "women", "annual", "p2", "annual")
+    # the scenario model, on the same network: a named partner known to have herpes, on therapy, and HIV, on treatment; what a
+    # suppressed partner passes on has a row for men with male partners and one for everyone else
+    partner = Person("partner", Prevention(condoms="realistic"), side="men", status=Status(hsv2="positive_suppressive", hiv="on_treatment"))
+    for system, side, often in (("het", "women", "established"), ("msm", "men", "main")):
+        ScenarioRun(net).risk(Scenario(f"rows {system}", "", system, (Person("you", "unscreened", side=side), partner),
+                                       (Partnership("you", "partner", often, "none", "years"),), tell=False))
     used |= set(net.model.draws.used)
     # established partners alongside new ones (v0.36, off by default)
     net = Network(ds, NetOptions(n_draws=4, overlap=True))
@@ -808,6 +816,41 @@ def test_condom_studies_left_out_are_in_the_log(ds):
     assert weak and all(f"`{st['source'].rstrip('+')}`" in log for st in weak)
     cited = set(re.findall(r"`([a-z]+[a-z0-9_]*[0-9][a-z0-9_]*)`", log))
     assert cited and cited <= set(ds.sources), cited - set(ds.sources)
+
+
+def test_every_row_of_the_log_has_the_cells_of_its_table(ds):
+    """A row of EXCLUDED_REFERENCES.md with a cell too many is shown without its last one, which is where the reason stands."""
+    head = None
+    for line in (ds.root / "EXCLUDED_REFERENCES.md").read_text().splitlines():
+        cells = line.count(" | ") + 1 if line.startswith("| ") else None
+        if line.startswith("|---"):
+            continue
+        head = cells if head is None else head
+        assert cells is None or cells == head, line[:80]
+        head = head if cells else None
+
+
+def test_the_share_suppressed_on_treatment_is_worked_out_from_the_mirrored_tables(ds):
+    """The five percentages and counts behind `hiv_on_treatment_suppressed_share`, read from CDC's two workbooks as mirrored."""
+    spec = importlib.util.spec_from_file_location("fetch_sources", ds.root / "scripts" / "fetch_sources.py")
+    fetch = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fetch)
+    mmp, nhss = (fetch.xlsx_text(ds.root / "mirror" / f"{name}_2024_tables.xlsx").split("\n[sheet ") for name in ("cdc_mmp", "cdc_nhss_care"))
+
+    def percent(table, under, row):
+        """The percentage in the first line that starts with `row`, below the line that starts with `under`."""
+        (lines,) = [x.splitlines() for x in mmp if x.startswith(f"{table}]")]
+        start = next(i for i, x in enumerate(lines) if x.startswith(under))
+        return float(next(x for x in lines[start:] if x.startswith(row)).split(" | ")[2])
+
+    latest = percent("Table 3", "Viral suppression", "Most recent viral load documented undetectable")
+    sustained = percent("Table 3", "Sustained viral suppression", "All viral load measurements")
+    prescribed, taking = percent("Table 4", "Prescribed ART", "Yes"), percent("Table 8a", "Currently taking ART", "Yes")
+    (total,) = [x.split(" | ") for sheet in nhss if sheet.startswith("Table 4a]") for x in sheet.splitlines() if x.startswith("Total")]
+    any_test, viral_load, suppressed = (float(total[i]) for i in (3, 5, 7))
+    row = ds.rows[ds.match("hiv_on_treatment_suppressed_share", "hiv", "2026")]
+    assert (float(row["low"]), float(row["high"])) == (round(sustained / taking, 2), round(suppressed / viral_load, 2))
+    assert float(row["mode"]) == round((latest / prescribed + suppressed / any_test) / 2, 2)
 
 
 def test_health_in_men_band_intervals_reproduce_the_published_hazard_ratios():

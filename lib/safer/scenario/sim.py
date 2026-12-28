@@ -117,7 +117,10 @@ def extract(run, scenario, k: str, draw: int) -> dict:
 
         n, sites[i]                 the people, and each one's compartments
         T1[(i, j)]                  (X_i, X_j) the chance that in one encounter site y of j infects site x of i, with the
-                                    partnership's condoms and i's own doxyPEP and PrEP
+                                    partnership's condoms, i's own doxyPEP and PrEP, and what is known of j's infection; 0 if i
+                                    is known to have it already
+        alternatives[i]             for someone on HIV treatment [(chance, scale), ...]: untreated, as T1 has it, or suppressed, with
+                                    the log of each chance of escaping their infection times `scale` (1 or less). None for everyone else
         encounters[(i, j)], age[(i, j)]    a year; and the years the partnership has existed (one entry a pair, i < j)
         nat[i][x]                   (days an infection lasts untreated, chance of symptoms, days from symptoms to treatment, test
                                     sensitivity); for a lasting infection the days until it ends as a source and nothing else
@@ -133,13 +136,18 @@ def extract(run, scenario, k: str, draw: int) -> dict:
         scenario, infection, draw   the last seeds the random numbers, beside `SimOptions.seed`
 
     Refuses what `ScenarioRun.group_rates` refuses. (`run` is a `ScenarioRun` of either calculation.)"""
-    sc, rates = run._scenario(scenario), run.group_rates(scenario, k)
+    sc = run._scenario(scenario)
+    treated = run.on_treatment(sc, k)
+    rates = run.group_rates(sc, k, tuple((j, "untreated") for j in treated))
     nw, people, curable = run.network, sc.people, k in CURABLE
     sides = [describe.side_of(nw.ds, sc, p) for p in people]
     comps = run._population(sc.system).comps[k]
     at, number = (lambda x: float(x[draw])), {p.name: i for i, p in enumerate(people)}
+    # what someone known to have the infection passes on, over what a partner who does not know would
+    passes = lambda i, status: at(run._known_to_pass(sc, k, people[i], status))
+    known = {i: passes(i, "untreated" if i in treated else run._known(p, k)) for i, p in enumerate(people) if run._known(p, k)}
     spec = dict(scenario=sc.name, infection=k, draw=int(draw), n=len(people), sites=[list(comps[side]) for side in sides], T1={}, encounters={}, age={}, nat=[],
-                mean=[], interval=[], covers=[], asked=[], inflow=[], prior=[], protected=[], tell=bool(sc.tell),
+                mean=[], interval=[], covers=[], asked=[], inflow=[], prior=[], protected=[], alternatives=[None] * len(people), tell=bool(sc.tell),
                 lasting=not curable and run.lasting != "steady")
     for ps in sc.partnerships:
         a, b = sorted((number[ps.a], number[ps.b]))
@@ -147,7 +155,10 @@ def extract(run, scenario, k: str, draw: int) -> dict:
         for i, j in ((a, b), (b, a)):
             strategy, scale = run._edge_of(sc, ps, people[i], people[j])
             escape = run._one_encounter(k, sc.system, sides[i], strategy, scale, run._profile(sc, people[i]), False)
-            spec["T1"][i, j] = -np.expm1(escape[..., draw])
+            spec["T1"][i, j] = -np.expm1(escape[..., draw] * (0.0 if i in known else known.get(j, 1.0)))
+    for i in treated:
+        share = at(nw.g("hiv_on_treatment_suppressed_share", k, ERA))
+        spec["alternatives"][i] = [(1 - share, 1.0), (share, passes(i, "suppressed") / known[i])]
     for i, (p, side) in enumerate(zip(people, sides)):
         brings, sites = run._brings(sc, k, p), comps[side]
         # your own rate is the any-site rate the chain has, shared among your sites as the partners you meet (`who`) infect them
@@ -196,7 +207,7 @@ def lumped(rates, draw: int, *, lasting: bool = False) -> dict:
     n, at = rates.n, lambda x: float(x[draw])
     spec = dict(scenario="lumped group", infection="one state a person", draw=int(draw), n=n, sites=[["any"]] * n, T1={}, encounters={}, age={},
                 nat=None, interval=[None] * n, covers=[[1.0]] * n, asked=[None] * n, inflow=[[at(x)] for x in rates.inflow], prior=[[at(x)] for x in rates.prior],
-                protected=[0.0] * n, tell=rates.tell, lasting=lasting, seeds=[(j, 0) for j in range(1, n)],
+                protected=[0.0] * n, alternatives=[None] * n, tell=rates.tell, lasting=lasting, seeds=[(j, 0) for j in range(1, n)],
                 mean=[[(1 / at(rho), at(delta) / at(rho)) if at(rho) > 0 else (math.inf, 0.0)] for rho, delta in zip(rates.rho, rates.delta)])
     for a in range(n):
         for b in range(a + 1, n):
@@ -214,7 +225,7 @@ def lumped(rates, draw: int, *, lasting: bool = False) -> dict:
 
 def _people(spec, opt, rng) -> SimpleNamespace:
     """What stays with each person: `every[i][x]`, years between the tests that look at a site (None: never tested there),
-    `day[i][x]`, one of the days on which they are tested, and `immune[i]`. The same numbers are drawn whatever `opt.tests` is."""
+    `day[i][x]`, one of the days on which they are tested, `immune[i]`, and `scale[i]`, of the log-escape from them. The same numbers are drawn whatever `opt.tests` is."""
     n = spec["n"]
     day, looks, vaccinated = rng.random(n), rng.random(n), rng.random(n)
     every = []
@@ -226,7 +237,11 @@ def _people(spec, opt, rng) -> SimpleNamespace:
         testers, common = [i for i in range(n) if any(d is not None for d in every[i])], day[0]
         for place, i in enumerate(testers):
             day[i] = common if opt.tests == "together" else (common + place / len(testers)) % 1.0
-    return SimpleNamespace(every=every, day=[[None if d is None else float(day[i]) * d for d in every[i]] for i in range(n)],
+    scale = [1.0] * n
+    for i, choices in enumerate(spec["alternatives"]):
+        if choices:                     # a number is drawn for nobody else, so other groups keep the random numbers they had
+            scale[i] = float(rng.choice([x for _, x in choices], p=[chance for chance, _ in choices]))
+    return SimpleNamespace(scale=scale, every=every, day=[[None if d is None else float(day[i]) * d for d in every[i]] for i in range(n)],
                            immune=(vaccinated < np.array(spec["protected"])).tolist())
 
 
@@ -369,7 +384,7 @@ class _Group:
         if not infected or people.immune[i]:
             return []
         T1 = self.spec["T1"][i, j]
-        escape = [(x, math.prod(1 - T1[x, y] for y in infected)) for x, end in enumerate(self.ends[i]) if end is None]
+        escape = [(x, math.prod(1 - T1[x, y] for y in infected) ** people.scale[j]) for x, end in enumerate(self.ends[i]) if end is None]
         return [(x, -math.log(e) if self.opt.encounters == "smooth" else 1 - e) for x, e in escape]
 
     def _next(self, people, link, t):

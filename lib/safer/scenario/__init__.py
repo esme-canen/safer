@@ -9,9 +9,8 @@ and those partners' partners), as a layer on the network model's solved populati
     sim        the check: the same group simulated person by person and event by event, from the same inputs and with none
                of the engine's arithmetic; the only place where a test has a date: `extract`, `simulate_rates`, `SimOptions`
 
-So far a scenario can be evaluated with no named group (dating), or with a named group of up to six people, each
-described by what they do or as a population type, partnered with you or with each other; nobody in it has a
-known status yet. The package is outside the solve hash on purpose (`network._code_hash` reads `lib/safer/*.py`
+A scenario has no named group (dating), or a named group of up to six people, each described by what they do or as a
+population type, partnered with you or with each other; a named partner may be known to have herpes or HIV. The package is outside the solve hash on purpose (`network._code_hash` reads `lib/safer/*.py`
 only): nothing in `lib/safer/*.py` may import it."""
 
 from . import engine, sim

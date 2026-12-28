@@ -1,6 +1,32 @@
 # Changelog — Safer STI risk parameter dataset
 
-One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
+One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`, and `data/scenarios.yaml` since v0.47) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
+
+## v0.47
+
+Three parameters for a partner known to have herpes or HIV, and the scenario model's file becomes part of the dataset. The project owner asked for the scenario model, and for scenarios with a partner of known status among its families (25 and 26 December 2026). The values, their ranges and their derivations are Claude's work and the owner has not reviewed them.
+
+**Data.**
+
+- **`suppressive_therapy_relative_transmission`** (HSV-2): lognormal 0.52 (0.27–0.99), grade B, measured. The hazard ratio for any new HSV-2 infection in the partner of someone on daily valacyclovir, against placebo: 14 of 743 couples against 27 of 741 (Corey 2004, Table 2). The trial's primary end point, infection with symptoms, gave 0.25 (0.08–0.75). It is not used, because the model counts every infection.
+- **`hiv_suppressed_relative_transmission`**: two rows, both derived, both with 0 as the most likely value. Nobody has been seen to catch HIV from a partner whose virus was suppressed. The upper limit is what the studies can rule out, because "exactly zero" says more than a study with no events can show. It is 3.69 events (the upper 95% limit when none is seen) over the infections the same couples would have had without treatment. Couples of different kinds rule out very different amounts, so there is a row for each.
+  - *Men with male partners* (`msm`): 0 / 0 / 0.0063, grade B. PARTNER2 (Rodger 2019: 76,088 condomless anal acts, 1,593 couple-years) and Opposites Attract (Bavinton 2018: 12,447 acts, 232 couple-years), added up. At the model's risk per act they would have had 518 and 69 infections. PARTNER's first phase is part of PARTNER2 and is not counted again. Opposites Attract counts acts by role (35% receptive). PARTNER2 does not, and 45% is assumed, from the share of men who ever reported each role.
+  - *Everyone else* (`all`): 0 / 0 / 0.064, grade C. PARTNER's heterosexual couples (Rodger 2016: 35,940 condomless acts, 799 couple-years; 21 infections expected) and HPTN 052 up to its interim analysis (Cohen 2016: 36 expected in the early-treatment arm, at the delayed arm's rate). WSW take this row by assumption.
+  - *What other choices would give.* Men: PARTNER2 alone 0.0071; both studies with 35% receptive throughout 0.0075. Heterosexual couples: PARTNER alone 0.17; HPTN 052 up to the interim analysis alone 0.10; HPTN 052 with all the early arm's years alone 0.041, and with PARTNER 0.033 (too low, because the delayed arm's untreated rate comes from the first years only). One row for everyone, on the assumption that suppression lowers every kind of sex by the same ratio: 0.0057.
+  - The heterosexual limit is ten times the other mostly because vaginal sex carries far less risk per act, so the same number of acts without an infection shows less. It does not say that treatment works less well.
+  - The limit is the end of the distribution, as a 95% limit is in other rows, so 97.5% of draws are below 0.0033 and 0.033. Oral sex takes the same ratios by assumption.
+- **`hiv_on_treatment_suppressed_share`** (2026): PERT 0.62 / 0.84 / 0.92, grade C, derived, **provisional**. No source gives the share of people on treatment who are suppressed. All the figures are CDC's for 2024.
+  - *Mode:* midway between 62.4 / 79.6 = 78% (Medical Monitoring Project: suppressed at the latest test, over prescribed treatment) and 756,523 / 849,766 = 89% (National HIV Surveillance System: suppressed, over people with any test).
+  - *Low:* 58.7 / 95.4 = 62%, suppressed at every test in the year over people who say they take treatment. A missing record counts as not suppressed, so this is a floor.
+  - *High:* 756,523 / 821,340 = 92%, among people with a viral load test.
+  - *Check:* Li 2019 has 82% of people in care in 2016. Those counts are group sizes in CDC's transmission model, so they are not used.
+- **`data/scenarios.yaml` is part of the dataset from this version.** It is hand-written, like `network.yaml` and `condom_studies.yaml`: the scenario model's scenarios, routines and input levels. The seven scenarios with a partner of known status, which it only listed until now, are written out from the table fixed in `docs/scenario_model.md`, so the `not_yet` list is gone; nothing else in it changed. A change to it now raises the version.
+- **Eight sources added:** `rodger2019_partner2`, `cohen2016_hptn052`, `rodger2016_partner` and `bavinton2018_opposites`, all read in full (the owner supplied the last two); two CDC pages, `cdc_nhss_care_2024` and `cdc_mmp_2024`; and the workbooks of tables behind them, `cdc_nhss_care_2024_tables` and `cdc_mmp_2024_tables`. The pages and workbooks are mirrored, and `fetch_sources.py` now reads workbooks. 485 rows, 254 sources, 163 targets (481, 246 and 163 in v0.46).
+- **Three entries in `EXCLUDED_REFERENCES.md`** (section 4). Mujugira 2013 (read in full; the owner supplied it): acyclovir did not lower herpes transmission from people who also had HIV (hazard ratio 1.35, 0.83–2.20). Wald 2001's estimate for acyclovir (0.64, 0.24–1.73), which mixes occasional with daily use. Li 2019's counts of people in care.
+
+**Model.** The scenario model reads these rows for a named partner who is known to have herpes or HIV. The two existing models do not use them, and no code of theirs changed.
+
+**What moved.** Nothing. The draws of all 481 older rows are identical, and so is `reference_output.csv`. The populations are solved again on first use, because their cache is filed under a hash of the dataset.
 
 ## v0.46
 

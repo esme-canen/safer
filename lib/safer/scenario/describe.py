@@ -43,6 +43,7 @@ VACCINES = ("hbv", "hpv")
 SWABS = ("all", "usual")
 HSV2_STATUS = ("positive", "positive_suppressive")
 HIV_STATUS = ("suppressed", "on_treatment", "untreated")
+NOT_SURELY_SUPPRESSED = ("on_treatment", "untreated")    # `check`: not with a named partner, other than you, whose HIV status is not known
 ONGOING = ("casual", "population")                       # unnamed ongoing partners by name; otherwise a number
 WHO = ("partner_class", "partner_behaviour", "days_since_test")
 # a recipient's transmission table takes the partner's acts to mirror theirs
@@ -64,7 +65,8 @@ class Prevention:
 
 @dataclass(frozen=True)
 class Status:
-    """What is known about a named partner; never about you."""
+    """What is known about a named partner; never about you. Someone known to have herpes or HIV has had it since they joined the
+    group. A test date beside it is about the other infections."""
     hsv2: str | None = None                 # None | "positive" | "positive_suppressive"
     hiv: str | None = None                  # None | "suppressed" | "on_treatment" | "untreated"
     tested_days_ago: float | None = None    # a negative routine panel that many days before today; only for a person
@@ -260,9 +262,31 @@ def check(ds, scenario: Scenario) -> list[str]:
         _check_person(ds, scenario, p, [ps for ps in joined if p.name in (ps.a, ps.b)], say)
     for ps in joined:
         _check_partnership(ds, scenario, ps, people[ps.a], people[ps.b], say)
+        for b, a in ((people[ps.a], people[ps.b]), (people[ps.b], people[ps.a])):
+            if a.name != "you" and _known_of(b).get("hiv") in NOT_SURELY_SUPPRESSED and "hiv" not in _known_of(a):
+                say(f"person {b.name}: HIV status {b.status.hiv!r} with a partner other than you, {a.name}, whose HIV status is not known. The model lets "
+                    f"someone who has been diagnosed catch HIV again, so {b.name} would infect {a.name} over and over: state {a.name}'s status, or call "
+                    f"{b.name} suppressed")
     if scenario.measure not in output_keys(ds, scenario.system):
         say(f"measure {scenario.measure!r} is not an output of the {scenario.system} system")
+    elif problem := _counts_another(ds, scenario, scenario.measure):
+        say(problem)
     return errors
+
+
+def _known_of(p: Person) -> dict:
+    """{infection: status} of the infections a person is known to have."""
+    return {k: x for k in ("hsv2", "hiv") if (x := getattr(p.status, k, None)) is not None}
+
+
+def _counts_another(ds, scenario, measure) -> str | None:
+    """What is wrong with a measure that counts one infection where partners are known to have others only: the status would
+    move nothing in it, without a word. None if nothing is, or nobody is known to have any."""
+    known = {k for p in scenario.people for k in _known_of(p)}
+    one = [k for k in ds.config["network"]["systems"][scenario.system]["pathogens"] if measure == k or measure.endswith(f"_{k}")]
+    if known and one and one[0] not in known:
+        return f"measure {measure!r} counts {one[0]} alone, and what is known of a partner is {', '.join(sorted(known))}"
+    return None
 
 
 def _check_person(ds, scenario, p, partnerships, say) -> None:
@@ -412,7 +436,7 @@ def _check_partnership(ds, scenario, ps, a, b, say) -> None:
 # ------------------------------------------------------------------------------------------------------------------
 
 _names = lambda cls, *but: tuple(f.name for f in fields(cls) if f.name not in but)
-FILE = ("places", "routines", "reference", "scenarios", "not_yet", "screening")
+FILE = ("places", "routines", "reference", "scenarios", "screening")
 PLACE = ("label", "system", "side", "routine", "couple_encounters", "dating_ongoing")           # the last where a place has any
 DESCRIPTION = ("you", "people", "partnerships", "group")        # what an input's level can change of its base scenario
 SCENARIO = ("label", "family", "places", "measure", "reference", *DESCRIPTION)
@@ -442,7 +466,7 @@ def load(ds, path=None) -> dict[str, Scenario]:
 
 def load_inputs(ds, path=None) -> tuple:
     """The inputs a tool could offer (`Input`), from the file's `screening:` block, each level worked into its base scenario
-    in every place it exists in. An input whose base scenario is listed under `not_yet` is left out."""
+    in every place it exists in."""
     return _from_file(ds, path)[1]
 
 
@@ -465,13 +489,9 @@ def _read(ds, raw) -> tuple:
     errors = []
     say = errors.append
     if not _mapping(say, "scenario file", raw, FILE, FILE) or not all(
-            [_mapping(say, part, raw[part]) for part in ("places", "routines", "scenarios")]
-            + [_list(say, part, raw[part]) for part in ("not_yet", "screening")]):
+            [*(_mapping(say, part, raw[part]) for part in ("places", "routines", "scenarios")), _list(say, "screening", raw["screening"])]):
         return {}, (), errors
     _check_places_and_routines(ds, raw, say)
-    for name in raw["not_yet"]:
-        if _in(name, raw["scenarios"]):
-            say(f"not_yet: {name} is in the file")
     if errors:                                  # nothing below can be read without them
         return {}, (), errors
 
@@ -681,7 +701,7 @@ def _edited(spec, edit) -> dict:
 
 
 def _input(ds, raw, entry, scenarios, sound, say) -> Input | None:
-    """One entry of `screening:`; None where it cannot be read, or its base scenario is not in the file yet. `sound`: the names
+    """One entry of `screening:`; None where it, or its base scenario, cannot be read. `sound`: the names
     of the scenarios that could be read."""
     from .run import wrong_settings             # which itself imports this module, as `sim` does
     from .sim import wrong_options
@@ -714,8 +734,8 @@ def _input(ds, raw, entry, scenarios, sound, say) -> Input | None:
             else:
                 fine.append(False)
             fine += ["places" not in level or _places(say, tag, level["places"], raw["places"]), _well_formed(say, tag, level, edit=True)]
-    if not _in(base, raw["scenarios"]) and not _in(base, raw["not_yet"]):
-        say(f"{what}: base {base!r} is neither a scenario nor listed under not_yet")
+    if not _in(base, raw["scenarios"]):
+        say(f"{what}: base {base!r} is not a scenario")
     if base == raw["reference"]:
         say(f"{what}: base {base!r} is the file's reference, which has none itself")
     if not all(fine) or not _in(base, sound):
@@ -749,6 +769,12 @@ def _input(ds, raw, entry, scenarios, sound, say) -> Input | None:
             else:
                 for message in check(ds, sc):
                     say(f"{what}: {message}")
+            if level.get("options", {}).get("lasting") == "steady" and any(_known_of(p) for p in sc.people):
+                say(f"{tag}: options: lasting='steady' has no figure for an infection that a partner is known to have ({place})")
             expanded.append((place, sc))
         out.append(Level(name, tuple(expanded), *(tuple(level.get(part, {}).items()) for part in ("options", "sim"))))
+    # on the input's own measure, which `check` does not see
+    problems = [_counts_another(ds, sc, entry["measure"]) for level in out for _, sc in level.scenarios]
+    for problem in dict.fromkeys(x for x in problems if x):
+        say(f"{what}: {problem}")
     return Input(entry["input"], entry["measure"], tuple((place, scenarios[f"{base}@{place}"]) for place in places), tuple(out))

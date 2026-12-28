@@ -4,7 +4,7 @@ The scenario model gives one person's risk of each infection over the coming yea
 
 The limit of six keeps the arithmetic small: it follows every combination of who in the group is infected, and six people have 64 of them. No scenario below has more than four people.
 
-Seven of the 42 scenarios in the rules have no results yet: those with a partner known to have herpes or HIV. They wait for papers that have still to be fetched, and for a decision on what the HIV ones are compared with (under "Decisions open with the project's owner"). Five of the 36 inputs a tool might ask about wait with them, so 31 have been judged.
+Seven of the 42 scenarios in the rules are not in the notebooks yet: those with a partner known to have herpes or HIV. The model can now evaluate them, and has done so in trial runs only. What the HIV ones should be compared with is still open (under "Decisions open with the project's owner"). Five of the 36 inputs a tool might ask about depend on them, so the notebooks judge 31.
 
 The results are in [scenarios.ipynb](../scenarios.ipynb), and the analysis behind them in [scenarios_appendix.ipynb](../scenarios_appendix.ipynb). Below, a table or figure with an A in its number is in the appendix, and one without is in the results notebook.
 
@@ -791,11 +791,10 @@ None of these has been made. Each line says what the notebooks do meanwhile.
 - **What to give a couple of some years with nobody else.** They could have none of the curable infections, as now, or some carried from before.
 - **Whether to correct what a partner of many years carries** where it comes out above the population's figure (appendix Table A4.2). Meanwhile it is marked and not corrected.
 - **Whether named MSM are tested as the population is.** A named man's tests check more body sites (limitations, "Tests and treatment").
-- **What the scenarios with a partner's known HIV status are compared with.** The rules name the same couple with the status unknown. After two years with nobody else, that couple's risk of HIV is almost nil: below 0.001 times that of dating (appendix Table A2.1). Every ratio to it would be enormous and would mean little. Changing it means changing the table of scenarios fixed beforehand. Meanwhile these scenarios are not evaluated, and the couple with unknown status is compared with dating, in the appendix only.
+- **What the scenarios with a partner's known HIV status are compared with.** The rules name the same couple with the status unknown. After two years with nobody else, that couple's risk of HIV is almost nil: below 0.001 times that of dating (appendix Table A2.1). In trial runs every ratio to it was enormous, and it means little. Changing it means changing the table of scenarios fixed beforehand. Meanwhile the rule stands, these scenarios are not in the notebooks, and the couple with unknown status is compared with dating, in the appendix only.
 - **How a named partner is described.** It can be by what they do, as now, or as one of the network model's kinds of person (a band of partner count and a way of testing). The two differ for herpes, HIV and hepatitis B: someone described by what they do asks their own outside partners about those infections.
 - **Which rule decides the inputs of a tool:** the owner's, with W, or the stricter one, with T (appendix Table A8.1).
 - **Whether the number of steps (input 19) should be judged on one step against three** for heterosexual people. At two steps the person with the outside partners is of the other sex than at one or three, so the levels differ in more than distance. Meanwhile all three levels are used, as the rules say.
-- **The rules for testing the model on studies of couples** ([scenario_tests.md](scenario_tests.md)). They are written, no comparison has been run, and the owner has not reviewed them.
 - **Whether to build a tool for the public, and what it would show.**
 
 ## Changes made after the numbers were seen
@@ -804,7 +803,7 @@ The first of these was made after the scenarios had been evaluated in full. The 
 
 Every result is computed 4,000 times, each time with a different set of values for the uncertain inputs. One such set is a **draw**. The trial runs used 50 to 200 draws or made-up rates. The rules' threshold T is called the *limit* in the notebooks.
 
-There are 132 comparisons: each of the 34 scenarios other than the reference, in every place it applies to. The results notebook shows 125 of them. It leaves out the two couples whose herpes or HIV status is not known, which are there for the scenarios still to come.
+There are 132 comparisons: each of the 34 scenarios other than the reference, in every place it applies to. The results notebook shows 125 of them. It leaves out the two couples whose herpes or HIV status is not known, which are there to be compared with the seven scenarios that have a partner of known status. Those seven are not in the notebooks yet, nor in these counts.
 
 1. **The joint chain follows body sites (27 December 2026).**
    - *The rules say* that each person is infected or not, and that no joint chain by body site is built.
@@ -935,7 +934,10 @@ Grouped, with the ones that matter most first. The results notebook (§7) has th
 
 ### Not modelled
 
-- What treatment does for the partners of someone with herpes or HIV: not yet (see the opening).
+- Some groups with a partner known to have herpes or HIV. The model does evaluate such a partner, and what treatment does for you, though not in the notebooks yet (see the opening). It has these limits:
+  - *What treatment does* rests on one trial for herpes. For HIV it rests on what the studies can rule out: none of them saw anyone infected by a partner whose virus was suppressed. A figure above zero for such a partner is a limit of the evidence.
+  - *HIV that may not be suppressed, in a partner of your partner.* The model refuses this unless your partner's own HIV status is known. It lets someone who has been diagnosed catch HIV again. Where the source is a rare outside partner that hardly matters. Beside a partner with untreated HIV it would have your partner infected over and over.
+  - *Someone known to have an infection, behind someone else.* Your risk comes out somewhat too high, most of all with two such people, because infections are followed one at a time (above).
 - Any year but 2026.
 - How much harm an infection does. The results count infections, and do not weigh them.
 
@@ -943,7 +945,7 @@ Grouped, with the ones that matter most first. The results notebook (§7) has th
 
 Most important first. Things the project's owner has decided to do are in [TODO.md](../TODO.md), and decisions that are the owner's to make are listed above, under "Decisions open with the project's owner".
 
-1. **How often do infections pass within couples?** Everything about a named partner depends on it and nothing here checks it. Studies that tested both partners exist. The rules for comparing the model with them are written, and no comparison has been run ([scenario_tests.md](scenario_tests.md)).
+1. **How often do infections pass within couples?** Everything about a named partner depends on it and nothing here checks it. Studies that tested both partners exist. The rules for comparing the model with them are written, and the project's owner approved them on 27 December 2026. No comparison has been run ([scenario_tests.md](scenario_tests.md)).
 2. **How much chlamydia, gonorrhea and trichomoniasis do couples hold when nobody tests?** The model has far more in an untested couple with outside partners than in similar people in the population (appendix Table A4.3). A survey that tested both members of couples and asked each about other partners would show whether it counts some infection twice. It may also show what the network model's multipliers stand for.
 3. **How far can a new partner, a new couple or a closed group be compared with dating?** The multipliers raise what comes from outside partners and not what passes within a named partnership, so the two sides are not on the same footing. New partner against dating is the plainest question a reader could ask, and one the model mostly cannot answer (Table 4.2, appendix Table A7.1). Matching what a new partner carries to a survey of people with that many partners might help.
 4. **Has any group been observed?** Contact tracing, or a study that tests everyone in a set of linked partners over time, could give a first check. It could show how risk changes with the number of steps between you and the outside partners, and with testing together.

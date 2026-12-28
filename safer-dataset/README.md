@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.46)
+# Safer — STI risk parameter dataset (v0.47)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -8,20 +8,23 @@ Transmission is modeled from **acts and roles only** (receptive/insertive vagina
 
 **What changed in each version** is in [CHANGELOG.md](CHANGELOG.md).
 
+Since v0.47 it also feeds a third model, the **scenario model** (`scenarios.ipynb`), which compares described situations. `data/scenarios.yaml` is part of the dataset from this version, as `network.yaml` and `condom_studies.yaml` are, so a change to it raises the dataset version. It holds no measurements: the scenarios, routines and input levels are the ones fixed in the parent repo's `docs/scenario_model.md`, and a test compares the two. The dataset loader does not read it; the scenario model does. Three parameters (four rows) in `parameters.csv` are for that model only: `suppressive_therapy_relative_transmission`, `hiv_suppressed_relative_transmission` and `hiv_on_treatment_suppressed_share`. They describe a partner known to have herpes or HIV.
+
 ## Files
 
 | File | Contents |
 |---|---|
 | `CHANGELOG.md` | What each dataset version changed, newest first |
 | `EXCLUDED_REFERENCES.md` | References considered for some part of the model and not used, what for and why, above all those that contradict the model. Kept up to date with every version. |
-| `data/parameters.csv` | 481 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 246 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
+| `data/parameters.csv` | 485 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 254 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
 | `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `data/network.yaml` | Network model configuration: systems and sides, which infections each system has (by site, or imported), activity classes, behaviour types, validation cohorts (v0.13; all nine infections since v0.19). Since v0.23 each behaviour names the row giving the share of its tests that include rectal and throat swabs (`swabs`), and a system lists the sites this applies to (`partial_swab_sites`: MSM only); since v0.28 what a new partnership is (`new_partner_encounters`: one encounter for MSM; `by_partner_count`, from NSFG, elsewhere since v0.36) and a system's ongoing partner kinds (`ongoing`); since v0.36 the established partners that heterosexual people and WSW can be given alongside new ones (`overlap`, off by default) and the class whose couples are exclusive (`exclusive_class`); since v0.29 whether people change activity class (`class_turnover`: heterosexual and WSW), since v0.32 the infections a partner can give you only once (`caught_once`: HSV-2, HIV and hepatitis B, heterosexual and WSW), for which exposure can be made the number of distinct partners (the default until v0.35, off since), and for a cohort how its hazard ratios were counted (`hazard_ratio_counts: visits` for PrEPX) and, for `incidence_ratio` targets, the reference group (`ratio_reference`) |
 | `data/validation_targets.csv` | 163 rows: cohort and survey results, most by number of partners, for the network model's validation (v0.13). Of these, 50 belong to the test on studies the model had not seen (v0.41, v0.42; cohorts marked `fair_test` in `network.yaml`, reported apart from the others). Since v0.22 they include a cohort's own baseline prevalence (`local_prevalence_pct`: the model calibrates to it for that cohort), incidence counting every infection (`infections_per_100py`) the share of a survey diagnosed in the past year (`diagnosed_past_year_pct`) and CDC's modelled national incidence (`population_infections_per_100py`: a consistency check, not a test; gonorrhea, chlamydia and, since v0.32, trichomoniasis); since v0.23 also prevalence among a cohort's members when they enrolled (`enrolment_prevalence_pct`: context, not a test) and the ratio of prevalence between people tested in the past year and people not (`tested_prevalence_ratio`); since v0.29 the ratio of incidence between groups by new partners reported in a recall window (`incidence_ratio`: two cohorts of young women, chlamydia). Columns: `cohort, measure, pathogen, site, sex, partners_low, partners_high, recall_months, value, low, high, source, notes`. |
 | `data/nsfg_partnerships.csv` | What the National Survey of Family Growth's public-use files (2006–2019) say about heterosexual people's new and established partners: how many of a year's partners are new, how often an established partnership overlaps a new one, and how much sex there is with each new partner (v0.36). Every row made from it in `parameters.csv` can be traced here. Written by `scripts/derive_nsfg.py`. |
 | `data/condom_studies.yaml` | Seventeen results from studies of infection among people who say they always use condoms, with each study's encounters, comparison group and design grade, and how far such reports can be believed (v0.34). Nothing in it feeds the risk calculation: `lib/safer/condoms.py` predicts each study from the model's inputs. Hand-written. |
+| `data/scenarios.yaml` | The scenario model's scenarios, the places each is evaluated in, the routines people follow, and the inputs a public tool could offer (v0.47). Hand-written; described above. |
 | `scripts/build_dataset.py` | Source of truth: regenerates the three CSVs. Edit values here, not in the CSVs. |
 | `scripts/derive_nsfg.py` | Downloads the survey's files from CDC into the gitignored `cache/nsfg/` and writes `data/nsfg_partnerships.csv`; `--check` recomputes it and compares (v0.36). |
 | `scripts/fetch_sources.py` | Finds each source's identifiers and an open full text (PubMed Central via NCBI and Europe PMC, open copies listed by OpenAlex or Unpaywall, or the source's own URL for reports and web pages), downloads it to `cache/fulltext/<source_id>.<pdf|xml|html>` (or to `mirror/` for a web-only source) and extracts `cache/fulltext/<source_id>.txt`. `status` reports coverage, `missing` lists what still needs a copy and where to save it, and `path ID` prints a source's text. Open routes only. |
@@ -181,16 +184,16 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 | Grade | Meaning | Rows |
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 46 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 92 |
-| C | Weak, old, single-site, derived or extrapolated | 157 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 94 |
+| C | Weak, old, single-site, derived or extrapolated | 159 |
 | X | Our conjecture or a scenario choice | 186 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 109 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 120 |
+| measured | Taken directly from a source, possibly with a range we set | 110 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 123 |
 | extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 101 |
 | assumed | No usable source; our judgment (the note says why) | 111 |
 | scenario | Project choices (age at vaccination, HIV disclosure) | 2 |
@@ -235,6 +238,7 @@ The `basis` column says how each value was obtained:
    - Encounters per new partner and ongoing partners (v0.28). MSM ongoing partners by activity class are derived from published ARTnet tables with an assumed spread of one-time rates, not from the microdata; act rates in ongoing partnerships count anal sex only, and how often oral sex happens in each kind of partnership was not found.
    - New and established partners among heterosexual people (v0.36, NSFG 2006–2019). The survey asks for dates with the three most recent partners only, codes men's partner counts at seven or more, and gives sex in the last four weeks without saying with whom. The number of encounters with each new partner is therefore worked out from how long partnerships last and how often people have sex at each stage, and is extrapolated beyond six new partners a year. How unequal partnerships are (log-sd 1.7, 1.3–2.0) is the weakest part: men and women disagree on how many were one-time. All of it is applied unchanged to every era and, by assumption, to WSW. The new partners of people with ten or more partners are still assumed.
    - People who are dating have no established partner in the model as used (v0.36). The survey finds one for about 30% of them; `NetOptions(overlap=True)` adds it.
+   - A partner known to have herpes or HIV (v0.47, scenario model). Suppressive therapy for herpes rests on one trial, in heterosexual couples. For HIV on suppressive treatment no infection has been seen, and the upper limits are only what the studies can rule out: a ratio of 0.0063 for men with male partners, with an assumed split of PARTNER2's acts by role, and 0.064 for heterosexual couples, where HPTN 052 does not say how many of its person-years were under suppression. So the model's upper figures for a heterosexual couple are high because less is known, not because the risk is. Oral sex and WSW take these ratios by assumption. The share of people on HIV treatment who are suppressed is provisional: CDC's figures for 2024 give 62% to 92%, depending on who is counted as on treatment and how a missing test is counted.
 
 11. **Women who have sex with women** (v0.21).
    - No per-act transmission value has been measured for fingers, vulva-to-vulva contact or a shared toy. Every one of the 27 rows is the receptive vaginal value times an assumed factor (grade X).

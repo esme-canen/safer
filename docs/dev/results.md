@@ -1,4 +1,4 @@
-# Where the results stand (dataset v0.46)
+# Where the results stand (dataset v0.47)
 
 Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo root is the starting point and points here. One place for the current headline numbers of all three models, so that nobody has to piece them together from the changelog.
 

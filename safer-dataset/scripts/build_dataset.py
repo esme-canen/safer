@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.46).
+"""Build the Safer STI risk parameter dataset (v0.47).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -912,6 +912,82 @@ P("prep_efficacy_lenacapavir", G, "hbv", "2026", "all", "all", "point", "", 0.0,
   "Lenacapavir, a capsid inhibitor, has no activity against HBV, nor has cabotegravir; acute HBV has been reported after switching people "
   "with HIV from tenofovir-containing ART to long-acting cabotegravir/rilpivirine (reviewed in Lee 2026, abstract read).")
 
+# Treatment of the partner who carries the infection (v0.47). Read only by the scenario model, for a named partner
+# known to have herpes or HIV.
+P("suppressive_therapy_relative_transmission", G, "hsv2", "all", "all", "all", "lognormal", 0.27, 0.52, 0.99,
+  "relative hazard of transmission, partner with HSV-2 on daily valacyclovir against not", "B", "corey2004_valacyclovir", basis="measured", notes=
+  "Corey 2004, a randomised trial in 1,484 heterosexual couples over eight months, valacyclovir 500 mg once daily against placebo. Any new HSV-2 "
+  "infection (symptoms or seroconversion): 14 of 743 partners against 27 of 741, hazard ratio 0.52 (95% CI 0.27-0.99; Table 2). The trial's "
+  "primary end point was infection with symptoms, 0.25 (0.08-0.75); it is not used, because the model counts every infection. The comparison is with "
+  "a partner who knows and is not on daily therapy. No difference by sex was found (interaction P = 0.73), so one row serves both. Every source "
+  "partner had recurrent herpes with fewer than ten episodes a year, and all couples were counselled and offered condoms. Applied to every act "
+  "and to men with male partners by assumption: the trial had none.")
+
+# HIV with the virus suppressed. No linked transmission has been seen, so the mode is 0. The upper limit is what the couples
+# studied can rule out, which differs between kinds of sex, so there are two rows:
+#   1. With 0 events the exact upper 95% Poisson limit (two-sided, as in PARTNER) is 3.69 events. Divided by each study's
+#      couple-years it gives the limits the papers print, which the assertions check.
+#   2. How many infections the same couples would have had without treatment: their acts times the per-act rows' modes for the
+#      two roles.
+#   3. The upper limit of the row is 3.69 over that number, added up over independent studies.
+# Men with male partners: PARTNER2 (Rodger 2019; its first phase, Rodger 2016, is inside it and is not added) and Opposites Attract
+# (Bavinton 2018, other countries), condomless anal acts without PrEP. Opposites Attract counts acts by role (Table 5). PARTNER2 does
+# not: it says how many HIV-negative men ever reported each kind, receptive without ejaculation 577 of 773 and insertive 709 of 777, and
+# its acts are divided in that proportion, 45% receptive (an assumption). Its own estimate of 472 transmissions without treatment from
+# receptive acts alone, at the 1.4% an act of the review it cites (Baggaley 2010), comes to about 34,000 acts, or 44%.
+# Everyone else: heterosexual couples. PARTNER's (Rodger 2016, Table 2, acts reported by the HIV-negative partner; Figure 1, couple-years),
+# all taken as vaginal although some had anal sex too, which understates what they rule out. And HPTN 052 (Cohen 2016,
+# Table 1), which counts no acts, so rate against rate: the delayed arm's linked infections up to the interim analysis, for as many
+# person-years as the early arm had by then. That is the randomised part. The later years are left out, because by then the delayed arm
+# was being treated, and an untreated rate from the first years would be too high for couples still uninfected after them.
+def _per_act_mode(pathogen: str, act: str) -> float:
+    (m,) = [r["mode"] for r in rows if r["param_id"] == "per_act" and r["pathogen"] == pathogen and r["act"] == act]
+    return m
+
+def _untreated(**acts) -> float:
+    """Infections expected without treatment from these numbers of acts, by role of the HIV-negative partner."""
+    return sum(n * _per_act_mode("hiv", act) for act, n in acts.items())
+
+_ZERO_EVENTS_UPPER = chi2.ppf(0.975, 2) / 2
+_per_100 = lambda couple_years: round(100 * _ZERO_EVENTS_UPPER / couple_years, 2)
+_PARTNER2_COUPLE_YEARS, _PARTNER2_ACTS, _OPPOSITES_COUPLE_YEARS = 1593, 76088, 232.2
+_OPPOSITES_ACTS = dict(anal_insertive=8081, anal_receptive=1958 + 2408)                        # receptive: with withdrawal, with ejaculation
+_PARTNER_COUPLE_YEARS, _PARTNER_ACTS = (418, 381), dict(vaginal_insertive=18431, vaginal_receptive=17509)       # HIV-negative men, women
+assert (_per_100(_PARTNER2_COUPLE_YEARS), _per_100(_OPPOSITES_COUPLE_YEARS)) == (0.23, 1.59)       # the limits the papers print
+assert tuple(map(_per_100, _PARTNER_COUPLE_YEARS)) == (0.88, 0.97) and _per_100(sum(_PARTNER_COUPLE_YEARS)) == 0.46
+assert sum(_OPPOSITES_ACTS.values()) == 12447
+_PARTNER2_RECEPTIVE = (577 / 773) / (577 / 773 + 709 / 777)
+_PARTNER2_UNTREATED = _untreated(anal_receptive=_PARTNER2_ACTS * _PARTNER2_RECEPTIVE, anal_insertive=_PARTNER2_ACTS * (1 - _PARTNER2_RECEPTIVE))
+_OPPOSITES_UNTREATED, _PARTNER_UNTREATED = _untreated(**_OPPOSITES_ACTS), _untreated(**_PARTNER_ACTS)
+_HPTN_DELAYED, _HPTN_EARLY_YEARS = (36, 1731.1), 1751.4
+_HPTN_UNTREATED = _HPTN_DELAYED[0] / _HPTN_DELAYED[1] * _HPTN_EARLY_YEARS
+_SUPPRESSED_UPPER_MSM, _SUPPRESSED_UPPER = (float(f"{_ZERO_EVENTS_UPPER / untreated:.2g}") for untreated in
+                                            (_PARTNER2_UNTREATED + _OPPOSITES_UNTREATED, _PARTNER_UNTREATED + _HPTN_UNTREATED))
+_SUPPRESSED_NOTE = ("A limit on the evidence, not an estimate of risk: with a longer study and still no infection it would be lower. It is the end of the "
+                    "distribution, as a study's 95% limit is in other rows, so 97.5% of draws are below {:.4f}. Suppressed means under 200 copies/mL at the last test "
+                    "within a year{}. ")
+P("hiv_suppressed_relative_transmission", G, "hiv", "all", "msm", "all", "pert", 0.0, 0.0, _SUPPRESSED_UPPER_MSM,
+  "transmission per act, partner with HIV virally suppressed relative to untreated", "B", "rodger2019_partner2;bavinton2018_opposites;patel2014", basis="derived", notes=
+  "DERIVED, for men with male partners. Mode 0: no linked transmission from a suppressed partner in PARTNER2 (Rodger 2019) or Opposites Attract (Bavinton 2018). The "
+  f"upper limit is what the two can rule out together: 0 events in {_PARTNER2_ACTS:,} condomless anal acts over {_PARTNER2_COUPLE_YEARS:,} couple-years and in "
+  f"{sum(_OPPOSITES_ACTS.values()):,} over {_OPPOSITES_COUPLE_YEARS}, upper 95% limit {_ZERO_EVENTS_UPPER:.2f} events, divided by the {_PARTNER2_UNTREATED:.0f} and "
+  f"{_OPPOSITES_UNTREATED:.0f} infections this model's per-act risks give for the same acts without treatment. Opposites Attract counts the acts by role, "
+  f"{_OPPOSITES_ACTS['anal_receptive'] / sum(_OPPOSITES_ACTS.values()):.0%} receptive. PARTNER2 does not: {_PARTNER2_RECEPTIVE:.0%} is assumed, from the men who ever reported receptive "
+  "sex without ejaculation (577 of 773) and insertive sex (709 of 777). PARTNER's first phase (Rodger 2016) is part of PARTNER2 and is not added. "
+  + _SUPPRESSED_NOTE.format(_SUPPRESSED_UPPER_MSM * (1 - 0.025 ** 0.2), "") + "Oral sex takes the same ratio by assumption.")
+P("hiv_suppressed_relative_transmission", G, "hiv", "all", "all", "all", "pert", 0.0, 0.0, _SUPPRESSED_UPPER,
+  "transmission per act, partner with HIV virally suppressed relative to untreated", "C", "rodger2016_partner;cohen2016_hptn052;patel2014", basis="derived", notes=
+  "DERIVED, for heterosexual couples. Mode 0: no linked transmission from a suppressed partner in PARTNER's heterosexual couples (Rodger 2016) or HPTN 052 (Cohen 2016: 8 linked "
+  "infections after treatment began, all judged to come from a time when the virus was not suppressed). The upper limit is what the two can rule out together, "
+  f"{_ZERO_EVENTS_UPPER:.2f} events (the upper 95% limit for none) divided by the infections expected without treatment. PARTNER: {sum(_PARTNER_ACTS.values()):,} condomless acts over "
+  f"{sum(_PARTNER_COUPLE_YEARS)} couple-years, {_PARTNER_ACTS['vaginal_receptive']:,} reported by women and {_PARTNER_ACTS['vaginal_insertive']:,} by men, all taken as vaginal; "
+  f"{_PARTNER_UNTREATED:.0f} infections at this model's per-act risks. HPTN 052, before its interim analysis: {_HPTN_DELAYED[0]} linked infections in {_HPTN_DELAYED[1]:,} person-years with "
+  f"delayed treatment, so {_HPTN_UNTREATED:.0f} in the early arm's {_HPTN_EARLY_YEARS:,}. The paper does not say how many of those were under suppression; the first months were not, but a "
+  f"quarter of the delayed arm was on treatment by the end, and {4324.6 - _HPTN_EARLY_YEARS:,.0f} later person-years are left out. PARTNER alone would give "
+  f"{_ZERO_EVENTS_UPPER / _PARTNER_UNTREATED:.2f}. The limit is {_SUPPRESSED_UPPER / _SUPPRESSED_UPPER_MSM:.0f} times that for men with male partners, mostly because vaginal sex carries far less "
+  "risk per act, so the same number of acts without an infection shows less. It is no sign that treatment works less well. " + _SUPPRESSED_NOTE.format(_SUPPRESSED_UPPER * (1 - 0.025 ** 0.2), " (HPTN 052: under 400)")
+  + "Oral sex, and women with female partners, take the same ratio by assumption.")
+
 # DoxyPEP (extrapolated to heterosexuals)
 # DoxyPEP efficacy is applied per exposure SITE (the model groups acts by the site they expose).
 # Urethral, rectal and pharyngeal sites: MSM/TGW trials measured these directly.
@@ -1546,6 +1622,22 @@ P("hiv_diagnosed_unsuppressed_share", G, "hiv", "2016", "all", "all", "pert", 0.
 P("hiv_diagnosed_unsuppressed_share", G, "hiv", "2026", "all", "all", "pert", 0.28, 0.345, 0.42, "share of people with diagnosed HIV who are not virally suppressed", "C", "kff_hiv_basics",
   "DERIVED: in 2022, 13% of people with HIV were unaware and 57% of all people with HIV were virally suppressed (CDC figures as summarised "
   "by KFF), so 57 / 87 = 65.5% of the diagnosed were suppressed. Extrapolated from 2022 to 2026.", basis="extrapolated")
+# Share of people on HIV treatment who are suppressed (v0.47). No table gives it, so it is worked out from CDC's two systems for
+# 2024. They differ in who is in the denominator and in how a missing viral load counts. In the Medical Monitoring Project
+# someone with no medical record counts as neither prescribed treatment nor suppressed.
+_MMP_PRESCRIBED, _MMP_TAKING, _MMP_LATEST, _MMP_SUSTAINED = 79.6, 95.4, 62.4, 58.7         # % of people with diagnosed HIV: Tables 4, 8a and 3
+_NHSS_SUPPRESSED, _NHSS_ANY_TEST, _NHSS_VL_TEST = 756523, 849766, 821340                    # people: Table 4a, Total
+_ON_ART = [round(x, 2) for x in (_MMP_SUSTAINED / _MMP_TAKING, (_MMP_LATEST / _MMP_PRESCRIBED + _NHSS_SUPPRESSED / _NHSS_ANY_TEST) / 2,
+                                 _NHSS_SUPPRESSED / _NHSS_VL_TEST)]
+P("hiv_on_treatment_suppressed_share", G, "hiv", "2026", "all", "all", "pert", *_ON_ART, "share of people on HIV treatment who are virally suppressed", "C",
+  "cdc_mmp_2024;cdc_mmp_2024_tables;cdc_nhss_care_2024;cdc_nhss_care_2024_tables",
+  f"DERIVED and provisional: no source gives this share directly. All figures are CDC's for 2024, people with diagnosed HIV. Mode {_ON_ART[1]}: midway between two "
+  f"ratios. Medical Monitoring Project, {_MMP_LATEST}% suppressed at the latest test / {_MMP_PRESCRIBED}% prescribed treatment, both from medical records = "
+  f"{_MMP_LATEST / _MMP_PRESCRIBED:.0%} (Tables 3 and 4). National HIV Surveillance System, {_NHSS_SUPPRESSED:,} suppressed / {_NHSS_ANY_TEST:,} with a CD4 or viral load test = "
+  f"{_NHSS_SUPPRESSED / _NHSS_ANY_TEST:.0%} (Table 4a), which is people in care, not on treatment. Low {_ON_ART[0]}: {_MMP_SUSTAINED}% suppressed at every test in the year / {_MMP_TAKING}% who say "
+  "they take treatment (Tables 3 and 8a); a missing viral load or record counts as not suppressed, so this is a floor. "
+  f"High {_ON_ART[2]}: suppressed among the {_NHSS_VL_TEST:,} with a viral load test. The ends are the lowest and highest readings of these tables. Check: Li 2019 has 82% of people in care "
+  "in 2016, from CDC's transmission model. Read only by the scenario model, for a partner said to be on treatment whose suppression is not known.", basis="derived")
 P("hiv_unsuppressed_relative_transmission", G, "hiv", "all", "all", "all", "pert", 0.5, 0.73, 1.0,
   "transmissions per person-year, diagnosed and unsuppressed relative to undiagnosed", "C", "li2019_hiv_continuum",
   "DERIVED from Li 2019 (Table, 2016; a model fitted to surveillance and NHBS behaviour): people unaware of their infection (164,000) generated "
@@ -2161,6 +2253,15 @@ SOURCES = [
     ("mcmillan2005_coinfection", "McMillan A, Manavi K, Young H. Concurrent gonococcal and chlamydial infections among men attending a sexually transmitted diseases clinic. Int J STD AIDS 2005;16:357-61.", ""),
     ("khaw2012_coinfection", "Khaw C, Li B, Waddell R. Epidemiological treatment for chlamydia co-infection in men who have sex with men (MSM) with a presumptive diagnosis of urethral gonorrhoea in South Australia. Sex Transm Infect 2012 (letter, online 6 July 2012).", ""),
     ("helms2008_tv", "Helms DJ, Mosure DJ, Metcalf CA, Douglas JM Jr, Malotte CK, Paul SM, Peterman TA. Risk factors for prevalent and incident Trichomonas vaginalis among women attending three sexually transmitted disease clinics. Sex Transm Dis 2008;35(5):484-8.", ""),
+    # v0.47: a partner known to have herpes or HIV
+    ("rodger2019_partner2", "Rodger AJ, Cambiano V, Bruun T, et al. Risk of HIV transmission through condomless sex in serodifferent gay couples with the HIV-positive partner taking suppressive antiretroviral therapy (PARTNER): final results of a multicentre, prospective, observational study. Lancet 2019;393(10189):2428-38.", "https://doi.org/10.1016/S0140-6736(19)30418-0"),
+    ("rodger2016_partner", "Rodger AJ, Cambiano V, Bruun T, et al. Sexual activity without condoms and risk of HIV transmission in serodifferent couples when the HIV-positive partner is using suppressive antiretroviral therapy. JAMA 2016;316(2):171-81.", "https://doi.org/10.1001/jama.2016.5148"),
+    ("bavinton2018_opposites", "Bavinton BR, Pinto AN, Phanuphak N, et al. Viral suppression and HIV transmission in serodiscordant male couples: an international, prospective, observational, cohort study. Lancet HIV 2018;5(8):e438-47.", "https://doi.org/10.1016/S2352-3018(18)30132-2"),
+    ("cohen2016_hptn052", "Cohen MS, Chen YQ, McCauley M, et al. Antiretroviral therapy for the prevention of HIV-1 transmission. N Engl J Med 2016;375(9):830-9.", "https://doi.org/10.1056/NEJMoa1600693"),
+    ("cdc_nhss_care_2024", "CDC. National HIV Prevention and Care Objectives (National HIV Surveillance System: people with diagnosed HIV who received care and had viral suppression in 2024).", "https://www.cdc.gov/hiv-data/nhss/national-hiv-prevention-and-care-objectives.html"),
+    ("cdc_mmp_2024", "CDC. Behavioral and clinical characteristics of people with HIV (Medical Monitoring Project, 2024 cycle, June 2024 to May 2025).", "https://www.cdc.gov/hiv-data/mmp/behavioral-clinical-characteristics-pwh.html"),
+    ("cdc_nhss_care_2024_tables", "CDC. National HIV Prevention and Care Objectives, 2024: data release tables (National HIV Surveillance System; workbook).", "https://www.cdc.gov/hiv-data/media/files/2026/04/national_hiv_prevention_care_objectives_data_release_tables_2024.xlsx"),
+    ("cdc_mmp_2024_tables", "CDC. Behavioral and clinical characteristics of people with HIV, 2024 cycle: data tables (Medical Monitoring Project; workbook).", "https://www.cdc.gov/hiv-data/media/files/2026/08/2024-MMP-Tables.xlsx"),
 ]
 
 

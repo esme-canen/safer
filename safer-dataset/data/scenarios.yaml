@@ -6,7 +6,7 @@
 # docs/scenario_model.md ("Rules fixed before the numbers") before any scenario had been evaluated. A test reads that
 # document's tables and compares. Change the document first, and record it there as a change made after the numbers.
 #
-# Work in progress: not part of the versioned dataset yet.
+# Part of the versioned dataset since v0.47: a change to this file raises the dataset version.
 
 # Where a scenario is evaluated: one description for each of its `places`, named <scenario>@<place>. `place` in a
 # scenario stands for the values here: `routine: place`, `encounters: place` (couple_encounters) and, for you,
@@ -382,8 +382,8 @@ scenarios:
     group: {closed: false, tell: false}
     measure: infections_ex_hpv_trich
 
-  # ---- family 3: a partner with a known status (those with one are under `not_yet`; here, the same couples with nothing
-  # known, which they are compared with), and a new partner's test
+  # ---- family 3: a partner with a known status (and the same couples with nothing known, which they are compared with),
+  # and a new partner's test
 
   status_unknown:
     label: A couple of two years, neither with anyone else; your partner has not tested, and whether they have herpes is not known
@@ -397,6 +397,58 @@ scenarios:
     group: {closed: true, tell: false}
     measure: infections_hsv2
 
+  status_hsv2:
+    label: A couple of two years, neither with anyone else; your partner has herpes and has not said whether they take medicine for it
+    family: 3
+    places: [msm, het_women, het_men, wsw]
+    reference: status_unknown
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 0, routine: tests_none, status: {hsv2: positive}}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: years}
+    group: {closed: true, tell: false}
+    measure: infections_hsv2
+
+  status_hsv2_suppressive:
+    label: A couple of two years, neither with anyone else; your partner has herpes and takes daily medicine to suppress it
+    family: 3
+    places: [msm, het_women, het_men]
+    reference: status_unknown
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 0, routine: tests_none, status: {hsv2: positive_suppressive}}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: years}
+    group: {closed: true, tell: false}
+    measure: infections_hsv2
+
+  status_hsv2_condoms:
+    label: A couple of two years, neither with anyone else; your partner has herpes, has not said whether they take medicine for it, and you use condoms half the time
+    family: 3
+    places: [msm, het_women, het_men]
+    reference: status_unknown
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 0, routine: tests_none, status: {hsv2: positive}}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: 0.5, together: years}
+    group: {closed: true, tell: false}
+    measure: infections_hsv2
+
+  status_hsv2_suppressive_condoms:
+    label: A couple of two years, neither with anyone else; your partner has herpes, takes daily medicine to suppress it, and you use condoms half the time
+    family: 3
+    places: [msm, het_women, het_men]
+    reference: status_unknown
+    you: {partners: 0, routine: place}
+    people:
+      partner: {partners: 0, routine: tests_none, status: {hsv2: positive_suppressive}}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: 0.5, together: years}
+    group: {closed: true, tell: false}
+    measure: infections_hsv2
+
   status_hiv_unknown:
     label: A couple of two years, neither with anyone else nor on PrEP; whether your partner has HIV is not known
     family: 3
@@ -404,6 +456,45 @@ scenarios:
     you: {partners: 0, routine: prep_off}
     people:
       partner: {partners: 0, routine: prep_off}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: years}
+    group: {closed: true, tell: false}
+    measure: infections_hiv
+
+  status_hiv_suppressed:
+    label: A couple of two years, neither with anyone else; your partner has HIV, which treatment suppresses, and you are not on PrEP
+    family: 3
+    places: [msm, het_women, het_men]
+    reference: status_hiv_unknown
+    you: {partners: 0, routine: prep_off}
+    people:
+      partner: {partners: 0, routine: prep_off, status: {hiv: suppressed}}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: years}
+    group: {closed: true, tell: false}
+    measure: infections_hiv
+
+  status_hiv_on_treatment:
+    label: A couple of two years, neither with anyone else; your partner has HIV and is on treatment, whether it is suppressed is not known, and you are not on PrEP
+    family: 3
+    places: [msm, het_women, het_men]
+    reference: status_hiv_unknown
+    you: {partners: 0, routine: prep_off}
+    people:
+      partner: {partners: 0, routine: prep_off, status: {hiv: on_treatment}}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: years}
+    group: {closed: true, tell: false}
+    measure: infections_hiv
+
+  status_hiv_on_treatment_prep:
+    label: A couple of two years, neither with anyone else; your partner has HIV and is on treatment, whether it is suppressed is not known, and you are on PrEP
+    family: 3
+    places: [msm, het_women, het_men]
+    reference: status_hiv_unknown
+    you: {partners: 0, routine: prep_typical}
+    people:
+      partner: {partners: 0, routine: prep_off, status: {hiv: on_treatment}}
     partnerships:
       - {between: [you, partner], encounters: place, condoms: none, together: years}
     group: {closed: true, tell: false}
@@ -525,12 +616,6 @@ scenarios:
       - {between: [you, partner], encounters: place, condoms: none, together: long}
     group: {closed: true, tell: false}
     measure: infections
-
-# Scenarios of the committed table that are not above yet: a partner with a known status needs dataset rows that do not
-# exist. An input below whose base is listed here stays in the file and is left out of what `load_inputs` returns; a base
-# that is in neither place is an error.
-not_yet: [status_hsv2, status_hsv2_suppressive, status_hsv2_condoms, status_hsv2_suppressive_condoms,
-          status_hiv_suppressed, status_hiv_on_treatment, status_hiv_on_treatment_prep]
 
 # The inputs a tool could offer, each judged by `safer.scenario.screen` on one base scenario and one measure. This block
 # is the one committed in docs/scenario_model.md ("Which inputs a tool would offer"), which explains its format.
