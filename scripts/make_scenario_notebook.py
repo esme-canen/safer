@@ -835,9 +835,13 @@ md(r'''
 - *A simulation* that follows the same groups person by person and event by event, from the day each began. It shares the model's inputs, so it can test the arithmetic, and says nothing about the world. It covers six scenarios, two places and two infections. In [[n: checks in which the model agrees, of how many, appendix Table A6.1]] checks it agrees with what the model says about the group followed as a whole. It agrees with the reach of single infections, which the headline adds up, in [[n: infections followed that agree, of how many, appendix Table A6.3]]. The model is too high in [[n: cases too high, appendix Table A6.3]] of the others and too low in [[n: cases too low, appendix Table A6.3]].
 - *The simple calculation*, for everything outside the group.
 
+**What studies of couples say**
+
+How easily an infection passes within a named partnership is the same in both calculations, so only studies can check it. The model was compared once with 12 of them, by rules fixed beforehand ([docs/scenario_tests.md](docs/scenario_tests.md#results)). It agrees with 11 of 20 comparisons. Eight of the nine misses are too high. For chlamydia between women and men it gives about twice as many infections from an untreated partner as were seen. **So it probably makes too much of a partner being treated or notified.**
+
 **What nothing checks**
 
-- How easily an infection passes within a named partnership over the years. Both calculations share it. Tests against studies of couples are planned and have not been run (appendix §A9).
+- Any result for women who have sex with women against a study of couples.
 - Any result for a group of several ongoing partners. We know of no data.
 
 **Where the verdict among MSM does not fit the ratio drawn.** The reference man has casual partners, and the simple calculation has none. The rule therefore takes them away from the reference before it compares the calculations. Where you have casual partners yourself, that leaves them on one side only.

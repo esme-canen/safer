@@ -39,7 +39,7 @@ This notebook is for looking things up and for judging how far the results can b
 | A6 | Whether a simulation of the same groups agrees |
 | A7 | What the results owe to the model's own choices |
 | A8 | Which questions a tool built on this model would ask |
-| A9 | Tests against studies of couples (not run yet) |
+| A9 | Tests against studies of couples |
 | A10 | Notifying partners about a positive test (not written yet) |
 
 **Words used throughout**
@@ -1006,9 +1006,7 @@ For your PrEP while dating (10b), one expectation was written together with 10a,
 md(r'''
 ## A9. Tests against studies of couples
 
-> **Empty: not run yet.** This section will hold the comparison of the model with studies that tested both partners of a couple.
-
-The rules were written before any comparison ([docs/scenario_tests.md](docs/scenario_tests.md)). They say which studies count, what is compared, and what counts as agreement. Nothing in this notebook has been compared with a study of couples, and no cell does it.
+The model was compared once with studies of couples, by rules written before any comparison. It agrees with 11 of 20 comparisons, from 12 studies. Eight of the nine misses are too high, and one is too low. The reading is in [docs/scenario_tests.md](docs/scenario_tests.md#results), and every figure in [docs/scenario_tests_results.md](docs/scenario_tests_results.md). No cell here repeats it.
 ''')
 
 # ---------------------------------------------------------------------------------------------------------------- A10

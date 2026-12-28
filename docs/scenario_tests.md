@@ -1,6 +1,6 @@
 # Testing the scenario model against observed couples
 
-**Status: the rules are written and no comparison has been run.** Written on 27 December 2026. The rules, the choice of studies and the way each one is compared are Claude's. The project's owner read them and approved them on the same day, before they were committed. The owner asked for the project's models to be checked on observed data; doing it with couples, and in this form, is Claude's proposal.
+**Status: the comparison was run once, on 28 December 2026. The results are [below](#results), and the test is closed.** Written on 27 December 2026. The rules, the choice of studies and the way each one is compared are Claude's. The project's owner read them and approved them on the same day, before they were committed. The owner asked for the project's models to be checked on observed data; doing it with couples, and in this form, is Claude's proposal.
 
 The [scenario model](scenario_model.md) gives one person's risk of each infection from a described situation: their partners, those partners' partners, and what each of them does. This document says how it will be compared with studies of real couples. It is committed before any comparison is computed, so that the rules cannot be shaped by the results. The commit that adds this file fixes them (`git log --diff-filter=A -- docs/scenario_tests.md`). Any later change is recorded here, with its date and reason.
 
@@ -731,8 +731,120 @@ Known differences between the studies and the model that no rule corrects:
 
 ## Results
 
-The comparisons have not been run.
+*Run once, on 28 December 2026, by the rules above, with the model as it was in the freeze commit.* The program wrote every figure to [scenario_tests_results.md](scenario_tests_results.md). Nothing in it has been edited. No comparison stopped with an error, and nothing in the model has been changed because of what came out. This section reads those tables. The reading is Claude's.
+
+**The model agrees with 11 of 20 tests, from 12 studies. Of the nine misses, eight are too high and one is too low.**
+
+| Tests | Comparisons | Studies | Agree | Intervals overlap | Too high | Too low | Depend on an assumed value |
+|---|---|---|---|---|---|---|---|
+| All | 20 | 12 | 11 | 14 | 8 | 1 | 9 |
+| B: both partners infected | 4 | 2 | 3 | 2 | 1 | 0 | 3 |
+| C: repeat infection, by whether the partner was treated | 7 | 5 | 3 | 5 | 3 | 1 | 3 |
+| D: new infections, by outside partners | 7 | 6 | 5 | 6 | 2 | 0 | 3 |
+| E: infected on one day, by outside partners | 2 | 2 | 0 | 1 | 2 | 0 | 0 |
+| A and F | 0 | 0 | untested | | | | |
+| Men who have sex with men | 2 | 1 | 1 | 1 | 1 | 0 | 2 |
+| Men with female partners | 3 | 3 | 2 | 1 | 1 | 0 | 3 |
+| Women with male partners | 12 | 10 | 7 | 9 | 5 | 0 | 4 |
+| Women and men counted together | 3 | 2 | 1 | 3 | 1 | 1 | 0 |
+| Women who have sex with women | 0 | 0 | untested | | | | |
+| Without the one whose outcome was certain | 19 | 12 | 10 | 13 | 8 | 1 | 9 |
+| Without the one whose report is unclear | 19 | 12 | 10 | 13 | 8 | 1 | 8 |
+| Without the three that had come close to being seen | 17 | 10 | 9 | 12 | 7 | 1 | 6 |
+| Without any of these | 16 | 10 | 8 | 11 | 7 | 1 | 6 |
+
+All of them are in batch 1. With the simple calculation 12 agree, and not all the same ones. It agrees with Schillinger 2016 (men to women), which the network calculation misses by a hair (2.03 times, where 2 is allowed), and with Gray 2025 (HIV-negative men), which it misses by 2.45 times. It misses Kenyon 2017 by nearly four times. The simple calculation doesn't count (rule 29).
+
+**The count says little by itself.** Five of the 11 agreements are easy ones:
+
+- *Three ratios near 1* (your own new partner in Golden 2005, Kissinger 2006 and Niccolai 2011). The model gives 1.06 to 1.15, and the studies' intervals all include 1. Agreement asks for little more than the right side of 1.
+- *Two trials that found more repeat infections where more partners were treated* (Kissinger 2006 and Schwebke 2010). There the model only has to fall inside a wide interval. For Kissinger 2006 that was certain.
+
+Two of the misses are the other side of the same coin. Schillinger 2003 and Drumright 2004 found ratios below 1, the model is a little above, and the intervals overlap. Without these seven it is 6 of 13.
+
+Nine tests depend on an assumed value: one of the repeats changes whether they agree. Five of them are among the six agreements that are left: gonorrhea both ways (Lycke 1980), chlamydia in men (Golden 2005), men with HIV (Gray 2025) and Kenyon 2017. The sixth is Schillinger 2016, women to men. Four are misses: Schillinger 2016 (men to women), Golden 2005 (women), Niccolai 2011 (untreated partner) and Gray 2025 (HIV-negative men).
+
+Schillinger 2016 also has a figure for both sexes together, with each couple counted once: 55%. Against that the model is too high in both directions (88% and 90%, where up to 79% would agree).
+
+### What the misses have in common
+
+**For chlamydia between women and men, the model gives too many infections from an untreated partner.** Four of the eight misses that are too high fit this, from four studies and two kinds of comparison. Three of the four depend on an assumed value. The other infections don't show it. For trichomoniasis the model's repeat infections are as many as in the studies or fewer. For gonorrhea they are as many under usual referral. Syphilis is too high as well, but only among the consistency checks. The other four misses are about partners outside the couple.
+
+| | Study | Model | |
+|---|---|---|---|
+| Repeat chlamydia in women, partner not treated (Whittington 2001) | about 16% | 53% (40 to 65) | Over two visits; the study's figure is chained from both |
+| The same, partner treated | about 12% | 2.7% (1.9 to 3.7) | |
+| Repeat chlamydia in women who went on having sex with a partner not known to be treated (Niccolai 2011) | 26% | 62% (50 to 71) | |
+| Everyone else | 10% | 3.4% (2.3 to 4.8) | |
+| Repeat chlamydia in women, usual referral (Golden 2005) | 13% | 26% (20 to 31) | Rows 5 and 6 are the two groups of a trial |
+| The same, medicine for the partner | 11% | 21% (16 to 25) | |
+| Partner infected too, chlamydia, men to women (Schillinger 2016) | 69% | 90% (85 to 93) | |
+
+These are the levels behind the comparisons. Rule 12 shows them as context, and what follows is a reading made after the test. With an untreated partner the model gives 2.3 and 3.4 times as many repeat infections as were seen in Niccolai 2011 and Whittington 2001. With a treated partner it gives a third and a fifth as many. So the difference that treating a partner makes comes out 3.5 and 15 times too large.
+
+*The two ends have different causes.* Only the first can come from passing the infection on too readily. For the second, the model leaves something out: in it, treatment always works. In Golden 2005 8% of the women with chlamydia who reported no sex since treatment were still positive (22 of 289), though none of the 57 men.
+
+*The best evidence for the first is in Golden 2005 too.* Of the patients who had sex with a partner they didn't believe treated, 25% of those with chlamydia (34 of 135) and 21% of those with gonorrhea (7 of 34) were infected at the follow-up. With an untreated partner the model gives 52% (39 to 63) and 23% (12 to 35). So it is about twice too high for chlamydia and level for gonorrhea. This was worked out after the test, with 300 draws, and is not one of its comparisons.
+
+*Part of the misses is how the couples were entered*, by the rules fixed beforehand:
+
+- *Golden 2005.* The share of partners treated is the paper's, but the model has every patient with an untreated partner go on having sex with him or her. In the study only 12% and 6% did. With those shares the difference in women is 3.3 points and not 5.2, against 1.8 in the study, which would agree. The levels in women are then too low (9% and 6%), and gonorrhea misses by more. So the levels in the table say little about this study.
+- *Whittington 2001.* No partner is treated in one group and every partner in the other, the largest contrast there can be. It was marked as assumed. "No" only means that not all partners said they were treated. With half of them treated the difference is 25 points, against 3. A third of the women had also not gone back to sex by the first visit. It stays a miss.
+- *Niccolai 2011.* No condoms are entered, because the paper gives a share of women and not of acts. But 82 of the 154 women who had sex always used one. In the repeat with condoms at 65% of acts the difference is 33 points, against 17, and the model agrees. At 45% it is 43 points and doesn't.
+
+The entries stay as they are, and so does the result (rule 3).
+
+**The other misses:**
+
+- *Partners outside the couple* (Jennings 2004, Drumright 2004, Schillinger 2003). These studies found no more infection, or less, in people with other or new partners. In the model outside partners nearly always add some. Schillinger 2003 is a miss by the side of 1 only, and Drumright 2004 nearly so (2.05 times). The intervals overlap in both. Jennings 2004 is a clear one: 2.9 against 0.97. There the group without other partners is entered with none, but about a fifth of those women had had more than one partner in the past six months. 32% of them were infected, and 4% in the model, which makes its ratio large.
+- *Gray 2025, HIV-negative men:* 5.9 against 2.4. The model's rates are too low in both groups, and more so in men without outside partners: 1.4 against 7.6 per 100 a year, and 8.2 against 19.1 in the others. The ratio hangs on the zero that is entered for men without outside partners. The study asked about the past three months only. With one partner every two years in place of none the ratio would be 2.0 (worked out after the test). In the repeat with five outside partners a year for *both* men it is 4.3 and agrees. That comes from the partner's number, 5 in place of 0.85, which raises the comparison group. The other comparison from this study agrees at 4.9 against 2.9, and errs the same way.
+- *Gonorrhea in Golden 2005*, the only one too low. The model has the level under usual referral (11%, and 11% in the study). It doesn't have the trial's large fall when partners were given medicine: to 8.8% in the model, to 3.4% in the study, on six infections. The level that fits rests on the same entry, with more sex with untreated partners than the paper reports.
+
+### Consistency checks
+
+These don't count as evidence. The model reproduces 12 of 20. Four of the 12 are HIV from a suppressed partner, which is zero by decision. Neither of the two signs of a mistake appeared: the risk of HIV from a suppressed partner is exactly zero, and herpes in Corey 2004 is clearly lower in the treated group than in the untreated one (women 11% against 17%, men 1.5% against 2.4%).
+
+- **Syphilis in established couples is far too high:** 91% and 94% of partners infected against 49% and 59% (Schober 1983). The chance per act was derived so that a short partnership gives about the study's share. Over an established couple's many encounters it adds up to nearly everyone.
+- **Herpes to women is too high in three of four:** 2.3 times in Corey 2004's untreated group, 3.3 times in the treated one, 5.3 times in Wald 2001. Magaret 2016 agrees. Among men Wald 2001 is four times too high and the other three agree. In Mujugira 2013, which is among people with HIV and counts both sexes, the model is too low by 2.5 times. The input is the middle of studies about thirty-fold apart, so it can't fit them all.
+- **Trichomoniasis from women to men** is too high against Bochner 2017 (43% against 23%) and agrees with Sena 2007. The input lies between the two.
+
+### The expectations
+
+Judged as settled under "How the comparison is run": a line holds only if it holds for every comparison it still has.
+
+| Expected | Outcome |
+|---|---|
+| Chlamydia in both partners: agrees, too high | **Failed.** Too high in both directions, as expected, but only one of the two agrees |
+| Gonorrhea in both partners, men to women: disagrees, too high | **Failed.** Too high, but it agrees |
+| Gonorrhea in both partners, women to men: agrees, too low | Held |
+| Repeat infection by partner treatment: disagrees, difference too large | **Failed.** Three of seven agree, and two of the differences are too small (Golden 2005: men with chlamydia, and gonorrhea) |
+| Gray 2025: agrees, contrast too large | **Failed.** Too large in both, as expected, but one of the two disagrees |
+| Kenyon 2017: agrees, contrast too small | **Failed.** It agrees, but errs the other way: 5.2 against 4.8 |
+| Your partner has others (Drumright 2004, Weir 2015, Jennings 2004), a partner not known to be monogamous (Niccolai 2011), HPV by time together (Nyitray 2014) | No comparison left |
+| Overall: fewer than half of the tests agree | **Failed.** 11 of 20. It is 8 of 16 without those set apart |
+| Overall: most concordance comparisons agree, few by outside partners, none by partner treatment | **Failed.** Three of four, five of nine and three of seven |
+| Checks: Corey 2004, untreated women: too high, two to three times; men: agrees, too high | Held |
+| Checks: Wald 2001 too high; Magaret 2016 agrees; HIV from a suppressed partner agrees; Sena 2007 agrees; Schober 1983 too high | Held |
+| Checks: Bochner 2017: disagrees, too high | **Failed.** Too high in both directions, but men to women agrees |
+| Checks: Krieger 1993 | No comparison left |
+
+The expectations were poor at saying what would agree, and better at saying which way the model errs.
+
+### What this means for the model's results
+
+- **Least supported: how much it matters that a partner is treated.** Partner notification works through this. For chlamydia between women and men the model probably makes the benefit too large, and nobody can say yet by how much. For gonorrhea the one trial found a larger effect than the model does (0.32 times as many repeat infections, 0.13 to 0.77, against 0.80). For trichomoniasis the trials are too small to tell. No study here compared couples with and without notification. Results on notification have to say this.
+- **Probably too strong: how much chlamydia an untreated partner passes on over months, between a woman and a man.** If so, it matters in a closed group too, but no group was tested.
+- **Supported within the wide margin of two, on one study each:** whether both partners are infected (gonorrhea both ways, chlamydia from women to men), and a partner with outside partners (Kenyon 2017). All but the one for chlamydia depend on an assumed value.
+- **Not tested here at all:** hepatitis B and HPV; herpes, for which there are only consistency checks; women who have sex with women; male couples, except by their own outside partners; groups of more than two; a partner's recent test; notification itself; and the chance of catching HIV from a partner whose virus is not suppressed. Syphilis is tested only inside Gray 2025's total. The tests use the calculation that follows a couple through time, so the scenario model's headline, the reach reading, is not tested directly either.
+
+Why the model does this for chlamydia is a question for after the test. A second calculation written from the dataset's rows and a simulation gave the program's figures for the largest misses, so no mistake in the code was found. How easily chlamydia passes, how long it lasts, how often couples have sex and how often the partner is infected have not been told apart. Nothing is changed for it here.
+
+### Record
 
 *27 December 2026:* the figures, situations and roles of the first batch are written down in `safer-dataset/data/couple_targets.yaml`. The model has not been evaluated on any of them. The test is not open yet: the freeze starts with a later commit (see the record under rule 2).
 
 *28 December 2026:* routine tests and notification were entered for every situation. The model has not been evaluated on any of them, and the freeze has not started. Later that day five studies got the notification figures of their own papers, and how the comparison is run was settled. None of this changed either of the two. The freeze then began (rule 2), with no value computed.
+
+*28 December 2026, the run:* the comparison was run once, at commit `590e3f9`, with the model of the freeze commit. Of the 60 comparisons 58 were computed: 20 tests, 20 consistency checks and 18 listed. Two listed ones can't be computed (Schillinger 2003's trial and Weir 2015). The output was committed as it was written, in `e07b6f0`. The figures marked in the results as worked out after the test are not part of it.
+
+*28 December 2026, afterwards:* the results were checked by three reviews, all Claude's: the write-up, the code, and a judgement on both. A fourth, on why the model gives too much chlamydia, was stopped before it reported, so that question is open. **The test is closed.** Any change to the model from here on is made after it and has to say so.
