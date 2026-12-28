@@ -57,7 +57,7 @@ Each is run two ways. At **perfect** adherence people use a condom every time an
 
 *Elsewhere:* the [appendix](prevention_strategy_appendix.ipynb) has the analysis behind this notebook (its sections, tables and figures are numbered A…). [docs/strategy_model.md](docs/strategy_model.md) describes the model, every limitation and the open questions. The [network notebook](network.ipynb) asks how risk depends on how many partners you have and who they are.
 
-## Summary (dataset v0.47, default seed)
+## Summary (dataset v0.48, default seed)
 
 1. **As people really use them, biomedical does less harm than the 2016 ideal for everyone**: about a quarter to a half less, depending on the kind of sex (Figure 2.1).
 2. **Used perfectly, it depends on who you are.** Biomedical is clearly ahead for insertive MSM and for sex between women, and probably for versatile MSM. For receptive MSM the two are level. For heterosexual people the 2016 ideal, with a condom every time, is more likely ahead (Table 2.1).

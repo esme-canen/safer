@@ -254,3 +254,4 @@ cdc_nhss_care_2024,,,,https://www.cdc.gov/hiv-data/nhss/national-hiv-prevention-
 cdc_mmp_2024,,,,https://www.cdc.gov/hiv-data/mmp/behavioral-clinical-characteristics-pwh.html,,web,2026-12-27,,
 cdc_nhss_care_2024_tables,,,,https://www.cdc.gov/hiv-data/media/files/2026/04/national_hiv_prevention_care_objectives_data_release_tables_2024.xlsx,,web,2026-12-27,,
 cdc_mmp_2024_tables,,,,https://www.cdc.gov/hiv-data/media/files/2026/08/2024-MMP-Tables.xlsx,,web,2026-12-27,,
+rosenberg2011_msm_partners,10.1186/1471-2458-11-189,21439069,PMC3078881,https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pmc&id=3078881&tool=safer-dataset,xml,open,2026-12-27,,

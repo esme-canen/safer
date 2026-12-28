@@ -60,20 +60,26 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 
 import numpy as np
+from scipy.fft import dct
 from scipy.linalg import expm
-from scipy.special import pdtrc
+from scipy.sparse import coo_array, csr_array
+from scipy.special import exprel, pdtrc
 
 CHUNK = 1000        # draws per block where a generator is held for every draw: (1000, 64, 64) is 33 MB
 LONGEST = 10.0      # years of history the replay takes in one matrix exponential (`replay`)
 
 # The joint chain over sites
 DENSE = 6           # up to this many sites its equations are solved as matrices, above it by iteration
+AT_ONCE = 4         # draws followed through time together above `DENSE` sites (`_series`): as many as stay in fast memory
 THREADS = 2         # blocks of draws worked at a time above `DENSE` sites; more did not make it faster
 RESIDUAL = 1e-8     # what the iteration may leave of a right side that adds up to 1 (figures then hold to about 1e-6)
 READABLE = 1e-4     # and the most it may leave, over what the figures about you are read from: the weight of the states with you uninfected
 STEPS = 600         # iterations after which it gives up; the largest committed scenarios take 30 to 75
 PULL = 3.0          # a year; any positive number gives the same answer (`_stationary`)
 TAIL = 1e-9         # what the series for first passage may leave out
+LEFT_OUT = 1e-13    # the same for the series that follows a group through time (`_advance`), out of weights that add up to 1
+POINTS = 1 << 15    # how many terms that series may be set up for before the time is cut into shorter pieces
+SWELL = 1e4         # and how large its terms may become before the time is cut into shorter pieces: digits lost to rounding
 
 
 @dataclass(frozen=True, eq=False)
@@ -269,7 +275,7 @@ def reach_lumped(rates: GroupRates) -> np.ndarray:
     return np.clip(out, 0.0, 1.0)
 
 
-def carry(rates: GroupRates) -> np.ndarray:
+def carry(rates: GroupRates, since_joining: bool = False) -> np.ndarray:
     """(S, D): for each seed of a person with an established partnership, what one unit of that seed's inflow has
     left in the established part of the group on the day the new partnerships begin, counted by the reach that
     only the new partnerships open:
@@ -277,7 +283,12 @@ def carry(rates: GroupRates) -> np.ndarray:
         sum over states of  (expected time the chain WITHOUT the new partnerships spends there, started from the seed)
                             x (reach from there with the new partnerships - reach from there without them)
 
-    To first order in the inflows. With `tell` it is signed: a new partner who is diagnosed quickly gets the
+    The time is all the time there is: the inflow is taken to have run for ever. With `since_joining` it runs from the day the
+    seed's person joined, through the group's history, each partnership in force from its own day. What the person
+    carried on that day is then nobody's flow, and is counted apart (`left_over`).
+
+    To first order in the inflows, and with one state a person after the seed's first step. For gonorrhea in an old couple of several sites each that is much too
+    little (docs/dev/scenario_code.md). With `tell` it is signed: a new partner who is diagnosed quickly gets the
     group treated, and where you are in the established part the figure can be negative, even below minus the seed's
     reach. That is not the size of what telling does: the term taken off assumes that the established part goes
     on as it was. Without `tell`, a partnership more can only add reach, and it is at or above 0. It is 0 where no
@@ -297,10 +308,59 @@ def carry(rates: GroupRates) -> np.ndarray:
         block, x_old = _absorbed(rates, eta_old, seed, seed.h * old[:, seed.member, None], below_old)
         start = np.zeros(x.shape)
         start[:, 0] = 1.0
-        time_seed = _solve(-block.Q.swapaxes(1, 2), start)                                         # (D, Ns) years in each state of the seed's block
-        time_ordinary = _solve(-ordinary.Q.swapaxes(1, 2), (time_seed[:, None, :] @ block.down)[:, 0])   # (D, No) and of the ordinary block
+        if since_joining:
+            time_seed, time_ordinary = _time_since_joining(rates, seed)
+        else:
+            time_seed = _solve(-block.Q.swapaxes(1, 2), start)                                         # (D, Ns) years in each state of the seed's block
+            time_ordinary = _solve(-ordinary.Q.swapaxes(1, 2), (time_seed[:, None, :] @ block.down)[:, 0])   # (D, No) and of the ordinary block
         out[s] = (time_seed * (x - x_old)).sum(1) + (time_ordinary * (below - below_old)).sum(1)
     return out if rates.tell else np.maximum(out, 0.0)
+
+
+def _time_since_joining(rates: GroupRates, seed: Seed) -> tuple:
+    """((D, Ns), (D, No)): the expected time until today that an infection of `seed` has spent in each state of its own block and of
+    the ordinary one, per unit of inflow a year since its person joined, without having reached you."""
+    n_seed, D = 1 << (rates.n - 2), rates.D
+    w = np.zeros((D, n_seed + (1 << (rates.n - 1)) - 1))
+    for began, lasts in _stretches(rates, seed):
+        for sl in _blocks(D):
+            E = expm(_with_source(rates, seed, rates.age >= began, sl, rates.tell) * lasts)
+            w[sl] = (w[sl][:, None, :] @ E[:, :w.shape[1], :w.shape[1]])[:, 0] + E[:, -1, :w.shape[1]]
+    w = np.maximum(w, 0.0)
+    return w[:, :n_seed], w[:, n_seed:]
+
+
+def _stretches(rates: GroupRates, seed: Seed) -> list:
+    """[(began this many years ago, lasts so many years)] from the day the seed's person joined to today. Between two of these
+    days the set of partnerships is fixed; a stretch longer than `LONGEST` is cut into equal pieces."""
+    starts = {float(a) for a in rates.age[rates.age > 0] if a < seed.entered} | ({float(seed.entered)} if seed.entered > 0 else set())
+    starts = sorted(starts, reverse=True)
+    stretches = []
+    for a, b in zip(starts, starts[1:] + [0.0]):
+        pieces = int(np.ceil((a - b) / LONGEST))
+        stretches += [(a - piece * (a - b) / pieces, (a - b) / pieces) for piece in range(pieces)]
+    return stretches
+
+
+def _with_source(rates: GroupRates, seed: Seed, on, sl, tell) -> np.ndarray:
+    """(draws of `sl`, N + 1, N + 1): the reach chain of one seed with the partnerships `on` in force ((n, n) bool), as one generator over
+    the seed's block, the ordinary block, HIT and "nobody infected", N states. One more state is a source that feeds "the
+    seed alone" at rate 1 and never empties: its row of the exponential is the integral of expm(Q u) from the start
+    state, which is what a steady flow adds."""
+    j, c = seed.member, sl.stop - sl.start
+    n_seed = 1 << (rates.n - 2)
+    N = n_seed + (1 << (rates.n - 1)) - 1 + 2
+    HIT = N - 2
+    press = _pressure((rates.eta * on[:, :, None])[..., sl])
+    ordinary = _block(press, rates.rho[:, sl], rates.delta[:, sl], tell)
+    block = _block(press, rates.rho[:, sl], rates.delta[:, sl], tell, (j, (seed.h * on[:, j, None])[:, sl], seed.rho[sl], seed.delta[sl]))
+    G = np.zeros((c, N + 1, N + 1))
+    G[:, :n_seed, :n_seed], G[:, :n_seed, n_seed:HIT] = block.Q, block.down
+    G[:, :n_seed, HIT], G[:, :n_seed, HIT + 1] = block.hit, block.ext
+    G[:, n_seed:HIT, n_seed:HIT] = ordinary.Q
+    G[:, n_seed:HIT, HIT], G[:, n_seed:HIT, HIT + 1] = ordinary.hit, ordinary.ext
+    G[:, N, 0] = 1.0
+    return G
 
 
 def path_product(rates: GroupRates) -> np.ndarray:
@@ -368,39 +428,19 @@ def replay(rates: GroupRates, years: float = 1.0, chunk: int = CHUNK) -> dict:
     single piece in double precision (a hazard beyond about 70 a year over ten years), FloatingPointError."""
     S, D, n = len(rates.seeds), rates.D, rates.n
     out = {name: np.zeros((S, D)) for name in ("logV0", "K", "A0", "A1")}
-    quiet = np.zeros((n, D))
     n_ordinary = (1 << (n - 1)) - 1
     for s, seed in enumerate(rates.seeds):
-        j = seed.member
-        n_seed = 1 << (n - 2)
-        N = n_seed + n_ordinary + 2                         # the seed's block, the ordinary block, HIT, nobody infected
+        N = (1 << (n - 2)) + n_ordinary + 2                 # the seed's block, the ordinary block, HIT, nobody infected
         HIT = N - 2
         # History is cut where the seed's person entered and wherever a partnership began after that; then the read-out.
-        starts = {float(a) for a in rates.age[rates.age > 0] if a < seed.entered} | ({float(seed.entered)} if seed.entered > 0 else set())
-        starts = sorted(starts, reverse=True)
-        stretches = []                                      # (began this long ago, lasts)
-        for a, b in zip(starts, starts[1:] + [0.0]):
-            pieces = int(np.ceil((a - b) / LONGEST))
-            stretches += [(a - piece * (a - b) / pieces, (a - b) / pieces) for piece in range(pieces)]
-        stretches.append((0.0, years))
+        stretches = [*_stretches(rates, seed), (0.0, years)]
         for sl in _blocks(D, chunk):
             c = sl.stop - sl.start
             v = np.zeros((c, N))                            # stock: the chain's state given the seed was there on entering and you are unreached
             v[:, 0] = 1.0
             w = np.zeros((c, N))                            # flow: expected time in each state per unit of inflow since entering; HIT counts reaches
             for began, lasts in stretches:
-                on = rates.age >= began
-                press = _pressure((rates.eta * on[:, :, None])[..., sl])
-                ordinary = _block(press, rates.rho[:, sl], quiet[:, sl], False)
-                block = _block(press, rates.rho[:, sl], quiet[:, sl], False, (j, (seed.h * on[:, j, None])[:, sl], seed.rho[sl], quiet[0, sl]))
-                # One more state, a source that feeds "the seed alone" at rate 1 and never empties: its row of the
-                # exponential is the integral of expm(Q u) from the start state, which is what the flow adds.
-                G = np.zeros((c, N + 1, N + 1))
-                G[:, :n_seed, :n_seed], G[:, :n_seed, n_seed:HIT] = block.Q, block.down
-                G[:, :n_seed, HIT], G[:, :n_seed, HIT + 1] = block.hit, block.ext
-                G[:, n_seed:HIT, n_seed:HIT] = ordinary.Q
-                G[:, n_seed:HIT, HIT], G[:, n_seed:HIT, HIT + 1] = ordinary.hit, ordinary.ext
-                G[:, N, 0] = 1.0
+                G = _with_source(rates, seed, rates.age >= began, sl, False)
                 E = expm(G * lasts)
                 v = (v[:, None, :] @ E[:, :N, :N])[:, 0]
                 w = (w[:, None, :] @ E[:, :N, :N])[:, 0] + E[:, N, :N]
@@ -408,7 +448,7 @@ def replay(rates: GroupRates, years: float = 1.0, chunk: int = CHUNK) -> dict:
                     v[:, HIT] = 0.0                         # the reached share is dropped, not subtracted: what is left keeps its digits
                     unreached = v.sum(1)
                     if not np.all(unreached >= np.finfo(float).tiny):
-                        raise FloatingPointError(f"replay: in some draw nothing is left unreached after {lasts:g} years of the seed at member {j}, "
+                        raise FloatingPointError(f"replay: in some draw nothing is left unreached after {lasts:g} years of the seed at member {seed.member}, "
                                                  f"site {seed.site!r} (hazard x years beyond about 700 in one piece of the history)")
                     v /= unreached[:, None]
                     out["logV0"][s, sl] += np.minimum(np.log(unreached), 0.0)
@@ -635,10 +675,15 @@ class SiteRates:
     inflow: np.ndarray     # (S, D) rate a year at which it is infected from outside, if uninfected
     prior: np.ndarray      # (S, D) chance that a joining person carries it there today; 0 for you and established people
     age: np.ndarray        # (n, n) as in `GroupRates`
+    # (S, D) chance that an established person, you among them, carried it there on the day they joined; 0 for the others. The
+    # group is then followed from the day it began. None: it is taken to have lasted for ever (`site_chain`)
+    start: np.ndarray | None = None
 
     def __post_init__(self):
         S, D = self.rho.shape
         shapes = {"owner": (S,), "eta": (S, S, D), "delta": (S, D), "age": (self.n, self.n), "inflow": (S, D), "prior": (S, D)}
+        if self.start is not None:
+            shapes["start"] = (S, D)
         wrong = [f"{name} is {getattr(self, name).shape}, not {shape}" for name, shape in shapes.items() if getattr(self, name).shape != shape]
         if not wrong and S and (np.any(np.diff(self.owner) < 0) or self.owner[0] < 0 or self.owner[-1] >= self.n):
             wrong.append(f"owner is {self.owner.tolist()}, not people 0 to {self.n - 1} in ascending order")
@@ -657,7 +702,7 @@ class SiteRates:
 
     def part(self, sites=slice(None), draws=slice(None)) -> "SiteRates":
         """Only these sites, in ascending order, and these draws. Nobody is renumbered."""
-        rows = {name: getattr(self, name)[sites][:, draws] for name in ("rho", "delta", "inflow", "prior")}
+        rows = {name: getattr(self, name)[sites][:, draws] for name in ("rho", "delta", "inflow", "prior", *(() if self.start is None else ("start",)))}
         return replace(self, owner=self.owner[sites], eta=self.eta[sites][:, sites][:, :, draws], **rows)
 
     def protected(self, members) -> "SiteRates":
@@ -668,14 +713,17 @@ class SiteRates:
         idle = np.isin(self.owner, list(members))
         eta, inflow, prior = self.eta.copy(), self.inflow.copy(), self.prior.copy()
         eta[idle], eta[:, idle], inflow[idle], prior[idle] = 0.0, 0.0, 0.0, 0.0
-        return replace(self, eta=eta, inflow=inflow, prior=prior)
+        start = None if self.start is None else np.where(idle[:, None], 0.0, self.start)
+        return replace(self, eta=eta, inflow=inflow, prior=prior, start=start)
 
     def reduced(self) -> "SiteRates":
         """The same problem, as far as you are concerned, in its shortest form: without the sites that nothing can infect
-        in any draw (no inflow, no prior, no hazard from a site that can be infected), the people who have no site left
+        in any draw (no inflow, no prior, no start, no hazard from a site that can be infected), the people who have no site left
         put last, and `treats` "site" where it makes no difference. The people stay, because who is established is read
         from their partnerships. Problems that differ only in who is called what become equal, with one `key`."""
         live = (self.inflow > 0).any(1) | (self.prior > 0).any(1)
+        if self.start is not None:
+            live |= (self.start > 0).any(1)
         way = (self.eta > 0).any(2)
         while (more := live | (way & live).any(1)).sum() > live.sum():
             live = more
@@ -686,10 +734,11 @@ class SiteRates:
         return replace(z, owner=np.searchsorted(busy, z.owner), age=self.age[np.ix_(order, order)], treats="site" if same else self.treats)
 
     def key(self) -> bytes:
-        """A hash of everything `site_chain`'s answer depends on; of the partnerships' ages, only whether each is new."""
-        kinds = np.where(np.isnan(self.age), 0, np.where(self.age > 0, 1, 2))
+        """A hash of everything `site_chain`'s answer depends on. Of the partnerships' ages that is only whether each is new, unless the
+        group is followed from the day it began (`start`)."""
+        kinds = np.where(np.isnan(self.age), 0, np.where(self.age > 0, 1, 2)) if self.start is None else np.nan_to_num(self.age, nan=-1.0)
         h = hashlib.blake2b(repr((self.n, self.S, self.D, self.tell, self.treats, self.owner.tolist(), kinds.tolist())).encode())
-        for x in (self.eta, self.rho, self.delta, self.inflow, self.prior):
+        for x in (self.eta, self.rho, self.delta, self.inflow, self.prior, *(() if self.start is None else (self.start,))):
             h.update(np.ascontiguousarray(x))
         return h.digest()
 
@@ -701,7 +750,11 @@ def site_chain(rates: SiteRates, years: float = 1.0, given: str = "uninfected") 
         site a infected      ends unnoticed at rate rho[a] - delta[a], and is diagnosed at rate delta[a], which clears
                              site a (`treats="site"`), every site of its owner ("person") or, with `tell`, everything
 
-    Once the arrangement has lasted:
+    The first four are averages over time. With `rates.start` None they are for a group that has lasted for ever, in its
+    long-run state. With `rates.start` given the group is followed from the day it began (`_followed`), and they are averages
+    over the coming `years`, of the group as its history has left it. You are then not taken to be uninfected today, because
+    in the long run you are not either: for a group that has been together long enough the two are the same numbers.
+    Someone with no partnership before today, you too, comes in today: with `prior`, and you uninfected.
 
         pi         (2**n, D) chance of each set of infected people, someone infected at any site (bit i for person i). The
                    first, nobody, is 0 where it is too small to be told from 0 (an index beyond about 1e8 with more than `DENSE` sites)
@@ -716,9 +769,10 @@ def site_chain(rates: SiteRates, years: float = 1.0, given: str = "uninfected") 
         first_passage   (D,) the chance that some site of yours is infected at least once, starting from today
         p               (D,) the chance of what is `given` about today:
             "uninfected"     that you are uninfected at every site. Today is `today`'s, site by site: the established part
-                             of the group at its own stationary state, given that; a joining person carrying it at each site
+                             of the group at its own stationary state, or with `rates.start` where its history has brought
+                             it, given that; a joining person carrying it at each site
                              with that site's `prior`, independently
-            "just_treated"   that you are infected at a random moment. The others are as they are at such a moment, and
+            "just_treated"   that you are infected at a random moment (with `rates.start`, today). The others are as they are at such a moment, and
                              you have been cleared at every site, whatever `treats` says; with `tell`, everyone has.
                              first_passage is nan where p is 0, unless everyone is cleared
 
@@ -729,13 +783,14 @@ def site_chain(rates: SiteRates, years: float = 1.0, given: str = "uninfected") 
         raise ValueError(f"site_chain: given={given!r} is not 'uninfected' or 'just_treated'")
     if not np.all(rates.rho > 0):
         raise ValueError("site_chain: a site with no rate of ending (an infection that lasts for good has no joint chain)")
+    return _in_blocks(rates, lambda draws: _site_chain(rates.part(draws=draws), years, given))
+
+
+def _in_blocks(rates: SiteRates, work) -> dict:
+    """{name: (..., D)} put together from what `work(draws)` gives for blocks of draws that are about as fast as each other."""
     order = np.argsort(rates.rho.sum(0) + rates.eta.sum((0, 1)), kind="stable")
     size = CHUNK if rates.S <= DENSE else int(np.clip((1 << 18) >> rates.S, 16, 500))
     parts = [order[at] for at in _blocks(rates.D, size)]
-
-    def work(draws):
-        return _site_chain(rates.part(draws=draws), years, given)
-
     if rates.S > DENSE and len(parts) > 1:
         with ThreadPoolExecutor(THREADS) as pool:
             done = list(pool.map(work, parts))
@@ -754,8 +809,12 @@ def _site_chain(z: SiteRates, years, given) -> dict:
     others = np.flatnonzero(z.owner > 0)
     yours = S - len(others)                                                 # how many sites; they are the lowest bits
     hit = _sums(z.eta[:yours, others].sum(0), z.inflow[:yours].sum(0))      # (2**others, D) the hazard into you from each set of the others' sites
-    weights, found = _stationary(z)
-    whole = weights / weights.sum(0)
+    if z.start is None:
+        weights, found = _stationary(z)
+        whole = weights / weights.sum(0)
+    else:
+        now, whole = _followed(z, years)
+        found = np.ones(D, dtype=bool)
     clean = whole.reshape(1 << len(others), 1 << yours, D)[:, 0]            # the states in which you are uninfected
     m = np.arange(1 << S)
     who = sum(((m & sum(1 << int(a) for a in np.flatnonzero(z.owner == i))) != 0).astype(int) << i for i in range(n))
@@ -767,13 +826,17 @@ def _site_chain(z: SiteRates, years, given) -> dict:
 
     old = z.age > 0
     if given == "just_treated":
-        sick = whole.reshape(1 << len(others), 1 << yours, D)[:, 1:].sum(1)
+        sick = (whole if z.start is None else now).reshape(1 << len(others), 1 << yours, D)[:, 1:].sum(1)
         p = sick.sum(0)
         if z.tell:
             start = np.zeros(sick.shape)
             start[0] = 1.0
         else:
             start = np.divide(sick, p, out=np.full(sick.shape, np.nan), where=p > 0)
+    elif z.start is not None:
+        free = now.reshape(1 << len(others), 1 << yours, D)[:, 0]
+        p = free.sum(0)
+        start = free / p
     elif not np.any(z.age == 0) and n > 1:                                  # nothing is new: today is a random moment of the whole
         p = clean.sum(0)
         start = clean / p
@@ -796,8 +859,250 @@ def _site_chain(z: SiteRates, years, given) -> dict:
         for a in others:
             if not old[z.owner[a]].any():                                   # joining: all of this person's partnerships are new
                 start = start * np.where((sets >> bit[int(a)] & 1)[:, None] == 1, z.prior[a], 1 - z.prior[a])
-    reached = _passage(_Moves(z.part(others), leaving=hit), hit, years)
-    return dict(out, p=p, first_passage=np.clip((start * reached).sum(0), 0.0, 1.0))
+    moves = _Moves(z.part(others), leaving=hit)
+    if z.start is None:
+        reached = (start * _passage(moves, hit, years)).sum(0)
+    else:
+        # the same from the other end, which is quicker: how long you have been uninfected in each state, times the hazard there
+        reached = years * (_advance(moves, start, 0.0, years)[1] * hit).sum(0)
+    return dict(out, p=p, first_passage=np.clip(reached, 0.0, 1.0))
+
+
+def follow(rates: SiteRates, weights=None, years: float = 0.0) -> np.ndarray:
+    """(2**S, D): the chance of each set of infected sites (bit a for site a). With no `weights`, today, in a group followed from the
+    day it began (`_followed`; `rates.start` has to be given). With `weights` (2**S, D), so many `years` after the chances were
+    those, with every partnership in force. The weights of a draw need not add up to 1, and may all be 0: their sum is kept."""
+    if weights is None:
+        if rates.start is None:
+            raise ValueError("follow: needs the chances of carrying it on joining (`start`), or the chances of today's states (`weights`)")
+        return _in_blocks(rates, lambda draws: dict(now=_followed(rates.part(draws=draws))[0]))["now"]
+    whole = weights.sum(0)
+    some = whole > 0                                        # not so in a draw of nothing, or of nan: worked as nobody infected, and multiplied back
+    shares = np.divide(weights, whole, out=np.zeros(weights.shape), where=some)
+    shares[0, ~some] = 1.0
+    return _in_blocks(rates, lambda draws: dict(now=_advance(_Moves(rates.part(draws=draws)), shares[:, draws], years)[0]))["now"] * whole
+
+
+def _followed(z: SiteRates, years: float = 0.0) -> tuple:
+    """((2**S, D) the chance of each set of infected sites today, (2**S, D) the same averaged over the coming `years`, or None if 0), for
+    a block of draws, from the day the group began:
+
+        - The oldest partnership begins first, the others on their own days. A person joins the group on the day of their FIRST
+          partnership with someone in it. That day each of their sites is infected with its chance in `z.start`,
+          independently of the others and of everyone else.
+        - From that day, and not before, `z.inflow` runs into them: what their outside partners bring while they are in the
+          group. Someone with two partnerships is so exposed to it from the older one on, whatever the second one's age.
+          What their outside partners gave them before that day is in `z.start`.
+        - Two people pass it on to each other from the day their own partnership begins.
+        - People not yet joined to each other through partnerships in force are followed apart, so with `tell` a diagnosis
+          clears those joined to the diagnosed that day and nobody else.
+        - Someone whose partnerships all begin today comes in today, infected with the chances in `z.prior`: 0 for you."""
+    apart = []                                              # the pieces the group is in so far: (their people, their sites, the chance of each set of those)
+    whole, mean = frozenset(range(z.n)), None
+    days = sorted({float(a) for a in z.age[z.age > 0]}, reverse=True)
+    for began, ended in zip(days, days[1:] + [0.0]):
+        force = z.age >= began
+        now, gone = [], set()
+        for i in range(z.n):
+            if i in gone or not force[i].any():
+                continue
+            people = frozenset(_joined(force, i))
+            gone |= people
+            before = [piece for piece in apart if piece[0] <= people]
+            before += [_newcomer(z, j, z.start) for j in people - frozenset().union(*(piece[0] for piece in before))]
+            sites, weights = _together(before, z.D)
+            moves = _Moves(replace(z, eta=z.eta * force[np.ix_(z.owner, z.owner)][:, :, None]).part(sites))
+            last = people == whole and ended == 0 and not np.any(z.age == 0)              # as it is now it stays over the coming years
+            weights, mean = _advance(moves, weights, began - ended, years if last else 0.0)
+            now.append((people, sites, weights))
+        apart = now
+    here = frozenset().union(*(piece[0] for piece in apart))
+    today = _together(apart + [_newcomer(z, j, z.prior) for j in range(z.n) if j not in here], z.D)[1]
+    if years > 0 and mean is None:
+        mean = _advance(_Moves(z), today, 0.0, years)[1]
+    return today, mean
+
+
+def _newcomer(z, person, chance) -> tuple:
+    """(who, their sites, (2**sites, D) the chance of each set of them) for one person whose sites are infected with these chances, each by itself."""
+    sites = np.flatnonzero(z.owner == person)
+    return frozenset([person]), sites, _products(1 - chance[sites], chance[sites])
+
+
+def _products(out, into) -> np.ndarray:
+    """(2**S, D): over the S rows, the product of `into` for the rows in each set and `out` for the rows not in it."""
+    got = np.ones((1, out.shape[1]))
+    for a in range(len(out)):
+        got = np.concatenate([got * out[a], got * into[a]])
+    return got
+
+
+def _together(pieces, D) -> tuple:
+    """(sites in ascending order, (2**sites, D)): pieces (people, sites, weights) that know nothing of each other as one."""
+    sites = np.sort(np.concatenate([np.zeros(0, int), *(piece[1] for piece in pieces)]))
+    sets, got = np.arange(1 << len(sites)), np.ones((1 << len(sites), D))
+    for _, own, weights in pieces:
+        if len(own):
+            got *= weights[sum((sets >> int(np.searchsorted(sites, a)) & 1) << q for q, a in enumerate(own))]
+    return sites, got
+
+
+def _advance(moves: "_Moves", weights, span: float, years: float = 0.0) -> tuple:
+    """((2**S, D) the chance of each state `span` years after it was `weights`, (2**S, D) its average over the `years` after that, or None
+    if 0). With Q the generator these are weights x f(Q) for f(x) = exp(span x) and the mean of exp(t x) over those years, and a
+    function of Q is a sum of Chebyshev polynomials in it, each one move of the chain further than the last:
+
+        f(x) = sum over j of c_j T_j(1 + 2 x / fast),    -fast <= x <= 0,
+
+    with c_j read from f at as many points. About 8 sqrt(fast x time / 2) of them are needed, where following the chain move by
+    move takes fast x time. The terms are not all positive, so their size is watched: what is left out is less than the
+    coefficients left times the largest term so far, and if a term passes `SWELL` (a rate of the chain outside the range, or
+    states that feed each other in a ring), or more than `POINTS` points would be needed, the time is halved and the series starts again. Halved often enough, any chain
+    is within reach. Of a chain that nothing leaves the sum of the weights is kept to rounding."""
+    if span + years == 0:
+        return weights, None
+    if moves.S == 0:                                         # one state, nobody infected, which only `leaving` ends
+        stays = weights * np.exp(-moves.leaves * span)
+        return stays, stays * exprel(-moves.leaves * years) if years else None
+    # no rate of the chain is faster than either of these: twice the fastest state's leaving, and every site's own rates together
+    fast = np.minimum(2 * moves.out.max(0), sum((moves.rho[a] + h.max((0, 1)) for a, h in enumerate(moves.into)), moves.leaves))
+    fast = np.where(fast > 0, fast, 1.0)
+    size = moves.D if moves.S <= DENSE else AT_ONCE
+    done = [_pieces(moves, weights[:, sl], fast[sl], sl, span, years) for sl in _blocks(moves.D, size)]
+    return tuple(None if one[0] is None else np.concatenate(one, axis=1) for one in zip(*done))
+
+
+def _pieces(moves: "_Moves", weights, fast, draws, span, years) -> tuple:
+    """`_advance` for the block of draws `draws`, in one piece of time or as many as it takes."""
+    by_draw = moves.S > DENSE                                # a sparse matrix takes the draws one after another, so the weights are turned round for it
+    ahead, closed = moves.ahead(2 / fast, draws), not np.any(moves.leaves)
+    weights = np.ascontiguousarray(weights.T) if by_draw else weights
+    pieces = 1
+    while pieces <= 1 << 20:
+        # so long a step of the span, then so long a step of the years after it. The last step of the one and the first of the other are
+        # read off one series
+        step, after = span / pieces, years / pieces
+        go = lambda length: lambda x: np.exp(x * length)
+        rest = lambda length: lambda x: go(length)(x) * exprel(x * after)
+        now, mean = weights, None
+        try:
+            for _ in range(pieces - 1 if span else 0):
+                now, = _series(ahead, now, fast, by_draw, [go(step)])
+            now, *more = _series(ahead, now, fast, by_draw, [go(step)] + ([rest(step), go(step + after)] if years else [])[:1 if pieces == 1 else 2])
+            if years:
+                mean, *at = more
+                for _ in range(pieces - 1):
+                    one, *at = _series(ahead, at[0], fast, by_draw, [rest(0.0), go(after)])
+                    mean = mean + one
+        except _Swells:
+            pieces *= 2
+            continue
+        # rounding leaves -1e-17 in states that cannot occur, and a sum of weights that is off by as little
+        def tidy(x):
+            x = np.maximum(x.T if by_draw else x, 0.0)
+            return x * (whole / x.sum(0)) if closed else x
+        whole = weights.sum(1 if by_draw else 0)
+        return tidy(now), None if mean is None else tidy(mean / pieces)
+    raise FloatingPointError(f"the joint chain over sites: {moves.S} sites, cannot be followed over {span + years:g} years")
+
+
+class _Swells(ArithmeticError):
+    """A term of `_series` has passed `SWELL`, or the series needs more than `POINTS` points: the time has to be cut."""
+
+
+def _series(ahead, weights, fast, by_draw, wanted) -> list:
+    """[weights x f(Q) for f in `wanted`] by `_advance`'s series, for one block of draws. Each f takes x (points, D); `ahead` is `_Moves.ahead`.
+    The weights are (2**S, D), or with `by_draw` (D, 2**S)."""
+    points, at_zero = 32, np.stack([f(np.zeros((1, fast.size)))[0] for f in wanted])
+    while True:                                              # the coefficients, from the functions at the points where the polynomials are cosines
+        # (cos(a) - 1) / 2, written so that it keeps its digits near 0. Over a long time f turns there, and an x that is off by 1e-16 x fast
+        # would look like coefficients that never end
+        x = -np.sin(np.pi * (np.arange(points) + 0.5) / points / 2)[:, None] ** 2 * fast
+        c = np.stack([dct(f(x), axis=0) for f in wanted]) / points               # (wanted, points, D)
+        largest = np.abs(c).max((0, 2))
+        largest[largest < 1e-15] = 0.0                       # rounding
+        c[:, 0] /= 2
+        # enough points: the later coefficients are nothing, and the series is right at x = 0. Over many years f is 0 everywhere
+        # but in a sliver there, which the points can miss altogether
+        if not largest[points // 2:].any() and np.all(np.abs(c.sum(1) - at_zero) < 1e-9 * at_zero):
+            break
+        points *= 2
+        if points > POINTS:
+            raise _Swells
+    left = np.cumsum(largest[::-1])[::-1]                    # the sum of the largest coefficients from each on
+    states = 1 if by_draw else 0
+    c = c[..., None] if by_draw else c
+    before, term, room = None, weights, np.empty(weights.shape)
+    out = [term * one[0] for one in c]
+    size = most = np.abs(term).sum(states).max()
+    for j in range(1, points):
+        if left[j] * most <= LEFT_OUT * size:
+            break
+        # T_1 = X, T_(j + 1) = 2 X T_j - T_(j - 1), X = 1 + 2 Q / fast; `ahead` is 2 X
+        new = ahead(term)
+        if before is None:
+            new *= 0.5
+        else:
+            new -= before
+        before, term = term, new
+        if j % 8 == 0:
+            most = max(most, np.abs(term, out=room).sum(states).max())
+            if not most <= SWELL * size:
+                raise _Swells
+        for x, one in zip(out, c):
+            x += np.multiply(term, one[j], out=room)
+    return out
+
+
+def left_over(rates: SiteRates, reaches) -> dict:
+    """What is left today of the infections that the established people brought on the days they joined, given that you are
+    uninfected today, and whether it reaches you:
+
+        reached    (M, D) the chance that it ever does, for each of the M rows of `reaches` (M, S, D): the chance that an
+                   infection at each site reaches you before it has died out
+        here       (S, D) the chance that it is at each site today; 0 at yours
+
+    The group is followed from the day it began (`_followed`) with nobody's outside partners in it: every infection in it
+    then goes back to one that somebody, you too, brought on joining. One you brought and still have rules the case out, because you are
+    uninfected today. One you brought, gave to a partner and have lost counts by where it is now.
+
+    With X the set of infected sites today, `reached` is 1 - E[product over a in X of (1 - reaches[a])]. Each site's
+    infection is so taken to have its own chance to reach you, as `run` takes what a joining person brings: for a group that has
+    lasted no time this is 1 - product of (1 - start x reach). It is exact for a pair in which a diagnosis clears the site
+    it is made at. Where two people in a line both have it, the farther one's chance to reach you goes through the nearer, and taking the two
+    as independent counts a little too much: at most 8% of what is left over in the committed scenarios of up to 10 sites. It can also be too
+    little, 19% in one draw for gonorrhea in a line of four MSM (12 sites), probably because each reach keeps its site for the first step only. In made-up groups where
+    everyone is told of a diagnosis it was up to a half too much. Everything the group still holds counts as one infection: the
+    parts of it may all go back to one."""
+    if rates.start is None:
+        raise ValueError("left_over: needs the chances of carrying it on joining (`start`)")
+    reaches = np.asarray(reaches, dtype=float)
+    out = dict(reached=np.zeros((len(reaches), rates.D)), here=np.zeros((rates.S, rates.D)))
+    # the people whose partnerships all begin today bring something new, and what nothing can infect is left out
+    here = np.array([np.any(rates.age[i] > 0) for i in rates.owner], dtype=bool)
+    live = here & (rates.start > 0).any(1)
+    way = (rates.eta > 0).any(2) & here[:, None] & (rates.age > 0)[np.ix_(rates.owner, rates.owner)]
+    while (more := live | (way & live).any(1)).sum() > live.sum():
+        live = more
+    sites = np.flatnonzero(live)
+    if not np.any(rates.owner[sites] > 0):
+        return out
+    z = rates.part(sites)
+    z = replace(z, inflow=np.zeros(z.inflow.shape), prior=np.zeros(z.prior.shape))
+    yours = int(np.sum(z.owner == 0))
+
+    def work(draws):
+        block = z.part(draws=draws)
+        now = _followed(block)[0].reshape(-1, 1 << yours, block.D)[:, 0]
+        now = now / now.sum(0)
+        escape = [_products(np.ones((z.S - yours, block.D)), 1 - r[sites[yours:]][:, draws]) for r in reaches]
+        sets = np.arange(len(now))
+        there = np.stack([np.zeros(block.D)] * yours + [now[sets >> a & 1 == 1].sum(0) for a in range(z.S - yours)])
+        return dict(reached=np.stack([(now * (1 - e)).sum(0) for e in escape]), here=there)
+
+    got = _in_blocks(z, work)
+    out["reached"], out["here"][sites] = np.clip(got["reached"], 0.0, 1.0), np.clip(got["here"], 0.0, 1.0)
+    return out
 
 
 def _sums(rates, base=0.0) -> np.ndarray:
@@ -816,7 +1121,7 @@ class _Moves:
     of its own (`fold`). `leaving` (2**S, D): a further rate at which each state is left, for somewhere outside the chain."""
 
     def __init__(self, z: SiteRates, leaving=0.0):
-        self.S, self.D, self.N = z.S, z.D, 1 << z.S
+        self.S, self.D, self.N, self.rho, self.leaves = z.S, z.D, 1 << z.S, z.rho, np.broadcast_to(leaving, (1 << z.S, z.D)).max(0)
         # (first site, how many, (2**how many, D) rate at which a diagnosis clears them all), for everyone with more than one
         # site to clear. A person's sites stand together
         self.whole = [(int(at), int(X), _sums(z.delta[at:at + X])) for at, X in zip(*np.unique(z.owner, return_index=True, return_counts=True)[1:])
@@ -855,6 +1160,46 @@ class _Moves:
             Q[:, m[1:], 0] += self.told[1:].T
         Q[:, m, m] = -self.out.T
         return Q
+
+    def forward(self, x) -> np.ndarray:
+        """(2**S, D): the rate at which the chance of each state changes when the chances are x (x Q)."""
+        out, room = -x * self.out, np.empty((self.N >> 1) * self.D)
+        for a, h in enumerate(self.into):
+            have, get, flow = self.fold(x, a), self.fold(out, a), room.reshape(h.shape)
+            get[:, 1] += np.multiply(have[:, 0], h, out=flow)
+            get[:, 0] += np.multiply(have[:, 1], self.back[a], out=flow)
+        for at, X, rate in self.whole:
+            have, get = self.person(x, at, X), self.person(out, at, X)
+            for u in range(1, 1 << X):
+                get[:, 0] += have[:, u] * rate[u]
+        if self.told is not None:
+            out[0] += (x * self.told).sum(0)
+        return out
+
+    def ahead(self, scale, draws):
+        """The function x -> 2 x + 2 scale x Q for vectors (2**S, len(draws)) of the draws `draws` (a slice), `scale` (len(draws),). Above `DENSE` sites
+        it is one sparse matrix of all these draws, which is several times faster there than a pass for each site, and x is (len(draws), 2**S)."""
+        if self.S <= DENSE:
+            return lambda x: 2 * (x + scale * self.forward(x))
+        D, N, m = draws.stop - draws.start, self.N, np.arange(self.N)
+        # what flows into state m: from m itself, and for each site from m with that site the other way round
+        entries = np.empty((D, N, self.S + 1))
+        entries[:, :, 0] = 2 - 2 * (scale * self.out[:, draws]).T
+        for a, h in enumerate(self.into):
+            at = entries[:, :, a + 1].reshape(D, N >> (a + 1), 2, 1 << a)
+            at[:, :, 1] = np.moveaxis(h[:, :, draws], 2, 0) * (2 * scale)[:, None, None]
+            at[:, :, 0] = (2 * scale * self.back[a, draws])[:, None, None]
+        comes = np.concatenate([m[:, None], m[:, None] ^ 1 << np.arange(self.S)], axis=1)
+        columns = (comes[None] + N * np.arange(D)[:, None, None]).astype(np.int32)
+        A = csr_array((entries.ravel(), columns.ravel(), np.arange(0, D * N * (self.S + 1) + 1, self.S + 1, dtype=np.int32)), shape=(D * N, D * N))
+        more = [(m[m >> at & (1 << X) - 1 > 0], ~((1 << X) - 1 << at), lambda f, at=at, X=X, rate=rate: rate[f >> at & (1 << X) - 1][:, draws])
+                for at, X, rate in self.whole]
+        if self.told is not None:
+            more.append((m[1:], 0, lambda f: self.told[f][:, draws]))
+        for source, keeps, rate in more:                     # a diagnosis that clears several sites at once
+            where = N * np.arange(D)[:, None]
+            A = A + csr_array(coo_array(((rate(source).T * (2 * scale)[:, None]).ravel(), ((where + (source & keeps)).ravel(), (where + source).ravel())), shape=A.shape))
+        return lambda x: (A @ x.ravel()).reshape(D, N)
 
     def emptying(self, x) -> np.ndarray:
         """(D,): the flow from a vector of weights into the empty state. Every term is positive."""

@@ -1,4 +1,4 @@
-# Where the results stand (dataset v0.47)
+# Where the results stand (dataset v0.48)
 
 Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo root is the starting point and points here. One place for the current headline numbers of all three models, so that nobody has to piece them together from the changelog.
 
@@ -53,6 +53,8 @@ Working notes for Claude and anyone changing the code. `CLAUDE.md` at the repo r
 **Multipliers (κ), a cost to report** (network appendix Tables A3.1, A3.2). Heterosexual: chlamydia 3.5, gonorrhea 7.4, syphilis 3.7, trichomoniasis 8.8 (women 14, men 5.8), HSV-2 2.1, HPV about 4–6. MSM: HPV 4–9 over the sites, vaccine types 25 at the rectum, 16 at the throat, 1.7 at the urethra. WSW HPV 3–6. Imported infections: heterosexual 4.3–4.5, MSM hepatitis B 4.5–4.7, WSW 3.1–3.4. Transmission between new couples as HITCH measured it does not sustain survey HPV prevalence in this model. Established partners alongside new ones would halve women's gonorrhea and trichomoniasis multipliers.
 
 ## The scenario model
+
+**The numbers in this section are out of date.** They are those of the two notebooks, which were run before the changes of dataset v0.48: partner counts by who a person is (the reference is now two new partners a year outside MSM, and not five), couples and groups that start with what people carried when they met, and suppressed HIV that is not passed on. Don't quote them as the model's present results. They are to be replaced when the notebooks are run again. Until then don't run the two scenario generators with `--text-only`: it would put the new version number over the old findings. A full run stops, because both still use the names of the dating scenarios from before v0.48. The strategy and network models did not change at v0.48.
 
 On the branch `scenario-model`, in `scenarios.ipynb` ("Table 2.1") and `scenarios_appendix.ipynb` ("Table A2.1"). 35 scenarios in up to four places, 4,000 draws. Every figure is a ratio, median and 90% interval, on the main count (any infection except HPV and trichomoniasis) and against dating with five new partners a year unless it says otherwise. The network calculation's, unless the simple one is named. Read the verdict before the ratio, and never quote either as one person's risk.
 

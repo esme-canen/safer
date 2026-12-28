@@ -1,7 +1,12 @@
-"""New and established partners of heterosexual people, from the NSFG public-use files (dataset v0.36).
+"""New and established partners of heterosexual people, from the NSFG public-use files.
 
-    .venv/bin/python -I safer-dataset/scripts/derive_nsfg.py            # writes data/nsfg_partnerships.csv
-    .venv/bin/python -I safer-dataset/scripts/derive_nsfg.py --check    # recomputes and compares with it
+    .venv/bin/python -I safer-dataset/scripts/derive_nsfg.py            # writes data/nsfg_partnerships.csv and data/nsfg_partner_counts.csv
+    .venv/bin/python -I safer-dataset/scripts/derive_nsfg.py --check    # recomputes both and compares with them
+
+nsfg_partnerships.csv: who has new and established partners, and how often they have sex with a new one (`derive`; read by
+the network model's inputs). nsfg_partner_counts.csv: how many new partners a year people have who are dating, who see
+someone besides the partner they live with, who have several ongoing partners, or who are about to start a relationship
+(`partner_counts`; the figures behind the partner counts of the scenario model).
 
 The National Survey of Family Growth (2006-10, 2011-13, 2013-15, 2015-17, 2017-19; ages 15-44, then 15-49)
 records, for each person's three most recent opposite-sex partners in the past 12 months, the months of first
@@ -14,11 +19,21 @@ Definitions
     established   first sex earlier than that (which need not mean a relationship)
     now           last sex with them in the month of the interview or the month before
     overlap       sex with an established partner went on for a month or more after a new one began
+    ongoing       the person calls them a current partner (or, where that was not asked, now), and had sex with them more than once; used in
+                  `partner_counts` only
+
+"Current partner" is read in two ways. For men it is the survey's recode (P1CURRPRT, PXCURRPRT). For women it is the question
+itself (P1YCURRP), and where that was not asked, now. The women's recode (PCURRNTX, PCURRNT) calls every husband and live-in
+partner current, among them separated husbands not seen for months, who are not ongoing partners. It matters for one group only, women
+with two or more ongoing partners: with the recode their mean is 1.84 new partners a year (1.58-2.17, n 408), or 1.56
+in proportion, against 2.01 and 1.70 in the table. Women whose newest ongoing partner began 0-2 months ago stay at 1.04 against 1.03.
 
 What limits it: self-report; only the three most recent partners are described, so anything said about people
 with four or more rests on those three; dates are to the month; men's partner counts are top-coded at 7; women
 seldom report sex "only once" (their one-time partners show up as first and last sex in the same month). The
-intervals are from a bootstrap over people and ignore the survey's clustering, so they are too narrow.
+intervals of nsfg_partnerships.csv are from a bootstrap over people and ignore the survey's clustering, so they are too
+narrow; it also gives each survey cycle the same weight. The intervals of nsfg_partner_counts.csv come from drawing the
+survey's sampling clusters again within their strata, and there each year of interviews has the same weight.
 """
 from __future__ import annotations
 
@@ -33,9 +48,11 @@ import pandas as pd
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CACHE = ROOT / "cache" / "nsfg"
 OUT = ROOT / "data" / "nsfg_partnerships.csv"
+COUNTS = ROOT / "data" / "nsfg_partner_counts.csv"
 URL = "https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Datasets/NSFG/"
 CYCLES = {"2006_2010": ("", "WGTQ1Q16"), "2011_2013": ("Data", "WGT2011_2013"), "2013_2015": ("Data", "WGT2013_2015"),
           "2015_2017": ("Data", "WGT2015_2017"), "2017_2019": ("Data", "WGT2017_2019")}
+YEARS = {c: 4 if c == "2006_2010" else 2 for c in CYCLES}       # years of interviews in each file
 PER_YEAR = 365.25 / 28                                        # 4-week counts to a year
 MONTH = 30.44 / 28                                            # months to 4-week periods
 COLUMN = re.compile(r'_column\((\d+)\)\s+(\w+)\s+(\S+)\s+%(\d+)\w*\s+"(.*)"')
@@ -76,14 +93,16 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame]:
             g, n = read(cycle, who)
             f = sex == "f"
             r = pd.DataFrame(dict(id=[f"{cycle}{sex}{i}" for i in range(n)], cycle=cycle, sex=sex, parts=g("PARTS1YR"),
-                                  freq=g("PST4WKSX" if f else "SEXFREQ"), interview=g("CMINTVW"), last_ever=g("LSEXDATE"), marital=g("RMARITAL"), w=g(weight)))
+                                  freq=g("PST4WKSX" if f else "SEXFREQ"), interview=g("CMINTVW"), last_ever=g("LSEXDATE"), marital=g("RMARITAL"), w=g(weight),
+                                  years=YEARS[cycle], stratum=g("SEST"), cluster=g("SECU")))
             people.append(r)
             for i in (1, 2, 3):
                 x = "" if i == 1 else str(i)
                 old = cycle == "2006_2010"
                 last = g(("CMLSEXX" if old else "CMLSEX") + x) if f else g(f"CMLSXP{i}")
                 current = g("P1YCURRP" + x) if f else g(f"P{i}CURRPRT" if old else "PXCURRPRT" + x)
-                partners.append(pd.DataFrame(dict(id=r.id, i=i, dur=g(f"PARTDUR{i}"), last=r.last_ever if i == 1 else last, current=current)))
+                relation = g("P1YRELP" + x) if f else g(f"P{i}RELATION")
+                partners.append(pd.DataFrame(dict(id=r.id, i=i, dur=g(f"PARTDUR{i}"), last=r.last_ever if i == 1 else last, current=current, relation=relation)))
     R = pd.concat(people, ignore_index=True)
     R = R[R.parts.notna() & (R.parts < 90)]
     R = R[(R.parts > 0) | (R.last_ever < 9990)]
@@ -226,14 +245,108 @@ def derive() -> pd.DataFrame:
     return out
 
 
+def partner_counts(replicates: int = 1000) -> pd.DataFrame:
+    """New partners a year by the role a person has, with 95% intervals.
+
+    The three partners described are the most recent ones. A partner who was counted but not described is taken to be new, as
+    in `derive`; since about seven in ten of the described partners of people with four or more were new, a second mean takes
+    the undescribed ones to be new as often as that person's described ones. Counts stop at 7, where the files stop them for
+    everyone but the women of 2006-10.
+
+    Intervals: in every stratum with n clusters, n - 1 are drawn with replacement and their weights raised by n / (n - 1)
+    (Rao and Wu's bootstrap). Women's and men's rows share the draws."""
+    R, P = load()
+    R, P = [x.assign(w=x.w * x.years / sum(YEARS.values()), living=x.marital.isin([1, 2])) for x in (R, P)]
+    codes = R.groupby(["cycle", "stratum", "cluster"]).ngroup()
+    R["unit"] = codes
+    strata = R.drop_duplicates("unit").sort_values("unit").groupby(["cycle", "stratum"]).unit.apply(list)
+    rng, drawn = np.random.default_rng(20261227), np.zeros((replicates, codes.max() + 1))
+    for units in strata:
+        n = len(units)
+        drawn[:, units] = rng.multinomial(n - 1, np.full(n, 1 / n), size=replicates) * n / (n - 1)
+
+    P["ongoing"] = P.going & ~P.once
+    # the partner a person lives with: the current husband, wife or cohabiting partner. A woman whose only partner ever is the
+    # one she lives with is not asked how he is related to her.
+    P["home"] = P.living & np.where(P.sex == "f", P.relation.isin([7, 8]) | (P.relation.isna() & (P.parts == 1)), P.relation.isin([1, 3]))
+    by = P.groupby("id")
+    S = pd.DataFrame(dict(seen=by.size(), new=by.new.sum(), ongoing=by.ongoing.sum()))
+    S["old_last"], S["new_first"] = P[~P.new].groupby("id")["last"].max(), P[P.new].groupby("id")["first"].min()
+    S["home_last"] = P[P.home & ~P.new].groupby("id")["last"].max()
+    T = R.merge(S, left_on="id", right_index=True, how="left")
+    T[["seen", "new", "ongoing"]] = T[["seen", "new", "ongoing"]].fillna(0)
+    T["parts"] = T.parts.clip(upper=7)
+    T = T[T.seen >= T.parts.clip(upper=3)]                     # leaves out the few with a described partner whose dates are missing
+    hidden = T.parts - T.seen
+    T["count"], T["even"], T["exposed"] = T.new + hidden, T.new + hidden * T.new / T.seen.clip(lower=1), 1.0
+
+    def before(which: pd.Series, months: int) -> pd.DataFrame:
+        """people whose newest partner among `which` began at most `months` months ago, and their new partners up to then"""
+        c = P[which & ~P.once & (P.since <= months)].sort_values(["id", "since", "i"]).drop_duplicates("id")
+        o = P[P.new].merge(c[["id", "i", "first"]].rename(columns={"i": "ci", "first": "began"}), on="id")
+        k = o[(o.i != o.ci) & (o["first"] <= o.began)].groupby("id").size()
+        z = T.merge(c[["id", "since"]], on="id")
+        k, hidden = z.id.map(k).fillna(0), z.parts - z.seen
+        return z.assign(count=k + hidden, even=k + hidden * k / (z.seen - 1).clip(lower=1), exposed=(12 - z.since) / 12)
+
+    rows = []
+    recent = ("New partners (first sex in the 12 months before the interview) up to the month the relationship began, not counting the partner "
+              "it is with. The mean is per year of the time the survey can see, which is 12 months less the age of the relationship; "
+              "the shares are not corrected for that. ")
+    groups = [
+        ("dating", "not living with a partner, any new partner in the year", T[~T.living & (T["count"] >= 1)],
+         "New partners in the year. People with none are left out by definition. "),
+        ("dating", "not living with a partner, any partner in the year", T[~T.living & (T.parts >= 1)],
+         "New partners in the year, counting those whose partners all began earlier. "),
+        ("before", "newest ongoing partner began 0-2 months ago", before(P.ongoing, 2),
+         recent + "Any ongoing partner counts, so many of these relationships will not become couples. "),
+        ("before", "living with a partner, sex with whom began 0-6 months ago", before(P.home, 6),
+         recent + "Only couples who moved in within months are seen, so they are a selected group. "),
+        ("outside", "living with a partner, sex with an earlier partner went on 3+ months after a new one began",
+         T[T.living & (T["count"] >= 1) & (T.old_last - T.new_first >= 3)],
+         "New partners in the year. The earlier partner is usually the one lived with (90 of the 126 women, 118 of the 142 men), but can be someone else. "),
+        ("outside", "living with a partner of over a year, sex with whom went on 3+ months after a new one began",
+         T[T.living & (T.home_last - T.new_first >= 3)],
+         "New partners in the year, all of them besides the partner lived with. "),
+        ("sees_others", "two or more ongoing partners", T[T.ongoing >= 2],
+         "New partners in the year, ongoing or not. Some have none, because all their ongoing partners began earlier. "),
+    ]
+    limits = "Opposite-sex partners; three described at most, the rest taken to be new; counts stop at 7."
+    for role, group, people, note in groups:
+        for sex in "fm":
+            z = people[people.sex == sex]
+            x, w = z["count"].to_numpy(float), z.w.to_numpy(float)
+
+            def ratio(top, bottom):
+                """a weighted ratio and the same in every replicate"""
+                a, b = [np.bincount(z.unit, w * v, drawn.shape[1]) for v in (top, bottom)]
+                return a.sum() / b.sum(), (drawn @ a) / (drawn @ b)
+
+            one, seen = np.ones(len(z)), z.exposed.to_numpy(float)
+            at_most = [ratio(x <= k, one) for k in range(8)]
+            median = (sum(a < 0.5 for a, _ in at_most), sum((b < 0.5).astype(float) for _, b in at_most))
+            for quantity, (value, b) in {
+                    "mean new partners a year": ratio(x, seen),
+                    "mean new partners a year, if undescribed partners are new as often as described ones": ratio(z.even.to_numpy(float), seen),
+                    "median": median,
+                    "share with none": ratio(x == 0, one),
+                    "share with five or more": ratio(x >= 5, one)}.items():
+                low, high = np.percentile(b, [2.5, 97.5])
+                rows.append(dict(role=role, sex=sex, group=group, quantity=quantity, value=value, low=low, high=high, n=len(z), note=note + limits))
+    out = pd.DataFrame(rows)
+    out[["value", "low", "high"]] = out[["value", "low", "high"]].astype(float).round(3)
+    return out
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--check", action="store_true", help="recompute and compare with the committed table")
+    ap.add_argument("--check", action="store_true", help="recompute and compare with the committed tables")
     check = ap.parse_args().check
-    new = derive()
-    if check:
-        pd.testing.assert_frame_equal(new, pd.read_csv(OUT, dtype={"group": str}), rtol=1e-6)
-        print(f"{OUT.name} reproduced")
-    else:
-        new.to_csv(OUT, index=False)
-        print(new.to_string())
+    for path, table in ((OUT, derive), (COUNTS, partner_counts)):
+        new = table()
+        if check:
+            pd.testing.assert_frame_equal(new, pd.read_csv(path, dtype={"group": str}), rtol=1e-6)
+            print(f"{path.name} reproduced")
+        else:
+            new.to_csv(path, index=False)
+            print(new.drop(columns="note", errors="ignore").to_string())

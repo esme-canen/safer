@@ -20,7 +20,8 @@ be seen with a solved population at hand (whether a system holds a behaviour in 
 
 The scenarios themselves are in safer-dataset/data/scenarios.yaml, where one entry describes a situation for several
 places (MSM, women with male partners, ...). `load(ds)` gives {"<scenario>@<place>": Scenario} and `load_inputs(ds)`
-the inputs a tool could offer; `validate(ds, raw)` lists everything wrong with the file as read, `check`'s messages on
+the inputs a tool could offer. A number of partners can be a word there ("before", "sees_others"), read from the file's `counts`
+for the kind of person it is said of, and a label can have those numbers filled in. `validate(ds, raw)` lists everything wrong with the file as read, `check`'s messages on
 every scenario it describes among them, and the two loaders raise with that list.
 """
 
@@ -28,6 +29,7 @@ from __future__ import annotations
 
 import math
 import numbers
+import re
 from collections import Counter
 from dataclasses import dataclass, fields, replace
 
@@ -80,8 +82,9 @@ class Person:
     routine: str | Prevention               # a network behaviour, a strategy name (expanded), or pieces
     partners: float | None = 0.0            # outside (new) partners a year while in this group. With `cls`: None (the
                                             #   class's own) or 0 (none while in the group)
-    partners_before: float | None = None    # until they joined. None: not stated (their past is taken to be like their present).
-                                            #   Not with `cls`: the class is the person's past
+    partners_before: float | None = None    # until the day of their first partnership in the group; yours too. It says what they carried
+                                            #   that day. None: not stated (their past is taken to be like their present). Yours is
+                                            #   not read if all your partnerships are new. Not with `cls`: the class is the person's past
     cls: str | None = None                  # described as a population type: an activity class name; `routine` is then a behaviour
     side: str | None = None                 # "women" | "men" in the heterosexual system; otherwise the system's one side
     profile: str | None = None              # act profile from strategies.yaml; default the side's
@@ -436,7 +439,7 @@ def _check_partnership(ds, scenario, ps, a, b, say) -> None:
 # ------------------------------------------------------------------------------------------------------------------
 
 _names = lambda cls, *but: tuple(f.name for f in fields(cls) if f.name not in but)
-FILE = ("places", "routines", "reference", "scenarios", "screening")
+FILE = ("places", "routines", "counts", "reference", "scenarios", "screening")
 PLACE = ("label", "system", "side", "routine", "couple_encounters", "dating_ongoing")           # the last where a place has any
 DESCRIPTION = ("you", "people", "partnerships", "group")        # what an input's level can change of its base scenario
 SCENARIO = ("label", "family", "places", "measure", "reference", *DESCRIPTION)
@@ -444,6 +447,9 @@ PERSON, PARTNERSHIP = _names(Person, "name"), ("between", *_names(Partnership, "
 GROUP = ("closed", "tested_on_joining", "tell")
 LEVEL = ("places", *DESCRIPTION, "options", "sim")
 OPTIONS = ("below_one", "couple_budget", "lasting", "backdate")     # the settings of `ScenarioRun` a level can change: not which calculation
+COUNTED = ("partners", "partners_before")       # the fields of a person that may be a word of the file's `counts`
+FILLED = re.compile(r"\{(\w+)\.(" + "|".join(COUNTED) + r") ([^{}]+)\}")          # in a label: {who.field noun}, "{a.partners outside partner}"
+IN_WORDS = {0: "no", 1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten", 15: "fifteen", 20: "twenty"}
 SIM = ("tests",)                # of the simulation (`sim.SimOptions`): its test schedule. The rest belongs to the rule that judges such an input
 
 
@@ -489,9 +495,10 @@ def _read(ds, raw) -> tuple:
     errors = []
     say = errors.append
     if not _mapping(say, "scenario file", raw, FILE, FILE) or not all(
-            [*(_mapping(say, part, raw[part]) for part in ("places", "routines", "scenarios")), _list(say, "screening", raw["screening"])]):
+            [*(_mapping(say, part, raw[part]) for part in ("places", "routines", "counts", "scenarios")), _list(say, "screening", raw["screening"])]):
         return {}, (), errors
     _check_places_and_routines(ds, raw, say)
+    _check_counts(raw, say)
     if errors:                                  # nothing below can be read without them
         return {}, (), errors
 
@@ -502,8 +509,11 @@ def _read(ds, raw) -> tuple:
         if not (_mapping(say, what, spec, SCENARIO, ("label", "family", "places", "measure", "you")) and all(
                 [_places(say, what, spec["places"], raw["places"]), _well_formed(say, what, spec)])):
             continue
-        if not isinstance(spec["label"], str):
-            say(f"{what}: label {spec['label']!r} is not text")
+        by_place = spec["label"].get("by_place") if isinstance(spec["label"], dict) and list(spec["label"]) == ["by_place"] else {"default": spec["label"]}
+        if _mapping(say, f"{what}: label: by_place", by_place, (*raw["places"], "default")):
+            for label in by_place.values():
+                if not isinstance(label, str):
+                    say(f"{what}: label {label!r} is not text")
         if not isinstance(spec["family"], int) or isinstance(spec["family"], bool):
             say(f"{what}: family {spec['family']!r} is not a whole number")
         ref = spec.get("reference", raw["reference"])
@@ -617,7 +627,65 @@ def _check_places_and_routines(ds, raw, say) -> None:
                     say(f"{tag}: has a mapping or a list of lists in it")
 
 
+def _check_counts(raw, say) -> None:
+    """The numbers of partners by word, one table for each place: the numbers of the people who are "you" there."""
+    counts = raw["counts"]
+    if not _mapping(say, "counts", counts, tuple(raw["places"]), tuple(raw["places"])):
+        return
+    words = tuple(dict.fromkeys(word for table in counts.values() if isinstance(table, dict) for word in table))
+    for place, table in counts.items():
+        if _mapping(say, f"counts: {place}", table, None, words):
+            for word, n in table.items():
+                if not (_number(n) and n >= 0):
+                    say(f"counts: {place}: {word}: {n!r} is not a number from 0 up")
+    kinds = Counter((place.get("system"), place.get("side")) for place in raw["places"].values() if isinstance(place, dict))
+    for kind, n in kinds.items():
+        if n > 1:
+            say(f"counts: {n} places are for {kind[1]} of the {kind[0]} system, so whose numbers they have is not settled")
+
+
 # from the file to `Scenario`
+
+def _count(raw, x, system, side, me, say):
+    """A person's number of partners as the file states it: a number as it is, and a word of `counts` as the number of the place whose
+    "you" they would be, by system and side: a woman's male partner has the men's. A word that is not there stays, with a message."""
+    if not isinstance(x, str):
+        return x
+    place = next((name for name, p in raw["places"].items() if (p["system"], p["side"]) == (system, side)), None)
+    if place is None:
+        say(f"{me}: {x!r} cannot be read from `counts`, which has no {side} of the {system} system")
+    elif x not in raw["counts"][place]:
+        say(f"{me}: {x!r} is neither a number nor a word of `counts`: {', '.join(map(str, raw['counts'][place]))}")
+    else:
+        return raw["counts"][place][x]
+    return x
+
+
+def _filled(label, place, people, what, say) -> str:
+    """A scenario's label in one place, its own or the `default` where it is written `by_place`: `{a.partners outside partner}` becomes person a's
+    number there with its noun, "one outside partner", "three outside partners", "1.5 partners"."""
+    if isinstance(label, dict) and isinstance(label.get("by_place"), dict):
+        by_place = label["by_place"]
+        if place not in by_place and "default" not in by_place:
+            say(f"{what}: label says nothing for {place} and has no default")
+        label = by_place.get(place, by_place.get("default"))
+    if not isinstance(label, str):
+        return label                            # refused already
+    by_name = {p.name: p for p in people}
+
+    def words(found) -> str:
+        who, field, noun = found.groups()
+        n = getattr(by_name[who], field) if who in by_name else None
+        if not _number(n):
+            say(f"{what}: label: {found[0]} has no number (" + (f"{field} of {who} is {n!r})" if who in by_name else f"nobody is named {who!r})"))
+            return found[0]
+        return f"{IN_WORDS.get(n, f'{n:g}')} {noun}{'' if n == 1 else 's'}"
+
+    out = FILLED.sub(words, label)
+    if set("{}") & set(FILLED.sub("", label)):
+        say(f"{what}: label: {label!r} has a brace that is not {{person.partners noun}} or {{person.partners_before noun}}")
+    return out
+
 
 def _pieces(stated) -> Prevention:
     return Prevention(**{key: tuple(x) if isinstance(x, list) else x for key, x in stated.items()})
@@ -640,7 +708,8 @@ def _routine(raw, name, place, say):
 
 
 def _expand(ds, raw, name, place, spec, say) -> Scenario:
-    """The scenario `name` as described by `spec` (well formed), in one place."""
+    """The scenario `name` as described by `spec` (well formed), in one place: `place` read as the place's own value, a word for a number
+    of partners as the number of that person's own kind, and the label filled in."""
     here, group = raw["places"][place], spec.get("group", {})
     or_place = lambda x, own: own if x == "place" else x
     partnerships = tuple(Partnership(*ps["between"], **{key: or_place(x, here["couple_encounters"]) if key == "encounters" else x
@@ -658,6 +727,8 @@ def _expand(ds, raw, name, place, spec, say) -> Scenario:
         said["routine"] = _routine(raw, said["routine"], place, say)
         said["who"] = tuple(sorted((said.get("who") or {}).items()))
         said["status"] = Status(**(said.get("status") or {}))
+        for key in COUNTED:
+            said[key] = _count(raw, said.get(key), here["system"], said["side"], f"scenario {name}@{place}: person {who}: {key}", say)
         if who == "you":
             said["ongoing"] = or_place(said.get("ongoing", 0.0), here.get("dating_ongoing", 0.0))
         elif group.get("tested_on_joining"):
@@ -672,7 +743,7 @@ def _expand(ds, raw, name, place, spec, say) -> Scenario:
 
     reference = spec.get("reference", None if name == raw["reference"] else raw["reference"])
     people = (person("you", spec["you"]), *(person(n, p) for n, p in spec.get("people", {}).items()))
-    return Scenario(f"{name}@{place}", spec["label"], here["system"], people, partnerships, tell=group.get("tell"), family=spec["family"],
+    return Scenario(f"{name}@{place}", _filled(spec["label"], place, people, f"scenario {name}@{place}", say), here["system"], people, partnerships, tell=group.get("tell"), family=spec["family"],
                     measure=spec["measure"], reference=reference and f"{reference}@{place}")
 
 

@@ -2,6 +2,28 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`, and `data/scenarios.yaml` since v0.47) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.48
+
+Three changes to the scenario model's data, each after a decision of the project owner (27 December 2026): how many partners the people in a scenario have, that couples start with some infection from before they met, and that suppressed HIV is not transmitted. The owner decided what should hold. The values, where to take them from and how to write them down are Claude's work, not reviewed by the owner. How each changed the model is in the parent repo's `docs/scenario_model.md`, "Changes made after the numbers were seen" (6 to 8).
+
+**Data.**
+
+- **`hiv_suppressed_relative_transmission`** is now one row, a point at 0, for every population and act; basis `scenario`, grade X, which stands for a stated assumption. It is the owner's decision: suppressed HIV is not transmitted, as the public health message says. It replaces two rows with 0 as the most likely value and an upper limit, the most the studies could rule out. Those limits are kept here and in the row's note for the record: 0.0063 of the untreated rate per act for men with male partners (PARTNER2 and Opposites Attract) and 0.064 for heterosexual couples (PARTNER and HPTN 052 before its interim analysis). They measure how much was observed, and no infection was seen in any of the four studies. The derivation is under v0.47 and still computed and checked in `build_dataset.py`.
+- **`data/scenarios.yaml`** has a new part, `counts`: new partners a year by the kind of person described, in place of a round five for everyone. A scenario names them by a word (`few`, `usual`, `many`; `before`; `sees_others`), and each person gets the figure of their own kind, so a woman's male partner has the men's. The table with every source and what is assumed is in `docs/scenario_model.md` (change 6).
+  - The three dating scenarios are renamed `dating_few`, `dating` (the reference) and `dating_many`.
+  - `couple_yours_5` and `couple_theirs_known_5` are for MSM only. 42 scenarios, now 152 over the places (158 before).
+  - Everyone in a couple or a group has a stated past.
+  - A label can be written `by_place`. WSW labels no longer speak of condoms, which the model does not have between women.
+  - 37 inputs (36 before): `ongoing_partner_sees_others` is new. The levels that are numbers of partners come from `counts`. Eight inputs are judged on `dating_few` where they were on `dating_2`. `partner_outside_partners` has no level of fifteen any more.
+- **`data/nsfg_partner_counts.csv`**, new, written by `derive_nsfg.py` beside `nsfg_partnerships.csv`: new partners a year among people who are dating, people who see someone besides the partner they live with, people with several ongoing partners, and people about to start a relationship, by sex, with 95% intervals that respect the survey's strata and clusters. The survey describes three partners at most, so the file gives two means: one that takes the others to be new, one that takes them to be new as often as the described ones. `nsfg_partnerships.csv` is unchanged.
+- **One new source**, Rosenberg 2011 (`rosenberg2011_msm_partners`, read in full): men who have sex with men had a median of 5 casual partners in the past year without a main partner and 2 with one (15 US cities, 2003 to 2005).
+- **Two entries in `EXCLUDED_REFERENCES.md`** (section 4), from the local full-text copies: Nyitray 2014, which suggests immunity to HPV within couples, and Golden 2005, in which some women tested positive after treatment without having had sex. The model has neither.
+- 484 rows, 255 sources, 163 targets (485, 254 and 163 in v0.47).
+
+**Model.** The scenario model follows a group from the day it began, starting from what each person carried then (`ScenarioRun(start="met")`). A scenario without any risk is said in words and not as a ratio. The two existing models are unchanged.
+
+**What moved.** Nothing in the strategy and network models: every other row and its draws are identical, and so is `reference_output.csv`. The populations are solved again on first use, because their cache is filed under a hash of the dataset. The scenario model's results move. Its notebooks have not been run again at this version.
+
 ## v0.47
 
 Three parameters for a partner known to have herpes or HIV, and the scenario model's file becomes part of the dataset. The project owner asked for the scenario model, and for scenarios with a partner of known status among its families (25 and 26 December 2026). The values, their ranges and their derivations are Claude's work and the owner has not reviewed them.

@@ -10,7 +10,8 @@ a line of partners), `simulation_figure` (the simulation against the model) and 
 The first three take `blocks`, top to bottom: [(heading or None, [(label, {place: cell}), ...]), ...]. A place without a cell for a row
 says so. A cell is a dict: for `ratio_figure` {"network": Interval, "simple": Interval or None, "note": text}, and "like", the
 Interval of the ratio the verdict uses where that is another one than "network" (its median is drawn as a short bar); for
-`readings_figure` {"reach": Interval, "first": Interval, "note": text}; for `variants_figure` an Interval under each name in `series`. {"absent": text} says why there is nothing to draw. An
+`readings_figure` {"reach": Interval, "first": Interval, "note": text}; for `variants_figure` an Interval under each name in `series`. {"absent": text} says why there is nothing to draw: use it
+for a scenario with no risk at all ("no HIV risk from this partner", `run.compare`'s verdict), whose ratio is 0 or 0/0. An
 `Interval` is `plots.Interval`: (5th percentile, median, 95th percentile). A value at zero or beyond the axis is an open arrowhead
 at the axis's end. "quiet": True prints the note in grey.
 
@@ -104,6 +105,8 @@ def _panels(blocks, places, series, lo, hi, title, footnotes, columns=2, labels=
                 ax.text(0.04, at, (cell or {}).get("absent", "not for this place"), transform=ax.get_yaxis_transform(), ha="left", va="center", fontsize=8, color=MUTED, style="italic")
                 continue
             shown = [(s, cell[s]) for s in series if cell.get(s) is not None and not np.isnan(cell[s][1])]
+            if not shown:                    # a ratio of nothing to nothing: say so, or the row would look forgotten
+                ax.text(0.04, at, "no ratio to draw", transform=ax.get_yaxis_transform(), ha="left", va="center", fontsize=8, color=MUTED, style="italic")
             for i, (s, q) in enumerate(shown):
                 _dot(ax, q, at + (i - (len(shown) - 1) / 2) * 0.15, PLACE_COLORS.get(place, INK_2), *MARKERS[s], lo, hi)
             if cell.get("like") is not None:

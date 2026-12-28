@@ -17,8 +17,13 @@ inputs (what `ScenarioRun` hands over: `extract`) and none of its arithmetic, an
 
 Two modes. "seed" puts one infection into the group, lets nothing more arrive and counts how often it reaches you: the
 engine's `reach`, or for a lasting infection its replay of the group's history. "path" follows the whole group with
-everyone's outside partners on for thousands of years, for what the joint chain gives: your infections a year, the share
-of time you are infected, and first passage.
+everyone's outside partners on, for what the joint chain gives: your infections a year, the share of time you are
+infected, and first passage.
+
+A path is one of two things, as the run's `start` is. Where the group's beginning is described (`spec["start"]`), it is lived through many
+times: each person comes in on the day of their first partnership, infected at each site or not by chance, and the group lives to
+today and a year on. Mode "seed" then also lives through it with nobody's outside partners, for how often something brought on joining
+reaches you after today. Where it is not, one group is followed for thousands of years.
 
 Each of the differences from the chain can be switched off, to name the one a disagreement comes from:
 
@@ -53,7 +58,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ..model import CURABLE
+from ..model import CURABLE, HPV_TYPES
 from . import describe
 from .run import ERA
 
@@ -73,7 +78,8 @@ class SimOptions:
     also have the chain's way of doing each thing, for finding out what a disagreement comes from (see the top of this file)."""
     mode: str = "seed"              # "seed": one infection present at the start, nothing arrives, you uninfected; many replicates
                                     # "path": the whole group with everyone's arrivals, you included; one long path
-    replicates: int = 5000          # mode "seed": for each seed. Mode "path" with a new partnership: the days on which it is begun
+    replicates: int = 5000          # mode "seed": for each seed. Mode "path": the groups followed from the day they began; or, where that day is
+                                    # not described and a partnership is new, the days on which it is begun
     enough: int | None = 2000       # mode "path": stop after this many infections of you; None: only at `path_years`. Stopping at a
                                     # count gives rates that are a little too high (2 to 3% at 400, under 1% at 4,000)
     path_years: float = 100_000.0   # mode "path": the longest path. With `enough=None` two runs cover the same years
@@ -130,6 +136,9 @@ def extract(run, scenario, k: str, draw: int) -> dict:
         inflow[i][x]                infections a year from i's outside partners. Yours are the any-site rate the chain has,
                                     shared among your sites as the site rates are: one outside infection is one event
         prior[i][x]                 the chance that i carries it on the day all their partnerships begin, if they are new
+        start[i][x]                 the chance that i carried it on the day of their first partnership, if that was before today, else 0; `start`
+                                    is None if the group is not followed from its beginning (the run's `start`, a group that begins today, an
+                                    infection with no joint chain)
         protected[i]                the chance that i is protected by vaccination; 0 for you: results are for someone who is not
         tell, lasting               the group's option; whether partnerships' ages matter (the group's history is followed)
         seeds                       [(member, site number)] for mode "seed": every site of every named person
@@ -147,8 +156,8 @@ def extract(run, scenario, k: str, draw: int) -> dict:
     passes = lambda i, status: at(run._known_to_pass(sc, k, people[i], status))
     known = {i: passes(i, "untreated" if i in treated else run._known(p, k)) for i, p in enumerate(people) if run._known(p, k)}
     spec = dict(scenario=sc.name, infection=k, draw=int(draw), n=len(people), sites=[list(comps[side]) for side in sides], T1={}, encounters={}, age={}, nat=[],
-                mean=[], interval=[], covers=[], asked=[], inflow=[], prior=[], protected=[], alternatives=[None] * len(people), tell=bool(sc.tell),
-                lasting=not curable and run.lasting != "steady")
+                mean=[], interval=[], covers=[], asked=[], inflow=[], prior=[], start=[] if (curable or k in HPV_TYPES) and run._followed(sc) else None, protected=[],
+                alternatives=[None] * len(people), tell=bool(sc.tell), lasting=not curable and run.lasting != "steady")
     for ps in sc.partnerships:
         a, b = sorted((number[ps.a], number[ps.b]))
         spec["encounters"][a, b], spec["age"][a, b] = at(run._encounters(sc.system, ps)), float(describe.age(ps))
@@ -178,6 +187,9 @@ def extract(run, scenario, k: str, draw: int) -> dict:
         spec["asked"].append(None if asked is None else float(asked))
         spec["inflow"].append(lam.tolist())
         spec["prior"].append(brings["prior"][:, draw].tolist())
+        if spec["start"] is not None:
+            before = any(p.name in (ps.a, ps.b) and describe.age(ps) > 0 for ps in sc.partnerships)
+            spec["start"].append((brings["prior"][:, draw] if before else np.zeros(len(sites))).tolist())
         spec["protected"].append(at(brings["immune"]) if i > 0 else 0.0)
     spec["seeds"] = [(j, x) for j in range(1, spec["n"]) for x in range(len(spec["sites"][j]))]
     return spec
@@ -200,13 +212,15 @@ def _tests_of(run, sc, k, side, routine) -> tuple:
     return interval, [share() if x in some else None for x in sites], None
 
 
-def lumped(rates, draw: int, *, lasting: bool = False) -> dict:
+def lumped(rates, draw: int, *, lasting: bool = False, start=None) -> dict:
     """The same group with each person one state, from the arrays the chain is given (`engine.GroupRates`) at one draw: a
     spec for `course="exponential"` and `encounters="smooth"`, with which the simulation has the chain's own rates. A
-    partnership is given as many encounters a year as its larger hazard, and each the chance whose log-escape makes the hazard."""
+    partnership is given as many encounters a year as its larger hazard, and each the chance whose log-escape makes the hazard.
+    `start` ((n, D), or None): what each person carried on the day of their first partnership, if that was before today."""
     n, at = rates.n, lambda x: float(x[draw])
     spec = dict(scenario="lumped group", infection="one state a person", draw=int(draw), n=n, sites=[["any"]] * n, T1={}, encounters={}, age={},
                 nat=None, interval=[None] * n, covers=[[1.0]] * n, asked=[None] * n, inflow=[[at(x)] for x in rates.inflow], prior=[[at(x)] for x in rates.prior],
+                start=None if start is None else [[at(x)] for x in start],
                 protected=[0.0] * n, alternatives=[None] * n, tell=rates.tell, lasting=lasting, seeds=[(j, 0) for j in range(1, n)],
                 mean=[[(1 / at(rho), at(delta) / at(rho)) if at(rho) > 0 else (math.inf, 0.0)] for rho, delta in zip(rates.rho, rates.delta)])
     for a in range(n):
@@ -293,8 +307,11 @@ class _Group:
         self.ends = [[None] * len(sites) for sites in spec["sites"]]
         self.found = [[False] * len(sites) for sites in spec["sites"]]
         self.spells, self.events = [], 0
-        # whom a diagnosis of i is told to: everyone joined to i through the partnerships in force
-        self.told = [{i} for i in range(spec["n"])]
+        self.link(links)
+
+    def link(self, links) -> None:
+        """These partnerships are in force. Whom a diagnosis of i is told to: everyone joined to i through them."""
+        self.told = [{i} for i in range(self.spec["n"])]
         for a, b in links:
             both = self.told[a] | self.told[b]
             for i in both:
@@ -415,19 +432,23 @@ def simulate_rates(spec: dict, opt: SimOptions = SimOptions()) -> dict:
     mode "seed": for each of `spec["seeds"]`, `reach`, the share of replicates in which that one infection reaches you before
     it has died out, and `reach_se`. For a lasting infection the seed is there on the day its person's first partnership
     began, each partnership begins on its own day, and an entry is a pair: reached by today, and by `opt.years` from today.
-    Also `replicates`.
+    Also `replicates`. For a curable infection in a group whose beginning is described, also `left_over` and `left_over_se`: among the groups in
+    which you are uninfected today, the share in which something that somebody brought on joining, you too, reaches you
+    after today, with nobody's outside partners in it. (What someone joining today brings is their seeds'.)
 
     mode "path", each with `<key>_se`:
 
         per_year          your infections a year, counted when you go from uninfected to infected
         share_infected    the share of time you are infected, at any site
-        first_passage     the share of the moments at which you are uninfected that are followed by an infection of you within
+        first_passage     if the group's beginning is described: all three are over the year from today, the first two of every group and this
+                          one, the share in which you are infected, of those in which you are uninfected today. Otherwise the
+                          first two are of the long run, and this is the share of the moments at which you are uninfected that are followed by an infection of you within
                           a year. If every partnership is established: moments of the path. If one is new: the group as it was
                           before is followed (the new partnerships not in force), and on days `SPACING` apart, if you are
                           uninfected, a copy of it lives one year with them, whoever joins carrying what `prior` says
 
-    and `infections_of_you`, `years` and `events` (of the path, its burn-in left out of the first two). Standard errors are
-    from `BATCHES` stretches of the path. Fewer than 400 infections of you are too few to compare with anything."""
+    and `infections_of_you`, `years` and `events` (of the path, its burn-in left out of the first two; or of all the groups, one
+    year of each in the first two). Standard errors are from `BATCHES` stretches of the path, or of the groups. Fewer than 400 infections of you are too few to compare with anything."""
     who = f"{spec['scenario']}, {spec['infection']}"
     if spec["nat"] is None and opt.course == "dated":
         raise ValueError(f"{who}: has no dated course, use course='exponential'")
@@ -438,7 +459,7 @@ def simulate_rates(spec: dict, opt: SimOptions = SimOptions()) -> dict:
         return _by_seed(spec, opt, rng)
     if any(years == math.inf for sites in spec["mean"] for years, _ in sites):
         raise ValueError(f"{who}: never ends, so mode 'path' has nothing to follow")
-    return _path(spec, opt, rng)
+    return _path(spec, opt, rng) if spec.get("start") is None else _from_the_start(spec, opt, rng)
 
 
 def _by_seed(spec, opt, rng) -> dict:
@@ -466,7 +487,78 @@ def _by_seed(spec, opt, rng) -> dict:
         se = [math.sqrt(p * (1 - p) / opt.replicates) for p in ((s * opt.replicates + 1) / (opt.replicates + 2) for s in shares)]
         reach.append(tuple(map(float, shares)) if spec["lasting"] else float(shares[0]))
         errors.append(tuple(se) if spec["lasting"] else se[0])
-    return dict(reach=reach, reach_se=errors, replicates=opt.replicates)
+    out = dict(reach=reach, reach_se=errors, replicates=opt.replicates)
+    if spec.get("start") is not None and not spec["lasting"]:
+        clean = reached = 0
+        for r in range(opt.replicates):
+            people, group, _ = _until_today(spec, opt, rng, arrivals=False)
+            if group.sick(0):
+                continue
+            clean, t = clean + 1, 0.0
+            group.link(links)
+            while not settled(group):
+                t = group.follow(people, _stretch(spec, opt, rng, t, t + BLOCK, links, ()), t, t + BLOCK, settled)
+            reached += group.sick(0)
+        p = (reached + 1) / (clean + 2)
+        out.update(left_over=reached / clean if clean else math.nan, left_over_se=math.sqrt(p * (1 - p) / clean) if clean else math.nan)
+    return out
+
+
+def _until_today(spec, opt, rng, arrivals=True) -> tuple:
+    """(people, the group as it is today, the encounters and arrivals of the year from today or None if they are still to be drawn): one group lived
+    through from the day of its oldest partnership. Each partnership begins on its own day. A person comes in on the day of their
+    first, each of their sites infected with the chance in `spec["start"]`, and from that day their outside partners bring
+    what they do (`arrivals`)."""
+    days = sorted({age for age in spec["age"].values() if age > 0}, reverse=True)
+    people, group, here = _people(spec, opt, rng), _Group(spec, opt, ()), []
+    for day, following in zip(days, [*days[1:], 0.0]):
+        links = [pair for pair in spec["encounters"] if spec["age"][pair] >= day]
+        group.link(links)
+        came = sorted({i for pair in links for i in pair} - set(here))
+        for i in came:
+            _comes_in(spec["start"][i], people, group, i, -day, rng)
+        here += came
+        # the last stretch runs on through the coming year, unless a partnership begins today: nothing happens to the group today
+        on = following == 0 and len(links) == len(spec["encounters"])
+        stretch = _stretch(spec, opt, rng, -day, 1.0 if on else -following, links, here if arrivals else ())
+        group.follow(people, stretch, -day, -following)
+    return people, group, stretch if on else None
+
+
+def _comes_in(chances, people, group, i, t, rng) -> None:
+    """Person i joins the group at time t, each of their sites infected with its chance; a fresh infection."""
+    for x, carries in enumerate(chances):
+        there, *numbers = rng.random(4).tolist()
+        if there < carries and not people.immune[i]:
+            group.catch(people, i, x, t, numbers)
+
+
+def _from_the_start(spec, opt, rng) -> dict:
+    """Mode "path" of `simulate_rates` where the group's beginning is described: `opt.replicates` groups, each lived through to today and a year on."""
+    links = list(spec["encounters"])
+    joining = [i for i in range(1, spec["n"]) if not any(i in pair and age > 0 for pair, age in spec["age"].items())]
+    free, follows, caught, infected = (np.zeros(opt.replicates) for _ in range(4))
+    events = 0
+    for r in range(opt.replicates):
+        people, group, year = _until_today(spec, opt, rng)
+        free[r] = not group.sick(0)
+        if year is None:
+            group.link(links)
+            for i in joining:
+                _comes_in(spec["prior"][i], people, group, i, 0.0, rng)
+            year = _stretch(spec, opt, rng, 0.0, 1.0, links, range(spec["n"]))
+        group.follow(people, year, 0.0, 1.0)
+        new = [spell for spell in group.spells if spell[0] > 0]
+        caught[r], follows[r] = len(new), free[r] and len(new) > 0
+        infected[r] = sum(min(end, 1.0) - max(began, 0.0) for began, end in group.spells if end > 0)
+        events += group.events
+    batch = np.arange(opt.replicates) * BATCHES // opt.replicates
+    sums = lambda x: np.bincount(batch, x, BATCHES)
+    out = {}
+    for name, top, bottom in (("per_year", caught, np.ones(opt.replicates)), ("share_infected", infected, np.ones(opt.replicates)),
+                              ("first_passage", follows, free)):
+        out.update(zip((name, f"{name}_se"), _ratio(sums(top), sums(bottom))))
+    return dict(out, infections_of_you=int(caught.sum()), years=float(opt.replicates), events=events)
 
 
 def _path(spec, opt, rng) -> dict:
@@ -524,10 +616,7 @@ def _new_partnerships(spec, opt, rng) -> tuple:
         group = _Group(spec, opt, links)
         group.ends, group.found = [list(x) for x in before.ends], [list(x) for x in before.found]
         for i in joining:
-            for x, carries in enumerate(spec["prior"][i]):
-                here, *numbers = rng.random(4).tolist()
-                if here < carries and not people.immune[i]:
-                    group.catch(people, i, x, t, numbers)
+            _comes_in(spec["prior"][i], people, group, i, t, rng)
         group.follow(people, _stretch(spec, opt, rng, t, t + 1, links, range(spec["n"])), t, t + 1, lambda g: g.sick(0))
         follows[day - wait] = group.sick(0)
     return free, follows

@@ -1,5 +1,7 @@
 import importlib.util
 import re
+import subprocess
+import sys
 
 import numpy as np
 import pandas as pd
@@ -869,3 +871,31 @@ def test_health_in_men_band_intervals_reproduce_the_published_hazard_ratios():
         assert cases.sum() < whole[key]
         for band, (lo, hi) in others.items():
             assert np.sqrt(1 / cases[band] + 1 / cases[ref]) == pytest.approx(np.log(hi / lo) / (2 * 1.96), rel=0.015)
+
+
+def test_nsfg_partner_counts_have_the_expected_shape():
+    """nsfg_partner_counts.csv (derive_nsfg.py): for each role a person can have, women's and men's new partners a year, each with an interval
+    and a note that says what the row means."""
+    t = pd.read_csv(DEFAULT_DATASET / "data" / "nsfg_partner_counts.csv")
+    assert list(t.columns) == ["role", "sex", "group", "quantity", "value", "low", "high", "n", "note"]
+    assert set(t.role) == {"dating", "before", "outside", "sees_others"} and t.notna().all().all()
+    assert not t.duplicated(["role", "sex", "group", "quantity"]).any()
+    assert (t.low <= t.value).all() and (t.value <= t.high).all() and (t.n >= 50).all()
+    wide = t.pivot(index=["group", "sex"], columns="quantity", values="value")
+    assert wide.notna().all().all() and all(set(x.sex) == {"f", "m"} for _, x in t.groupby("group"))
+    assert (wide["share with none"] + wide["share with five or more"] <= 1).all()
+    even = wide["mean new partners a year, if undescribed partners are new as often as described ones"]
+    assert (even <= wide["mean new partners a year"]).all() and (even > 0).all()
+
+
+def test_nsfg_tables_are_reproduced_from_the_survey_files():
+    """Both NSFG tables come out of the survey's public-use files again. The files (300 MB) are not in the repository."""
+    raw = DEFAULT_DATASET / "cache" / "nsfg"
+    cycles = ("2006_2010", "2011_2013", "2013_2015", "2015_2017", "2017_2019")
+    files = [raw / f"{c}_{who}{'' if c == '2006_2010' else 'Data'}.dat" for c in cycles for who in ("FemResp", "Male")]
+    files += [raw / f"{c}_{who}Setup.dct" for c in cycles for who in ("FemResp", "Male")]
+    if not all(f.exists() for f in files):
+        pytest.skip("the NSFG public-use files are not in safer-dataset/cache/nsfg")
+    done = subprocess.run([sys.executable, "-I", DEFAULT_DATASET / "scripts" / "derive_nsfg.py", "--check"], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == ["nsfg_partnerships.csv", "reproduced", "nsfg_partner_counts.csv", "reproduced"]
