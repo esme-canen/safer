@@ -48,7 +48,7 @@ It covers men who have sex with men (MSM), women with male partners, men with fe
 > - proof about groups. We know of no study that measures risk in a group of several ongoing partners.
 >
 > Not in it yet:
-> - telling a partner about a positive test, except in one scenario where everyone is always told;
+> - notifying a partner about a positive test, except in one scenario where everyone is always notified;
 > - tests of the model against studies of couples. The rules for them are written and none has been run.
 
 > **Two infections are counted separately: HPV and trichomoniasis**
@@ -57,7 +57,7 @@ It covers men who have sex with men (MSM), women with male partners, men with fe
 
 *Elsewhere:* the [appendix](scenarios_appendix.ipynb) has the analysis behind this notebook. [docs/scenario_model.md](docs/scenario_model.md) has the rules for reading the results, written down before any result existed, and what was changed since.
 
-## Summary (dataset v0.49, default seed)
+## Summary (dataset v0.50, default seed)
 
 Figures in brackets are 90% intervals. "Between ... and ..." gives the lowest and highest middle estimate over the four groups of people above; the tables cited have the intervals. "Dating" is someone with the usual number of new partners a year: [[n: usual number for MSM and for the others, Table 1.1]].
 
@@ -131,7 +131,7 @@ NAMES = {
     "group_two_open": "Two ongoing partners who both see others; nobody tests",
     "group_three_open": "Three ongoing partners who all see others; nobody tests",
     "group_two_open_tests": THREE_OF_YOU,
-    "group_two_open_tests_tell": f"{THREE_OF_YOU} and tell each other",
+    "group_two_open_tests_tell": f"{THREE_OF_YOU} and notify each other",
     "group_two_open_tests_doxy": f"{THREE_OF_YOU} and take doxyPEP",
     "newpartner_has_partner": "A new partner whose partner of ten years has two outside partners a year; those two don't test",
     "newpartner_untested": "A new partner who sees others, not tested",
@@ -153,8 +153,17 @@ NAMES = {
     "couple_years": "A new couple with nobody else, two years on",
     "couple_long": "A new couple with nobody else, ten years on",
 }
-# not in this notebook's figures: the reference, and one couple whose ratio would mislead (section 5 says why)
-NOT_SHOWN = (REFERENCE, "status_hiv_on_treatment_prep")
+# the scenarios about notification: three more groups, and each group or couple when partners notify each other
+NOTIFICATION = {
+    "group_two_open_yearly": "Two ongoing partners who both see others; all three of you test once a year",
+    "group_two_open_one_tests": "Two ongoing partners who both see others; only one of the two tests, every three months",
+    "group_open_3hop_tests": "One ongoing partner; the person who sees others is three steps away; all four of you test every three months",
+}
+NOTIFICATION |= {f"{s}_{end}": f"{(NAMES | NOTIFICATION)[s]}; partners notify each other, {words}" for s in ("group_two_open_tests", *NOTIFICATION, "couple_theirs_known_2")
+                 for end, words in (("notify_poor", "but seldom"), ("notify_usual", "as people usually do"), ("notify", "at once and always")) if (s, end) != ("group_two_open_tests", "notify")}
+NAMES |= NOTIFICATION
+# not in this notebook's figures: the reference, one couple whose ratio would mislead (section 5 says why), and notification, which has no section yet
+NOT_SHOWN = (REFERENCE, "status_hiv_on_treatment_prep", *NOTIFICATION)
 '''
 code(SETUP)
 
@@ -197,8 +206,9 @@ def statistics(c, which):
     return Interval(*(c[f"{which}_ratio_{q}"] for q in ("p05", "median", "p95")))
 
 FLAGS = {"overlap": "several at once", "entry floored": "carries more"}
-rows = []
-for name, sc in scenarios.items():
+def row_of(name):
+    """everything the tables and figures read of one scenario in one place, against the scenario it is compared with"""
+    sc = scenarios[name]
     short, place = name.split("@")
     risk, head = run.risk(name), HEADLINE.get(sc.measure, sc.measure.removeprefix("infections_"))
     row = dict(scenario=short, place=place, family=sc.family, label=sc.label, measure=sc.measure, reference=sc.reference and sc.reference.split("@")[0],
@@ -218,9 +228,12 @@ for name, sc in scenarios.items():
                    reach=paired_ratio(hazard(risk[head]), hazard(run.risk(ref)[head])), first=paired_ratio(hazard(risk[f"fp_{head}"]), hazard(run.risk(ref)[f"fp_{head}"])),
                    hpv_reach=paired_ratio(hazard(risk["hpv"]), hazard(run.risk(ref)["hpv"])), hpv_first=paired_ratio(hazard(risk["fp_hpv"]), hazard(run.risk(ref)["fp_hpv"])),
                    E=gap["E"], E_lump=gap["E_lump"], **{key: limit[key] for key in ("W", "D", "T")}, over=c["verdict"] not in NO_RISK and not gap["E"] <= limit["T"])
-    rows.append(row)
-results = pd.DataFrame(rows).set_index(["scenario", "place"], drop=False)
-print(f"{results.scenario.nunique()} scenarios in up to four places, {len(results)} rows")
+    return row
+
+def rows_for(wanted):
+    return pd.DataFrame([row_of(name) for name in scenarios if wanted(name.split("@")[0])]).set_index(["scenario", "place"], drop=False)
+results = rows_for(lambda s: s not in NOTIFICATION)               # the scenarios about notification are evaluated where they are shown, in the appendix's section A10
+print(f"{results.scenario.nunique()} scenarios in up to four places, {len(results)} rows; {len(NOTIFICATION)} more, about notification, are not evaluated here")
 
 
 def text(q):
@@ -516,17 +529,17 @@ md(r'''
 **Against dating, a closed group depends on what you count.** With every infection counted it reads [[words: verdicts of `group_closed_untested` and `group_closed_tested` in each place, Table 3.3]]. Part of the reason is that such a group protects little against HPV. On the main count, a group in which both partners tested first is at between [[n: lowest median, `group_closed_tested` ÷ `dating`, main count, network calculation, Table 3.2]] and [[n: highest median of the same, Table 3.2]] times dating in the network calculation, and between [[n: lowest and highest median of the same, simple calculation, Table 3.2]] in the simple one. For MSM even that direction rests on the network model's multipliers (§8).
 ''')
 code(r'''
-# Days infected: the one measure on which telling each other shows
+# Days infected: the one measure on which notifying each other shows
 days = lambda name: run.risk(name)["days_infected_ex_trich"]
 days_ratio = {(s, p): paired_ratio(days(f"{s}@{p}"), days(f"group_two_open@{p}")) for s in TESTING for p in PLACES}
 ratio_figure([(UNTESTED_TWO, [(NAMES[s], {p: dict(network=days_ratio[s, p], note=text(days_ratio[s, p])) for p in PLACES}) for s in TESTING])],
              PLACES, 0.003, 3, "Figure 3.3. Two ongoing partners who both see others: the days you would spend infected with chlamydia, gonorrhea or syphilis\n"
              "in the coming year, as a ratio to the same group where nobody tests (median and 90% interval)",
-             ("Beside each row: the ratio. Without telling, a diagnosis treats the body site where the infection was found; with it, everyone at every site.", "Table 3.3 has the marks of each scenario."))
+             ("Beside each row: the ratio. Without notification, a diagnosis treats the body site where the infection was found; with it, everyone at every site.", "Table 3.3 has the marks of each scenario."))
 plt.show()
 ''')
 md(r'''
-**Telling each other shows in the days, not in the count.** People **tell each other** when a diagnosis of one means that all three are treated that day. The main count asks whether an infection that a partner catches gets to you before it is treated. Telling acts after that: it changes how long infection stays in the group. Testing every three months brings the days infected down to between [[n: lowest median, `group_two_open_tests` ÷ `group_two_open`, days infected, Figure 3.3]] and [[n: highest median of the same, Figure 3.3]] times what they are with no testing. If people also tell each other, they fall to between [[n: lowest and highest median, `group_two_open_tests_tell` ÷ `group_two_open`, days infected, Figure 3.3]] times.
+**Notifying each other shows in the days, not in the count.** People **notify each other** here when a diagnosis of one means that all three are treated that day. The main count asks whether an infection that a partner catches gets to you before it is treated. Notification acts after that: it changes how long infection stays in the group. Testing every three months brings the days infected down to between [[n: lowest median, `group_two_open_tests` ÷ `group_two_open`, days infected, Figure 3.3]] and [[n: highest median of the same, Figure 3.3]] times what they are with no testing. If people also notify each other, they fall to between [[n: lowest and highest median, `group_two_open_tests_tell` ÷ `group_two_open`, days infected, Figure 3.3]] times.
 
 These are for the coming year in a group that began two years ago, on the usual test schedule. They rest on two choices:
 
@@ -854,7 +867,7 @@ rows = [{"": label, "comparisons": len(g), **{v: int((g.verdict == v).sum()) for
         for label, g in [(PLACES[p], shown[shown.place == p]) for p in PLACES] + [("All", shown), ("All, against dating", shown[apart]), ("All, against another couple, group or new partner", shown[~apart])]]
 assert all(row["comparisons"] == sum(row[v] for v in VERDICTS) for row in rows)
 display(pd.DataFrame(rows).set_index("").style.set_caption("Table 8.2. How many of the comparisons in Tables 1.2 to 6.1 have each verdict, and how many carry each mark. Each scenario is compared with the one its table names."))
-print(f"{results.scenario.nunique()} scenarios in the file, {len(results)} with their places, {int(results.reference.notna().sum())} comparisons; {len(shown)} of them are in this notebook.")
+print(f"{results.scenario.nunique()} scenarios in the file besides those about notification, {len(results)} with their places, {int(results.reference.notna().sum())} comparisons; {len(shown)} of them are in this notebook.")
 print(f"This notebook ran in {(time.time() - START) / 60:.0f} minutes; its peak memory was {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2 ** (30 if sys.platform == 'darwin' else 20):.1f} GB.")
 ''')
 md(r'''
@@ -870,7 +883,7 @@ md(r'''
 4. **Couples and groups where nobody tests may be overstated.** Take a woman and a male partner of ten years who has two outside partners a year and does not test. In the model he has chlamydia [[n: share of the coming year the partner is infected with chlamydia, women with male partners, partner does not test, with interval, appendix Table A4.3]] of the time. Among men like him in the population it is [[n: people like him, the same row, with interval, appendix Table A4.3]]. The infection passes back and forth in the couple, on top of outside rates that were already matched to surveys. Whether that counts some of it twice is open. It bears on every row above in which nobody tests.
 5. **Several at once.** In [[n: comparisons with the mark for an infection other than HPV, of how many, Table 8.2]] comparisons an infection other than HPV is often present in the group, [[words: mostly in which places, Table 8.2]]. There the main count is least accurate, and may be too high.
 6. **Some behaviour is assumed**: how many partners MSM and WSW have (Table 1.1), how often people have sex with an ongoing partner (appendix Table A1.1), and that WSW couples have sex as often as heterosexual ones.
-7. **People tell each other in one scenario only**, and there at once and always. In life some do and some don't. Telling a partner about a positive test is being added to the model (appendix §A10).
+7. **People notify each other in one scenario only**, and there at once and always. In life some do and some don't. Notification that can fail is being added to the model (appendix §A10).
 
 The rules behind these choices, and which of them the project's owner has made, are in [docs/scenario_model.md](docs/scenario_model.md). Its "Limitations" section has the full list, and this section the ones that matter most.
 ''')

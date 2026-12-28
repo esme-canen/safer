@@ -19,11 +19,12 @@ The file, as far as it is read. Every other key it may have is text for people, 
       situations:
         <name>:
           system, couple_began          "new" or "established" (rule 15)
-          encounters_a_year, condoms_in_couple, together_years, tell      fields: {value, from, how}. Condoms may have `as_reported` (rule 19)
+          encounters_a_year, condoms_in_couple, together_years      fields: {value, from, how}. Condoms may have `as_reported` (rule 19)
+          tell                          how the two notify each other of a diagnosis: {before, during, from, how}, a setting each, or `during: {later_diagnoses: a setting}`
           people:                       two, by any names
             <person>: {kind, side, partners, partners_before, testing_interval_days, condoms_outside, vaccines, prep, doxypep, status}
           other_person: {partners}      the partners of whoever is not "you", where both take turns at being you
-          repeats:                      rule 18: {encounters_a_year: [half, double], partners: {<person>: [half, five]}}
+          repeats:                      rule 18: {encounters_a_year: [half, double], partners: {<person>: [half, five]}}, and tell and testing_interval_days, below
       comparisons:
       - id, kind, quantity, infections, role, rule, reason, situation
         you: [{person, weight, situation}]      who "you" are, and the weights of rule 10
@@ -35,6 +36,12 @@ The file, as far as it is read. Every other key it may have is text for people, 
         repeats: {partners_of_the_group: [half, five]}      and share_of_partners_treated, below
         blocked                         why no value can be computed
         role_provisional: true          until the list of inputs has settled the role (rule 8). No value is computed before that
+
+A setting of `tell` is a name, `none`, `poor`, `usual` or `perfect`, or numbers: {setting: usual, told: 0.9, care: 0.7}. What isn't stated (`told`, `care`, `treated_at_once`) is the
+setting's. `before` holds from the day the couple met until the study's first day. `during` holds from then on, for diagnoses by symptoms or a routine test and for what the
+study's visits find; it is needed for kinds C and D and not read for B and E, whose people are tested once. With `later_diagnoses` nobody is notified of what is found on the first day.
+Someone who was just treated needs that form (or none), because what came of notifying the partner is the share of partners treated. The two are always main partners. Nobody has a
+routine test for trichomoniasis: `testing_interval_days` is for the other infections (the owner's decision).
 
 Keys that may be left out, and what is done without being asked:
 
@@ -64,10 +71,15 @@ Keys that may be left out, and what is done without being asked:
                                     The reason is in words. It changes nothing in the role or the count of all tests
     readings: {<name>: share}       in `condoms_in_couple`: other readings of what the paper says about condoms, as shares of acts after rule 19's 0.85.
                                     Each that differs from `value` is run beside it, as the run "condoms_<name>"
+    by_infection: {gonorrhea: {before, during, from, how}}      in `tell`: another setting for this infection. The infections of one comparison have to have the same
+    repeats: {tell: [poor, perfect]}            of a situation: named settings that are run beside the one in force, as the runs "notification_<name>". Each takes the place of `before`, and of
+                                    `during` where that is not none, `later_diagnoses` staying as it is
+    repeats: {testing_interval_days: {<person>: [null, 365]}}       of a situation: other intervals, as the runs "testing_none" and "testing_365". Everyone who has the interval in their
+                                    list gets it in that run. As for `tell`, what is the main value already is not run again
     partners_before                 needs no `repeats`. Every one that is `from: filled` is run again at the low and at the high number of `BEFORE_REPEATS`, all
                                     such people changed together: the runs "before_low" and "before_high"
 
-A repeat (rules 18 and 19, the condom readings, `partners_before`, the shares of partners treated) never counts. If the model agrees with the study in the main run and not
+A repeat (rules 18 and 19, the condom readings, `partners_before`, the shares of partners treated, notification, routine tests) never counts. If the model agrees with the study in the main run and not
 in one of them, or the other way round, the comparison is marked "depends on an assumed value". The run "condoms_as_reported" is only shown (rule 19).
 
 `result(run, target)` says whether the model agrees with the study (`agreement`, rules 24 to 28), and `report(results)` counts the results as rule 30 asks.
@@ -85,13 +97,16 @@ import yaml
 from ..model import CURABLE, HPV_TYPES
 from ..network import NetOptions, Network
 from . import readout
-from .describe import Partnership, Person, Prevention, Scenario, Status, _Loader, _number, check
+from .describe import SETTINGS, Notification, Partnership, Person, Prevention, Scenario, Status, _Loader, _number, check
 
 ROLES = ("test", "consistency check", "listed")
 QUANTITIES = {"A": ("rate", "share"), "B": ("concordance",), "C": ("difference",), "D": ("ratio",), "E": ("ratio",), "F": ("ratio",)}
 FROM = ("paper", "derived", "filled", "group", "unruled")
+TELL_FROM = ("paper", "derived", "usual row", "not applicable")         # of `tell`: "usual row", no better source for these people than the values of docs/scenario_model.md
+TELL = {"none": False, **{name: Notification(name) for name in SETTINGS}, "perfect": True}         # a setting by name, as `Scenario.tell`
+TELL_NUMBERS = ("told", "care", "treated_at_once")
 PERSON = ("partners", "partners_before", "testing_interval_days", "condoms_outside", "vaccines", "prep", "doxypep", "status")
-COUPLE = ("encounters_a_year", "condoms_in_couple", "together_years", "tell")
+COUPLE = ("encounters_a_year", "condoms_in_couple", "together_years")
 KINDS = {"woman": ("het", "women"), "man": ("het", "men"), "msm": ("msm", "men"), "wsw": ("wsw", "women")}
 # what a field marked `filled` may be: the table under rule 15
 BEFORE = {"woman": 1, "man": 1.5, "msm": 5, "wsw": 1}
@@ -104,7 +119,8 @@ READ = {
     "visits": ("test_days", "treats", "leave", "partner_tested", "share_tested", "after_positive", "uncounted_days"),
     "tested": ("model_sites",),
     "start": ("you",),
-    "situation": ("system", "couple_began", *COUPLE, "people", "other_person", "repeats"),
+    "situation": ("system", "couple_began", *COUPLE, "tell", "people", "other_person", "repeats"),
+    "tell": ("before", "during", "from", "how", "by_infection"),
     "person": ("kind", "side", *PERSON),
     "field": ("value", "from", "how", "as_reported", "readings"),
     "comparison": ("id", "kind", "quantity", "infections", "you", "role", "rule", "reason", "situation", "groups", "index_infection", "read", "observed", "repeats", "blocked", "role_provisional", "batch",
@@ -123,6 +139,7 @@ TEXT = {
     "situation": ("note",),
     "person": (),
     "field": ("open", "treated_as"),
+    "tell": (),
     "comparison": ("counted_person", "open", "shown_beside", "split", "note", "readings_treated", "agreement", "counts_rebuilt", "shares_how", "group_note", "treated_how"),
     "group": (),
     "read": ("what", "day"),
@@ -131,10 +148,11 @@ TEXT = {
 APART = {"certain": "the outcome is certain, whatever the model's figures", "whose_report": "it is an inference whom the study's figure is about",
          "seen": "something close to the model's value was seen before the entry was final"}      # `report`
 PLACES = {"MSM": ("msm", "men"), "women with male partners": ("het", "women"), "men with female partners": ("het", "men"), "WSW": ("wsw", "women")}
+UNSCREENED = ("trichomoniasis",)         # nobody in a study's couple has a routine test for it (the owner's decision, 28 December 2026)
 REPEATS = ("encounters_low", "encounters_high", "partners_low", "partners_high")      # rule 18: the first and the second of the two values given
 
 # one part of a group's weighted mean: its weight, who of the couple is "you", the couple, what "you" had been treated for (kinds C and D, else empty), and
-# the couple as it was until the study's first day, if that was different
+# the couple as it was until the study's first day, if that was different. `scenario.tell` says how the two notify each other from the first day on
 Case = namedtuple("Case", "weight you scenario index before", defaults=(None,))
 
 
@@ -153,7 +171,7 @@ class Target:
     low: float | None
     high: float | None
     # ((name of the run, ((name of the group, share of partners treated or None, (Case, ...)), ...)), ...): "main", which counts, then the repeats:
-    # rule 18's, those of `partners_before`, rule 19's and the condom readings. One group in A and B; in the others `group`, then `against`
+    # rule 18's, those of `partners_before`, rule 19's, the condom readings, notification and routine tests. One group in A and B; in the others `group`, then `against`
     runs: tuple
     sites: tuple = ()               # ((person, (site, ...)), ...)
     years: float | None = None      # A and F: the follow-up. B and E: from the day the couple met to the test
@@ -199,10 +217,10 @@ def _figure(run, target, case, share) -> np.ndarray:
         return readout.hpv(run, sc, target.years)["chance"]
     sites = _as_you(target, case.you)
     if target.kind == "B":
-        return readout.concordance(run, sc, target.infections[0], sites, target.years)["chance"]
+        return readout.concordance(run, sc, target.infections[0], sites, target.years, UNSCREENED)["chance"]
     if target.kind == "E":
-        return readout.infected(run, sc, target.infections, sites, target.years)["chance"]
-    got = readout.follow_up(run, sc, case.index if target.index_only else target.infections, sites, target.visits, share, case.index or None, before=case.before)
+        return readout.infected(run, sc, target.infections, sites, target.years, UNSCREENED)["chance"]
+    got = readout.follow_up(run, sc, case.index if target.index_only else target.infections, sites, target.visits, share, case.index or None, before=case.before, unscreened=UNSCREENED)
     return got["ever" if target.kind == "C" else "counted"]
 
 
@@ -489,10 +507,16 @@ def _field(x, name, at, kind=None):
 
 
 def _situation(s, at) -> None:
-    _keys(s, "situation", at, need=("system", "couple_began", *COUPLE, "people"))
+    _keys(s, "situation", at, need=("system", "couple_began", *COUPLE, "tell", "people"))
     _one_of(s["couple_began"], ("new", "established"), f"{at}: couple_began")
     for name in COUPLE:
         _field(s[name], name, at)
+    _tell_field(s["tell"], f"{at}: tell")
+    for k, x in _mapping(s["tell"].get("by_infection", {}), f"{at}: tell: by_infection").items():
+        _one_of(k, tuple(CURABLE), f"{at}: tell: by_infection")
+        _tell_field(x, f"{at}: tell: {k}")
+        if "by_infection" in x:
+            raise _Wrong(f"{at}: tell: {k}: has a by_infection of its own")
     years = s["together_years"]["value"]
     if not (_number(years) and years > 0):
         raise _Wrong(f"{at}: together_years {years!r} is not a number of years above 0")
@@ -511,13 +535,65 @@ def _situation(s, at) -> None:
     if "other_person" in s:
         _field(s["other_person"]["partners"], "partners", f"{at}: other_person", next(iter(s["people"].values()))["kind"])
     repeats = _mapping(s.get("repeats") or {}, f"{at}: repeats")
-    if set(repeats) - {"encounters_a_year", "partners"}:
-        raise _Wrong(f"{at}: repeats: {sorted(repeats)} are not encounters_a_year and partners")
+    if set(repeats) - {"encounters_a_year", "partners", "tell", "testing_interval_days"}:
+        raise _Wrong(f"{at}: repeats: {sorted(repeats)} are not encounters_a_year, partners, tell and testing_interval_days")
+    names = repeats.get("tell", [])
+    if not (isinstance(names, list) and all(isinstance(x, str) and x in TELL for x in names) and len(set(names)) == len(names)):
+        raise _Wrong(f"{at}: repeats: tell: {names!r} is not a list of some of {list(TELL)}")
+    for who, x in _mapping(repeats.get("testing_interval_days", {}), f"{at}: repeats: testing_interval_days").items():
+        _one_of(who, tuple(s["people"]), f"{at}: repeats: testing_interval_days")
+        if not (isinstance(x, list) and x and all(v is None or _number(v) and v > 0 for v in x) and len(set(x)) == len(x)):
+            raise _Wrong(f"{at}: repeats: testing_interval_days: {who}: {x!r} is not a list of numbers of days above 0 or null, each once")
     if "encounters_a_year" in repeats:
         _numbers(repeats["encounters_a_year"], 2, f"{at}: repeats: encounters_a_year")
     for who, x in _mapping(repeats.get("partners") or {}, f"{at}: repeats: partners").items():
         _one_of(who, (*s["people"], "other_person"), f"{at}: repeats: partners")
         _numbers(x, 2, f"{at}: repeats: partners: {who}")
+
+
+def _setting(x, at):
+    """A setting of notification as `Scenario.tell` has it, from its name or from numbers."""
+    if isinstance(x, str) and x in TELL:
+        return TELL[x]
+    if not isinstance(x, dict) or set(x) - {"setting", *TELL_NUMBERS} or x.get("setting") not in SETTINGS or not set(x) & set(TELL_NUMBERS) or not all(
+            _number(v) and 0 <= v <= 1 for name, v in x.items() if name != "setting"):
+        raise _Wrong(f"{at}: {x!r} is not one of {list(TELL)}, or {{setting: one of {list(SETTINGS)}, and one or more chances of {list(TELL_NUMBERS)}}}")
+    return readout.StudyNotification(**x)
+
+
+def _during(x, at) -> tuple:
+    """(the setting from the study's first day on, `readout.Visits.notices`) of what `during` says."""
+    later = isinstance(x, dict) and set(x) == {"later_diagnoses"}
+    tell = _setting(x["later_diagnoses"] if later else x, at)
+    return tell, "none" if tell is False else "later" if later else "all"
+
+
+def _tell_field(x, at) -> None:
+    _keys(x, "tell", at, need=("before", "from"))
+    _one_of(x["from"], TELL_FROM, f"{at}: from")
+    before, during = _setting(x["before"], f"{at}: before"), _during(x.get("during", "none"), f"{at}: during")[0]
+    if not isinstance(x.get("how"), str):
+        raise _Wrong(f"{at}: does not say how (`how`)")
+    if x["from"] in ("usual row", "not applicable"):
+        row = TELL["usual" if x["from"] == "usual row" else "none"]
+        if before != row or during not in (row, False):
+            raise _Wrong(f"{at}: is said to be {x['from']!r} and has other values than that")
+
+
+def _notification(s, infections, kind, at) -> tuple:
+    """(the setting before the study's first day, the one from then on, `readout.Visits.notices`) for these infections in the situation `s`."""
+    fields = [s["tell"].get("by_infection", {}).get(k, s["tell"]) for k in infections]
+    said = {repr((_setting(x["before"], at), "during" in x and _during(x["during"], at))) for x in fields}
+    if len(said) > 1:
+        raise _Wrong(f"{at}: situation {s['name']}: tell: by_infection: the infections {infections} are counted together and differ")
+    x, before = fields[0], _setting(fields[0]["before"], at)
+    if kind in "AF" and before is not False:
+        raise _Wrong(f"{at}: situation {s['name']}: tell: before: notification does nothing for {infections} here, so it is none")
+    if kind not in "CD":
+        return before, before, "none"
+    if "during" not in x:
+        raise _Wrong(f"{at}: situation {s['name']}: tell: a study that follows people needs `during`")
+    return before, *_during(x["during"], at)
 
 
 def _comparison(ds, network, entry, sound, situations, c, at) -> Target:
@@ -584,7 +660,10 @@ def _comparison(ds, network, entry, sound, situations, c, at) -> Target:
         yous.append((y["person"], y["weight"], dict(sound[name], name=name)))
 
     groups = _groups(c, kind, yous, at)
-    visits, indices = _visits(entry, c, kind, infections, groups, at)
+    notify = [_notification(s, infections, kind, at) for _, _, s in yous]
+    if len({notices for _, _, notices in notify}) > 1:
+        raise _Wrong(f"{at}: the situations differ in which of the visits' findings are notified (tell: during)")
+    visits, indices = _visits(entry, c, kind, infections, groups, notify[0][2], at)
     years = read.get("years")
     if (kind in "AF") != ("years" in read) or kind in "AF" and not (_number(years) and years > 0):
         raise _Wrong(f"{at}: read: years, a follow-up above 0, is for kinds A and F" + ("" if kind in "AF" else ": the others have test days, or the time together"))
@@ -619,6 +698,10 @@ def _comparison(ds, network, entry, sound, situations, c, at) -> Target:
     if any("as_reported" in s["condoms_in_couple"] for _, _, s in yous):
         names.append("condoms_as_reported")
     names += dict.fromkeys(f"condoms_{name}" for _, _, s in yous for name, x in s["condoms_in_couple"].get("readings", {}).items() if x != s["condoms_in_couple"]["value"])
+    names += dict.fromkeys(f"notification_{name}" for (_, _, s), (before, during, _) in zip(yous, notify) for name in (s.get("repeats") or {}).get("tell", [])
+                           if (before, during) != _repeated(TELL[name], during))
+    names += dict.fromkeys(f"testing_{_interval(x)}" for _, _, s in yous for who, others in (s.get("repeats") or {}).get("testing_interval_days", {}).items()
+                           for x in others if x != s["people"][who]["testing_interval_days"]["value"])
     since = c.get("set_since_first_day", False)
     if not isinstance(since, bool) or since and not (kind == "D" and visits.start == "just_treated"):
         raise _Wrong(f"{at}: set_since_first_day is true or false, and true only for kind D with start: you: just_treated")
@@ -629,8 +712,14 @@ def _comparison(ds, network, entry, sound, situations, c, at) -> Target:
         built = []
         for n, (which, g) in enumerate(groups.items()):
             name = lambda which, who, s: ".".join([base["id"], which, who, *([variant] * (variant != "main")), *([str(s["name"])] * (s["name"] != c["situation"]))])
-            couple = lambda which, who, s, g: _scenario(name(which, who, s), str(entry["study"]), s, who, g, of_group, kind, infections, variant)
-            cases = tuple(Case(float(w), who, couple(which, who, s, g), index, couple("before", who, s, {}) if since else None) for (who, w, s), index in zip(yous, indices))
+            couple = lambda which, who, s, g, tell: _scenario(name(which, who, s), str(entry["study"]), s, who, g, of_group, kind, infections, variant, tell)
+            cases = []
+            for (who, w, s), index, (before, during, _) in zip(yous, indices, notify):
+                if variant.startswith("notification_"):
+                    before, during = _repeated(TELL[variant.removeprefix("notification_")], during)
+                past = couple("before", who, s, {}, before) if since else couple(f"{which}.before", who, s, g, before) if before != during else None
+                cases.append(Case(float(w), who, couple(which, who, s, g, during), index, past))
+            cases = tuple(cases)
             built.append((g.get("name", which), of_group["share_of_partners_treated"][n] if variant == "treated_other" else shares[n], cases))
             for sc in dict.fromkeys(x for case in cases for x in (case.scenario, case.before) if x is not None):
                 wrong = check(ds, sc) + [f"scenario {sc.name}: the {sc.system} system has no {k}" for k in infections if k not in _pathogens(ds, sc.system)]
@@ -650,6 +739,15 @@ def _comparison(ds, network, entry, sound, situations, c, at) -> Target:
                 except ValueError as problem:
                     raise _Wrong(f"{at}: {problem}") from None
     return target
+
+
+def _repeated(tell, during) -> tuple:
+    """(before, during) in a repeat with the setting `tell`: nobody is notified during a study where nobody was in the main run."""
+    return tell, during if during is False else tell
+
+
+def _interval(days) -> str:
+    return "none" if days is None else f"{days:g}"
 
 
 def _figures(quantity, value, low, high, at) -> None:
@@ -693,7 +791,7 @@ def _groups(c, kind, yous, at) -> dict:
     return groups
 
 
-def _visits(entry, c, kind, infections, groups, at) -> tuple:
+def _visits(entry, c, kind, infections, groups, notices, at) -> tuple:
     """(`readout.Visits` or None, for each entry of `you` what they had been treated for: a tuple, empty where that is not asked)."""
     shares = [g.get("share_of_partners_treated") for g in groups.values()]
     own = ["index_infection" in x for x in (c, *c["you"])]
@@ -710,9 +808,11 @@ def _visits(entry, c, kind, infections, groups, at) -> tuple:
         days = lambda x: tuple(map(float, x)) if isinstance(x, list) and all(map(_number, x)) else x
         visits = readout.Visits(days(v["test_days"]),
                                 start["you"], v["treats"], v["leave"], v["partner_tested"], v.get("share_tested", 1.0),
-                                v.get("after_positive", "treated"), days(v.get("uncounted_days", [])))
+                                v.get("after_positive", "treated"), days(v.get("uncounted_days", [])), notices)
     except ValueError as problem:
         raise _Wrong(f"{at}: {problem}") from None
+    if visits.start == "just_treated" and notices == "all":
+        raise _Wrong(f"{at}: tell: during: someone just treated told their partner, and share_of_partners_treated is what came of it: it has to be none or {{later_diagnoses: ...}}")
     if kind == "C" and visits.start != "just_treated":
         raise _Wrong(f"{at}: kind C starts from a treatment (start: you: just_treated)")
     if visits.share_tested < 1 and len(infections) > 1 and (kind == "C" or visits.leave):
@@ -756,8 +856,8 @@ def _own_number(s, who, me):
     return whose, (s["other_person"] if whose == "other_person" else s["people"][whose])["partners"]["value"]
 
 
-def _scenario(name, label, s, me, group, of_group, kind, infections, variant) -> Scenario:
-    """The situation `s` with the person `me` as you, one group's values, and what the run `variant` changes."""
+def _scenario(name, label, s, me, group, of_group, kind, infections, variant, tell) -> Scenario:
+    """The situation `s` with the person `me` as you, one group's values, how the two notify each other, and what the run `variant` changes."""
     other = next(n for n in s["people"] if n != me)
     repeats, which = s.get("repeats") or {}, 0 if variant.endswith("_low") else 1
     moved = variant.startswith("partners_")
@@ -774,6 +874,10 @@ def _scenario(name, label, s, me, group, of_group, kind, infections, variant) ->
         v = {name: s["people"][who][name]["value"] for name in PERSON}
         if variant.startswith("before_") and s["people"][who]["partners_before"]["from"] == "filled":
             v["partners_before"] = BEFORE_REPEATS[s["people"][who]["kind"]][which]
+        if variant.startswith("testing_"):
+            for days in repeats.get("testing_interval_days", {}).get(who, []):
+                if variant == f"testing_{_interval(days)}":
+                    v["testing_interval_days"] = days
         try:
             vaccines, status = v["vaccines"] if v["vaccines"] == "cohort" else tuple(v["vaccines"]), Status(**v["status"])
         except TypeError as problem:
@@ -791,5 +895,5 @@ def _scenario(name, label, s, me, group, of_group, kind, infections, variant) ->
     together = "new" if s["couple_began"] == "new" else s["together_years"]["value"]
     if "couple" in (group.get("set") or {}):
         together = group["set"]["couple"]["together_years"]["value"]
-    return Scenario(name, label, s["system"], (person(me, "you"), person(other, "partner")), (Partnership("you", "partner", encounters, condoms, together),),
-                    tell=s["tell"]["value"], family=3 if kind == "A" else 1, measure=infections[0] if len(infections) == 1 else "infections")
+    return Scenario(name, label, s["system"], (person(me, "you"), person(other, "partner")), (Partnership("you", "partner", encounters, condoms, together, "main"),),
+                    tell=tell, family=3 if kind == "A" else 1, measure=infections[0] if len(infections) == 1 else "infections")

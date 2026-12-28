@@ -8,7 +8,8 @@ solved population. The classes here only describe; `run.py` turns a description 
     Status       what a named partner is known to carry, or a negative test
     Person       outside partners a year, routine, act profile; or a population type (`cls`)
     Partnership  two named people: encounters a year, condom use, how long they have been together
-    Scenario     the people ("you" first), their partnerships, and whether a diagnosis is told to the group
+    Notification how partners notify each other about a positive test, where it is neither nobody nor everyone
+    Scenario     the people ("you" first), their partnerships, and whether partners are notified of a diagnosis
     Input        something a tool could ask for: the scenarios it is judged in, and its levels (`Level`)
 
 All are frozen and hashable and none holds an array, so a scenario can key a cache.
@@ -48,6 +49,8 @@ HIV_STATUS = ("suppressed", "on_treatment", "untreated")
 NOT_SURELY_SUPPRESSED = ("on_treatment", "untreated")    # `check`: not with a named partner, other than you, whose HIV status is not known
 ONGOING = ("casual", "population")                       # unnamed ongoing partners by name; otherwise a number
 WHO = ("partner_class", "partner_behaviour", "days_since_test")
+SETTINGS = ("poor", "usual")                             # of `Notification`, whose values are the dataset's; false and true need none
+PARTNER = {"main": "main", "established": "main", "ongoing": "casual", "casual": "casual"}     # what kind of partner each word for encounters means
 # a recipient's transmission table takes the partner's acts to mirror theirs
 MIRROR = {"receptive_anal": "insertive_anal", "insertive_anal": "receptive_anal", "versatile_anal": "versatile_anal"}
 
@@ -102,6 +105,27 @@ class Partnership:
     encounters: float | str = "ongoing"     # a year: a number, or "ongoing" | "main" | "casual" | "established" (a dataset row)
     condoms: float | str = "none"           # "none" | "realistic" | "always" | a share of acts in [0, 1] | "routine"
     together: float | str = "long"          # "new" | "years" | "long" | a number of years
+    partner: str | None = None              # "main" | "casual": read by `Notification` alone (`partner_kind`). None: what `encounters` says; to be stated
+                                            #   where that is a number and the scenario has a `Notification`
+
+
+@dataclass(frozen=True)
+class Notification:
+    """People notify their named partners about a positive test, who pass it on and go, or don't go, to be seen: the process of docs/scenario_model.md,
+    "Partners notifying each other", for the curable infections and HIV. `notification.notices_for` and `hiv_notices` give the chances behind it. The two ends are not a `Notification`:
+    a scenario's `tell` is False where nobody is notified and True where a diagnosis of one treats everyone the same day.
+
+    It is neither true nor false, so code that knows only those two (`if sc.tell`, `bool(sc.tell)`) stops here and does not take it for True.
+    Ask `sc.tell is True` and `isinstance(sc.tell, Notification)`."""
+    setting: str                            # "poor": every chance at the lowest value of its row, the same in every draw | "usual": drawn
+    told: float | None = None               # one chance for every partnership, in place of the setting's: of being notified by the diagnosed person, and of a notice being passed on.
+                                            #   Someone diagnosed with HIV notifies every partner all the same
+    onward: float | None = None             # the chance of passing a notice on, for every partnership; 0 is never. None: the same as of notifying
+    treated_at_once: float | None = None    # the chance that a direct partner who is seen is treated without waiting for a result
+
+    def __bool__(self):
+        raise TypeError(f"a scenario in which people notify their partners ({self}) was read as true or false: what reads it knows only "
+                        "`tell: false` and `tell: true`, and can't evaluate it")
 
 
 @dataclass(frozen=True)
@@ -112,8 +136,9 @@ class Scenario:
     system: str                             # "msm" | "het" | "wsw"
     people: tuple                           # Person; "you" first
     partnerships: tuple = ()
-    tell: bool | None = None                # a diagnosis of one treats everyone in the group the same day. NO DEFAULT: a
-                                            #   scenario with a partnership must state it; None only with no named group
+    tell: bool | Notification | None = None # False: nobody is notified | True: a diagnosis of one treats everyone in the group the same day |
+                                            #   `Notification`, in between. NO DEFAULT: a scenario with a partnership must state it; None
+                                            #   only with no named group. `notification` reads the words of a file
     family: int = 0
     measure: str = "infections_ex_hpv_trich"   # the scenario's screening measure, fixed before the numbers
     reference: str | None = None
@@ -174,6 +199,25 @@ def age(partnership) -> float:
     return TOGETHER[partnership.together] if isinstance(partnership.together, str) else float(partnership.together)
 
 
+def partner_kind(partnership) -> str | None:
+    """Whether the two are "main" or "casual" partners, for the chances of notification: as stated, or as the word for their encounters
+    says; None where that is a number and nothing is stated."""
+    return partnership.partner if partnership.partner is not None else PARTNER.get(partnership.encounters)
+
+
+def notification(stated):
+    """A `tell` as a YAML file states it, for `Scenario.tell`: "poor", "usual" or a mapping with `setting` and what differs from it
+    becomes a `Notification`. Anything else is returned as it is: False, True and None are right already, and `check` refuses the rest."""
+    if isinstance(stated, str) and stated in SETTINGS:
+        return Notification(stated)
+    if isinstance(stated, dict):
+        errors = []
+        if not _mapping(errors.append, "tell", stated, NOTIFICATION, ("setting",)):
+            raise ValueError("; ".join(errors))
+        return Notification(**stated)
+    return stated
+
+
 def output_keys(ds, system) -> tuple:
     """Every key of `ScenarioRun.risk` for a scenario in `system`: the keys of `Equilibrium.annual_risk`, then the
     scenario model's own. A system has no key for an infection it lacks (no trichomoniasis among MSM)."""
@@ -184,7 +228,7 @@ def output_keys(ds, system) -> tuple:
             "infections", "infections_ex_hpv", "infections_ex_hpv_trich", "infections_curable", "qaly",
             *(f"infections_{k}" for k in ks), *(f"fp_{k}" for k in ks), "fp_any", "fp_any_ex_hpv_trich", "fp_hpv",
             *(f"per_year_{k}" for k in curable), "per_year", "per_year_ex_trich",
-            *(f"days_infected_{k}" for k in chain), "days_infected", "days_infected_ex_trich")
+            *(f"days_infected_{k}" for k in chain), "days_infected", "days_infected_ex_trich", *(f"days_unaware_{k}" for k in ks if k == "hiv"))
 
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -244,8 +288,10 @@ def check(ds, scenario: Scenario) -> list[str]:
             say(f"{pair}: these two are partnered already")
         else:
             joined.append(ps)
-    if scenario.tell is not None and not isinstance(scenario.tell, bool):
-        say(f"tell {scenario.tell!r} is not true or false")
+    if isinstance(scenario.tell, Notification):
+        _check_notification(scenario.tell, joined, say)
+    elif scenario.tell is not None and not isinstance(scenario.tell, bool):
+        say(f"tell {scenario.tell!r} is not false, true, one of {list(SETTINGS)} or a mapping with `setting` (in Python, a `Notification`)")
     elif scenario.partnerships and scenario.tell is None:
         say("has a partnership and does not state `tell`")
     reached, frontier = {"you"}, ["you"]
@@ -383,6 +429,19 @@ def _check_person(ds, scenario, p, partnerships, say) -> None:
             say(f"{me}: a test date (tested_days_ago, tested_on_joining) for someone with a partnership that is not new has no defined effect")
 
 
+def _check_notification(tell, partnerships, say) -> None:
+    if tell.setting not in SETTINGS:
+        say(f"tell: setting {tell.setting!r} is not one of {list(SETTINGS)} (nobody and everyone are `tell: false` and `tell: true`, without a mapping)")
+    for name in ("told", "onward", "treated_at_once"):
+        value = getattr(tell, name)
+        if value is not None and not (_number(value) and 0 <= value <= 1):
+            say(f"tell: {name} {value!r} is not a chance between 0 and 1")
+    for ps in partnerships:
+        if ps.partner is None and _number(ps.encounters):
+            say(f"partnership {ps.a}-{ps.b}: encounters is a number, so it has to state `partner`, main or casual: how likely people are to "
+                "notify and to go for care depends on it")
+
+
 def _check_pieces(ds, p: Prevention, say) -> None:
     if p.condoms not in CONDOMS:
         say(f"condoms {p.condoms!r} is not one of {list(CONDOMS)}")
@@ -422,6 +481,8 @@ def _check_partnership(ds, scenario, ps, a, b, say) -> None:
         say(f"{pair}: condoms {ps.condoms!r} is not a share of acts between 0 and 1")
     if scenario.system == "wsw" and ps.condoms not in ("none", "routine"):
         say(f"{pair}: condoms in a partnership between women (no barriers in any WSW ideal: none or routine)")
+    if ps.partner is not None and ps.partner not in ("main", "casual"):
+        say(f"{pair}: partner {ps.partner!r} is not main or casual")
     if not _together_ok(ps.together):
         say(f"{pair}: together {ps.together!r} is not one of {list(TOGETHER)} or a number of years from 0 up")
 
@@ -445,6 +506,7 @@ DESCRIPTION = ("you", "people", "partnerships", "group")        # what an input'
 SCENARIO = ("label", "family", "places", "measure", "reference", *DESCRIPTION)
 PERSON, PARTNERSHIP = _names(Person, "name"), ("between", *_names(Partnership, "a", "b"))
 GROUP = ("closed", "tested_on_joining", "tell")
+NOTIFICATION = _names(Notification)
 LEVEL = ("places", *DESCRIPTION, "options", "sim")
 OPTIONS = ("below_one", "couple_budget", "lasting", "backdate")     # the settings of `ScenarioRun` a level can change: not which calculation
 COUNTED = ("partners", "partners_before")       # the fields of a person that may be a word of the file's `counts`
@@ -600,6 +662,8 @@ def _well_formed(say, what, spec, edit=False) -> bool:
         if not isinstance(group.get(key, False), bool):
             say(f"{what}: group: {key} {group[key]!r} is not true or false")
             fine.append(False)
+    if fine[-1] and isinstance(group.get("tell"), dict):
+        fine.append(_mapping(say, f"{what}: group: tell", group["tell"], NOTIFICATION, () if edit else ("setting",)))
     return all(fine)
 
 
@@ -743,7 +807,7 @@ def _expand(ds, raw, name, place, spec, say) -> Scenario:
 
     reference = spec.get("reference", None if name == raw["reference"] else raw["reference"])
     people = (person("you", spec["you"]), *(person(n, p) for n, p in spec.get("people", {}).items()))
-    return Scenario(f"{name}@{place}", _filled(spec["label"], place, people, f"scenario {name}@{place}", say), here["system"], people, partnerships, tell=group.get("tell"), family=spec["family"],
+    return Scenario(f"{name}@{place}", _filled(spec["label"], place, people, f"scenario {name}@{place}", say), here["system"], people, partnerships, tell=notification(group.get("tell")), family=spec["family"],
                     measure=spec["measure"], reference=reference and f"{reference}@{place}")
 
 

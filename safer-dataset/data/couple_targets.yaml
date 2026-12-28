@@ -22,12 +22,15 @@
 #   `quotes_from` names the paper by its id in sources.csv; `quotes_<id>` holds the words of a second one. Without either, the paper is not a source
 #   of the dataset, and `doi` says which it is.
 # `open` says what stays in doubt about the study.
+# `tell` says how the two notify each other of a diagnosis: `before` the study's first day, from the day they met, and `during` it. Rule 15 has the settings.
 # `apart` marks a test whose outcome is certain, whose figure rests on an inference about whom it describes, or for which something close to the
 #   model's value had been seen before the entry was final. It counts as a test like any other, and
 #   the total is given again without it.
 #
-# Who wrote it: Claude, on 27 December 2026, from the papers, knowing the studies' results and no value of the model. The project's owner has
-# approved the rules and has not reviewed these entries. The loader and the keys it reads are in lib/safer/scenario/targets.py.
+# Who wrote it: Claude, on 27 December 2026, from the papers, knowing the studies' results and no value of the model. Notification and the changed
+# testing intervals were entered on 28 December 2026, before any value too. The project's owner approved the rules on 27 December 2026, and decided that a
+# study's couples get the testing and the notification to be expected of its population. They have reviewed neither what was added to the rules on 28 December
+# (rule 15's new rows on testing and on notification) nor these entries. The loader and the keys it reads are in lib/safer/scenario/targets.py.
 
 legend:
   from:
@@ -35,14 +38,18 @@ legend:
     derived: "worked out from printed numbers; `how` gives the arithmetic"
     filled: "not in the paper: the value in rule 15's table"
     group: set by which of the two groups is being compared
-    unruled: "a setting of the model that the table does not have: nobody is told of a partner's diagnosis outside the study's own treatment (for now: this is settled when notification is added to the model, before any value is computed), and nobody takes PrEP or doxyPEP"
+    unruled: "a setting of the model that the table does not have: nobody takes PrEP or doxyPEP"
+    usual row: "of `tell` only: the values of the setting `usual`. The paper gives no figure for these people's earlier diagnoses, and no better source was found. Where it has figures for the diagnosis that brought them into the study, `how` gives them"
+    not applicable: "of `tell` only: notification does nothing for this infection in this study"
   treated_as: "worked out by rule 14, and so repeated at other values like a filled one (rule 18)"
   encounters_a_year: "a number, or the dataset's figure by name: established (about 86), main (about 79, MSM), ongoing (50)"
   condoms_in_couple: "share of acts, after rule 19's 0.85. `as_reported` is the share without it. `readings` are other ways to read what the paper says about condoms. Both are run beside the main value and don't count"
   together_years: "from the day they met to the study's first day (kinds A, C, D), or to the day of the test (B, E)"
+  tell: "a setting of docs/scenario_model.md by name (none, poor, usual, perfect), or with chances of its own: `told`, the partner is told, and `care`, a partner who was told goes for care; the rest is as in the setting named. The two are always main partners. Notification is instant here. `during` is what holds from the study's first day on, for diagnoses by symptoms and for what the visits find; people tested once have none. `later_diagnoses`: nobody is notified of what they entered the study with. `by_infection`: another setting for one infection"
+  testing_interval_days: "days between a person's routine tests before the study, and during it for someone the study does not test. Never for trichomoniasis"
   partners: new outside partners a year while in the couple
   partners_before: new partners a year before they met
-  repeats: "what is run again at other values (rule 18). They don't count. All partner numbers change together: every first value at once, then every second. Filled values of `partners_before` are repeated too, without being written here. `share_of_partners_treated` in a comparison's own `repeats` gives other shares, for the group and for the one it is set against"
+  repeats: "what is run again at other values (rule 18). They don't count. All partner numbers change together: every first value at once, then every second. Filled values of `partners_before` are repeated too, without being written here. `tell` lists settings that take the place of the main one, before the study and, where there is notification then, during it; `testing_interval_days` other intervals, null for no routine tests. `share_of_partners_treated` in a comparison's own `repeats` gives other shares, for the group and for the one it is set against"
   "you, weight": "where several people stand for `you`, the model's values are averaged in these proportions (rule 10)"
   "groups, set": "`you`, `other` (whoever is not you) or a person's name: whose outside partners differ between the two groups"
   set_since_first_day: "what the groups set holds from the study's first day on. Until then both groups have the number under `people`, so the same past. For groups that differ in what happened after a treatment"
@@ -90,14 +97,14 @@ candidates:
         how: "35 of 190 reports say a condom was used every time (men 23 of 98, women 12 of 92). That is a share of people and not of acts, so it counts as not given, which means none"
         readings: {others_none: 0.157, others_half: 0.503}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. The paper: `provider-led partner notification is not widely used to identify sex partners of Ct-infected persons`"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: 3.843, from: derived, how: "rule 14: partners in 60 days, 1: 90 women, 2-5 (3.5): 31; (31 x 2.5)/121 x 6", treated_as: filled (rule 18)}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: 1440, from: derived, how: "365 / 0.253 = 1,443, rounded: the share of sexually active American women aged 16 to 26 in health plans who were screened for chlamydia in 2000 (MMWR 2009;58:362). The paper: `many cases are detected only by screening`, and 46% of the women had had chlamydia before"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -108,13 +115,13 @@ candidates:
           side: men
           partners: {value: 6.648, from: derived, how: "rule 14: partners in 60 days, 1: 76 men, 2-5 (3.5): 47, 6-10 (8): 1, over 10 (15): 1; (47 x 2.5 + 7 + 14)/125 x 6", treated_as: filled (rule 18)}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. No source gives how often such men were tested at the time"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {partners: {woman: [1.921, 5], man: [3.324, 5]}}
+      repeats: {partners: {woman: [1.921, 5], man: [3.324, 5]}, tell: [poor, perfect], testing_interval_days: {woman: [null, 365]}}
   comparisons:
     - id: schillinger2016_women_to_men
       kind: B
@@ -206,14 +213,14 @@ candidates:
         how: "Table 2, exposures in the 4 weeks round his symptoms: 1 (33 women), 2-4 (41, middle 3), 5 or more (23, taken as 7.5); 3.39 x 365.25/28. These are exposures without a condom"
       condoms_in_couple: {value: 0, from: filled, how: not reported}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. Partners were being treated outside the study: `We traced 325 of the contacts: 116 had been treated at another site` (p. 1708). The study's own tracing is not entered"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: 0, from: paper, how: "81 of 97 had been monogamous with him for at least four weeks, and two weeks of it was required"}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. Boston, 1988 to 1991, before screening was common (see `quinn1996`)"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -230,7 +237,7 @@ candidates:
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {partners: {man: [1.0, 5]}}
+      repeats: {partners: {man: [1.0, 5]}, tell: [poor, perfect]}
   comparisons:
     - id: lin1998_ct_men_to_women
       kind: B
@@ -296,14 +303,18 @@ candidates:
       encounters_a_year: {value: established, from: filled, how: about 86 a year}
       condoms_in_couple: {value: 0, from: filled, how: not reported}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell:
+        before: usual
+        from: usual row
+        how: "No better source for these people, so the values of the setting `usual` for a main partner. For chlamydia, which was not under the Swedish law on tracing until 1988 (Ramstedt 1991, p. 12)"
+        by_infection: {gonorrhea: {before: {setting: usual, told: 0.95, care: 0.90}, from: derived, how: "Swedish law: `the law requires that persons with a diagnosed venereal disease must name all sexual partners`, and the Public Health Officer `demands that the named persons have an examination` (Hammar 1972, doi 10.2340/0001555552233240, p. 233). In Uppsala in 1969, 86% of women and 71% of men had at least one partner examined (its Table I). The two chances are the top of the evidence in docs/scenario_model.md, by judgement. Together they put 86% of partners in care, as for these women's partners. For the partners of men, 71% is nearer the usual row, which puts 68% in care"}}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: 1, from: filled, how: "rule 15: one new partner a year each"}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none, because no rate is known. Women were tested often: `Culture for gonorrhea has been performed on very liberal indications for decades` (Ramstedt 1991, p. 11). So a yearly test is a repeat"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -314,13 +325,13 @@ candidates:
           side: men
           partners: {value: 1, from: filled, how: "rule 15: one new partner a year each"}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. `Symptoms of urethritis (discharge) were recorded for 93% of the men` (p. 7)"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.5, 5], man: [0.5, 5]}}
+      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.5, 5], man: [0.5, 5]}, tell: [usual, poor, perfect], testing_interval_days: {woman: [365]}}
   comparisons:
     - id: lycke1980_gc_men_to_women
       kind: B
@@ -425,14 +436,14 @@ candidates:
       encounters_a_year: {value: 73, from: paper, how: a median of 6 episodes in 30 days x 12.175}
       condoms_in_couple: {value: 0.149, from: derived, how: "at last sex 71 men (15.9%) and 89 women (19.1%), taken as a share of acts; 0.175 as reported, x 0.85 (rule 19)", as_reported: 0.175}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. The paper says how the study reached partners (p. 2), not what was usual"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: 1.383, from: derived, how: "rule 14: partners in 6 months, 1: 297, 2-3 (2.5): 174, 4 or more (6): 15; (174 x 1.5 + 15 x 5)/486 x 2", treated_as: filled (rule 18)}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. 1989 to 1992: `wide-spread screening for this infection has recently been recommended` (p. 1), so it was not yet usual"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -449,7 +460,7 @@ candidates:
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {partners: {woman: [0.692, 5], man: [1.45, 5]}}
+      repeats: {partners: {woman: [0.692, 5], man: [1.45, 5]}, tell: [poor, perfect]}
   comparisons:
     - id: quinn1996_women_to_men
       kind: B
@@ -506,7 +517,7 @@ candidates:
       encounters_a_year: {value: 156, from: paper, how: an average of 3 episodes of vaginal intercourse a week x 52.18}
       condoms_in_couple: {value: 0.206, from: derived, how: "past two months: almost every time or every time 43, some 33 (taken as half), almost none or none 169; 0.243 as reported, x 0.85 (rule 19)", as_reported: 0.243}
       together_years: {value: 2, from: paper, how: the median}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. The paper says how the study reached partners (`standard notification cards`, p. 14), not what was usual. The repeat `poor` puts 25% of partners in care, the share that Schwebke 2010 counted at a clinic in Birmingham (p. 394), a floor"}
       people:
         woman:
           kind: woman
@@ -517,7 +528,7 @@ candidates:
             how: "NEW partners in the past year 0: 96, 1: 84, 2 or more (3): 67. The paper counts new partners, so nothing is subtracted; the count may include this partner"
             treated_as: filled (rule 18)
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. Nobody has a routine test for trichomoniasis"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -528,13 +539,13 @@ candidates:
           side: men
           partners: {value: 1.476, from: derived, how: "the same: 81, 66, 99", treated_as: filled (rule 18)}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. Nobody has a routine test for trichomoniasis"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {partners: {woman: [0.577, 5], man: [0.738, 5]}}
+      repeats: {partners: {woman: [0.577, 5], man: [0.738, 5]}, tell: [poor, perfect]}
   comparisons:
     - id: sena2007_women_to_men
       kind: B
@@ -600,14 +611,14 @@ candidates:
         how: "the paper gives only the share of couples with any unprotected sex in the month (1717 + 797 of 7531 = 33.4%). That is a share of couples, not of acts, so it counts as not given, which means none. Most couples used condoms"
         readings: {others_none: 0.566, others_half: 0.708}
       together_years: {value: 6.8, from: derived, how: "medians 5 years (4,872 couples) and 10 years (2,659)"}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: {setting: usual, told: 0.53, care: 0.25}, from: derived, how: "in studies from sub-Saharan Africa, 2008 to 2017, 53% (range 23 to 95) of patients told a partner, and of those who told, 25% (0 to 77) had a partner who went for care (Taleghani 2019, doi 10.1177/0956462418803983). The paper gives no figure"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: 0.019, from: derived, how: "rule 14: 71 of 7531 women had an outside partner in the past month: the share x 2", treated_as: filled (rule 18)}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. `widespread screening for trichomoniasis is not currently practical in most settings`"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -618,13 +629,13 @@ candidates:
           side: men
           partners: {value: 0.208, from: derived, how: "rule 14: 784 of 7531 men: the share x 2", treated_as: filled (rule 18)}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. Nobody has a routine test for trichomoniasis"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {partners: {woman: [0.009, 5], man: [0.104, 5]}}
+      repeats: {partners: {woman: [0.009, 5], man: [0.104, 5]}, tell: [usual, perfect]}
   comparisons:
     - id: bochner2017_women_to_men
       kind: B
@@ -697,14 +708,14 @@ candidates:
       encounters_a_year: {value: main, from: filled, how: "about 79 a year, anal sex"}
       condoms_in_couple: {value: 0, from: filled, how: not reported}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. It fits the paper: `the average of 50% of named contacts attending` before the study's special effort (p. 217) covers contacts of every kind"}
       people:
         index:
           kind: msm
           side: men
           partners: {value: 1, from: filled, how: "rule 15: one new partner a year each"}
           partners_before: {value: 5, from: filled}
-          testing_interval_days: {value: 365, from: filled, how: yearly for men in male couples}
+          testing_interval_days: {value: 365, from: filled, how: "yearly for men in male couples. No source was found, and for British men about 1980 it is doubtful, so none is a repeat"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -715,20 +726,20 @@ candidates:
           side: men
           partners: {value: 1, from: filled, how: "rule 15: one new partner a year each"}
           partners_before: {value: 5, from: filled}
-          testing_interval_days: {value: 365, from: filled, how: yearly for men in male couples}
+          testing_interval_days: {value: 365, from: filled, how: "yearly for men in male couples. No source was found, and for British men about 1980 it is doubtful, so none is a repeat"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [39.5, 158], partners: {index: [0.5, 5], partner: [0.5, 5]}}
+      repeats: {encounters_a_year: [39.5, 158], partners: {index: [0.5, 5], partner: [0.5, 5]}, tell: [poor, perfect], testing_interval_days: {index: [null], partner: [null]}}
     het:
       system: het
       couple_began: established
       encounters_a_year: {value: established, from: filled, how: about 86 a year}
       condoms_in_couple: {value: 0, from: filled, how: not reported}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. It fits the paper: `the average of 50% of named contacts attending` before the study's special effort (p. 217) covers contacts of every kind"}
       people:
         woman:
           kind: woman
@@ -752,7 +763,7 @@ candidates:
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.5, 5], man: [0.5, 5]}}
+      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.5, 5], man: [0.5, 5]}, tell: [poor, perfect]}
   comparisons:
     - id: schober1983_msm
       kind: B
@@ -813,14 +824,14 @@ candidates:
         how: "always, or no anal sex, with the regular partner: 530 of 1330 (receptive), 508 of 1321 (insertive). That is a share of people and not of acts, so it counts as not given, which means none"
         readings: {others_none: 0.333, others_half: 0.591}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. The paper says nothing"}
       people:
         index:
           kind: msm
           side: men
           partners: {value: 8.748, from: derived, how: "rule 14: 702 of 963 had a casual partner in 3 months, a median of 3 of them: 0.73 x 3 x 4. The regular partner is not in the count", treated_as: filled (rule 18)}
           partners_before: {value: 5, from: filled}
-          testing_interval_days: {value: 365, from: filled, how: yearly for men in male couples}
+          testing_interval_days: {value: 990, from: derived, how: "365 / 0.368 = 992, rounded: the share of men not known to have HIV in Melbourne, Sydney and Queensland who in 2012 had a rectal swab, a throat swab, a urine test and a blood test other than for HIV in the past year (Holt 2014, doi 10.1136/sextrans-2013-051294, Table 1)"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -831,13 +842,13 @@ candidates:
           side: men
           partners: {value: 8.748, from: derived, how: "rule 14: the same", treated_as: filled (rule 18)}
           partners_before: {value: 5, from: filled}
-          testing_interval_days: {value: 365, from: filled, how: yearly for men in male couples}
+          testing_interval_days: {value: 990, from: derived, how: "365 / 0.368 = 992, rounded: the share of men not known to have HIV in Melbourne, Sydney and Queensland who in 2012 had a rectal swab, a throat swab, a urine test and a blood test other than for HIV in the past year (Holt 2014, doi 10.1136/sextrans-2013-051294, Table 1)"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [39.5, 158], partners: {index: [4.374, 5], partner: [4.374, 5]}}
+      repeats: {encounters_a_year: [39.5, 158], partners: {index: [4.374, 5], partner: [4.374, 5]}, tell: [poor, perfect], testing_interval_days: {index: [null, 365], partner: [null, 365]}}
   comparisons:
     - id: cornelisse2017_any_site
       kind: B
@@ -930,7 +941,7 @@ candidates:
       encounters_a_year: {value: 70.0, from: derived, how: a median of 46 contacts in 240 days}
       condoms_in_couple: {value: 0.328, from: derived, how: "at monthly visits: never 37% of couples, 1-90% of the time 43% (middle 45.5%), over 90% 20% (middle 95%); 0.386 as reported, x 0.85 (rule 19)", as_reported: 0.386}
       together_years: {value: 2, from: paper, how: "the median; about half under 2.5 years (Table 3)"}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification does nothing for herpes in the model. The paper does not mention it"}
       people:
         you:
           kind: woman
@@ -960,7 +971,7 @@ candidates:
       encounters_a_year: {value: 70.0, from: derived, how: a median of 46 contacts in 240 days}
       condoms_in_couple: {value: 0.328, from: derived, how: "at monthly visits: never 37% of couples, 1-90% of the time 43% (middle 45.5%), over 90% 20% (middle 95%); 0.386 as reported, x 0.85 (rule 19)", as_reported: 0.386}
       together_years: {value: 2, from: paper, how: "the median; about half under 2.5 years (Table 3)"}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification does nothing for herpes in the model. The paper does not mention it"}
       people:
         you:
           kind: man
@@ -990,7 +1001,7 @@ candidates:
       encounters_a_year: {value: 74.6, from: derived, how: a median of 49 contacts in 240 days}
       condoms_in_couple: {value: 0.328, from: derived, how: "at monthly visits: never 37% of couples, 1-90% of the time 43% (middle 45.5%), over 90% 20% (middle 95%); 0.386 as reported, x 0.85 (rule 19)", as_reported: 0.386}
       together_years: {value: 2, from: paper, how: "the median; about half under 2.5 years (Table 3)"}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification does nothing for herpes in the model. The paper does not mention it"}
       people:
         you:
           kind: woman
@@ -1020,7 +1031,7 @@ candidates:
       encounters_a_year: {value: 74.6, from: derived, how: a median of 49 contacts in 240 days}
       condoms_in_couple: {value: 0.328, from: derived, how: "at monthly visits: never 37% of couples, 1-90% of the time 43% (middle 45.5%), over 90% 20% (middle 95%); 0.386 as reported, x 0.85 (rule 19)", as_reported: 0.386}
       together_years: {value: 2, from: paper, how: "the median; about half under 2.5 years (Table 3)"}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification does nothing for herpes in the model. The paper does not mention it"}
       people:
         you:
           kind: man
@@ -1117,7 +1128,7 @@ candidates:
       encounters_a_year: {value: 104, from: paper, how: a mean of 2 acts a week during the study x 52.18}
       condoms_in_couple: {value: 0.255, from: paper, how: "mean share of acts with a condom; 0.3 as reported, x 0.85 (rule 19)", as_reported: 0.3}
       together_years: {value: 1.5, from: paper, how: a median of 18 months at entry}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification does nothing for herpes in the model. The paper does not mention it"}
       people:
         you:
           kind: woman
@@ -1147,7 +1158,7 @@ candidates:
       encounters_a_year: {value: 104, from: paper, how: a mean of 2 acts a week during the study x 52.18}
       condoms_in_couple: {value: 0.17, from: paper, how: "mean share of acts with a condom; 0.2 as reported, x 0.85 (rule 19)", as_reported: 0.2}
       together_years: {value: 1.5, from: paper, how: a median of 18 months at entry}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification does nothing for herpes in the model. The paper does not mention it"}
       people:
         you:
           kind: man
@@ -1235,7 +1246,7 @@ candidates:
       encounters_a_year: {value: 56, from: derived, how: "about 7,500 acts reported by index men over 134 couple-years"}
       condoms_in_couple: {value: 0.825, from: derived, how: "the paper gives the share of acts without a condom; 0.97 as reported, x 0.85 (rule 19)", as_reported: 0.97}
       together_years: {value: 4, from: paper, how: the median}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification does nothing for herpes in the model. The paper does not mention it"}
       people:
         you:
           kind: woman
@@ -1266,7 +1277,7 @@ candidates:
       encounters_a_year: {value: 59.6, from: derived, how: "about 58,000 acts reported by index women over 973 couple-years"}
       condoms_in_couple: {value: 0.799, from: derived, how: "the paper gives the share of acts without a condom; 0.94 as reported, x 0.85 (rule 19)", as_reported: 0.94}
       together_years: {value: 4, from: paper, how: the median}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification does nothing for herpes in the model. The paper does not mention it"}
       people:
         you:
           kind: man
@@ -1348,7 +1359,7 @@ candidates:
         how: "only 21 couples (15%) used condoms routinely: a share of couples, not of acts, so it counts as not given, which means none"
         readings: {others_none: 0.124, others_half: 0.487}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification does nothing for herpes in the model. The paper does not mention it"}
       people:
         you:
           kind: woman
@@ -1382,7 +1393,7 @@ candidates:
         how: "only 21 couples (15%) used condoms routinely: a share of couples, not of acts, so it counts as not given, which means none"
         readings: {others_none: 0.124, others_half: 0.487}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification does nothing for herpes in the model. The paper does not mention it"}
       people:
         you:
           kind: man
@@ -1489,7 +1500,7 @@ candidates:
       encounters_a_year: {value: 56, from: derived, how: "Magaret 2016, the same couples: about 7,500 acts over 134 couple-years"}
       condoms_in_couple: {value: 0.825, from: derived, how: "Magaret 2016: the share of acts without a condom; 0.97 as reported, x 0.85 (rule 19)", as_reported: 0.97}
       together_years: {value: 4, from: paper, how: "the median; in this group 4 for the men and 3 for the women without herpes"}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification does nothing for herpes in the model. The paper does not mention it"}
       people:
         you:
           kind: woman
@@ -1520,7 +1531,7 @@ candidates:
       encounters_a_year: {value: 59.6, from: derived, how: "Magaret 2016, the same couples: about 58,000 acts over 973 couple-years"}
       condoms_in_couple: {value: 0.799, from: derived, how: "Magaret 2016: the share of acts without a condom; 0.94 as reported, x 0.85 (rule 19)", as_reported: 0.94}
       together_years: {value: 4, from: paper, how: "the median; in this group 4 for the men and 3 for the women without herpes"}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification does nothing for herpes in the model. The paper does not mention it"}
       people:
         you:
           kind: man
@@ -1597,7 +1608,7 @@ candidates:
       encounters_a_year: {value: 41.7, from: paper, how: "acts without a condom a year, median, Table 2"}
       condoms_in_couple: {value: 0, from: paper, how: the couple-years counted are those with sex without a condom}
       together_years: {value: 2, from: filled, how: "the paper gives only the years of sex without condoms, a median of 2"}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification changes nothing here: it is known from the first day who has HIV"}
       people:
         you:
           kind: msm
@@ -1628,7 +1639,7 @@ candidates:
       encounters_a_year: {value: 34.6, from: paper, how: the same}
       condoms_in_couple: {value: 0, from: paper, how: the couple-years counted are those with sex without a condom}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification changes nothing here: it is known from the first day who has HIV"}
       people:
         you:
           kind: man
@@ -1659,7 +1670,7 @@ candidates:
       encounters_a_year: {value: 35.6, from: paper, how: the same}
       condoms_in_couple: {value: 0, from: paper, how: the couple-years counted are those with sex without a condom}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification changes nothing here: it is known from the first day who has HIV"}
       people:
         you:
           kind: woman
@@ -1749,7 +1760,7 @@ candidates:
       encounters_a_year: {value: 43.4, from: paper, how: "acts without a condom a year, median, as the uninfected partner reports"}
       condoms_in_couple: {value: 0, from: paper, how: the couple-years counted are those with sex without a condom}
       together_years: {value: 2, from: filled, how: "the paper gives only the years of sex without condoms, a median of 1.0"}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification changes nothing here: it is known from the first day who has HIV"}
       people:
         you:
           kind: msm
@@ -1836,7 +1847,7 @@ candidates:
       encounters_a_year: {value: 53.6, from: paper, how: "12,447 acts without a condom in 232.2 couple-years"}
       condoms_in_couple: {value: 0, from: paper, how: the couple-years counted are those with sex without a condom}
       together_years: {value: 3.0, from: derived, how: "time since first sex: under 6 months 81 couples, 6-12 months 64, 1-5 years 118, over 5 years 80 (7.5)"}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: none, during: none, from: not applicable, how: "notification changes nothing here: it is known from the first day who has HIV"}
       people:
         you:
           kind: msm
@@ -1916,14 +1927,14 @@ candidates:
         how: "mean share of acts with a condom in the 60 days before, 0.29 and 0.30 in the two groups; all acts, not this couple's alone; 0.295 as reported, x 0.85 (rule 19)"
         as_reported: 0.295
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, during: {later_diagnoses: usual}, from: usual row, how: "The values of the setting `usual` for a main partner, and not the paper's own figures: 78% of the partners were notified by the patient, or known to be treated or negative (1,098 of 1,403), and 52% were very likely treated or negative (732 of 1,354; standard referral, Table 2). Those are for the diagnosis that brought the woman into the study, days after the clinic had asked her to notify, and `usual` stands for earlier and later ones. Which to use is open with the project's owner. Public health departments `provide partner-notification services for less than 20 percent of patients with gonorrhea or chlamydial infection` (p. 677), so patients did the notifying themselves. On the first day nobody is notified: what came of notifying the partner is the share of partners treated"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: 3.3, from: derived, how: "rule 14: a mean of 1.5 and 1.6 partners in 60 days, together 1.55: 0.55 x 6. By the bands of Table 4 it would be 3.7", treated_as: filled (rule 18)}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: 1440, from: derived, how: "365 / 0.253 = 1,443, rounded: the share of sexually active American women aged 16 to 26 in health plans who were screened for chlamydia in 2000 (MMWR 2009;58:362). Enrolled 1998 to 2003. Symptoms prompted the diagnosis of only 30 to 31% (Table 1)"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -1934,7 +1945,7 @@ candidates:
           side: men
           partners: {value: 3.3, from: derived, how: "rule 14: the same; the paper gives one figure for both sexes", treated_as: filled (rule 18)}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. No source gives how often such men were tested at the time"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -1942,7 +1953,7 @@ candidates:
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
       note: "The partners given are for whoever is `you`. The other person's are 1 a year (rule 15); the loader sets that."
       other_person: {partners: {value: 1, from: filled, how: "rule 15; only the treated patient's partners are reported"}}
-      repeats: {encounters_a_year: [43, 172], partners: {woman: [1.65, 5], man: [1.65, 5], other_person: [0.5, 5]}}
+      repeats: {encounters_a_year: [43, 172], partners: {woman: [1.65, 5], man: [1.65, 5], other_person: [0.5, 5]}, tell: [poor, perfect], testing_interval_days: {woman: [null, 365]}}
   comparisons:
     - id: golden2005_ct_women
       kind: C
@@ -2095,14 +2106,14 @@ candidates:
       encounters_a_year: {value: established, from: filled, how: about 86 a year}
       condoms_in_couple: {value: 0, from: filled, how: not reported}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, during: {later_diagnoses: usual}, from: usual row, how: "The values of the setting `usual` for a main partner, and not the paper's own figures: 75% of the women with one partner complied with telling the partner themselves (p. 52). Those are for the diagnosis that brought the woman into the study, days after the clinic had asked her to notify, and `usual` stands for earlier and later ones. Which to use is open with the project's owner. The paper calls that `self-referral, the standard practice in the United States` (p. 50). On the first day nobody is notified: what came of notifying the partner is the share of partners treated"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: 1.555, from: derived, how: "rule 14: partners in 2 months, 1: 1454, 2: 266, 3: 46, 4 or more (6): 21; (266 + 92 + 105)/1787 x 6", treated_as: filled (rule 18)}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: 1440, from: derived, how: "assumed: the share for 2000 taken back to women enrolled from September 1996 to June 2000. 365 / 0.253 = 1,443, rounded: the share of sexually active American women aged 16 to 26 in health plans who were screened for chlamydia in 2000 (MMWR 2009;58:362). The paper speaks of `the vast number of infections detected by screening`"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -2113,13 +2124,13 @@ candidates:
           side: men
           partners: {value: 1, from: filled, how: "rule 15: one new partner a year each"}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. No source gives how often such men were tested at the time"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.777, 5], man: [0.5, 5]}}
+      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.777, 5], man: [0.5, 5]}, tell: [poor, perfect], testing_interval_days: {woman: [null, 365]}}
   comparisons:
     - id: schillinger2003_trial
       kind: C
@@ -2146,7 +2157,7 @@ candidates:
       role: test
       rule: 9
       reason: "195 infections; it meets every condition of rule 9, and the study is behind no input that the situation uses. The share of partners treated, which its situation needs, is assumed: rule 16 lists a study without it only if it is a trial (kind C)"
-      apart: {certain: "a certain miss: the study found fewer infections with a new partner. In the model both groups are the same on the first day and one of them can also be infected from outside afterwards, so its ratio is above 1 whatever its figures. To be looked at again when people tell their partners"}
+      note: "the study found fewer infections with a new partner. A miss is still expected, because outside partners mostly add infections in the model. It was marked as certain until 28 December 2026. With notification it is not: an infection caught outside can be noticed, the steady partner is notified, and an old silent infection of his is cleared that he would have passed on"
       situation: main
       set_since_first_day: true
       groups:
@@ -2156,7 +2167,7 @@ candidates:
       observed: {value: 0.91, low: 0.67, high: 1.24, interval: standard error of the logarithm of the ratio, counts: {group: [46, 368], against: [149, 1086]}, arithmetic: "(46/368) / (149/1086)"}
       index_infection: [chlamydia]
       split: "medicine 24/167 against 63/561, sheet 22/201 against 86/525"
-      treated_how: "ASSUMED. The paper does not say how many partners were treated. 505 + 431 of the 1,167 women with one partner gave him the medicine or the sheet: 0.802. Giving a sheet is not treatment, so this is a ceiling. It is run again at half of it. No share can change the outcome: the model's ratio is above 1 with any"
+      treated_how: "ASSUMED. The paper does not say how many partners were treated. 505 + 431 of the 1,167 women with one partner gave him the medicine or the sheet: 0.802. Giving a sheet is not treatment, so this is a ceiling. It is run again at half of it"
       repeats: {partners_of_the_group: [1, 5], share_of_partners_treated: [0.401, 0.401]}
   conditions:
     design: "met for D (rule 9: two groups by the person's own outside partners). For C the share treated is missing (rule 16)"
@@ -2222,14 +2233,14 @@ candidates:
         how: "57.8% of the women who went back to sex with him used a condom consistently. That is a share of people and not of acts, so it counts as not given, which means none"
         readings: {others_none: 0.491, others_half: 0.671}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, during: {later_diagnoses: usual}, from: usual row, how: "The values of the setting `usual` for a main partner, and not the paper's own figures: 87.7% talked to the partner about it, and 70.4% heard from him that he had taken the medicine (women who told the partner themselves, Table 1). Those are for the diagnosis that brought the woman into the study, days after the clinic had asked her to notify, and `usual` stands for earlier and later ones. Which to use is open with the project's owner. The paper: `there was no consistently used clinic protocol for counseling women for TV` (p. 446). On the first day nobody is notified: what came of notifying the partner is the share of partners treated"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: 0.752, from: derived, how: "rule 14: 521 partners of 463 women in 60 days: 0.125 x 6. By the band `more than one` it would be 1.6", treated_as: filled (rule 18)}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: paper, how: "none: `Before this study, there was no screening for TV at this clinic` (p. 446)"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -2240,13 +2251,13 @@ candidates:
           side: men
           partners: {value: 1, from: filled, how: "rule 15: one new partner a year each"}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: paper, how: "none: `Before this study, there was no screening for TV at this clinic` (p. 446)"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.376, 5], man: [0.5, 5]}}
+      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.376, 5], man: [0.5, 5]}, tell: [poor, perfect]}
   comparisons:
     - id: kissinger2006_trial
       kind: C
@@ -2329,14 +2340,14 @@ candidates:
       encounters_a_year: {value: 28, from: derived, how: "medians of 5, 4 and 5 times in two months x 6"}
       condoms_in_couple: {value: 0.233, from: derived, how: "past two months: never 264, seldom 63 (0.25), half 50, most 48 (0.75), always 55; 0.274 as reported, x 0.85 (rule 19)", as_reported: 0.274}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, during: {later_diagnoses: usual}, from: usual row, how: "The values of the setting `usual` for a main partner, and not the paper's own figures: 25.1% of the partners named by women who told them themselves came to the study's clinic (p. 394), a floor. Those are for the diagnosis that brought the woman into the study, days after the clinic had asked her to notify, and `usual` stands for earlier and later ones. Which to use is open with the project's owner. The paper: patients were told of `the need for treatment of sexual partners as is the standard of care in the clinic` (p. 392). On the first day nobody is notified: what came of notifying the partner is the share of partners treated. The repeat `poor` puts 25% of partners in care, the share that Schwebke 2010 counted at a clinic in Birmingham (p. 394), a floor"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: 1.6, from: derived, how: "rule 14: a mean of 1.43, 1.43 and 1.33 partners in 3 months, together 1.40: 0.40 x 4", treated_as: filled (rule 18)}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. Nobody has a routine test for trichomoniasis"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -2347,13 +2358,13 @@ candidates:
           side: men
           partners: {value: 1, from: filled, how: "rule 15: one new partner a year each"}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. Nobody has a routine test for trichomoniasis"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {partners: {woman: [0.8, 5], man: [0.5, 5]}}
+      repeats: {partners: {woman: [0.8, 5], man: [0.5, 5]}, tell: [poor, perfect]}
   comparisons:
     - id: schwebke2010_trial
       kind: C
@@ -2451,14 +2462,14 @@ candidates:
       encounters_a_year: {value: established, from: filled, how: about 86 a year}
       condoms_in_couple: {value: 0.462, from: derived, how: "used at last sex with all partners by 275 of 506 women; the last act taken as a share of acts; 0.543 as reported, x 0.85 (rule 19)", as_reported: 0.543}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, during: {later_diagnoses: usual}, from: usual row, how: "The values of the setting `usual` for a main partner, and not the paper's own figures: at the first visit 638 of 757 women (84%) had talked to all their partners, and 476 of 595 (80%) said that all were treated (Table 2, p. 119). Those are for the diagnosis that brought the woman into the study, days after the clinic had asked her to notify, and `usual` stands for earlier and later ones. Which to use is open with the project's owner. On the first day nobody is notified: what came of notifying the partner is the share of partners treated"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: 1.565, from: derived, how: "rule 14: 154 (13.0%) had two or more partners (3) in 60 days: 0.13 x 2 x 6. Read as a share with outside partners it would be 0.26", treated_as: filled (rule 18)}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: 1440, from: derived, how: "assumed: the share for 2000 taken back to a study made before September 1996 (it gives no dates; Schillinger 2003 says that it came before that trial). 365 / 0.253 = 1,443, rounded: the share of sexually active American women aged 16 to 26 in health plans who were screened for chlamydia in 2000 (MMWR 2009;58:362). The clinics did screen: women got results `5 to 10 days after the screening visit` (p. 118)"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -2469,13 +2480,13 @@ candidates:
           side: men
           partners: {value: 1, from: filled, how: "rule 15: one new partner a year each"}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. No source gives how often such men were tested at the time"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.782, 5], man: [0.5, 5]}}
+      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.782, 5], man: [0.5, 5]}, tell: [poor, perfect], testing_interval_days: {woman: [null, 365]}}
   comparisons:
     - id: whittington2001_partner_treated
       kind: C
@@ -2572,14 +2583,14 @@ candidates:
         how: "72 of the 154 who had sex reported any without a condom, so 82 always used one. That is a share of people and not of acts, so it counts as not given, which means none"
         readings: {others_none: 0.453, others_half: 0.651}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, during: {later_diagnoses: usual}, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. The paper: women were told to `notify partners of the need for treatment`. On the first day nobody is notified: what came of notifying the partner is the share of partners treated"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: 2.71, from: derived, how: "rule 14: 62 of 183 had two or more partners (3) in 3 months: 0.339 x 2 x 4", treated_as: filled (rule 18)}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: 880, from: derived, how: "365 / 0.416 = 877, rounded: the share of sexually active American women aged 16 to 25 in health plans who were screened for chlamydia in 2007 (MMWR 2009;58:362). Enrolled 2005 to 2008"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -2590,13 +2601,13 @@ candidates:
           side: men
           partners: {value: 1, from: filled, how: "rule 15: one new partner a year each"}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. No source gives how often such men were tested at the time"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [43, 172], partners: {woman: [1.355, 5], man: [0.5, 5]}}
+      repeats: {encounters_a_year: [43, 172], partners: {woman: [1.355, 5], man: [0.5, 5]}, tell: [poor, perfect], testing_interval_days: {woman: [null, 365]}}
   comparisons:
     - id: niccolai2011_untreated_partner
       kind: C
@@ -2725,14 +2736,14 @@ candidates:
       encounters_a_year: {value: 53.6, from: derived, how: "31,527 acts of anal sex in 588.4 couple-years (Bavinton 2018, p. 7)"}
       condoms_in_couple: {value: 0.397, from: derived, how: "16,800 of the 31,527 acts were without a condom; 0.467 as reported, x 0.85 (rule 19)", as_reported: 0.467}
       together_years: {value: 3.0, from: derived, how: "at entry: time since first sex, under 6 months 81 couples, 6-12 months 64, 1-5 years 118, over 5 years 80 (7.5)"}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, during: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. The paper says nothing. During the study a man is notified after any finding, by a visit from the first one on or by symptoms"}
       people:
         hiv_negative:
           kind: msm
           side: men
           partners: {value: null, from: group, how: set by the group compared}
           partners_before: {value: 5, from: filled}
-          testing_interval_days: {value: 365, from: filled, how: yearly for men in male couples}
+          testing_interval_days: {value: 990, from: derived, how: "365 / 0.368 = 992, rounded: the share of men not known to have HIV in Melbourne, Sydney and Queensland who in 2012 had a rectal swab, a throat swab, a urine test and a blood test other than for HIV in the past year (Holt 2014, doi 10.1136/sextrans-2013-051294, Table 1). It covers every site that the study counts. Brazil and Thailand, with 190 of the 343 couples, `predominantly undertake syndromic management` (p. 8), and no share was found for them"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -2743,27 +2754,27 @@ candidates:
           side: men
           partners: {value: 0.849, from: derived, how: "rule 14: outside sex in 243.9 of his 574.4 person-years: the share x 2", treated_as: filled (rule 18)}
           partners_before: {value: 5, from: filled}
-          testing_interval_days: {value: 365, from: filled, how: yearly for men in male couples}
+          testing_interval_days: {value: 640, from: derived, how: "365 / 0.572 = 638, rounded: the share of men with HIV in Melbourne, Sydney and Queensland who in 2012 had a rectal swab, a throat swab, a urine test and a blood test other than for HIV in the past year (Holt 2014, doi 10.1136/sextrans-2013-051294, Table 1)"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {partners: {hiv_positive: [0.424, 5]}}
+      repeats: {partners: {hiv_positive: [0.424, 5]}, tell: [poor, perfect], testing_interval_days: {hiv_negative: [null, 365], hiv_positive: [null, 365]}}
     hiv_positive:
       system: msm
       couple_began: established
       encounters_a_year: {value: 53.6, from: derived, how: "31,527 acts of anal sex in 588.4 couple-years (Bavinton 2018, p. 7)"}
       condoms_in_couple: {value: 0.397, from: derived, how: "16,800 of the 31,527 acts were without a condom; 0.467 as reported, x 0.85 (rule 19)", as_reported: 0.467}
       together_years: {value: 3.0, from: derived, how: "at entry: time since first sex, under 6 months 81 couples, 6-12 months 64, 1-5 years 118, over 5 years 80 (7.5)"}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, during: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. The paper says nothing. During the study a man is notified after any finding, by a visit from the first one on or by symptoms"}
       people:
         hiv_negative:
           kind: msm
           side: men
           partners: {value: 1.256, from: derived, how: "rule 14: outside sex in 375.7 of his 598.4 person-years: the share x 2", treated_as: filled (rule 18)}
           partners_before: {value: 5, from: filled}
-          testing_interval_days: {value: 365, from: filled, how: yearly for men in male couples}
+          testing_interval_days: {value: 990, from: derived, how: "365 / 0.368 = 992, rounded: the share of men not known to have HIV in Melbourne, Sydney and Queensland who in 2012 had a rectal swab, a throat swab, a urine test and a blood test other than for HIV in the past year (Holt 2014, doi 10.1136/sextrans-2013-051294, Table 1). It covers every site that the study counts. Brazil and Thailand, with 190 of the 343 couples, `predominantly undertake syndromic management` (p. 8), and no share was found for them"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -2774,27 +2785,27 @@ candidates:
           side: men
           partners: {value: null, from: group, how: set by the group compared}
           partners_before: {value: 5, from: filled}
-          testing_interval_days: {value: 365, from: filled, how: yearly for men in male couples}
+          testing_interval_days: {value: 640, from: derived, how: "365 / 0.572 = 638, rounded: the share of men with HIV in Melbourne, Sydney and Queensland who in 2012 had a rectal swab, a throat swab, a urine test and a blood test other than for HIV in the past year (Holt 2014, doi 10.1136/sextrans-2013-051294, Table 1)"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {partners: {hiv_negative: [0.628, 5]}}
+      repeats: {partners: {hiv_negative: [0.628, 5]}, tell: [poor, perfect], testing_interval_days: {hiv_negative: [null, 365], hiv_positive: [null, 365]}}
     couples:
       system: msm
       couple_began: established
       encounters_a_year: {value: 53.6, from: derived, how: "31,527 acts of anal sex in 588.4 couple-years (Bavinton 2018, p. 7)"}
       condoms_in_couple: {value: 0.397, from: derived, how: "16,800 of the 31,527 acts were without a condom; 0.467 as reported, x 0.85 (rule 19)", as_reported: 0.467}
       together_years: {value: 3.0, from: derived, how: "at entry: time since first sex, under 6 months 81 couples, 6-12 months 64, 1-5 years 118, over 5 years 80 (7.5)"}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, during: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. The paper says nothing. During the study a man is notified after any finding, by a visit from the first one on or by symptoms"}
       people:
         hiv_negative:
           kind: msm
           side: men
           partners: {value: 1.256, from: derived, how: "rule 14: outside sex in 375.7 of his 598.4 person-years: the share x 2", treated_as: filled (rule 18)}
           partners_before: {value: 5, from: filled}
-          testing_interval_days: {value: 365, from: filled, how: yearly for men in male couples}
+          testing_interval_days: {value: 990, from: derived, how: "365 / 0.368 = 992, rounded: the share of men not known to have HIV in Melbourne, Sydney and Queensland who in 2012 had a rectal swab, a throat swab, a urine test and a blood test other than for HIV in the past year (Holt 2014, doi 10.1136/sextrans-2013-051294, Table 1). It covers every site that the study counts. Brazil and Thailand, with 190 of the 343 couples, `predominantly undertake syndromic management` (p. 8), and no share was found for them"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -2805,13 +2816,13 @@ candidates:
           side: men
           partners: {value: 0.849, from: derived, how: "rule 14: outside sex in 243.9 of his 574.4 person-years: the share x 2", treated_as: filled (rule 18)}
           partners_before: {value: 5, from: filled}
-          testing_interval_days: {value: 365, from: filled, how: yearly for men in male couples}
+          testing_interval_days: {value: 640, from: derived, how: "365 / 0.572 = 638, rounded: the share of men with HIV in Melbourne, Sydney and Queensland who in 2012 had a rectal swab, a throat swab, a urine test and a blood test other than for HIV in the past year (Holt 2014, doi 10.1136/sextrans-2013-051294, Table 1)"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {partners: {hiv_negative: [0.628, 5], hiv_positive: [0.424, 5]}}
+      repeats: {partners: {hiv_negative: [0.628, 5], hiv_positive: [0.424, 5]}, tell: [poor, perfect], testing_interval_days: {hiv_negative: [null, 365], hiv_positive: [null, 365]}}
   comparisons:
     - id: gray2025_hiv_negative_own
       kind: D
@@ -2942,8 +2953,8 @@ candidates:
     - {for: who decided, where: p. 2, text: clinicians decided in consultation with their patients whether STI testing was necessary}
   open:
     - "Whose partners are in Table 5? This is an INFERENCE, and the paper can be read both ways. For the man's own partners: Tables 4 and 5 give different numbers of years with outside sex (375.7 and 243.9), while the other man's answers, except the one on PrEP, cover nearly the same years in both; the text writes `the HNP having used PrEP` where it means the other man's answer, and `having anal sex with other partners` without saying whose; and the methods say that he was asked with less detail about agreements and condomless sex, which is not the same as not asked. Against it: the methods also list the questions about sex with others and say that he `was not asked these questions`. The totals of person-years and diagnoses settle nothing. In Table 5 outside sex adds up to 574.4 years, near living together (574.6), which both men were asked. But his own answers on schooling and work add up to 559.0 and 561.3, and the other man's to 608.3 (PrEP), 564.2, 563.1, 561.6 and 439.5. In Table 4, which is about the man without HIV, outside sex adds up to 598.4 and his other answers to between 442 and 567. If the table were about the other man's partners, the comparison would be listed, because it is not adjusted for your own (rule 9). So the total is given with and without it."
-    - "Were men with outside partners tested more often? The paper says that both men were screened at each visit. Bavinton 2018, on the same couples, says that in Australia tests were done at most visits and that clinicians decided. Australia has 52 of the 89 diagnoses in the man without HIV. If men with others were tested more, the ratios are too large, and above 1 is the only side the model can be on."
-    - "Tests at the visits are the men's only tests during the study. Before it, rule 15's yearly test for male couples holds."
+    - "Were men with outside partners tested more often? The paper says that both men were screened at each visit. Bavinton 2018, on the same couples, says that in Australia tests were done at most visits and that clinicians decided. Australia has 52 of the 89 diagnoses in the man without HIV. If men with others were tested more, the ratios are too large, and above 1 is the side the model is expected to be on."
+    - "Tests at the visits are the men's only tests during the study. Before it, the interval is worked out from how many such men were tested in a year (rule 15 as changed on 28 December 2026)."
     - "Men who took PrEP (34% of those without HIV) are entered without it. It bears on none of the three infections."
   quotes_from: gray2025_opposites
 
@@ -2973,14 +2984,14 @@ candidates:
       encounters_a_year: {value: 88, from: derived, how: "times a week by visit: 0-1 (0.5) 5377, 2-3 (2.5) 2727, 4 or more (6) 949; 1.68 x 52.18"}
       condoms_in_couple: {value: 0.221, from: derived, how: "by visit: never 5614, seldom 1453 (taken as 0.25), always 1986; 0.259 as reported, x 0.85 (rule 19)", as_reported: 0.259}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, during: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. The paper says nothing. During the study he is notified after any finding, by a visit or by symptoms. The repeat `poor` puts 25% of partners in care, the share that Schwebke 2010 counted at a clinic in Birmingham (p. 394), a floor"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: 0.18, from: derived, how: "rule 14: a mean of 1.09 partners in six months over the five groups of Table 1: 0.09 x 2. The mean includes women with none", treated_as: filled (rule 18)}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. Nobody has a routine test for trichomoniasis"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -2991,13 +3002,13 @@ candidates:
           side: men
           partners: {value: null, from: group, how: set by the group compared}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. Nobody has a routine test for trichomoniasis"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {partners: {woman: [0.09, 5]}}
+      repeats: {partners: {woman: [0.09, 5]}, tell: [none, poor, perfect]}
   comparisons:
     - id: kenyon2017_partner_others
       kind: D
@@ -3072,14 +3083,14 @@ candidates:
       encounters_a_year: {value: ongoing, from: filled, how: "50 a year: together under six months"}
       condoms_in_couple: {value: 0.407, from: derived, how: "past month: always 48, never 56, the other 88 taken as half; 0.479 as reported, x 0.85 (rule 19)", as_reported: 0.479}
       together_years: {value: 0.125, from: paper, how: "first sex in the past three months, the middle taken"}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. The paper says nothing"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: null, from: group, how: set by the group compared}
           partners_before: {value: 3.3, from: derived, how: "a mean of 4.3 partners in 12 months, less this one"}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: 1440, from: derived, how: "365 / 0.253 = 1,443, rounded: the share of sexually active American women aged 16 to 26 in health plans who were screened for chlamydia in 2000 (MMWR 2009;58:362). Enrolled 2000 and 2001. For chlamydia only: nobody has a routine test for trichomoniasis"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -3090,7 +3101,7 @@ candidates:
           side: men
           partners: {value: null, from: group, how: set by the group compared}
           partners_before: {value: 3.3, from: derived, how: "the same; men and women reported alike"}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. No source gives how often such men were tested at the time"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -3098,7 +3109,7 @@ candidates:
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
       other_person:
         partners: {value: 4.8, from: derived, how: "rule 14: a mean of 1.4 partners in the past month: 0.4 x 12. By the share, 61 of 192 with others since the couple began, x 2, it would be 0.635. The mean comes first", treated_as: filled (rule 18)}
-      repeats: {encounters_a_year: [25, 100], partners: {other_person: [2.4, 5]}}
+      repeats: {encounters_a_year: [25, 100], partners: {other_person: [2.4, 5]}, tell: [poor, perfect], testing_interval_days: {woman: [null, 365]}}
   comparisons:
     - id: drumright2004_partner_others
       kind: E
@@ -3134,7 +3145,7 @@ candidates:
       role: test
       rule: 9
       reason: "a comparison by the person's own new or other partners, which the rules admit although the candidates table did not name it. 22 infections"
-      apart: {certain: "a certain miss: the study found fewer infections among people with others, and the model's ratio is above 1 whatever its figures"}
+      note: "the study found fewer infections among people with others. A miss is still expected, because outside partners mostly add infections in the model. It was marked as certain until 28 December 2026. With notification it is not: an infection caught outside can be noticed, the steady partner is notified, and an old silent infection of his is cleared that he would have passed on"
       situation: main
       groups:
         group: {name: has others, set: {you: {partners: {value: 2, from: filled, how: "rule 15: known to have outside partners"}}}}
@@ -3198,14 +3209,14 @@ candidates:
       encounters_a_year: {value: established, from: filled, how: about 86 a year}
       condoms_in_couple: {value: 0, from: filled, how: not reported}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. The paper says nothing, and no source was found for Jamaica"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: 0, from: paper, how: one partner in 12 months}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. No source was found for Jamaica"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -3216,27 +3227,27 @@ candidates:
           side: men
           partners: {value: null, from: group, how: set by the group compared}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. No source was found for Jamaica"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [43, 172]}
+      repeats: {encounters_a_year: [43, 172], tell: [poor, perfect]}
     men:
       system: het
       couple_began: established
       encounters_a_year: {value: established, from: filled, how: about 86 a year}
       condoms_in_couple: {value: 0, from: filled, how: not reported}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. The paper says nothing, and no source was found for Jamaica"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: null, from: group, how: set by the group compared}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. No source was found for Jamaica"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -3247,13 +3258,13 @@ candidates:
           side: men
           partners: {value: 0, from: paper, how: one partner in 12 months}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. No source was found for Jamaica"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [43, 172]}
+      repeats: {encounters_a_year: [43, 172], tell: [poor, perfect]}
   comparisons:
     - id: weir2015_one_partner
       kind: E
@@ -3304,14 +3315,14 @@ candidates:
       encounters_a_year: {value: established, from: filled, how: about 86 a year}
       condoms_in_couple: {value: 0.356, from: derived, how: "used at last sex by 87 of 208; 0.418 as reported, x 0.85 (rule 19)", as_reported: 0.418}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. The paper says nothing"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: null, from: group, how: set by the group compared}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: 1440, from: derived, how: "365 / 0.253 = 1,443, rounded: the share of sexually active American women aged 16 to 26 in health plans who were screened for chlamydia in 2000 (MMWR 2009;58:362). Enrolled 2000 to 2002, `presenting for reproductive care at 2 inner-city clinics`"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -3322,27 +3333,27 @@ candidates:
           side: men
           partners: {value: 0.86, from: derived, how: "rule 14: 43% of main partners had others, as she knew: the share x 2", treated_as: filled (rule 18)}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. No source gives how often such men were tested at the time"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [43, 172], partners: {man: [0.43, 5]}}
+      repeats: {encounters_a_year: [43, 172], partners: {man: [0.43, 5]}, tell: [poor, perfect], testing_interval_days: {woman: [null, 365]}}
     partner:
       system: het
       couple_began: established
       encounters_a_year: {value: established, from: filled, how: about 86 a year}
       condoms_in_couple: {value: 0.356, from: derived, how: "the same; 0.418 as reported, x 0.85 (rule 19)", as_reported: 0.418}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. The paper says nothing"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: 1.269, from: derived, how: "rule 14: 66 of 208 had two or more partners (3) in 6 months: 0.317 x 2 x 2", treated_as: filled (rule 18)}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: 1440, from: derived, how: "365 / 0.253 = 1,443, rounded: the share of sexually active American women aged 16 to 26 in health plans who were screened for chlamydia in 2000 (MMWR 2009;58:362). Enrolled 2000 to 2002, `presenting for reproductive care at 2 inner-city clinics`"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -3353,13 +3364,13 @@ candidates:
           side: men
           partners: {value: null, from: group, how: set by the group compared}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. No source gives how often such men were tested at the time"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.634, 5]}}
+      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.634, 5]}, tell: [poor, perfect], testing_interval_days: {woman: [null, 365]}}
   comparisons:
     - id: jennings2004_partner_others
       kind: E
@@ -3393,7 +3404,7 @@ candidates:
       role: test
       rule: 9
       reason: "a comparison by the person's own new or other partners, which the rules admit although the candidates table did not name it. 65 infected"
-      apart: {certain: "a certain miss: the study found fewer infections among people with others, and the model's ratio is above 1 whatever its figures"}
+      note: "the study found fewer infections among people with others. A miss is still expected, because outside partners mostly add infections in the model. It was marked as certain until 28 December 2026. With notification it is not: an infection caught outside can be noticed, the steady partner is notified, and an old silent infection of his is cleared that he would have passed on"
       situation: own
       groups:
         group: {name: has others, set: {woman: {partners: {value: 2, from: filled, how: "rule 15: known to have outside partners"}}}}
@@ -3467,14 +3478,14 @@ candidates:
       encounters_a_year: {value: established, from: filled, how: about 86 a year}
       condoms_in_couple: {value: 0, from: filled, how: not reported}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. The paper does not say what was usual"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: 1, from: filled, how: "rule 15: one new partner a year each"}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. The paper speaks of `proposed chlamydia screening programmes`, so there was none yet"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -3485,27 +3496,27 @@ candidates:
           side: men
           partners: {value: null, from: group, how: set by the group compared}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. The paper speaks of `proposed chlamydia screening programmes`, so there was none yet"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.5, 5]}}
+      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.5, 5]}, tell: [poor, perfect]}
     women:
       system: het
       couple_began: established
       encounters_a_year: {value: established, from: filled, how: about 86 a year}
       condoms_in_couple: {value: 0, from: filled, how: not reported}
       together_years: {value: 2, from: filled}
-      tell: {value: false, from: unruled, how: "nobody is told of a partner's diagnosis outside the study's own treatment"}
+      tell: {before: usual, from: usual row, how: "No better source for these people, so the values of the setting `usual` for a main partner. The paper does not say what was usual"}
       people:
         woman:
           kind: woman
           side: women
           partners: {value: null, from: group, how: set by the group compared}
           partners_before: {value: 1, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. The paper speaks of `proposed chlamydia screening programmes`, so there was none yet"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
@@ -3516,13 +3527,13 @@ candidates:
           side: men
           partners: {value: 1, from: filled, how: "rule 15: one new partner a year each"}
           partners_before: {value: 1.5, from: filled}
-          testing_interval_days: {value: null, from: filled, how: none}
+          testing_interval_days: {value: null, from: filled, how: "none. The paper speaks of `proposed chlamydia screening programmes`, so there was none yet"}
           condoms_outside: {value: realistic, from: filled, how: the survey rate with new partners}
           vaccines: {value: [], from: filled}
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [43, 172], partners: {man: [0.5, 5]}}
+      repeats: {encounters_a_year: [43, 172], partners: {man: [0.5, 5]}, tell: [poor, perfect]}
   comparisons:
     - id: fenton2001_men_own
       kind: E

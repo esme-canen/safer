@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.49).
+"""Build the Safer STI risk parameter dataset (v0.50).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -1335,6 +1335,37 @@ P("focal_age_at_hpv_vaccination", G, "all", "all", "all", "all", "point", "", 25
   "Age when the focal person was (or would be) vaccinated. Selects the prior-exposure band; above the licensed band it sets off_label.")
 
 # ---------------------------------------------------------------------------
+# Partners notifying each other (the scenario model; docs/scenario_model.md, "Partners notifying each other")
+# ---------------------------------------------------------------------------
+G = "notification"
+# Trials that the scenario model is tested on (Golden 2005, Kissinger 2006, Schillinger 2003, Schwebke 2010, Whittington 2001)
+# are not sources here, nor is Mohammed 2010, which has participants of Kissinger 2006: docs/scenario_tests.md, rule 8.
+P("partner_notified_main", G, "all", "all", "all", "all", "pert", 0.50, 0.85, 0.95, "probability", "C",
+  "braun2018_pn_lima;charoen2017_pn_bangkok;wang2020_pn_shenzhen;vanaar2012_pn_msm;mcmahon2025_pn_types", basis="derived", notes=
+  "Chance that someone diagnosed notifies a main partner. Five studies with notification by kind of partner: Lima 0.53, Bangkok 0.73 (274 of 376), Shenzhen 0.76 (488 of 641), Dutch clinics 0.87 (34 of 39), one UK service 0.93 (96 of 103). Half way between the median of all five (0.76) and the mean of the last two (0.90), which count only partners who could be reached: 0.83, rounded. As patients reported. Low: Lima, rounded.")
+P("partner_notified_casual", G, "all", "all", "all", "all", "pert", 0.25, 0.65, 0.95, "probability", "C",
+  "braun2018_pn_lima;charoen2017_pn_bangkok;wang2020_pn_shenzhen;vanaar2012_pn_msm;mcmahon2025_pn_types", basis="derived", notes=
+  "Chance that someone diagnosed notifies a casual partner who is named. The same five studies and the same rule: Lima 0.25, Bangkok 0.37 (76 of 204), Shenzhen 0.03 (37 of 1,108, most of whom could not be contacted), Dutch clinics 0.93 (154 of 165), one UK service 0.95 (41 of 43). Half way between the median of all five (0.37) and the mean of the last two (0.94): 0.66, rounded. A judgement: none of the five found anything near it.")
+P("partner_care_main", G, "all", "all", "all", "all", "pert", 0.50, 0.80, 0.90, "probability", "B",
+  "mcmahon2025_pn_types;wang2020_pn_shenzhen;vanaar2012_pn_msm;estcourt2022_lustrum", basis="measured", notes=
+  "Chance that a main partner who was notified is seen (tested or treated). Median of four, rounded: 0.74 (71 of 96), 0.81 (395 of 488), 0.82 (28 of 34), 0.88 (83.7% treated, over the 95% notified). Low: the last with every unknown outcome counted as not treated (400 of 880, over 0.95 = 0.48).")
+P("partner_care_casual", G, "all", "all", "all", "all", "pert", 0.25, 0.50, 0.80, "probability", "C",
+  "vanaar2012_pn_msm;mcmahon2025_pn_types;wang2020_pn_shenzhen;estcourt2022_lustrum", basis="measured", notes=
+  "Chance that a casual partner who was notified is seen (tested or treated). Median of four, rounded: 0.37 (57 of 154, unknown outcomes counted as not tested), 0.39 (16 of 41), 0.62 (23 of 37), 0.79 (75.4% treated, over the 95% notified; unknown for 455 of 687). Without the last the median is 0.39. Low: the last with every unknown outcome counted as not treated (175 of 687, over 0.95 = 0.27).")
+P("partner_treated_at_once", G, "all", "all", "all", "all", "pert", 0, 0.90, 1, "probability", "C",
+  "rowlinson2020_epi_tx;teker2026_pn_amsterdam;cdc_sti_tx_2021", basis="measured", notes=
+  "Chance that the direct partner of someone diagnosed, once seen, is treated the same day without waiting for a result. Usual: one Seattle clinic whose policy was to do so, 88% of 8,886 visits by contacts of chlamydia or gonorrhea without symptoms, 1994-2018 (87% in 2014-18), rounded up as US guidelines recommend it. Low: clinics that don't. In Amsterdam people notified by a partner alone, with no health worker, were not treated without a result, before or after its change of policy in 2020.")
+P("days_to_notice", G, "all", "all", "all", "all", "pert", 0, 2, 14, "days", "X",
+  "estcourt2015_apt_pilot;althaus2014_hta+", basis="assumed", notes=
+  "Assumed: days from a diagnosis to the notice to a partner; no study measured it. Bounded by the days from the diagnosis to the partner's treatment: medians of 0 in a UK pilot (Estcourt 2015) and 3 in an earlier study (Estcourt 2012, as quoted in Althaus 2014), and 14, which Althaus 2014 takes from Brook 2011. The simulation uses the three values and doesn't draw it.")
+P("days_notice_to_seen", G, "all", "all", "all", "all", "pert", 1, 3, 7, "days", "C",
+  "hall2025_pn_sydney+", basis="measured", notes=
+  "Days from the notice to being seen, among those who came. Sydney: median 3, middle half 1 to 7, 2,182 visits (abstract only). The simulation uses the three values and doesn't draw it.")
+P("days_test_to_treatment", G, "all", "all", "all", "all", "pert", 5, 7, 8, "days", "B",
+  "teker2026_pn_amsterdam", basis="measured", notes=
+  "Days from the test to treatment for a partner treated only on a positive result. Amsterdam: median 7, middle half 5 to 8, for chlamydia; 6 (4 to 7) for gonorrhea. Clinics with same-day results have less. The simulation uses the three values and doesn't draw it.")
+
+# ---------------------------------------------------------------------------
 # 7. Validation targets (v0.11): observed incidence in cohorts, for the notebook's plausibility
 #    check. These rows are read by the notebook, not by the model; the notebook states which
 #    scenario, strategy and screening interval each cohort is compared with.
@@ -2271,6 +2302,24 @@ SOURCES = [
     ("drumright2004_concurrency", "Drumright LN, Gorbach PM, Holmes KK. Do people really know their sex partners? Concurrency, knowledge of partner behavior, and sexually transmitted infections within partnerships. Sex Transm Dis 2004;31(7):437-42. Curable infections in new couples by outside partners.", "https://doi.org/10.1097/01.olq.0000129949.30114.37"),
     ("weir2015_jamaica", "Weir SS, Figueroa JP, Byfield LL, et al. \"Do you think your main partner has other sex partners?\" A simple question provides insight into sexual risk in Jamaica. Int J STD AIDS 2015;26(1):37-41. Infections by whether the main partner is thought to have others; listed, the body sites sampled are not given.", "https://doi.org/10.1177/0956462414529096"),
     ("jennings2004_concurrency", "Jennings J, Glass B, Parham P, et al. Sex partner concurrency, geographic context, and adolescent sexually transmitted infections. Sex Transm Dis 2004;31(12):734-9. Chlamydia and gonorrhea in young women by outside partners.", "https://doi.org/10.1097/01.olq.0000145850.12858.87"),
+    # v0.50: partners notifying each other about a positive test
+    ("braun2018_pn_lima", "Braun HM, Segura ER, Lake JE, et al. Individual and partnership factors associated with anticipated versus actual partner notification following STI diagnosis among men who have sex with men and/or with transgender women in Lima, Peru. Sex Transm Infect 2018;94(8):607-10.", "https://doi.org/10.1136/sextrans-2017-053292"),
+    ("charoen2017_pn_bangkok", "Charoenwatanachokchai A, Marin N, Phonrat B, Dhitavat J. Partner notification outcomes among male gonorrhea patients at Bangrak Hospital, Bangkok, Thailand. Southeast Asian J Trop Med Public Health 2017;48(2):367-75.", "https://pubmed.ncbi.nlm.nih.gov/29642299/"),
+    ("wang2020_pn_shenzhen", "Wang C, Zhao P, Tang W, et al. Partner notification among persons with early syphilis in Shenzhen, China, 2011-2017: implications for practice and policy. Sex Transm Dis 2020;47(4):232-7.", "https://doi.org/10.1097/OLQ.0000000000001135"),
+    ("vanaar2012_pn_msm", "van Aar F, Schreuder I, van Weert Y, et al. Current practices of partner notification among MSM with HIV, gonorrhoea and syphilis in the Netherlands: an urgent need for improvement. BMC Infect Dis 2012;12:114.", "https://doi.org/10.1186/1471-2334-12-114"),
+    ("mcmahon2025_pn_types", "McMahon BL, Buitendam E, Symonds M, et al. Use of a five-category partner-type classification within a chlamydia and gonorrhoea service evaluation highlights opportunities for targeted partner notification to improve STI control. Sex Transm Infect 2025;101(1):55-8.", "https://doi.org/10.1136/sextrans-2024-056108"),
+    ("estcourt2022_lustrum", "Estcourt CS, Stirrup O, Copas A, et al. Accelerated partner therapy contact tracing for people with chlamydia (LUSTRUM): a crossover cluster-randomised controlled trial. Lancet Public Health 2022;7(10):e853-65.", "https://doi.org/10.1016/S2468-2667(22)00204-3"),
+    ("estcourt2015_apt_pilot", "Estcourt CS, Sutcliffe LJ, Copas A, et al. Developing and testing accelerated partner therapy for partner notification for people with genital Chlamydia trachomatis diagnosed in primary care: a pilot randomised controlled trial. Sex Transm Infect 2015;91(8):548-54.", "https://doi.org/10.1136/sextrans-2014-051994"),
+    ("rowlinson2020_epi_tx", "Rowlinson E, Golden MR, Berzkalns A, Thibault C, Barbee LA. Epidemiologic treatment for contacts to Neisseria gonorrhoeae and Chlamydia trachomatis infection in sexually transmitted disease clinic patients in Seattle, WA; 1994 to 2018. Sex Transm Dis 2020;47(10):665-71.", "https://doi.org/10.1097/OLQ.0000000000001234"),
+    ("teker2026_pn_amsterdam", "Teker B, Schim van der Loeff MF, Deden L, et al. Evaluating a new partner management strategy for bacterial sexually transmitted infections after a change in 2020 in Amsterdam, the Netherlands, 2017 to 2023. Euro Surveill 2026;31(22).", "https://doi.org/10.2807/1560-7917.ES.2026.31.22.2500754"),
+    ("hall2025_pn_sydney", "Hall K, Lu H, Wong A, McNulty A, Bourne C. Factors associated with time to presentation to Sydney Sexual Health Centre, Australia, after STI contact notification. Sex Health 2025;22:SH24230. Read as an abstract only.", "https://doi.org/10.1071/SH24230"),
+    ("althaus2014_hta", "Althaus CL, Turner KME, Mercer CH, et al. Effectiveness and cost-effectiveness of traditional and new partner notification technologies for curable sexually transmitted infections: observational study, systematic reviews and mathematical modelling. Health Technol Assess 2014;18(2).", "https://doi.org/10.3310/hta18020"),
+    # v0.50: what the studies of couples are given for routine tests and for notification (couple_targets.yaml)
+    ("hammar1972_tracing", "Hammar H, Ljungberg L. Factors affecting contact tracing of gonorrhoea. Acta Derm Venereol 1972;52:233-40. Tracing by Swedish law, Uppsala 1969.", "https://doi.org/10.2340/0001555552233240"),
+    ("ramstedt1991_thesis", "Ramstedt K. An epidemiological approach to sexually transmitted diseases, with special reference to contact tracing and screening. Thesis, University of Gothenburg. Acta Derm Venereol Suppl 1991;157:1-45.", "https://pubmed.ncbi.nlm.nih.gov/1927207/"),
+    ("mmwr2009_ct_screening", "CDC. Chlamydia screening among sexually active young female enrollees of health plans: United States, 2000-2007. MMWR 2009;58(14):362-5.", "https://pubmed.ncbi.nlm.nih.gov/19373196/"),
+    ("holt2014_msm_sti_tests", "Holt M, Hull P, Lea T, et al. Comprehensive testing for, and diagnosis of, sexually transmissible infections among Australian gay and bisexual men: findings from repeated, cross-sectional behavioural surveillance, 2003-2012. Sex Transm Infect 2014;90(3):208-15.", "https://doi.org/10.1136/sextrans-2013-051294"),
+    ("taleghani2019_pn_africa", "Taleghani S, Joseph-Davey D, West SB, et al. Acceptability and efficacy of partner notification for curable sexually transmitted infections in sub-Saharan Africa: a systematic review. Int J STD AIDS 2019;30(3):292-303.", "https://doi.org/10.1177/0956462418803983"),
 ]
 
 

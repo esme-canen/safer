@@ -40,7 +40,7 @@ This notebook is for looking things up and for judging how far the results can b
 | A7 | What the results owe to the model's own choices |
 | A8 | Which questions a tool built on this model would ask |
 | A9 | Tests against studies of couples (not run yet) |
-| A10 | Telling partners about a positive test (not in the model yet) |
+| A10 | Notifying partners about a positive test (not written yet) |
 
 **Words used throughout**
 
@@ -59,7 +59,7 @@ This notebook is for looking things up and for judging how far the results can b
 
 **What limits everything here.** The outside partners come from the [network model](network.ipynb), so its weak points are this model's too. It multiplies infection rates to match surveys, and those multipliers have no clear meaning. Its slow rise of risk with partner count is a pattern between people, not a finding about one person. Its inputs were corrected after some of its misses had been seen. The results notebook lists the other limits (§8).
 
-**What was left out to keep the run short.** Nothing below uses fewer draws than the results notebook. The simulation (§A6) covers six of the 42 scenarios, two places, two infections and three draws. The model's other options (§A7) are run on a few scenarios each, except that the multipliers are taken out of every comparison.
+**What was left out to keep the run short.** Nothing below uses fewer draws than the results notebook. The simulation (§A6) covers six of the 59 scenarios, two places, two infections and three draws. The model's other options (§A7) are run on a few scenarios each, except that the multipliers are taken out of every comparison.
 
 The project's owner decided that partner counts follow from who the people are, that a couple starts with some rate of infection from before they met, and that suppressed HIV is not passed on. Unless a line says otherwise, every other choice described here is Claude's, and the owner has not reviewed it.
 ''')
@@ -86,7 +86,7 @@ lumped = counted                                               # the quicker way
 for which in ("low", "high"):
     check.add(*recounted(which).values())                      # the simple calculation of the low and high numbers of partners, for their verdicts (Table A2.3)
 compared = results[results.reference.notna()]
-assert (results.scenario.nunique(), len(results), len(compared), len(inputs)) == (42, 152, 148, 37)       # the numbers that the text of both notebooks gives
+assert (results.scenario.nunique(), len(results), len(compared), len(NOTIFICATION), len(inputs)) == (42, 152, 148, 17, 37)       # the numbers that the text of both notebooks gives
 # each place's system, side, own routine, act profile and partner pool, as the network and strategy notebooks name them
 WHO_IS = {"msm": ("msm", "men", "quarterly", "versatile_anal", "msm"), "het_women": ("het", "women", "unscreened", "receptive_vaginal", "msw"),
           "het_men": ("het", "men", "unscreened", "insertive_vaginal", "wsm"), "wsw": ("wsw", "women", "unscreened", "wsw", "wsw")}
@@ -162,6 +162,7 @@ def of_person(p, here, closed=False):
         out.append(f"tested negative {status['tested_days_ago']} days ago" if status["tested_days_ago"] else "tested negative today")
     return ", ".join(out + [KNOWN[status[k]] for k in ("hsv2", "hiv") if status.get(k)])
 TOGETHER = {"new": "starts today", "years": "2 years", "long": "10 years"}
+NOTIFIED = {"poor": "poor", "usual": "usual", True: "perfect"}
 rows = []
 for name, s in raw["scenarios"].items():
     group = s.get("group", {})
@@ -171,19 +172,19 @@ for name, s in raw["scenarios"].items():
     rows.append({"scenario": NAMES[name], "in the file's own words": sc.label, "you": of_person(s["you"], None if s.get("partnerships") else "place", group.get("closed")),
                  "named people": "; ".join(f"{met(n)}: {of_person(p, None, group.get('closed'))}" for n, p in s.get("people", {}).items()) or "nobody",
                  "partnerships": "; ".join(f"{met(ps['between'][0])} and {met(ps['between'][1])}, {'couple' if ps['encounters'] == 'place' else 'ongoing'}, {TOGETHER[ps['together']]}, {INSIDE[ps['condoms']]}" for ps in s.get("partnerships", [])) or "–",
-                 "group": ", ".join((["closed"] if group.get("closed") else ["open"] if group else []) + ["all tested on joining"] * bool(group.get("tested_on_joining")) + ["people tell"] * bool(group.get("tell"))) or "–",
+                 "group": ", ".join((["closed"] if group.get("closed") else ["open"] if group else []) + ["all tested on joining"] * bool(group.get("tested_on_joining")) + ([f"{NOTIFIED[group['tell']]} notification"] if group.get("tell") else [])) or "–",
                  "counts": COUNTS[sc.measure], "compared with": "nothing: the reference" if name == raw["reference"] else NAMES[sc.reference.split("@")[0]],
                  "places": "all four" if len(s["places"]) == 4 else ", ".join(PLACES[p] for p in s["places"])})
 show(rows, "scenario", f"Table A1.3. The {len(rows)} scenarios, as the file has them. Outside: new partners a year while in the group. Past: the same until they joined, in the words of Table 1.1 of the results notebook. Someone with no past given is dating, or has a past like their present. "
      "The file's own words are those for women with male partners, or for MSM where the scenario is only for them; elsewhere the numbers in them can differ. A couple has sex as often as Table A1.1 says; an ongoing partner who is not a main partner, about once a week. "
-     "Closed: nobody has had anyone outside since they joined. People tell: a diagnosis of one treats everyone the same day.")
+     "Closed: nobody has had anyone outside since they joined. Notification: partners are notified of a positive test. Perfect: a diagnosis of one treats everyone the same day. Usual: each step can fail, about as often as studies find. Poor: as often as in the worst of them.")
 ''')
 
 # ---------------------------------------------------------------------------------------------------------------- A2
 md(r'''
 ## A2. Every scenario in every place
 
-There are 148 comparisons: each of the 41 scenarios other than the reference, in every place it applies to. The results notebook shows 145 of them. It leaves out one couple, in three places: you take PrEP, and your partner of two years has HIV, is on treatment, and nobody knows whether it is suppressed. Its ratio is below, and it misleads. The model asks what your risk is if you have not been infected so far, and two years without infection say more about your partner than PrEP does. The results notebook shows PrEP for a new partnership instead (Table 5.2).
+There are 148 comparisons: each of the 41 scenarios other than the reference, in every place it applies to. The file has 17 more scenarios, about partners who notify each other. They are in §A10 and are not counted here. The results notebook shows 145 of the 148. It leaves out one couple, in three places: you take PrEP, and your partner of two years has HIV, is on treatment, and nobody knows whether it is suppressed. Its ratio is below, and it misleads. The model asks what your risk is if you have not been infected so far, and two years without infection say more about your partner than PrEP does. The results notebook shows PrEP for a new partnership instead (Table 5.2).
 
 Table A2.1 is the full version of the results notebook's figures. Table A2.2 splits it into the main count, HPV and trichomoniasis. Table A2.3 repeats every comparison with fewer and with more partners.
 
@@ -192,12 +193,14 @@ Two columns of Table A2.1 need a definition. The **reading gap** is the factor b
 **Days infected are for the coming year** in a couple or group, from where it stands today. For someone dating they are the network model's long-run figure. So a ratio of days between a group and dating sets one year against a long run. Between two groups it compares like with like.
 ''')
 code(r'''
-rows = [{"scenario": NAMES[r.scenario], "place": PLACES[r.place], "compared with": NAMES[r.reference], "counts": COUNTS[r.measure], "network calculation": network_text(r),
+def every_column(t):
+    """a row of Table A2.1 for each comparison in `t`"""
+    return [{"scenario": NAMES[r.scenario], "place": PLACES[r.place], "compared with": NAMES[r.reference], "counts": COUNTS[r.measure], "network calculation": network_text(r),
          LIKE: like_text(r), "simple calculation": simple_text(r),
          "verdict": words_of(r) + (" (network only)" if r.network_only else ""), "chance, reach reading": text(r.reach), "chance, first passage": text(r["first"]),
          "reading gap": number(r.E) + (" ▲" if r.over else ""), "limit": number(r["T"]), "days infected": text(interval(run.risk(f"{r.scenario}@{r.place}")["days_infected_ex_trich"])),
-         "several at once": names_of(r["several at once"]), "carries more than the population": names_of(r["carries more"])} for _, r in compared.iterrows()]
-show(rows, ["scenario", "place"], "Table A2.1. Every comparison: ratio to the scenario it is compared with, median (90% interval). The ratio the verdict uses is to the reference man without his casual partners. "
+         "several at once": names_of(r["several at once"]), "carries more than the population": names_of(r["carries more"])} for _, r in t.iterrows()]
+show(every_column(compared), ["scenario", "place"], "Table A2.1. Every comparison: ratio to the scenario it is compared with, median (90% interval). The ratio the verdict uses is to the reference man without his casual partners. "
      "* the verdict does not fit the network ratio. Network only, not used: the simple calculation has no casual partners seen again. Each chance is first turned into the number of infections that would give it, so that a chance near 100% can still double. "
      "▲ the reading gap is above its limit; “–”: no limit, because the scenario has no risk. Days infected: with chlamydia, plus those with gonorrhea, plus those with syphilis, so the sum can be more than 365. For a couple or group they are for the coming year; for someone dating they are a long-run average. They are nobody's own figure.")
 ''')
@@ -205,10 +208,12 @@ code(r'''
 def of_reference(r, key):
     a, b = run.risk(f"{r.scenario}@{r.place}")[key], run.risk(f"{r.reference}@{r.place}")[key]
     return "0" if not a.any() else text(paired_ratio(a, b)) if b.any() else "none"
-rows = [{"scenario": NAMES[r.scenario], "place": PLACES[r.place], "compared with": NAMES[r.reference], "main count": text(r.main), "main count, simple": text(r.main_simple), "HPV": text(r.hpv),
+def by_infection(t):
+    """a row of Table A2.2 for each comparison in `t`"""
+    return [{"scenario": NAMES[r.scenario], "place": PLACES[r.place], "compared with": NAMES[r.reference], "main count": text(r.main), "main count, simple": text(r.main_simple), "HPV": text(r.hpv),
          "HPV chance, reach reading": text(r.hpv_reach), "HPV chance, first passage": text(r.hpv_first), "trichomoniasis": text(r.trichomoniasis) if r.place != "msm" else "–",
-         "days infected": of_reference(r, "days_infected_ex_trich"), "infections a year, reinfections counted": of_reference(r, "per_year_ex_trich")} for _, r in compared.iterrows()]
-show(rows, ["scenario", "place"], "Table A2.2. The main count, HPV and trichomoniasis separately, as ratios to the scenario each is compared with: median (90% interval). Network calculation unless the column says otherwise. "
+         "days infected": of_reference(r, "days_infected_ex_trich"), "infections a year, reinfections counted": of_reference(r, "per_year_ex_trich")} for _, r in t.iterrows()]
+show(by_infection(compared), ["scenario", "place"], "Table A2.2. The main count, HPV and trichomoniasis separately, as ratios to the scenario each is compared with: median (90% interval). Network calculation unless the column says otherwise. "
      "The last two columns are for chlamydia, gonorrhea and syphilis: over the coming year for a couple or a group, and the network model's long-run figure for someone dating. “None”: the scenario it is compared with has none. Table A2.1 has the marks.")
 ''')
 code(r'''
@@ -545,7 +550,7 @@ show(rows, ["scenario", "place"], "Table A5.4. Gonorrhea, the infection for whic
 md(r'''
 **Where the choice of reading matters** [[words: whether it depends on the way of following the group, Table A5.1]]. The reading gap is above its limit in [[n: comparisons, by site treating the site, by site treating the person, and by person, Table A5.1]] comparisons. The first-passage ratios move by [[n: largest factor between the two ways by site, Table A5.2]] at most between the two ways by site, and by up to [[n: largest factor against by person, Table A5.2]] followed by person (Table A5.2).
 
-**The days infected depend on it more.** Where two people keep reinfecting each other, treating the person and not the site cuts the days with gonorrhea. For heterosexual people in couples and groups they fall to between [[n: lowest and highest median, treating the person ÷ treating the site, heterosexual people, rows other than dating and telling, Table A5.4]] times, and for MSM to between [[n: the same, MSM, Table A5.4]] times. Where people tell each other it makes no difference, because everyone is treated at every site on the same day.
+**The days infected depend on it more.** Where two people keep reinfecting each other, treating the person and not the site cuts the days with gonorrhea. For heterosexual people in couples and groups they fall to between [[n: lowest and highest median, treating the person ÷ treating the site, heterosexual people, rows other than dating and notification, Table A5.4]] times, and for MSM to between [[n: the same, MSM, Table A5.4]] times. Where people notify each other it makes no difference, because everyone is treated at every site on the same day.
 
 **How much testing cuts the days depends on it less.** The ratio of the days in a group that tests to those in one that does not moves by [[n: largest factor between treating the site and treating the person, Figure A5.1]] at most between treating the site and treating the person. Followed by person it moves by [[n: largest factor between by site and by person, with the row, Figure A5.1]].
 ''')
@@ -813,7 +818,7 @@ ASKED = {
     "known_hsv2": ("8", "Your partner is known to have herpes", "stays"), "known_hiv": ("9", "Your partner is known to have HIV", "stays"), "your_prep_known_hiv": ("10a", "Your PrEP, when your partner has HIV", "stays"),
     "your_prep_dating": ("10b", "Your PrEP, dating", "as 10a: stays for HIV"), "your_doxypep": ("11a", "Your doxyPEP", "stays"), "your_vaccines": ("11b", "Your vaccines", "stays"), "your_act_profile": ("12", "Receptive, versatile or insertive", "stays"),
     "condoms_in_partnership": ("13a", "Condoms with your partner", None), "condoms_with_known_hsv2": ("13b", "Condoms with a partner who has herpes", None), "your_condoms_outside": ("14a", "Your condoms with outside partners", None), "partner_condoms_outside": ("14b", "Your partner's condoms with outside partners", None),
-    "partner_testing": ("15", "Your partner's routine tests", None), "partner_doxypep": ("16a", "Your partner's doxyPEP", None), "partner_prep": ("16b", "Your partner's PrEP", None), "telling": ("17", "Telling, and treating together", None),
+    "partner_testing": ("15", "Your partner's routine tests", None), "partner_doxypep": ("16a", "Your partner's doxyPEP", None), "partner_prep": ("16b", "Your partner's PrEP", None), "telling": ("17", "Notification, and treating together", None),
     "ongoing_partners": ("18", "Number of ongoing partners", None), "hops": ("19", "How many steps away the outside partners are", "third step merges with the second"), "outside_encounters": ("20", "Sex with each outside partner", None),
     "partnership_encounters": ("21a", "Sex a year with your partner", "fixed for curable infections; may stay for herpes and HIV"), "partnership_encounters_known_hsv2": ("21b", "Sex a year with a partner who has herpes", "may stay (not scored)"),
     "your_testing": ("22", "Your own routine tests", "lowers days infected"),
@@ -1006,11 +1011,23 @@ The rules were written before any comparison ([docs/scenario_tests.md](docs/scen
 
 # ---------------------------------------------------------------------------------------------------------------- A10
 md(r'''
-## A10. Telling partners about a positive test
+## A10. Notifying partners about a positive test
 
-> **Empty: not in the model yet.** This section will show what changes when people tell a partner about a positive test some of the time.
+> **Not written yet.** This section will show what changes when people notify a partner about a positive test some of the time. Its scenarios are in the tables below. Each group with notification is compared with the same group when nobody notifies anyone. The three groups that are new here are compared with the like group in which nobody tests.
 
-Today the model has two extremes. In most scenarios nobody tells anyone. Where people "tell each other", a diagnosis of one treats everyone the same day (results notebook, Figure 3.3 and Table 3.3). What most people do lies between the two, so results that depend on testing are for one end or the other.
+The results notebook has the two extremes. In most of its scenarios nobody notifies anyone. Where people "notify each other", a diagnosis of one treats everyone the same day (results notebook, Figure 3.3 and Table 3.3). What most people do lies between the two, so its results that depend on testing are for one end or the other.
+
+**The reading gap is counted apart here.** The rule asks whether the choice of reading moves a ratio by more than its uncertainty. A group with notification and the same group without it share nearly everything, so the uncertainty is often a percent or less, and a gap of the same size can be above the limit. That says little about the result. The rule is the one of §A2, unchanged.
+''')
+code(r'''
+notified = rows_for(lambda s: s in NOTIFICATION)
+show(every_column(notified), ["scenario", "place"], "Table A10.1. The scenarios about notification: ratio to the scenario each is compared with, median (90% interval). The columns and marks are those of Table A2.1.")
+''')
+code(r'''
+show(by_infection(notified), ["scenario", "place"], "Table A10.2. The same scenarios by infection, as ratios to the scenario each is compared with: median (90% interval). The columns are those of Table A2.2.")
+same_group = notified.scenario.str.contains("_notify")
+print(f"Reading gap above its limit: {int(notified.over[same_group].sum())} of {int(same_group.sum())} comparisons of a group with notification and without it, "
+      f"and {int(notified.over[~same_group].sum())} of the other {int((~same_group).sum())}.")
 ''')
 
 

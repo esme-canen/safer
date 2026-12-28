@@ -14,11 +14,13 @@ import pytest
 import yaml
 from scipy.linalg import expm
 
+from test_notification import by_messages
 from safer import Dataset, Network, NetOptions
-from safer.scenario import (Partnership, Person, Prevention, Scenario, ScenarioRun, Status, agreement, engine, load_targets, model_value, readout, report, result, target_inputs,
+from safer.scenario import (Notification, Partnership, Person, Prevention, Scenario, ScenarioRun, Status, agreement, engine, load_targets, model_value, readout, report, result, target_inputs,
                             targets)
 from safer.scenario.engine import SiteRates
-from safer.scenario.readout import Visits, both, concordance, every, follow_up, hpv, infected, inputs, known_partner, mixture, ratio
+from safer.scenario.notification import TESTED, TREATED
+from safer.scenario.readout import StudyNotification, Visits, both, concordance, every, follow_up, hpv, infected, inputs, known_partner, mixture, ratio
 
 GENITAL = {"women": "cervicovaginal", "men": "urethral"}
 
@@ -43,7 +45,7 @@ def couple(side="women", *, partners=(0.7, 1.3), before=(3.0, 4.0), encounters=3
     people = [Person(name, Prevention(condoms="none" if system == "wsw" else "realistic", testing_interval_days=days), partners=n, partners_before=past, side=s)
               for name, s, n, past, days in zip(("you", "partner"), sides, partners, before, tests)]
     people[1] = replace(people[1], status=status)
-    return Scenario(f"made up {next(COUNT)}", "", system, tuple(people), (Partnership("you", "partner", encounters, condoms, together),), tell=tell)
+    return Scenario(f"made up {next(COUNT)}", "", system, tuple(people), (Partnership("you", "partner", encounters, condoms, together, "main"),), tell=tell)
 
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -55,7 +57,10 @@ def rates_of(run, sc, k):
     couple with your partner as you."""
     z, (you, partner) = run.site_rates(sc, k), sc.people
     turned = run.site_rates(replace(sc, name=f"{sc.name} turned", people=(replace(partner, name="you"), replace(you, name="partner"))), k)
-    return replace(z, inflow=np.concatenate([turned.inflow[turned.owner == 1], z.inflow[z.owner == 1]]))
+    z = replace(z, inflow=np.concatenate([turned.inflow[turned.owner == 1], z.inflow[z.owner == 1]]))
+    if getattr(sc.tell, "care", None) is not None:           # only the read-outs know of it
+        z = replace(z, notices=replace(z.notices, care=np.full(z.notices.care.shape, sc.tell.care)))
+    return z
 
 
 class ByHand:
@@ -68,9 +73,29 @@ class ByHand:
         self.states = [frozenset(c) for r in range(z.S + 1) for c in itertools.combinations(range(z.S), r)]
         self.at = {s: i for i, s in enumerate(self.states)}
         people = tuple(replace(p, routine=replace(p.routine, testing_interval_days=None)) if i in untested else p for i, p in enumerate((then or sc).people))
-        later = rates_of(run, replace(sc, name=f"{(then or sc).name} {untested}", people=people), k)
+        later = rates_of(run, replace(then or sc, name=f"{(then or sc).name} {untested}", people=people), k)
         self.Q = {name: self.generator(x, d) for name, x in (("before", z), ("during", later))}
+        self.heard = lambda s, i: self.notice(later, d, s, i)
         self.brought = np.concatenate([run._carries(sc, k, p)[1][:, d] for p in sc.people])
+
+    def notice(self, z, d, s, i):
+        """{state: chance} after the other of the two was notified of a diagnosis of person i, whose own infections in `s` are as they are left."""
+        other, out = {b for b in s if self.owner[b] != i}, {}
+        if z.tell:
+            return {s - other: 1.0}
+        for pattern, p in by_messages(z.notices, i, [[False, True], [True, False]], d).items() if z.notices is not None else [((0, 0), 1.0)]:
+            cases = [(s, p)]
+            if pattern[1 - i] == TREATED:
+                cases = [(s - other, p)]
+            elif pattern[1 - i] == TESTED:
+                for r in range(len(other) + 1):
+                    for some in map(set, itertools.combinations(sorted(other), r)):         # the sites found
+                        q = p * np.prod([z.finds[b, d] if b in some else 1 - z.finds[b, d] for b in other])
+                        cases.append((s - (other if some and z.treats == "person" else some), q))
+                cases = cases[1:]
+            for t, q in cases:
+                out[t] = out.get(t, 0.0) + q
+        return out
 
     def generator(self, z, d):
         Q = np.zeros((len(self.states),) * 2)
@@ -81,7 +106,8 @@ class ByHand:
                     continue
                 gone = s if z.tell else {b for b in s if self.owner[b] == self.owner[a]} if z.treats == "person" else {a}
                 Q[self.at[s], self.at[s - {a}]] += z.rho[a, d] - z.delta[a, d]
-                Q[self.at[s], self.at[s - gone]] += z.delta[a, d]
+                for t, p in self.notice(z, d, s - gone, self.owner[a]).items():
+                    Q[self.at[s], self.at[t]] += z.delta[a, d] * p
         return Q - np.diag(Q.sum(1))
 
     def move(self, chances, years, when):
@@ -131,6 +157,10 @@ class ByHand:
                         elif visits.treats == "found":
                             s = self.without(s, 0) if mine else s
                             s = self.without(s, 1) if theirs else s
+                        if mine != theirs and (visits.notices == "all" or visits.notices == "later" and day > 0):
+                            for t, q in self.heard(s, 0 if mine else 1).items():
+                                moved[t, fresh, counted, there] = moved.get((t, fresh, counted, there), 0.0) + p * q
+                            continue
                     moved[s, fresh, counted, there] = moved.get((s, fresh, counted, there), 0.0) + p
             people, last = moved, day
         return sum(p for k, p in people.items() if k[2]), sum(p * k[2] for k, p in people.items())
@@ -143,13 +173,13 @@ CASES = [("women", "chlamydia", ("cervicovaginal",), ("urethral",)), ("men", "go
 @pytest.mark.parametrize("side,k,yours,theirs", CASES, ids=[f"{c[0]}-{c[1]}" for c in CASES])
 def test_a_couple_followed_through_a_studys_visits_is_the_couple_written_out(run, side, k, yours, theirs):
     """Concordance, the share infected on a day, and what is counted at the visits, against `ByHand`: from each start, with each rule for who is
-    treated, with and without leaving, the partner tested or not, with telling, with a diagnosis that clears the person, and in the simple calculation."""
+    treated, with and without leaving, the partner tested or not, with notification, with a diagnosis that clears the person, and in the simple calculation."""
     sites = {"you": yours, "partner": theirs}
-    plain, told = couple(side, tests=(200, 300)), couple(side, tests=(150, None), tell=True, together=0.4)
+    plain, notified = couple(side, tests=(200, 300)), couple(side, tests=(150, None), tell=True, together=0.4)
     every_visit = [Visits((0.0, 60.0, 200.0), "followed", "found", False, True), Visits((0.0, 91.0, 182.0), "followed", "nobody"), Visits((40.0, 150.0), "negative", "both", False, True),
                    Visits((40.0, 150.0), "just_treated", "found", True), Visits((30.0, 90.0, 400.0), "just_treated", "both", False, False), Visits((50.0, 220.0), "negative", "nobody", True, True),
                    Visits((0.0, 90.0, 200.0, 290.0), "followed", "found", False, True, 1.0, "negative"), Visits((40.0, 150.0, 260.0), "just_treated", "both", False, True, 1.0, "negative")]
-    for which, sc in ((run, plain), (run, told), (run.variant(treats="person"), plain), (run.simple(), plain)):
+    for which, sc in ((run, plain), (run, notified), (run.variant(treats="person"), plain), (run.simple(), plain)):
         has = readout.tested_sites(run.network, sc, [k], sites)
         first = len(has[k, 0])
         looked = [{int(a) for a in np.flatnonzero(has[k, 0])}, {first + int(a) for a in np.flatnonzero(has[k, 1])}]
@@ -169,6 +199,67 @@ def test_a_couple_followed_through_a_studys_visits_is_the_couple_written_out(run
                 assert close((got["ever"][d], got["counted"][d]), want, rtol=1e-8), (visits, treated)
                 assert close(got["counted"], got["by_visit"].sum(0)) and np.all(got["ever"] <= got["counted"] * (1 + 1e-12))
                 assert np.array_equal(got["counted"], got["by_infection"][k]["counted"])
+
+
+@pytest.mark.parametrize("side,k,yours,theirs", CASES, ids=[f"{c[0]}-{c[1]}" for c in CASES])
+def test_a_couple_who_notify_each_other_is_the_couple_written_out(run, side, k, yours, theirs):
+    """The same against `ByHand` with partners who notify each other, the notices from the list of every message: before the study in one way and during it in another,
+    of what the visits find or not, by a setting, by numbers and for certain, where a diagnosis clears the site or the person."""
+    sites, numbers = {"you": yours, "partner": theirs}, StudyNotification("usual", told=0.7, care=0.45, treated_at_once=0.6)
+    every_visit = [Visits((0.0, 60.0, 200.0), "followed", "found", False, True, notices="all"), Visits((0.0, 60.0, 200.0), "followed", "found", False, False, notices="later"),
+                   Visits((40.0, 150.0), "just_treated", "found", False, False, notices="later"), Visits((9.0, 150.0, 260.0), "just_treated", "found", True, True, 1.0, "negative", (9.0,), "later"),
+                   Visits((40.0, 150.0), "negative", "both", False, True, notices="all"), Visits((0.0, 91.0), "followed", "nobody")]
+    d = 7
+    for treats in ("site", "person"):
+        which = run.variant(treats=treats)
+        for before, during in ((Notification("usual"), Notification("usual")), (Notification("poor"), numbers), (numbers, True), (True, False)):
+            past = couple(side, tests=(200, 90), tell=before)
+            sc = replace(past, name=f"{past.name} during", tell=during)
+            has = readout.tested_sites(run.network, sc, [k], sites)
+            first = len(has[k, 0])
+            looked = [{int(a) for a in np.flatnonzero(has[k, 0])}, {first + int(a) for a in np.flatnonzero(has[k, 1])}]
+            now = ByHand(which, past, k, d).met(1.7)
+            you, together = (sum(p for s, p in now.items() if all(s & looked[i] for i in who)) for who in ((0,), (0, 1)))
+            assert close(concordance(which, past, k, sites)["chance"][d], together / you) and close(infected(which, past, k, sites)["chance"][d], you)
+            for visits in every_visit:
+                hand = ByHand(which, past, k, d, () if visits.treats == "nobody" else (0, 1) if visits.partner_tested else (0,), sc)
+                for treated in (True, False) if visits.start == "just_treated" else (None,):
+                    got = follow_up(which, sc, k, sites, visits, None if treated is None else float(treated), before=past)
+                    want = np.array(hand.study(1.7, visits.start, looked, visits, treated)) / (hand.stayed if visits.leave else 1)
+                    assert close((got["ever"][d], got["counted"][d]), want, rtol=1e-7), (treats, before, during, visits, treated)
+
+
+def test_the_limits_of_notification_in_the_read_outs(run):
+    """Nobody told is nobody notified. With everything sure and a diagnosis that clears the person it is `tell: true`. What is found on day 0 is all that "later" leaves out. And of a couple
+    in which the partner is notified of what you were found with, you are infected again less often."""
+    sites, k, person = {"you": ("cervicovaginal",), "partner": ("urethral",)}, "gonorrhea", run.variant(treats="person")
+    sure = couple(tell=StudyNotification("usual", told=1.0, care=1.0, treated_at_once=1.0))
+    versions = {name: replace(sure, name=f"{sure.name} {name}", tell=tell) for name, tell in (("nobody", False), ("not told", Notification("usual", told=0.0)), ("all", True), ("usual", Notification("usual")))}
+    entry = lambda notices, first=0.0: Visits((first, 60.0, 200.0), "followed", "found", notices=notices)
+    counted = lambda which, sc, visits: follow_up(which, sc, k, sites, visits)["counted"]
+    for notices in readout.NOTICES:
+        assert close(counted(run, versions["not told"], entry(notices)), counted(run, versions["nobody"], entry("none")), rtol=1e-12)
+        assert close(counted(person, sure, entry(notices)), counted(person, versions["all"], entry(notices)))
+    assert np.array_equal(counted(run, versions["usual"], entry("all", 5.0)), counted(run, versions["usual"], entry("later", 5.0)))
+    none, later, all_ = (counted(run, versions["usual"], entry(notices)) for notices in readout.NOTICES)
+    assert np.all(all_ < later) and np.all(later < none)
+    for wrong in (dict(notices="some"), dict(notices="all", treats="nobody")):
+        with pytest.raises(ValueError, match="notices"):
+            Visits((40.0,), "followed", **wrong)
+    with pytest.raises(ValueError, match="care 1.2 is not a chance"):
+        StudyNotification("usual", care=1.2)
+
+
+def test_an_infection_nobody_is_screened_for_is_that_of_a_couple_without_routine_tests(run):
+    """`unscreened`: trichomoniasis as if neither had routine tests, and chlamydia with the tests they have."""
+    sites, tests = {"you": ("cervicovaginal",), "partner": ("urethral",)}, couple(tests=(100, 150))
+    plain, trich = replace(tests, name="no tests", people=couple().people), "trichomoniasis"
+    visits = Visits((0.0, 200.0), "followed", "nobody")
+    for read in (lambda sc, k, **how: concordance(run, sc, k, sites, **how)["chance"], lambda sc, k, **how: follow_up(run, sc, k, sites, visits, **how)["counted"]):
+        assert np.array_equal(read(tests, trich, unscreened=(trich,)), read(plain, trich)) and not close(read(tests, trich), read(plain, trich), rtol=1e-3)
+        assert np.array_equal(read(tests, "chlamydia", unscreened=(trich,)), read(tests, "chlamydia"))
+    got = infected(run, tests, [trich, "chlamydia"], sites, unscreened=(trich,))["by_infection"]
+    assert close(got[trich], infected(run, plain, trich, sites)["chance"]) and close(got["chlamydia"], infected(run, tests, "chlamydia", sites)["chance"])
 
 
 def test_a_couple_is_the_same_whichever_of_the_two_is_you(run):
@@ -549,7 +640,7 @@ def person_field(kind, partners, before, tests=None, **more):
 
 def made_up_file():
     """An invented study of each kind, with invented numbers that are nobody's."""
-    situation = {"system": "het", "couple_began": "established", "encounters_a_year": field(40), "condoms_in_couple": field(0.17, as_reported=0.2), "together_years": field(1.5), "tell": field(False, source="unruled"),
+    situation = {"system": "het", "couple_began": "established", "encounters_a_year": field(40), "condoms_in_couple": field(0.17, as_reported=0.2), "together_years": field(1.5), "tell": {"before": "none", "during": "none", "from": "paper", "how": "invented"},
                  "people": {"woman": person_field("woman", 0.4, 2), "man": person_field("man", 0.6, 3)}, "repeats": {"encounters_a_year": [20, 80], "partners": {"woman": [0.2, 5], "man": [0.3, 5]}}}
     known = {**situation, "people": {"woman": person_field("woman", 0, 2), "man": person_field("man", 0.6, 3, status=field({"hsv2": "positive"}))}}
     men = {**situation, "system": "msm", "people": {"a": person_field("msm", 3, 6, 100), "b": person_field("msm", 2, 7, 100)}, "repeats": {"partners": {"a": [1.5, 5], "b": [1, 5]}}}
@@ -631,6 +722,59 @@ def test_a_file_of_figures_is_read_into_situations_and_each_kind_gives_its_quant
         model_value(run, waiting)
     table = target_inputs(run, waiting)
     assert table.row.is_unique and set(table.row) == set(inputs(run, main("d"), "chlamydia").row) | set(inputs(run, main("d", 1), "chlamydia").row)
+
+
+def test_how_the_two_notify_each_other_is_read_from_the_file(run, tmp_path):
+    """The invented studies with notification: which setting holds before the first day and which from then on, what the visits' findings do, one infection with a setting of its own,
+    and the repeats. The model's value is what the read-outs give by hand."""
+    raw = made_up_file()
+    s1, s2 = raw["candidates"][2:4]
+    own = {"setting": "poor", "told": 0.9, "care": 0.7}
+    s1["comparisons"] = [c for c in s1["comparisons"] if c["id"] in "abcde"]                                    # not hpv: notification does nothing for it
+    main = s1["situations"]["main"] = yaml.safe_load(yaml.safe_dump(s1["situations"]["main"]))
+    main["tell"] = {"before": "usual", "during": {"later_diagnoses": own}, "from": "derived", "how": "invented"}
+    main["people"]["woman"]["testing_interval_days"] = field(200)
+    main["repeats"] = {"tell": ["none", "usual", "poor", "perfect"], "testing_interval_days": {"woman": [None, 200, 365], "man": [None, 365]}}
+    s2["situations"]["main"]["tell"] = {"before": "usual", "during": "usual", "from": "usual row", "how": "invented"}
+    for c in (*s1["comparisons"], *s2["comparisons"]):                                                       # names of their own in the run that the tests share
+        c["id"] = "n" + c["id"]
+    read = lambda: {key.removeprefix("n"): x for key, x in loaded(run, tmp_path, raw).items()}
+    t = read()
+    case = lambda key, group=0, variant="main", you=0: t[key].groups(variant)[group][2][you]
+    usual, theirs = Notification("usual"), StudyNotification(**own)
+    # tested once, a treatment, a follow-up: only the last two have a time during the study
+    assert (case("b").scenario.tell, case("b").before) == (usual, None) == (case("e").scenario.tell, case("e").before) and t["b"].visits is None
+    assert (case("c").scenario.tell, case("c").before.tell, t["c"].visits.notices) == (theirs, usual, "later") == (case("d").scenario.tell, case("d").before.tell, t["d"].visits.notices)
+    assert (case("m").scenario.tell, case("m").before, t["m"].visits.notices) == (usual, None, "all") and case("a").scenario.tell is False
+    assert {case(key).scenario.partnerships[0].partner for key in "abcdem"} == {"main"}
+    nobody = ("trichomoniasis",)
+    sites = {"you": ["cervicovaginal"]}
+    both = {**sites, "partner": ["urethral"]}
+    later = Visits((40.0, 160.0), "just_treated", "found", True, notices="later")
+    c = [follow_up(run, case("c", i).scenario, ["chlamydia", "gonorrhea"], sites, later, share, index="chlamydia", before=case("c", i).before, unscreened=nobody)["ever"] for i, share in enumerate((0.3, 0.8))]
+    assert close(model_value(run, t["c"])["value"], c[0] - c[1])
+    entry = Visits((0.0, 100.0, 200.0), "followed", "found", False, True, notices="all")
+    m = [follow_up(run, case("m", i).scenario, ["chlamydia", "syphilis"], {"you": ["rectal", "any"], "partner": ["rectal", "any"]}, entry)["counted"] for i in (0, 1)]
+    assert close(model_value(run, t["m"])["value"], m[0] / m[1])
+    e = case("e").scenario                                  # her test every 200 days is not for trichomoniasis
+    one = lambda **how: infected(run, e, ["trichomoniasis", "chlamydia"], both, **how)["chance"]
+    his = infected(run, case("e", you=1).scenario, ["trichomoniasis", "chlamydia"], {"you": ["urethral"], "partner": ["cervicovaginal"]}, unscreened=nobody)["chance"]
+    assert close(model_value(run, t["e"])["group"], (30 * one(unscreened=nobody) + 10 * his) / 40) and not close(one(), one(unscreened=nobody), rtol=1e-3)
+    # the repeats: what is the main value already is not run again, and the form of `during` stays
+    extra = lambda key: [x for x in t[key].variants if x.startswith(("notification", "testing"))]
+    assert extra("b") == ["notification_none", "notification_poor", "notification_perfect", "testing_none", "testing_365"] and extra("c") == ["notification_none", "notification_usual", *extra("b")[1:]]
+    assert extra("a") == extra("m") == []
+    settings = lambda key, name: (case(key, 0, name).before or case(key, 0, name).scenario).tell
+    assert [(settings("c", f"notification_{x}"), case("c", 0, f"notification_{x}").scenario.tell) for x in ("none", "usual", "poor", "perfect")] == [(x, x) for x in (False, usual, Notification("poor"), True)]
+    tests = lambda name: [p.routine.testing_interval_days for p in case("b", 0, name).scenario.people]
+    assert [tests(x) for x in ("main", "testing_none", "testing_365")] == [[200, None], [None, None], [365, 365]]
+    assert len({float(np.median(model_value(run, t["b"], x)["value"])) for x in ("main", "notification_none", "notification_perfect", "testing_none")}) == 4
+    # a setting for one infection only
+    s1["comparisons"] = [s1["comparisons"][1], {**s1["comparisons"][1], "id": "nb2", "infections": ["gonorrhea"]}]
+    main["tell"]["by_infection"] = {"gonorrhea": {"before": {"setting": "usual", "told": 0.95}, "from": "derived", "how": "invented"}}
+    t = read()
+    assert (case("b").scenario.tell, case("b2").scenario.tell) == (usual, StudyNotification("usual", told=0.95))
+    assert close(model_value(run, t["b2"])["value"], (30 * concordance(run, case("b2").scenario, "gonorrhea", both)["chance"] + 10 * concordance(run, case("b2", you=1).scenario, "gonorrhea", {"you": ["urethral"], "partner": ["cervicovaginal"]})["chance"]) / 40)
 
 
 def test_the_keys_that_may_be_left_out(run, tmp_path):
@@ -898,6 +1042,27 @@ def test_a_wrong_file_is_refused_with_what_is_wrong(run, tmp_path):
     broken((*c(0), "quantity"), "ratio", "quantity: 'ratio' is not one of")
     broken((*c(1), "infections"), ["chlamydia", "gonorrhea"], "one infection at a time")
     broken((*c(2), "infections"), ["hsv2"], "infections of kind C")
+    # how the two notify each other
+    tell = lambda x, match: broken((*main, "tell"), x, match)
+    words = lambda before, during=None, source="paper", **more: {"before": before, "from": source, "how": "invented", **({} if during is None else {"during": during}), **more}
+    later = {"later_diagnoses": "usual"}
+    broken((*main, "tell"), {"value": False, "from": "unruled", "how": "as it was"}, "tell: unknown .'value'. and without .'before'.")
+    tell(words("often", later), "before: 'often' is not one of")
+    tell(words({"setting": "usual", "told": 95}, later), "before: .* is not one of")
+    tell(words({"setting": "usual"}, later), "one or more chances")
+    tell(words({"setting": "usual", "delay_told": 3}, later), "one or more chances")
+    tell(words("usual", later, "filled"), "tell: from: 'filled' is not one of")
+    tell(words("usual", later) | {"how": None}, "does not say how")
+    tell(words("poor", later, "usual row"), "said to be 'usual row' and has other values")
+    tell(words("usual", "none", "not applicable"), "said to be 'not applicable' and has other values")
+    tell(words("none"), "a study that follows people needs `during`")
+    tell(words("none", "usual"), "someone just treated told their partner")
+    tell(words("usual", later), "tell: before: notification does nothing for .'hpv9v', 'hpv_other'. here")
+    tell(words("none", "none", by_infection={"hiv": words("none")}), "by_infection: 'hiv' is not one of")
+    tell(words("none", "none", by_infection={"gonorrhea": words("usual", "none")}), "are counted together and differ")
+    broken((*main, "repeats", "tell"), ["usual", "now and then"], "repeats: tell: .* is not a list of some of")
+    broken((*main, "repeats", "testing_interval_days"), {"woman": [0]}, "testing_interval_days: woman: .0. is not a list")
+    broken((*main, "repeats", "testing_interval_days"), {"dog": [365]}, "testing_interval_days: 'dog' is not one of")
     broken((*c(1), "observed", "value"), 0.7, "observed: 0.7 with the interval")
     broken((*c(1), "observed", "high"), 60, "a share, not a percentage")
     broken((*c(1), "observed", "value"), None, "observed: None")

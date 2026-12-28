@@ -5,7 +5,8 @@
 # The places, the routines, the scenarios and the `screening:` block were fixed in docs/scenario_model.md ("Rules fixed before the
 # numbers") before any scenario had been evaluated. What differs from that is listed there too, under "Changes made after the
 # numbers were seen": the partner counts and everyone's past (6 and 7). A test reads the document's tables, makes those changes by
-# name, and allows no other difference. Change the document first, and record it there.
+# name, and allows no other difference. Change the document first, and record it there. The scenarios in which partners notify each other,
+# the last ones, have a section of their own there, also fixed first.
 #
 # Part of the versioned dataset: a change to this file raises the dataset version.
 
@@ -100,8 +101,12 @@ reference: dating
 # `partners` are outside partners a year; `partners_before` the same until the person joined the group, stated for everyone in a
 # group: it says what they carried on that day, of every infection. Each is a number or a word of `counts`.
 # `group: {closed: true}`: nobody has outside partners since they joined, whatever `partners` says (which is then what they had
-# before). `tested_on_joining`: every named person had a negative routine panel on the day. `tell`: a diagnosis of one treats
-# everyone the same day. In a label, `{a.partners outside partner}` is a's number in the place with the noun after it ("three
+# before). `tested_on_joining`: every named person had a negative routine panel on the day. `tell`, what a diagnosis does for the
+# others: `false` nothing, `true` treats everyone the same day, `poor` and `usual` people notify their partners as often as the dataset's
+# rows say (group "notification"). One of these two with something changed is written out: `{setting: usual, onward: 0.45}`, with `told`,
+# `onward` or `treated_at_once`, each a chance from 0 to 1. How likely people are to notify depends on the kind of partner, which the word for
+# `encounters` gives; a partnership whose `encounters` is a number has to state `partner: main` or `partner: casual` with these.
+# In a label, `{a.partners outside partner}` is a's number in the place with the noun after it ("three
 # outside partners", "one outside partner"); `partners_before` works the same way. A label can be written `by_place`, as a routine can: WSW
 # have no condoms in the model, so theirs don't speak of them.
 scenarios:
@@ -655,6 +660,277 @@ scenarios:
       - {between: [you, partner], encounters: place, condoms: none, together: long}
     group: {closed: true, tell: false}
     measure: infections
+
+  # ---- partners notifying each other about a positive test (docs/scenario_model.md, the section of that name, fixed before any of these was
+  # evaluated). Five groups, each with nobody notified, `poor`, `usual` and everyone treated the same day. `group_two_open_tests`, its version
+  # with everyone treated (`group_two_open_tests_tell`) and `couple_theirs_known_2` are above. A version with notification is its group with
+  # another name, label, `tell` and reference, and nothing else.
+
+  group_two_open_tests_notify_poor:
+    label: Two ongoing partners, each with {a.partners outside partner} a year; all three of you test every three months; partners notify each other, but seldom
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_two_open_tests
+    you: {partners: 0, partners_before: before, routine: tests_quarterly}
+    people:
+      a: {partners: sees_others, partners_before: sees_others, routine: tests_quarterly}
+      b: {partners: sees_others, partners_before: sees_others, routine: tests_quarterly}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: poor}
+    measure: infections_ex_hpv_trich
+
+  group_two_open_tests_notify_usual:
+    label: Two ongoing partners, each with {a.partners outside partner} a year; all three of you test every three months; partners notify each other, as people usually do
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_two_open_tests
+    you: {partners: 0, partners_before: before, routine: tests_quarterly}
+    people:
+      a: {partners: sees_others, partners_before: sees_others, routine: tests_quarterly}
+      b: {partners: sees_others, partners_before: sees_others, routine: tests_quarterly}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: usual}
+    measure: infections_ex_hpv_trich
+
+  group_two_open_yearly:
+    label: Two ongoing partners, each with {a.partners outside partner} a year; all three of you test once a year
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_two_open
+    you: {partners: 0, partners_before: before, routine: tests_yearly}
+    people:
+      a: {partners: sees_others, partners_before: sees_others, routine: tests_yearly}
+      b: {partners: sees_others, partners_before: sees_others, routine: tests_yearly}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  group_two_open_yearly_notify_poor:
+    label: Two ongoing partners, each with {a.partners outside partner} a year; all three of you test once a year; partners notify each other, but seldom
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_two_open_yearly
+    you: {partners: 0, partners_before: before, routine: tests_yearly}
+    people:
+      a: {partners: sees_others, partners_before: sees_others, routine: tests_yearly}
+      b: {partners: sees_others, partners_before: sees_others, routine: tests_yearly}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: poor}
+    measure: infections_ex_hpv_trich
+
+  group_two_open_yearly_notify_usual:
+    label: Two ongoing partners, each with {a.partners outside partner} a year; all three of you test once a year; partners notify each other, as people usually do
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_two_open_yearly
+    you: {partners: 0, partners_before: before, routine: tests_yearly}
+    people:
+      a: {partners: sees_others, partners_before: sees_others, routine: tests_yearly}
+      b: {partners: sees_others, partners_before: sees_others, routine: tests_yearly}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: usual}
+    measure: infections_ex_hpv_trich
+
+  group_two_open_yearly_notify:
+    label: Two ongoing partners, each with {a.partners outside partner} a year; all three of you test once a year; a diagnosis of one treats everyone the same day
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_two_open_yearly
+    you: {partners: 0, partners_before: before, routine: tests_yearly}
+    people:
+      a: {partners: sees_others, partners_before: sees_others, routine: tests_yearly}
+      b: {partners: sees_others, partners_before: sees_others, routine: tests_yearly}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: true}
+    measure: infections_ex_hpv_trich
+
+  group_two_open_one_tests:
+    label: Two ongoing partners, each with {a.partners outside partner} a year; only one of the two tests, every three months
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_two_open
+    you: {partners: 0, partners_before: before, routine: tests_none}
+    people:
+      a: {partners: sees_others, partners_before: sees_others, routine: tests_quarterly}
+      b: {partners: sees_others, partners_before: sees_others, routine: tests_none}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  group_two_open_one_tests_notify_poor:
+    label: Two ongoing partners, each with {a.partners outside partner} a year; only one of the two tests, every three months; partners notify each other, but seldom
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_two_open_one_tests
+    you: {partners: 0, partners_before: before, routine: tests_none}
+    people:
+      a: {partners: sees_others, partners_before: sees_others, routine: tests_quarterly}
+      b: {partners: sees_others, partners_before: sees_others, routine: tests_none}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: poor}
+    measure: infections_ex_hpv_trich
+
+  group_two_open_one_tests_notify_usual:
+    label: Two ongoing partners, each with {a.partners outside partner} a year; only one of the two tests, every three months; partners notify each other, as people usually do
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_two_open_one_tests
+    you: {partners: 0, partners_before: before, routine: tests_none}
+    people:
+      a: {partners: sees_others, partners_before: sees_others, routine: tests_quarterly}
+      b: {partners: sees_others, partners_before: sees_others, routine: tests_none}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: usual}
+    measure: infections_ex_hpv_trich
+
+  group_two_open_one_tests_notify:
+    label: Two ongoing partners, each with {a.partners outside partner} a year; only one of the two tests, every three months; a diagnosis of one treats everyone the same day
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_two_open_one_tests
+    you: {partners: 0, partners_before: before, routine: tests_none}
+    people:
+      a: {partners: sees_others, partners_before: sees_others, routine: tests_quarterly}
+      b: {partners: sees_others, partners_before: sees_others, routine: tests_none}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: true}
+    measure: infections_ex_hpv_trich
+
+  group_open_3hop_tests:
+    label: An ongoing partner whose other partner has a partner with {a3.partners outside partner} a year; all four of you test every three months
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_open_3hop
+    you: {partners: 0, partners_before: before, routine: tests_quarterly}
+    people:
+      a: {partners: 0, partners_before: before, routine: tests_quarterly}
+      a2: {partners: 0, partners_before: before, routine: tests_quarterly}
+      a3: {partners: sees_others, partners_before: sees_others, routine: tests_quarterly}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [a, a2], encounters: ongoing, condoms: none, together: years}
+      - {between: [a2, a3], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  group_open_3hop_tests_notify_poor:
+    label: An ongoing partner whose other partner has a partner with {a3.partners outside partner} a year; all four of you test every three months; partners notify each other, but seldom
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_open_3hop_tests
+    you: {partners: 0, partners_before: before, routine: tests_quarterly}
+    people:
+      a: {partners: 0, partners_before: before, routine: tests_quarterly}
+      a2: {partners: 0, partners_before: before, routine: tests_quarterly}
+      a3: {partners: sees_others, partners_before: sees_others, routine: tests_quarterly}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [a, a2], encounters: ongoing, condoms: none, together: years}
+      - {between: [a2, a3], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: poor}
+    measure: infections_ex_hpv_trich
+
+  group_open_3hop_tests_notify_usual:
+    label: An ongoing partner whose other partner has a partner with {a3.partners outside partner} a year; all four of you test every three months; partners notify each other, as people usually do
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_open_3hop_tests
+    you: {partners: 0, partners_before: before, routine: tests_quarterly}
+    people:
+      a: {partners: 0, partners_before: before, routine: tests_quarterly}
+      a2: {partners: 0, partners_before: before, routine: tests_quarterly}
+      a3: {partners: sees_others, partners_before: sees_others, routine: tests_quarterly}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [a, a2], encounters: ongoing, condoms: none, together: years}
+      - {between: [a2, a3], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: usual}
+    measure: infections_ex_hpv_trich
+
+  group_open_3hop_tests_notify:
+    label: An ongoing partner whose other partner has a partner with {a3.partners outside partner} a year; all four of you test every three months; a diagnosis of one treats everyone the same day
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_open_3hop_tests
+    you: {partners: 0, partners_before: before, routine: tests_quarterly}
+    people:
+      a: {partners: 0, partners_before: before, routine: tests_quarterly}
+      a2: {partners: 0, partners_before: before, routine: tests_quarterly}
+      a3: {partners: sees_others, partners_before: sees_others, routine: tests_quarterly}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [a, a2], encounters: ongoing, condoms: none, together: years}
+      - {between: [a2, a3], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: true}
+    measure: infections_ex_hpv_trich
+
+  couple_theirs_known_2_notify_poor:
+    label:
+      by_place:
+        wsw:     A couple of many years; your partner has two outside partners a year and tests every three months; partners notify each other, but seldom
+        default: A couple of many years; your partner has two outside partners a year, uses condoms with them as people do, and tests every three months; partners notify each other, but seldom
+    family: 1
+    places: [msm, het_women, het_men, wsw]
+    reference: couple_theirs_known_2
+    you: {partners: 0, partners_before: before, routine: place}
+    people:
+      partner: {partners: 2, partners_before: before, routine: tests_quarterly}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: long}
+    group: {closed: false, tell: poor}
+    measure: infections_ex_hpv_trich
+
+  couple_theirs_known_2_notify_usual:
+    label:
+      by_place:
+        wsw:     A couple of many years; your partner has two outside partners a year and tests every three months; partners notify each other, as people usually do
+        default: A couple of many years; your partner has two outside partners a year, uses condoms with them as people do, and tests every three months; partners notify each other, as people usually do
+    family: 1
+    places: [msm, het_women, het_men, wsw]
+    reference: couple_theirs_known_2
+    you: {partners: 0, partners_before: before, routine: place}
+    people:
+      partner: {partners: 2, partners_before: before, routine: tests_quarterly}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: long}
+    group: {closed: false, tell: usual}
+    measure: infections_ex_hpv_trich
+
+  couple_theirs_known_2_notify:
+    label:
+      by_place:
+        wsw:     A couple of many years; your partner has two outside partners a year and tests every three months; a diagnosis of one treats everyone the same day
+        default: A couple of many years; your partner has two outside partners a year, uses condoms with them as people do, and tests every three months; a diagnosis of one treats everyone the same day
+    family: 1
+    places: [msm, het_women, het_men, wsw]
+    reference: couple_theirs_known_2
+    you: {partners: 0, partners_before: before, routine: place}
+    people:
+      partner: {partners: 2, partners_before: before, routine: tests_quarterly}
+    partnerships:
+      - {between: [you, partner], encounters: place, condoms: none, together: long}
+    group: {closed: false, tell: true}
+    measure: infections_ex_hpv_trich
 
 # The inputs a tool could offer, each judged by `safer.scenario.screen` on one base scenario and one measure. This block
 # began as the one committed in docs/scenario_model.md ("Which inputs a tool would offer"), which explains its format; what has changed

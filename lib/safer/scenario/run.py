@@ -11,6 +11,7 @@ scenario model's own keys beside them:
     per_year_<k>, per_year*     infections per calendar year, reinfections included (curable infections)
     days_infected_<k>, ...      days of the year spent infected (curable infections and HPV): the one measure on which
                                 your own testing shows
+    days_unaware_hiv            days of the year in which you have HIV and don't know it. Like days infected it does not take you as uninfected today
 
 With no named group (family 0: you and your new partners) the headline is `Equilibrium.annual_risk`, bit for
 bit; first passage is the headline; and infections per year and days infected are those of a chain of one, you
@@ -63,8 +64,16 @@ solved arrays as they stand.
 The named people may be partnered with each other as well as with you: a group is any connected set of up to six
 people. In the reach reading and the replay, an infection that enters at a named person's site keeps that site until it
 ends, and whoever it infects on the way to you is one state per person; the joint chain keeps every site. With
-`Scenario.tell` a diagnosis of anyone clears everyone, which in a group of three or more also lowers the reach: a relay
-is cleared before passing the infection on.
+`Scenario.tell` true a diagnosis of anyone clears everyone, which in a group of three or more also lowers the reach: a relay
+is cleared before passing the infection on. With a `describe.Notification` a notice of it goes round the group, which leaves each of the
+others alone, treated or tested, with the chances of `notification.notices_for`; at the moment of the diagnosis, and in every chain for the curable
+infections. A test taken because of a notice looks for the infection it is about, at every site the model has for it.
+
+HIV has rules of its own (`notification.hiv_notices`): the diagnosed person notifies every named partner under any setting, `tell` true too, whoever is notified
+and goes to be tested is found if they have it, and someone found passes nothing on and can't catch it again. The replay has no such state: there a
+diagnosed person can be infected again. So notification is worked in a chain that has it (`engine.replay_found`), once with the notices and once
+without, and the ratio of the two multiplies the replay's figure (`_by_notice`). With nobody notified the figure is the replay's own, and
+a ratio between two settings has nothing in it but the notices. `days_unaware_hiv` is new, and comes from that chain under every setting (`_unaware`).
 
 Two calculations, as in the strategy notebook. The network calculation takes what comes from outside partners from
 the solved population (`outside`), with its multipliers kappa and its exposure elasticity gamma. The simple
@@ -103,7 +112,8 @@ from ..model import COUNTED_APART, CURABLE, HPV_TYPES, TRICH
 from ..network import Network, _condoms
 from ..person import KNOWN_AND_IN_POOL
 from . import describe, engine
-from .describe import Prevention, Scenario
+from .describe import Prevention, Scenario, Notification
+from .notification import hiv_notices, notices_for
 
 ERA = "2026"            # the only era a scenario is evaluated in
 
@@ -179,9 +189,10 @@ class ScenarioRun:
                    where every body site of everyone in the group is infected or not (`engine.site_chain`), or "lumped",
                    where every person is, with rates averaged over sites (`engine.stationary`, `today`, `first_passage`).
                    docs/scenario_model.md wrote its rules for the lumped one. The headline reads neither
-    treats         joint="sites": what a diagnosis clears where people do not tell: the "site" it was made at, as the
+    treats         joint="sites": what a diagnosis clears where nobody is notified: the "site" it was made at, as the
                    population model has it, where each site has a course of its own; or every site of the "person", as the
-                   usual treatments do. With `tell` it clears everyone either way
+                   usual treatments do. With `tell` true it clears everyone either way; with a `Notification`, what a test taken because
+                   of a notice finds is cleared in the same way
     most_sites     joint="sites": the most body sites a group's chain may have for one infection. A larger group is worked
                    lumped, for that infection, and `parts` says so. Five heterosexual people in a line have 12 sites if you are a
                    man and 13 if you are a woman, so the same group can be worked differently in two places: say which chain
@@ -345,6 +356,8 @@ class ScenarioRun:
                            not either. The days infected so hold what is left of an infection you brought yourself;
                            `per_year` counts only new ones
             group          cumulative hazard a year that the named group adds to `new` (the reach reading)
+            by_notice      HIV, where people notify each other: what that multiplies `group` and `group_intro` by (`_by_notice`). It is in them already, and
+                           not in the `reach` of the seeds
             group_intro    expected first acquisitions a year from the group, per introduction
             group_lumped   curable infections: `group` with every named person taken as one state from the start, as
                            the lumped joint chain takes them, where `group` keeps the site at which an infection enters.
@@ -379,8 +392,8 @@ class ScenarioRun:
                            Otherwise there is `carry` in its place, what the established part holds on
                            the day of what this seed brings in, per unit of `flow` and to first order, counted by the reach that only
                            the new partnerships open: 0 unless some partnerships are new and some are not, and it
-                           can be below 0 with telling, which is a limit of the reading and no measurement of
-                           what telling does (`_reach_reading`). Also `path` (`engine.path_product`). For a
+                           can be below 0 with notification, which is a limit of the reading and no measurement of
+                           what notification does (`_reach_reading`). Also `path` (`engine.path_product`). For a
                            replayed infection also `entry` (what they carried on entering) and `carried` (what
                            that and `flow`, less what has ended, make them carry today: `stock` itself where the
                            entry was back-dated and neither of its limits binds). And for an infection the person
@@ -465,7 +478,7 @@ class ScenarioRun:
         established = any(describe.age(ps) > 0 for ps in sc.partnerships)
         out, extra = {}, {}
         parts = {name: {} for name in ("new", "immune", "susceptible", "first_passage", "per_year", "joint", "overlap", "group", "group_intro",
-                                       "group_lumped", "group_path", "left_over", "held_today", "day_read", "seeds")}
+                                       "group_lumped", "group_path", "left_over", "held_today", "day_read", "by_notice", "seeds")}
         parts["flags"] = []
         log_escape, count = ({name: np.zeros(D) for name in GROUPS} for _ in range(2))
         fp_log_escape = {name: np.zeros(D) for name in FP_GROUPS}
@@ -485,6 +498,8 @@ class ScenarioRun:
                 parts["group"][k], parts["group_intro"][k], parts["seeds"][k] = group["first"], group["intro"], group["seeds"]
                 if self._carries_more(group["seeds"]):
                     parts["flags"].append(f"entry floored: {k}")
+                if "by_notice" in group:
+                    parts["by_notice"][k] = group["by_notice"]
                 if k in CURABLE:
                     parts["group_lumped"][k], parts["group_path"][k] = group["lumped"], group["path"]
                     parts["left_over"][k], parts["held_today"][k], parts["day_read"][k] = group["left_over"], group["held_today"], group["day_read"]
@@ -492,6 +507,8 @@ class ScenarioRun:
             out[f"qaly_{k}"] = sus * intro * g("qaly_loss_per_infection", k, ERA, host=host)
             qaly = qaly + out[f"qaly_{k}"]
             extra[f"infections_{k}"] = sus * intro
+            if k == "hiv":
+                extra[f"days_unaware_{k}"] = 365.0 * self._unaware(sc)
             if sc.partnerships and chained:
                 chain = group
                 extra[f"fp_{k}"], parts["first_passage"][k] = group["fp"], group["first_passage"]
@@ -563,6 +580,7 @@ class ScenarioRun:
             left_over       curable infections: the chance that what is left of what people brought on joining reaches you (`_left_over`)
             held_today, day_read    curable infections: the chance that what an established part holds on the day new partnerships
                             begin reaches you by them (`_held_today`), and how that was read (`_way_to_read_the_day`), as `parts` has them
+            by_notice       HIV where people notify each other: what that has multiplied `first` and `intro` by (`_by_notice`)
             unreached       replayed infections: the chance that the group has not reached you so far, if you are not protected
             seeds           `parts`' list of dicts
 
@@ -620,6 +638,10 @@ class ScenarioRun:
         else:
             year, tables = self._replayed(sc, k, built, patterns)
             out = dict(first=year["first"], intro=year["intro"], unreached=year["U0"])
+            notices = hiv_notices(self, sc.name) if k == "hiv" else None
+            if notices is not None:
+                by = self._by_notice(sc, notices)
+                out.update(first=out["first"] * by, intro=out["intro"] * by, by_notice=by)
             per_seed = [dict(reach=r) for r in tables[0]["K"]]
         out["seeds"] = [dict(note, **more) for note, more in zip(built["seeds"], per_seed)]
         if curable or k in HPV_TYPES:
@@ -648,6 +670,46 @@ class ScenarioRun:
         if self.couples_differ and k == "hsv2" and any(self._known(p, k) for p in sc.people):
             year = self._over_couples(year)
         return year, tables
+
+    def _hiv_groups(self, sc: Scenario) -> list:
+        """What the chain of diagnoses takes: [(`_rates`' `GroupRates`, (n, D) the chance that each person carried HIV unknowingly on the day they joined,
+        (D,) the chance of this alternative)], one for each alternative of who is suppressed among the people on treatment. You alone with nobody named."""
+        first = self._rates(sc, "hiv")
+        out = []
+        for some, w in self._alternatives(sc, "hiv", first) if sc.partnerships else [((), np.ones(self.network.D))]:
+            rates = self._rates(sc, "hiv", some)["rates"] if some else first["rates"]
+            clear = np.ones((rates.n, rates.D))
+            clear[0] = np.prod(1 - self._carries(sc, "hiv", sc.people[0])[1], axis=0)
+            for seed in rates.seeds:
+                clear[seed.member] = clear[seed.member] * (1 - seed.stock)
+            out.append((rates, 1 - clear, w))
+        return out
+
+    def _by_notice(self, sc: Scenario, notices) -> np.ndarray:
+        """(D,) what notification multiplies the group's part of your HIV risk by: the cumulative hazard of the coming year in the chain in which
+        someone diagnosed stays so (`engine.replay_found`), with the notices over without. The replay lets a diagnosed person catch HIV again, so its own figure can't be
+        set beside that chain's; both terms of this ratio are the chain's. 1 where nothing reaches you, and with `lasting="history_no_removal"`, where nobody
+        is ever diagnosed with it and so no notice goes out."""
+        nobody = np.zeros((1, self.network.D))
+        groups = self._hiv_groups(sc)
+
+        def hazard(notices) -> np.ndarray:
+            tables = [dict(engine.replay_found(rates, start, notices), stock=nobody + 1, flow=nobody, A0=nobody, A1=nobody) for rates, start, _ in groups]
+            return engine.year_risk(tables, np.stack([w for *_, w in groups]))["first"]
+
+        quiet = hazard(None)
+        some = (quiet > 0) & np.isfinite(quiet)
+        return np.divide(hazard(notices), quiet, out=np.ones(self.network.D), where=some)
+
+    def _unaware(self, sc: Scenario) -> np.ndarray:
+        """(D,) the share of the coming year in which you have HIV and don't know it (`engine.unaware_share`), from what you carried on joining, what your outside
+        partners and the group bring, and until your own test or a notice finds it. A named group is followed from the day it began, whatever `start` is. With nobody named you
+        carry today what people like you do, and the year is followed from there. nan for a named group with `lasting="steady"`, which has no days in it, and for
+        everyone with "history_no_removal", where nothing ends the days: your own tests and a notice find nothing."""
+        if self.lasting == "history_no_removal" or sc.partnerships and self.lasting == "steady":
+            return np.full(self.network.D, np.nan)
+        notices = hiv_notices(self, sc.name)
+        return sum(w * engine.unaware_share(rates, start, notices) for rates, start, w in self._hiv_groups(sc))
 
     @staticmethod
     def _over_couples(year: dict) -> dict:
@@ -697,12 +759,12 @@ class ScenarioRun:
         the reading counts each arrival once, in the year it arrives.) The second kind is `stock` for someone who joins today
         and `left` for everyone else, worked out in a group with no arrivals at all; `held` has both kinds in it.
 
-        With telling, where you are in the established part and someone in it starts seeing a person who is diagnosed soon, `held` and
+        With notification, where you are in the established part and someone in it starts seeing a person who is diagnosed soon, `held` and
         `carry` can be below 0. They then take off what the established part would have passed on had it stayed as it was, which is
         more than there is to take off once everyone is being treated. What the year's arrivals and `held` add up to counts for
         nothing where it is below 0, and so does a seed whose `reach` + `carry` is. The figure is too low there well before it
         reaches 0, and 0 is too low as well (the infections that reach you within the year are more than none), so in such a group
-        the difference between telling and not telling is exaggerated and is not to be read as the effect of telling."""
+        the difference that notification makes is exaggerated and is not to be read as its effect."""
         D = rates.D
         table = lambda name: np.stack([getattr(seed, name) for seed in rates.seeds]) if rates.seeds else np.zeros((0, D))
         flow, stock = table("flow"), table("stock")
@@ -799,7 +861,7 @@ class ScenarioRun:
         for what a person carried on joining, before today or today, the chance that it was at any of their sites (`sites`)."""
         start, prior = (np.stack([1 - np.prod(1 - chance[sites.owner == i], axis=0) for i in range(rates.n)]) for chance in (sites.start, sites.prior))
         return engine.SiteRates(n=rates.n, tell=rates.tell, treats="site", owner=np.arange(rates.n), eta=rates.eta, rho=rates.rho, delta=rates.delta,
-                                inflow=rates.inflow, prior=prior, age=rates.age, start=start)
+                                inflow=rates.inflow, prior=prior, age=rates.age, start=start, notices=rates.notices, finds=rates.finds)
 
     def _no_steady_figure(self, sc: Scenario, k) -> str | None:
         """Why infection k has no figure in this run's reading of a named group; None where it has one. `lasting="steady"`
@@ -829,7 +891,7 @@ class ScenarioRun:
         else:
             solve = self._solve_lumped
             if k in HPV_TYPES and self.lasting == "history_no_removal":
-                # the joint chain has no meaning for an infection that never ends: HPV clears in it whatever the replay is told
+                # the joint chain has no meaning for an infection that never ends: HPV clears in it whatever the replay is given
                 rates = replace(rates, rho=np.broadcast_to(self._removal(k, None), rates.rho.shape))
             if self._from_today(sc):
                 rates, solve = self._people_as_sites(rates, by_site), lambda z: self._solve_sites(sc, k, z)
@@ -906,7 +968,8 @@ class ScenarioRun:
         if k in HPV_TYPES and self.lasting == "history_no_removal":
             rho = np.broadcast_to(self._removal(k, None), rho.shape)
         built["by_site"] = engine.SiteRates(n=len(people), tell=rates.tell, treats=self.treats, owner=np.repeat(np.arange(len(people)), count), eta=eta,
-                                            rho=rho, delta=np.concatenate([e["delta"] for e in ends]), inflow=inflow, prior=prior, age=rates.age, start=start)
+                                            rho=rho, delta=np.concatenate([e["delta"] for e in ends]), inflow=inflow, prior=prior, age=rates.age, start=start,
+                                            notices=rates.notices, finds=None if rates.notices is None else np.concatenate(built["finds"]))
         return built["by_site"]
 
     def _your_inflow(self, sc: Scenario, k, any_site) -> np.ndarray:
@@ -986,6 +1049,8 @@ class ScenarioRun:
             immune    {member: (D,) chance that they are protected by vaccination}, the named people other than you
             ends      for each person `_ends` (nothing ends under "history_no_removal"), and
             brings    {member: `_brings`}, the named people: what the rates were put together from
+            finds     where people notify with some chance, for each person `_finds`; None otherwise, and for a lasting infection:
+                      HIV's notices are not in `rates` (`_by_notice`)
 
         A curable infection (and a lasting one read as steady) is brought as a stock only by someone all of whose
         partnerships are new: an established person's state on the day is the group's own. A replayed infection is
@@ -1014,6 +1079,9 @@ class ScenarioRun:
                 if j in known or i in known:
                     H[i, j] = np.zeros_like(H[i, j]) if i in known else H[i, j] * known[j]
                 eta[i, j] = (ends[j]["q"] * H[i, j]).sum(0)
+        # by name: `like_for_like` evaluates a copy that is not in the run, with the same people and partnerships
+        notices = notices_for(self, sc.name) if k in CURABLE and isinstance(sc.tell, Notification) else None
+        finds = None if notices is None else [self._finds(sc, k, p) for p in people]
         brings = {j: self._brings(sc, k, people[j]) for j in range(1, n)}
         # your own rate is the any-site one; a named person's introductions are counted by site and summed, as `ongoing_partner` counts them
         inflow = np.stack([self._new_partners(sc, k)[0]] + [brings[j]["lam"].sum(0) for j in range(1, n)])
@@ -1039,11 +1107,14 @@ class ScenarioRun:
                     note.update(entry=stock, carried=engine.carried(stock, flow[y], e["rho"][y], entered))
                 else:
                     stock = note["stock"] = today if joining else np.zeros(D)
-                seeds.append(engine.Seed(member=j, site=site, h=h, rho=e["rho"][y], delta=e["delta"][y], stock=stock, flow=flow[y], entered=entered))
+                seeds.append(engine.Seed(member=j, site=site, h=h, rho=e["rho"][y], delta=e["delta"][y], stock=stock, flow=flow[y], entered=entered,
+                                         finds=None if notices is None else finds[j][y]))
                 notes.append(note)
-        rates = engine.GroupRates(n=n, tell=bool(sc.tell), eta=eta, rho=np.stack([e["lumped_rho"] for e in ends]),
-                                  delta=np.stack([e["lumped_delta"] for e in ends]), age=age, inflow=inflow, prior=prior, seeds=seeds)
-        return dict(rates=rates, seeds=notes, immune={j: brings[j]["immune"] for j in brings}, ends=ends, brings=brings)
+        # a person taken as one state is found with the average over their sites, by where the infection sits
+        rates = engine.GroupRates(n=n, tell=sc.tell is True, eta=eta, rho=np.stack([e["lumped_rho"] for e in ends]),
+                                  delta=np.stack([e["lumped_delta"] for e in ends]), age=age, inflow=inflow, prior=prior, seeds=seeds, notices=notices,
+                                  finds=None if notices is None else np.stack([(e["q"] * found).sum(0) for e, found in zip(ends, finds)]))
+        return dict(rates=rates, seeds=notes, immune={j: brings[j]["immune"] for j in brings}, ends=ends, brings=brings, finds=finds)
 
     def _brings(self, sc: Scenario, k, p) -> dict:
         """What a named person has of infection k:
@@ -1369,8 +1440,8 @@ class ScenarioRun:
                             (D,) the same for the person taken as one state, whatever site it is at: the sum over sites of q x the rate
 
         A curable infection lasts as the person's routine has it (`_course`), and the lumped rate is the reciprocal of
-        the mean duration. A lasting one ends at one rate at every site (`_removal`) and never as a diagnosis: telling
-        acts on curable infections only. With `lasting="steady"` a lasting infection in a population type lasts the
+        the mean duration. A lasting one ends at one rate at every site (`_removal`) and never as a diagnosis: the notices
+        that follow one of HIV are worked apart (`_by_notice`). With `lasting="steady"` a lasting infection in a population type lasts the
         years the population counts it as able to transmit, its years in prevalence times the share of carriers who
         can (`Equilibrium._pass_on`'s duration); nan for an infection the system imports."""
         nw, eq = self.network, self._population(sc.system)
@@ -1391,13 +1462,22 @@ class ScenarioRun:
         q = engine.site_weights(enters()) if X > 1 else np.ones((1, D))
         return dict(q=q, rho=np.broadcast_to(ends, (X, D)), delta=np.zeros((X, D)), lumped_rho=ends, lumped_delta=np.zeros(D))
 
+    def _finds(self, sc: Scenario, k, p) -> np.ndarray:
+        """(X, D) the chance that a test that looks for the curable infection k finds it at each of a person's sites. Someone who was notified, and so knows what
+        to be tested for, gets such a test at every site, whatever their routine tests cover (`Network.test_sensitivity` is of a routine
+        test, which looks for trichomoniasis in only a share of people)."""
+        side = describe.side_of(self.network.ds, sc, p)
+        return np.stack([self.network.natural_history(k, sc.system, side, x, ERA)[3] for x in self._population(sc.system).comps[k][side]])
+
     def _removal(self, k, routine) -> np.ndarray:
         """(D,) rate a year at which a lasting infection, in someone who does not know of it, stops being a source.
         HSV-2 and hepatitis B: never. HPV clears, at the rate the population's own steady state uses, and the person
         can be infected again; `routine` is not read. HIV is diagnosed, after which the person is treated or says so,
         after the years the population model takes from infection to diagnosis under the routine's testing
-        (`Equilibrium._weights`). The replay then takes them as able to catch it again, which they are not: little is lost at an
-        outside rate of a few percent a year, and `describe.check` refuses the group in which much would be."""
+        (`Equilibrium._weights`). The replay then takes them as able to catch it again, which they are not. In most groups little is lost at an
+        outside rate of a few percent a year, and `describe.check` refuses the worst case. It is not little where a new partner has a long-term partner: the group's part of
+        your risk is then too high, by about 1.6 times for MSM (docs/scenario_model.md, "What the arithmetic simplifies"). Where notices are followed, and for the days
+        you have it without knowing, they are not (`_by_notice`, `_unaware`)."""
         g = self.network.g
         if k in HPV_TYPES:
             return 1 / g("prevalent_years_per_infection", k, ERA)

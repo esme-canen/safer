@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.49)
+# Safer — STI risk parameter dataset (v0.50)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -16,8 +16,8 @@ Since v0.47 it also feeds a third model, the **scenario model** (`scenarios.ipyn
 |---|---|
 | `CHANGELOG.md` | What each dataset version changed, newest first |
 | `EXCLUDED_REFERENCES.md` | References considered for some part of the model and not used, what for and why, above all those that contradict the model. Kept up to date with every version. |
-| `data/parameters.csv` | 484 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 273 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
+| `data/parameters.csv` | 492 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 289 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
 | `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `data/network.yaml` | Network model configuration: systems and sides, which infections each system has (by site, or imported), activity classes, behaviour types, validation cohorts (v0.13; all nine infections since v0.19). Since v0.23 each behaviour names the row giving the share of its tests that include rectal and throat swabs (`swabs`), and a system lists the sites this applies to (`partial_swab_sites`: MSM only); since v0.28 what a new partnership is (`new_partner_encounters`: one encounter for MSM; `by_partner_count`, from NSFG, elsewhere since v0.36) and a system's ongoing partner kinds (`ongoing`); since v0.36 the established partners that heterosexual people and WSW can be given alongside new ones (`overlap`, off by default) and the class whose couples are exclusive (`exclusive_class`); since v0.29 whether people change activity class (`class_turnover`: heterosexual and WSW), since v0.32 the infections a partner can give you only once (`caught_once`: HSV-2, HIV and hepatitis B, heterosexual and WSW), for which exposure can be made the number of distinct partners (the default until v0.35, off since), and for a cohort how its hazard ratios were counted (`hazard_ratio_counts: visits` for PrEPX) and, for `incidence_ratio` targets, the reference group (`ratio_reference`) |
@@ -25,7 +25,7 @@ Since v0.47 it also feeds a third model, the **scenario model** (`scenarios.ipyn
 | `data/nsfg_partnerships.csv` | What the National Survey of Family Growth's public-use files (2006–2019) say about heterosexual people's new and established partners: how many of a year's partners are new, how often an established partnership overlaps a new one, and how much sex there is with each new partner (v0.36). Every row made from it in `parameters.csv` can be traced here. Written by `scripts/derive_nsfg.py`. |
 | `data/nsfg_partner_counts.csv` | From the same files: how many new partners a year people have who are dating, who see someone besides the partner they live with, who have several ongoing partners, or who are about to start a relationship, by sex, with 95% intervals (v0.48). The scenario model's partner counts for heterosexual people rest on it. Written by `scripts/derive_nsfg.py`. |
 | `data/condom_studies.yaml` | Seventeen results from studies of infection among people who say they always use condoms, with each study's encounters, comparison group and design grade, and how far such reports can be believed (v0.34). Nothing in it feeds the risk calculation: `lib/safer/condoms.py` predicts each study from the model's inputs. Hand-written. |
-| `data/scenarios.yaml` | The scenario model's scenarios, the places each is evaluated in, the routines people follow, how many partners each kind of person has (v0.48), and the inputs a public tool could offer (v0.47). Hand-written; described above. |
+| `data/scenarios.yaml` | The scenario model's scenarios, the places each is evaluated in, the routines people follow, how many partners each kind of person has (v0.48), whether partners notify each other about a positive test and how often (v0.50; the chances are the rows of the group `notification`), and the inputs a public tool could offer (v0.47). Hand-written; described above. |
 | `data/couple_targets.yaml` | The studies of couples that the scenario model is tested on (v0.49): each study's figure with its interval and counts, the words of the paper it was taken from, the situation given to the model, and whether it counts as a test, a consistency check, or is only listed. Nothing in it feeds a model, and nothing in it is a model's result. The rules are in the parent repo's `docs/scenario_tests.md`. An entry is not changed once the model's value for it has been computed. Hand-written. |
 | `scripts/build_dataset.py` | Source of truth: regenerates the three CSVs. Edit values here, not in the CSVs. |
 | `scripts/derive_nsfg.py` | Downloads the survey's files from CDC into the gitignored `cache/nsfg/` and writes `data/nsfg_partnerships.csv` and `data/nsfg_partner_counts.csv`; `--check` recomputes both and compares (v0.36). |
@@ -186,23 +186,23 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 | Grade | Meaning | Rows |
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 46 |
-| B | Surveillance, large cohort, meta-analysis, good model fit | 93 |
-| C | Weak, old, single-site, derived or extrapolated | 158 |
-| X | Our conjecture or a scenario choice | 187 |
+| B | Surveillance, large cohort, meta-analysis, good model fit | 95 |
+| C | Weak, old, single-site, derived or extrapolated | 163 |
+| X | Our conjecture or a scenario choice | 188 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
-| measured | Taken directly from a source, possibly with a range we set | 110 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 121 |
+| measured | Taken directly from a source, possibly with a range we set | 115 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 123 |
 | extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 101 |
-| assumed | No usable source; our judgment (the note says why) | 111 |
+| assumed | No usable source; our judgment (the note says why) | 112 |
 | scenario | Project choices (age at vaccination, HIV disclosure, suppressed HIV not transmitted) | 3 |
 | definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections, undiagnosed fraction of curable STIs) | 38 |
 
 - Every derived, extrapolated and assumed row has an explanatory note. `reference_model.py` fails validation if one doesn't.
-- 43 rows carry a source ID ending in `+`. These figures came from the earlier research report, or (v0.21, the WSW rows) from an abstract, and were not checked against the full text; verify them before publishing.
+- 45 rows carry a source ID ending in `+`. These figures came from the earlier research report, or (v0.21, the WSW rows) from an abstract, and were not checked against the full text; verify them before publishing.
 - There are no remaining placeholders. HPV and HBV QALYs are now derived (see their notes).
 
 ## Biggest gaps

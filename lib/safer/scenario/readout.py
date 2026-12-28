@@ -23,6 +23,9 @@ run's calculation: `both` gives the network and the simple one. For the curable 
   - Treatment by the study clears every site of the person treated (rule 31), on that day. Neither the study's tests nor its treatment
     change anything in the rates. Symptoms are treated between the visits as they are in the model at any time.
 
+  - Partners notify each other as the scenario's `tell` says, from the day they met, through the engine's own rates: at the moment of a diagnosis, by
+    symptoms or a routine test. What the study's visits find is notified only if `Visits.notices` says so. The study's treatment on its first day never is.
+
 Infections are taken to be independent of each other within a draw, as everywhere in the model."""
 
 from __future__ import annotations
@@ -38,13 +41,26 @@ from ..data import Dataset
 from ..model import CURABLE, HPV_TYPES
 from ..network import Network
 from . import describe, engine
-from .describe import Prevention, Scenario
+from .describe import Notification, Prevention, Scenario
+from .notification import LEFT, TESTED, TREATED, patterns
 from .run import ScenarioRun, strategy_name, strategy_spec
 
 DAYS = 365.0
 STARTS = ("followed", "negative", "just_treated")
 TREATS = ("nobody", "found", "both")
 AFTER_POSITIVE = ("treated", "negative")
+NOTICES = ("none", "later", "all")
+
+
+@dataclass(frozen=True)
+class StudyNotification(Notification):
+    """A `Notification` for a study's couple in which the chance of going for care can be stated too, for a place and time with figures of its own. Only the
+    read-outs of this module know of `care`: `ScenarioRun.risk` would take the setting's."""
+    care: float | None = None               # the chance that someone who was notified goes to be seen; None: the setting's
+
+    def __post_init__(self):
+        if self.care is not None and not (describe._number(self.care) and 0 <= self.care <= 1):
+            raise ValueError(f"tell: care {self.care!r} is not a chance between 0 and 1")
 
 
 @dataclass(frozen=True)
@@ -66,7 +82,9 @@ class Visits:
               visit. After `start` "just_treated" the first positive test counts under either
     uncounted    the days among `days`, all before the first counted visit, on which the study tested and did not count what it found: a test of cure. A
               positive there is treated, or leaves, as at any visit. With `leave`, the figures are then for the people who are still there at the first
-              counted visit, as the study's are"""
+              counted visit, as the study's are
+    notices   which of the infections found at the visits, and treated, the other of the two is notified of, as the scenario's `tell` has it: "none"; "later", those
+              found after day 0, so not what someone came into the study with; or "all". One notice a person and visit, whatever sites were positive"""
     days: tuple
     start: str
     treats: str = "found"
@@ -75,18 +93,21 @@ class Visits:
     share_tested: float = 1.0
     after_positive: str = "treated"
     uncounted: tuple = ()
+    notices: str = "none"
 
     def __post_init__(self):
         wrong = []
         if not (isinstance(self.days, tuple) and self.days and all(describe._number(x) and x >= 0 for x in self.days)
                 and all(a < b for a, b in zip(self.days, self.days[1:]))):
             wrong.append(f"days {self.days!r} is not a tuple of days from 0 up, each later than the one before")
-        wrong += [f"{name} {x!r} is not one of {list(allowed)}" for name, x, allowed in (("start", self.start, STARTS), ("treats", self.treats, TREATS), ("after_positive", self.after_positive, AFTER_POSITIVE)) if x not in allowed]
+        wrong += [f"{name} {x!r} is not one of {list(allowed)}" for name, x, allowed in (("start", self.start, STARTS), ("treats", self.treats, TREATS), ("after_positive", self.after_positive, AFTER_POSITIVE), ("notices", self.notices, NOTICES)) if x not in allowed]
         wrong += [f"{name} {x!r} is not true or false" for name, x in (("leave", self.leave), ("partner_tested", self.partner_tested)) if not isinstance(x, bool)]
         if not (describe._number(self.share_tested) and 0 < self.share_tested <= 1):
             wrong.append(f"share_tested {self.share_tested!r} is not a share above 0")
         if not wrong and not (isinstance(self.uncounted, tuple) and len(self.uncounted) < len(self.days) and self.uncounted == self.days[:len(self.uncounted)]):
             wrong.append(f"uncounted {self.uncounted!r} are not the first of the days {self.days}, with a counted one after them")
+        if self.notices != "none" and self.treats == "nobody":
+            wrong.append(f"notices {self.notices!r} of what the visits find, and nobody is notified or treated there (treats 'nobody')")
         if wrong:
             raise ValueError("Visits: " + "; ".join(wrong))
 
@@ -172,14 +193,20 @@ def _untested(run: ScenarioRun, sc: Scenario, who) -> Scenario:
     return replace(sc, people=tuple(people))
 
 
-def _rates(run: ScenarioRun, sc: Scenario, k, years) -> engine.SiteRates:
+def _rates(run: ScenarioRun, sc: Scenario, k, years, unscreened=()) -> engine.SiteRates:
     """The couple's rates for infection k with every body site of the two a state, for a couple that met `years` ago. Both bring what people dating with
     their past carry, a couple that met today too (`ScenarioRun` takes you as uninfected then, which a study does not know).
 
     Your outside partners infect each of your sites at that site's own rate, as your partner's do theirs. `ScenarioRun` scales yours so that the sites add
-    up to the rate of catching it anywhere. A study looks at the sites it tested, and the couple is the same whichever of the two is called you."""
+    up to the rate of catching it anywhere. A study looks at the sites it tested, and the couple is the same whichever of the two is called you.
+
+    `unscreened`: infections that nobody's routine tests look for, whatever their interval."""
+    if k in unscreened:
+        sc = _untested(run, sc, (0, 1))
     z = run._by_site(sc, k, run._rates(sc, k))
     z = replace(z, inflow=np.concatenate([run._your_rates(sc, k), z.inflow[z.owner == 1]]))
+    if isinstance(sc.tell, StudyNotification) and sc.tell.care is not None:
+        z = replace(z, notices=replace(z.notices, care=np.where(np.eye(2, dtype=bool)[..., None], 0.0, np.broadcast_to(float(sc.tell.care), z.notices.care.shape))))
     brought = np.concatenate([run._carries(sc, k, p)[1] for p in sc.people])
     return replace(z, age=np.where(np.isnan(z.age), np.nan, float(years)), start=brought, prior=brought)
 
@@ -210,6 +237,36 @@ class _States:
         out = np.zeros(weights.shape)
         np.add.at(out, to, weights)
         return out
+
+    def notified(self, weights, i, rates) -> np.ndarray:
+        """The weights after person i was found infected at a visit and the other of the two was notified of it as `rates` have it: left alone, treated at every site,
+        or tested at every site and treated for what was found, as after any diagnosis (`notification.patterns`)."""
+        j, everywhere = 1 - i, np.ones(len(self.m), bool)
+        if rates.tell:
+            return self.cleared(weights, (j, everywhere))
+        if rates.notices is None:
+            return weights
+        out = np.zeros(weights.shape)
+        for pattern, chance in patterns(rates.notices, i, ~np.isnan(rates.age)).items():
+            if pattern[j] == LEFT:
+                out += chance * weights
+            elif pattern[j] == TREATED:
+                out += chance * self.cleared(weights, (j, everywhere))
+            elif pattern[j] == TESTED:
+                out += chance * self.tested(weights, j, rates)
+        return out
+
+    def tested(self, weights, j, rates) -> np.ndarray:
+        """The weights after person j was tested at every site: each infected one is found with its chance, and cleared, or with `treats` "person" all of theirs are."""
+        has = {a: (self.m >> a & 1 > 0)[:, None] for a in np.flatnonzero(rates.owner == j)}
+        if rates.treats == "person":
+            missed = np.prod([np.where(here, 1 - rates.finds[a], 1.0) for a, here in has.items()], axis=0)
+            return weights * missed + self.cleared(weights * (1 - missed), (j, np.ones(len(self.m), bool)))
+        for a, here in has.items():
+            found = np.where(here, weights * rates.finds[a], 0.0)
+            weights = weights - found
+            np.add.at(weights, self.m & ~(1 << a), found)
+        return weights
 
 
 def _share(part, whole) -> np.ndarray:
@@ -264,37 +321,39 @@ def _any(chances) -> np.ndarray:
         return -np.expm1(sum(np.log1p(-x) for x in chances))
 
 
-def concordance(run: ScenarioRun, scenario, infection: str, sites: dict, years: float | None = None) -> dict:
+def concordance(run: ScenarioRun, scenario, infection: str, sites: dict, years: float | None = None, unscreened=()) -> dict:
     """Kind B, for one infection, so many `years` after the couple met (as the scenario has it, if not given). Each (D,):
 
         chance      that your partner is infected at a tested site, given that you are; nan where you never are
-        you, partner, both    the chance that you are, that your partner is, and that both are on that day"""
+        you, partner, both    the chance that you are, that your partner is, and that both are on that day
+
+    `unscreened`, here and below: infections that nobody's routine tests look for (`_rates`)."""
     sc = _couple(run, scenario)
     infection, = _curable(run, sc, infection)
     found = tested_sites(run.network, sc, (infection,), sites)
     if (infection, 1) not in found:
         raise ValueError(f"scenario {sc.name}: concordance needs the sites at which the partner was tested")
-    rates = _rates(run, sc, infection, _met(sc, years))
+    rates = _rates(run, sc, infection, _met(sc, years), unscreened)
     now, states = engine.follow(rates), _States(rates, found, infection)
     you, partner = states.found
     out = dict(you=now[you].sum(0), partner=now[partner].sum(0), both=now[you & partner].sum(0))
     return dict(chance=_share(out["both"], out["you"]), **out)
 
 
-def infected(run: ScenarioRun, scenario, infections, sites: dict, years: float | None = None) -> dict:
+def infected(run: ScenarioRun, scenario, infections, sites: dict, years: float | None = None, unscreened=()) -> dict:
     """Kind E: {"chance": (D,)} that you are infected at a tested site with one of these infections or more, so many `years` after the couple
     met, and `by_infection`."""
     sc = _couple(run, scenario)
     infections, by = _curable(run, sc, infections), {}
     found = tested_sites(run.network, sc, infections, sites)
     for k in infections:
-        rates = _rates(run, sc, k, _met(sc, years))
+        rates = _rates(run, sc, k, _met(sc, years), unscreened)
         by[k] = engine.follow(rates)[_States(rates, found, k).found[0]].sum(0)
     return dict(chance=_any(by.values()), by_infection=by)
 
 
 def follow_up(run: ScenarioRun, scenario, infections, sites: dict, visits: Visits, partners_treated: float | None = None, index=None,
-              years: float | None = None, before=None) -> dict:
+              years: float | None = None, before=None, unscreened=()) -> dict:
     """Kinds C and D: the couple is followed from the day it met to the study's first day, so many `years` later (as the scenario has it, if not
     given), and then through the study's tests of you.
 
@@ -302,7 +361,9 @@ def follow_up(run: ScenarioRun, scenario, infections, sites: dict, visits: Visit
     the partner of someone infected carries in kind B, and the figures are the mixture of the two (rule 16). `index`: the infection or
     infections you were treated for, all those counted if not given. You start free of any other that is counted, at the tested sites.
     `before`: the couple as it was until the study's first day, where that differs from `scenario`, which then holds from that day on. For two groups that
-    differ in something that happened during the study, and have the same past.
+    differ in something that happened during the study, and have the same past; or where partners notify each other differently from then on.
+
+    With `start="just_treated"` nobody is notified of what you were treated for: `partners_treated` is what came of notifying them.
 
         ever        (D,) the chance that at least one new infection is counted: kind C's figure
         counted     (D,) the new infections counted, on average over people: kind D's figure. Several infections add up
@@ -341,8 +402,8 @@ def follow_up(run: ScenarioRun, scenario, infections, sites: dict, visits: Visit
     cases = {True: partners_treated, False: 1 - partners_treated} if treated else {False: 1.0}
     walks = {case: {} for case, share in cases.items() if share > 0}
     for k in infections:
-        rates = _rates(run, past, k, met)
-        after = rates if during is past else _rates(run, during, k, met)
+        rates = _rates(run, past, k, met, unscreened)
+        after = rates if during is past else _rates(run, during, k, met, unscreened)
         states, now = _States(rates, found, k), engine.follow(rates)
         you = states.found[0]
         for case in walks:
@@ -405,6 +466,14 @@ def _walk(rates: engine.SiteRates, states: _States, start, visits: Visits) -> di
         treated = [(0, you | partner), (1, you | partner)]
     else:
         treated = [(0, you), (1, partner)] if visits.treats == "found" else []
+
+    def treat(seen, notify):
+        """The weights `seen` after the visit's treatment and, if someone is notified of what was found, what came of that. Where both were found, both have been treated already."""
+        if not notify:
+            return states.cleared(seen, *treated)
+        alone = [(0, you & ~partner), (1, partner & ~you)]
+        return sum((states.notified(states.cleared(seen * which[:, None], *treated), i, rates) for i, which in alone), states.cleared(seen * (you == partner)[:, None], *treated))
+
     # the chances of the states, kept apart by (would a positive test count now, has one counted before)
     people = {(visits.start != "followed", False): start}
     out, last = dict(by_visit=[], at_risk=[], still=[]), 0.0
@@ -423,7 +492,7 @@ def _walk(rates: engine.SiteRates, states: _States, start, visits: Visits) -> di
                     continue
                 what = (not positive or (bool(treated) and visits.after_positive == "treated"), before or (positive and counts and counted))
                 seen = made * w * (you == positive)[:, None]
-                after[what] = after.get(what, 0.0) + states.cleared(seen, *treated)
+                after[what] = after.get(what, 0.0) + treat(seen, visits.notices == "all" or visits.notices == "later" and day > 0)
         people = after
     out = {name: np.stack(x) for name, x in out.items()}
     # who leaves on being found infected has been counted, if at all, once

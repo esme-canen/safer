@@ -27,7 +27,7 @@ from scipy.integrate import quad, solve_ivp
 import safer
 from safer import Cell, Dataset, Network, NetOptions, PersonRun
 from safer.model import CURABLE, HPV_TYPES, detection_probability, expected_untreated_days
-from safer.scenario import (Input, Level, Partnership, Person, Prevention, Scenario, ScenarioRun, Status, check, compare, describe, engine,
+from safer.scenario import (Input, Level, Notification, Partnership, Person, Prevention, Scenario, ScenarioRun, Status, check, compare, describe, engine,
                             load, load_inputs, reading_gap, screen, sim, threshold, validate)
 from safer.scenario.engine import GroupRates, Seed, SiteRates
 from safer.scenario.run import _levels_left, edge_name, outcome, strategy_name, strategy_spec
@@ -138,7 +138,7 @@ def dense_reach_chain(eta, rho, delta, tell, seed=None):
         for i in others:
             if i in m:
                 leaving += rho[i]
-                if (alive, m - {i}) in at:                              # found or not, the person is cleared; found with telling, everyone is
+                if (alive, m - {i}) in at:                              # found or not, the person is cleared; found with notification, everyone is
                     Q[a, at[(alive, m - {i})]] += rho[i] - (delta[i] if tell else 0.0)
             elif not (alive and i == j):
                 leaving += force(i)
@@ -226,9 +226,9 @@ def pattern(rates, years=1.0):
 # The engine against closed forms
 # ------------------------------------------------------------------------------------------------------------------
 
-def test_pair_reach_is_h_over_h_plus_rho_and_telling_does_not_change_it():
+def test_pair_reach_is_h_over_h_plus_rho_and_notification_does_not_change_it():
     """In a pair the reach of a seed is h / (h + rho) = x / (1 + x) from that seed's own hazard and duration, whatever
-    the partner's lumped rates and your own are, and with telling too: you are not yet infected at the first hit."""
+    the partner's lumped rates and your own are, and with notification too: you are not yet infected at the first hit."""
     rng = np.random.default_rng(11)
     h, back, rho = rng.uniform(0.1, 30, D), rng.uniform(0.1, 30, D), [rng.uniform(0.3, 20, D), rng.uniform(0.3, 20, D)]
     for tell in (False, True):
@@ -257,8 +257,8 @@ def test_one_person_alone_has_the_closed_form_prevalence_count_and_first_passage
 
 
 def test_the_stationary_pair_matches_a_generator_written_out_by_hand_and_balances():
-    """A pair's stationary distribution solves the four balance equations written here, with and without telling; in
-    any group without telling your infections a year equal the rate at which your infections end, so they cannot
+    """A pair's stationary distribution solves the four balance equations written here, with and without notification; in
+    any group without notification your infections a year equal the rate at which your infections end, so they cannot
     pass one per duration; and with no inflow anywhere nobody is ever infected."""
     rng = np.random.default_rng(13)
     a, b = rng.uniform(0.2, 9, D), rng.uniform(0.2, 9, D)                      # into you from the partner, into the partner from you
@@ -316,7 +316,7 @@ def test_carry_matches_the_worked_three_person_case_and_first_passage_at_small_i
     """You and B are new, B and C established, C has outside partners. `carry` for C's seed is the time the pair B-C
     spends in each of its states (only C, both, only B) times the reach from that state once you are there, six
     closed forms. It is 0 when no partnership is new; `flow * carry` is what the pair holds today reaching you, ever,
-    to first order in the inflow; and with telling it can be negative, which the engine does not clip."""
+    to first order in the inflow; and with notification it can be negative, which the engine does not clip."""
     rng = np.random.default_rng(15)
     u, a, a2 = rng.uniform(0.3, 6, D), rng.uniform(0.3, 6, D), rng.uniform(0.3, 6, D)       # B to you, C to B, B to C
     rB, rC = rng.uniform(0.5, 3, D), rng.uniform(0.5, 3, D)
@@ -344,19 +344,19 @@ def test_carry_matches_the_worked_three_person_case_and_first_passage_at_small_i
     assert close(open_.seeds[0].flow * engine.carry(open_)[0], exact, rtol=0.01)
     assert not close(open_.seeds[0].flow * engine.carry(open_)[0], exact, rtol=1e-5)        # first order, not exact
 
-    # you - A and A - B established, A - C new, C diagnosed fast: with telling, C gets everyone treated before B's infection reaches you
-    telling = make_group(4, {(0, 1): 2.0, (1, 2): 3.0, (1, 3): 40.0}, [1.0, 1.0, 1.0, 20.0], ages={(0, 1): 5.0, (1, 2): 5.0},
+    # you - A and A - B established, A - C new, C diagnosed fast: with notification, C gets everyone treated before B's infection reaches you
+    group = make_group(4, {(0, 1): 2.0, (1, 2): 3.0, (1, 3): 40.0}, [1.0, 1.0, 1.0, 20.0], ages={(0, 1): 5.0, (1, 2): 5.0},
                          delta=[0.0, 0.0, 0.0, 19.0], tell=True, D=2)
-    telling = seeded(telling, person_seed(telling, 2), person_seed(telling, 3))
-    old = np.nan_to_num(telling.age) > 0
-    _, at, Q_old, x_old = dense_reach(telling, 0, telling.seeds[0], hazards_on=old)
-    _, _, _, x = dense_reach(telling, 0, telling.seeds[0])
+    group = seeded(group, person_seed(group, 2), person_seed(group, 3))
+    old = np.nan_to_num(group.age) > 0
+    _, at, Q_old, x_old = dense_reach(group, 0, group.seeds[0], hazards_on=old)
+    _, _, _, x = dense_reach(group, 0, group.seeds[0])
     years = np.linalg.solve(-Q_old.T, np.eye(len(at))[at[(True, frozenset())]])
-    got, of_the_newcomer = engine.carry(telling)
+    got, of_the_newcomer = engine.carry(group)
     assert close(got, years @ (x - x_old), rtol=1e-10)
     assert close(got, -0.39, 0, atol=0.01)
     assert not of_the_newcomer.any()                                           # C was not in the group before the day: C's part is the stock
-    reach_without, reach_with = engine.reach(telling.without([3]))[0], engine.reach(telling)[0]
+    reach_without, reach_with = engine.reach(group.without([3]))[0], engine.reach(group)[0]
     assert close(reach_without, 0.636, 0, atol=1e-3) and close(reach_with, 0.104, 0, atol=1e-3)
 
 
@@ -397,12 +397,12 @@ def test_replay_of_a_pair_is_the_closed_form_with_and_without_removal():
         with pytest.raises(FloatingPointError, match="member 1"):
             engine.replay(pair(hazard, 0.0, 10))
 
-    # telling acts on curable infections only: the replay reads neither `tell` nor the deltas
+    # notification acts on curable infections only: the replay reads neither `tell` nor the deltas
     quiet = make_group(3, {(0, 1): h, (1, 2): 2 * h}, 0.5, ages={(0, 1): 2.0, (1, 2): 2.0})
     quiet = seeded(quiet, person_seed(quiet, 2))
-    told = replace(quiet, tell=True, delta=0.4 * quiet.rho, seeds=[replace(quiet.seeds[0], delta=0.4 * quiet.seeds[0].rho)])
+    notified = replace(quiet, tell=True, delta=0.4 * quiet.rho, seeds=[replace(quiet.seeds[0], delta=0.4 * quiet.seeds[0].rho)])
     for name, table in engine.replay(quiet).items():
-        assert np.array_equal(engine.replay(told)[name], table), name
+        assert np.array_equal(engine.replay(notified)[name], table), name
 
     # the flow tables are the integral of the chance of having been reached: three in a line, by quadrature
     a, b, T = 0.8, 2.1, 2.0
@@ -549,7 +549,7 @@ def test_lumped_clearance_is_the_reciprocal_of_the_mean_duration():
 
 
 def test_reach_is_bounded_and_monotone():
-    """Reach is a probability with and without telling. Without telling, more encounters, more inflow and one more
+    """Reach is a probability with and without notification. Without notification, more encounters, more inflow and one more
     partnership never lower the flow-times-reach total, and the same inflow one hop further out never adds more."""
     rng = np.random.default_rng(20)
     for n in (3, 4, 5):
@@ -673,7 +673,7 @@ def test_todays_distribution_is_the_stationary_one_when_nothing_is_new_and_the_p
     """Every partnership established: today's distribution is the joint stationary one given you uninfected, and `p`
     the chance of that. Every partnership new: the product of the joining members' priors, and p = 1. You and B new,
     B and C established: the stationary distribution of the pair B-C alone, written out here. Two established couples
-    that only a new partnership joins are each at their own stationary state, with telling too."""
+    that only a new partnership joins are each at their own stationary state, with notification too."""
     rng = np.random.default_rng(22)
     for n, tell in [(2, False), (3, True), (4, False), (4, True)]:
         rates = random_group(rng, n, tell=tell, age=3.0, extra=[(1, 3)] if n == 4 else [])
@@ -716,7 +716,7 @@ def test_todays_distribution_is_the_stationary_one_when_nothing_is_new_and_the_p
     got = engine.today(rates)
     assert close(got["start"], want, rtol=1e-11) and np.array_equal(got["p"], np.ones(D))
 
-    # You - A and B - C established, A - B new, telling: the two couples have not met, so each is at its own stationary
+    # You - A and B - C established, A - B new, everyone notified: the two couples have not met, so each is at its own stationary
     # state and a diagnosis in one clears nobody in the other. One chain over all four would have it do so.
     apart = random_group(rng, 4, tell=True, age=4.0)
     edges = {(0, 1): 4.0, (2, 3): 4.0, (1, 2): 0.0}
@@ -737,7 +737,7 @@ def test_todays_distribution_is_the_stationary_one_when_nothing_is_new_and_the_p
 
 
 def test_first_passage_matches_a_long_simulated_path():
-    """Three in a line with telling and everyone's outside partners on: first passage, infections a year and the share
+    """Three in a line with notification and everyone's outside partners on: first passage, infections a year and the share
     of time infected from the chain, against one 150,000-year path simulated event by event here. On the path,
     first passage is the share of moments at which you are uninfected that are followed by an infection within a year."""
     eta = np.zeros((3, 3))
@@ -776,7 +776,7 @@ def test_first_passage_matches_a_long_simulated_path():
 
 def test_first_passage_is_the_headline_where_there_is_no_group_and_is_between_zero_and_one():
     """Alone, first passage is 1 - exp(-inflow). In random groups it is a probability and rises with your own inflow;
-    with telling and a start of its own it is the generator written out here, for a year, without the inflows, and
+    with notification and a start of its own it is the generator written out here, for a year, without the inflows, and
     "ever" (which needs them off). Nothing else is monotone: given that you are uninfected today, a higher hazard from A to you can LOWER it (you are
     then uninfected mostly when the group is clean). One such case is pinned so that nobody "fixes" it."""
     rng = np.random.default_rng(24)
@@ -791,7 +791,7 @@ def test_first_passage_is_the_headline_where_there_is_no_group_and_is_between_ze
         inflow[0] = 2 * inflow[0] + 0.05
         assert np.all(engine.first_passage(replace(rates, inflow=inflow)) > fp)
 
-    # with telling, from a start of its own: one year with the inflows, 0.7 years without them, and "ever" without them,
+    # with notification, from a start of its own: one year with the inflows, 0.7 years without them, and "ever" without them,
     # against the transient part of the generator written out in this file
     rates = random_group(rng, 4, tell=True, age=3.0, extra=[(1, 3)])
     assert np.all(rates.inflow.sum(0) > 0.1)
@@ -855,7 +855,7 @@ def test_time_infected_is_the_closed_form_alone_and_the_stationary_share_in_a_gr
 # ------------------------------------------------------------------------------------------------------------------
 
 def test_group_reach_and_carry_are_the_chain_written_out_state_by_state():
-    """In groups of three to six, the most a group can have, with seeds that have rates of their own and with and without telling, `reach` is
+    """In groups of three to six, the most a group can have, with seeds that have rates of their own and with and without notification, `reach` is
     the absorbing probability of the reach chain written out in this file, and `carry` the time the chain without
     the new partnerships spends in each state times the reach that the new partnerships add from there. The groups
     have established partnerships among the others and a new one that opens a way to you, so that both parts of
@@ -1004,7 +1004,7 @@ def test_draws_are_worked_in_blocks_and_every_block_is_filled():
 
 def test_just_treated_starts_from_the_others_as_they_are_when_you_are_infected():
     """`today(given="just_treated")`: the others as the joint stationary distribution has them at a moment when you are
-    infected, and nobody infected with telling, since everyone is then cleared with you."""
+    infected, and nobody infected with notification, since everyone is then cleared with you."""
     rng = np.random.default_rng(104)
     rates = random_group(rng, 3, age=4.0)
     got = engine.today(rates, given="just_treated")
@@ -1012,8 +1012,8 @@ def test_just_treated_starts_from_the_others_as_they_are_when_you_are_infected()
         pi = dense_pi(joint_of(rates, d))
         assert close(got["p"][d], pi[1::2].sum(), rtol=1e-10)
         assert close(got["start"][:, d], pi[1::2] / pi[1::2].sum(), rtol=1e-10)
-    told = engine.today(replace(rates, tell=True), given="just_treated")
-    assert np.array_equal(told["start"][0], np.ones(D)) and not told["start"][1:].any()
+    notified = engine.today(replace(rates, tell=True), given="just_treated")
+    assert np.array_equal(notified["start"][0], np.ones(D)) and not notified["start"][1:].any()
     with pytest.raises(ValueError, match="given"):
         engine.today(rates, given="yesterday")
 
@@ -1467,7 +1467,7 @@ def test_what_the_established_part_holds_is_counted_once_what_came_from_outside_
 
     That is with the chance that a set of infected people reaches you, as `carry` has it. `left_over` takes each one's own chance as independent
     of the others', which is more where two of them have it from one, or lose it together: up to a tenth more here, and up to a half
-    more where everyone is told of a diagnosis. It is never less."""
+    more where everyone is notified of a diagnosis. It is never less."""
     rng = np.random.default_rng(15)
     for ages in ({(0, 1): 0.0, (1, 2): 1.0}, {(0, 1): 0.0, (1, 2): 0.7, (2, 3): 2.0}, {(0, 1): 0.0, (1, 2): 2.0, (2, 3): 0.7}, {(0, 1): 0.0, (1, 2): 1.5, (1, 3): 0.4}):
         n, edges = 1 + max(map(max, ages)), {pair: tuple(rng.uniform(1, 5, (2, D))) for pair in ages}
@@ -1509,7 +1509,7 @@ def test_only_the_sites_that_nothing_can_infect_are_left_out():
 
 
 def test_with_one_site_a_person_the_chain_over_sites_is_the_lumped_one():
-    """Groups of two to five, some partnerships new, telling and not: every figure is the lumped functions'."""
+    """Groups of two to five, some partnerships new, notifying and not: every figure is the lumped functions'."""
     rng = np.random.default_rng(3)
     for n, tell in itertools.product((2, 3, 5), (False, True)):
         rates = random_group(rng, n, tell=tell, age=3.0)
@@ -1563,7 +1563,7 @@ def test_an_infection_that_hardly_ever_leaves_a_group_is_not_misread():
 def test_the_chain_over_sites_works_draws_in_blocks_and_problems_that_are_alike_have_one_key(monkeypatch):
     """Draws come back in their own order whatever the blocks, with matrices (blocks of 7) and by iteration (blocks of 500, two at a time),
     each as if it were alone. Two problems that differ in who of two alike partners is protected, or in the treatment rule
-    where everyone has one site, are one; one rate, or what a new partner may carry, changed in one draw, a partnership that is not new, telling, the
+    where everyone has one site, are one; one rate, or what a new partner may carry, changed in one draw, a partnership that is not new, notification, the
     treatment rule, or a site that is someone else's makes another."""
     rng = np.random.default_rng(2)
     few, many = made_up_sites(rng, [2, 1, 2], {(0, 1): 2.0, (1, 2): 0.0}, D=30), made_up_sites(rng, [3, 2, 2], {(0, 1): 2.0, (0, 2): 0.0}, D=520)
@@ -1930,7 +1930,8 @@ def test_your_own_testing_shortens_your_time_infected_and_leaves_first_acquisiti
     risk = lambda routine: run.risk(dating(system, side, routine, 5))
     rate = lambda k, routine: run.outside(k, system, side, 5, strategy_name(routine), in_group=False, profile=profile)["lam_any"]
     a, b, c = risk(untested), risk(tested), risk(pieces(testing_interval_days=91, swabs="usual"))
-    assert all(np.array_equal(a[key], b[key]) for key in a if not key.startswith(("per_year", "days_infected")))
+    assert all(np.array_equal(a[key], b[key]) for key in a if not key.startswith(("per_year", "days_infected", "days_unaware")))
+    assert np.all(b["days_unaware_hiv"] < a["days_unaware_hiv"])
     assert np.all(b["days_infected"] < a["days_infected"]) and np.all(b["days_infected_ex_trich"] < a["days_infected_ex_trich"])
     assert np.all(b["per_year"] >= a["per_year"]) and np.any(b["per_year"] > a["per_year"])
     for routine, got, interval in ((untested, a, None), (tested, b, 91)):
@@ -2647,7 +2648,7 @@ def test_the_coming_year_of_a_group_that_begins_today_is_its_states_written_out(
 
 def test_someone_new_who_has_a_partner_brings_what_the_two_hold_today(run, forever, filed):
     """`newpartner_has_partner`: the couple you join is followed from the day it began, every site a state, and the headline counts the chance that anything it
-    holds today reaches you: the chain written out over all three, in both calculations, and where everyone is told of a diagnosis. The figure
+    holds today reaches you: the chain written out over all three, in both calculations, and where everyone is notified of a diagnosis. The figure
     it replaces, `carry` with what was left over, was first order and took each person as one state: for gonorrhea in a woman and in a man
     it is well under this one. With `start="long_run"` it is still what is read. HPV's headline is the replay's under either."""
     for place, others in (("het_men", ("chlamydia", "gonorrhea", "syphilis")), ("wsw", ("trichomoniasis",))):
@@ -2747,7 +2748,7 @@ def test_a_pairs_first_passage_infections_per_year_and_days_infected_are_its_joi
     by the partner's site is the one `ongoing_partner` uses and by yours its mirror. First passage, infections per
     calendar year, days infected and the overlap index are then the four-state chain of who is infected, written out
     here draw by draw, started from its own stationary state given that you are uninfected. The headline is put
-    together from your own outside partners and the group (`group_joins_your_own_partners`). Telling leaves the reach
+    together from your own outside partners and the group (`group_joins_your_own_partners`). Notification leaves the reach
     reading as it was (the first hit comes before anyone's diagnosis can matter to you) and lowers days infected: it
     clears the partner who would reinfect you, and you when the partner is found. Infections per year move either
     way: the time it frees is time exposed to your own outside partners. In a new pair the start is what the
@@ -2787,9 +2788,9 @@ def test_a_pairs_first_passage_infections_per_year_and_days_infected_are_its_joi
                 assert close(risk[f"fp_{k}"][d], passage, rtol=1e-8) and close(parts["first_passage"][k][d], passage, rtol=1e-8), (k, tell, d)
                 assert close(risk[f"per_year_{k}"][d], pi[0] * rates.inflow[0, d] + pi[2] * (rates.inflow[0, d] + rates.eta[0, 1, d]), rtol=1e-9), (k, tell, d)
                 assert close(risk[f"days_infected_{k}"][d], 365 * (pi[1] + pi[3]), rtol=1e-9) and close(parts["overlap"][k][d], (1 - pi[0]) / pi[0], rtol=1e-9)
-        quiet, told = (lumped.risk(sc) for sc in scs.values())
-        assert close(told[k], quiet[k], rtol=1e-12) and np.all(told[k] > 0)
-        assert np.all(told[f"days_infected_{k}"] < quiet[f"days_infected_{k}"]) and not close(told[f"per_year_{k}"], quiet[f"per_year_{k}"], rtol=1e-6), k
+        quiet, notified = (lumped.risk(sc) for sc in scs.values())
+        assert close(notified[k], quiet[k], rtol=1e-12) and np.all(notified[k] > 0)
+        assert np.all(notified[f"days_infected_{k}"] < quiet[f"days_infected_{k}"]) and not close(notified[f"per_year_{k}"], quiet[f"per_year_{k}"], rtol=1e-6), k
     assert close(quiet["per_year"], sum(quiet[f"per_year_{k}"] for k in eq.pathogens if k in CURABLE), rtol=1e-12)
     assert not close(quiet["fp_any_ex_hpv_trich"], quiet["any_ex_hpv_trich"], rtol=1e-3)                 # the two readings are different quantities
     assert all(group_joins_your_own_partners(nw, lumped, eq, sc, side, own, 2) for sc in scs.values())
@@ -2879,9 +2880,10 @@ def test_a_partner_across_whom_almost_nothing_passes_leaves_every_figure_where_d
             pair = lambda together: typed_pair(nw, system, side, own, cls, b, together=together, encounters=1e-9, condoms="none", you={"partners": 5}, **outside)
             ever, met, after = forever.risk(pair(together)), run.risk(pair(together)), run.risk(pair(1000.0))
             assert set(ever) == set(met) == set(alone)
-            for key in alone:
+            # with a partner of some years your HIV is followed from the day you met; alone you carry today what people like you do
+            for key in alone if together == "new" else alone.keys() - {"days_unaware_hiv"}:
                 assert close(ever[key], alone[key], rtol=1e-6, atol=1e-12), (key, together, outside)
-                assert close(after[key], alone[key], rtol=1e-6, atol=1e-12), (key, outside)
+                assert key == "days_unaware_hiv" or close(after[key], alone[key], rtol=1e-6, atol=1e-12), (key, outside)
                 if not key.startswith(("per_year", "days_infected")):
                     assert close(met[key], alone[key], rtol=1e-6, atol=1e-12), (key, together, outside)
             assert not close(met["days_infected_hpv_other"], alone["days_infected_hpv_other"], rtol=1e-3)
@@ -3080,7 +3082,7 @@ def test_a_star_with_an_established_and_a_new_partner_is_its_two_pairs_and_one_j
     some years it is weighed by the product of the two pairs' chances of not having reached you. For a curable
     infection the lumped joint chain has eight states: it starts from the old pair at its own stationary state, given you
     uninfected, times what the new partner's type carries 30 days after a negative test; infections per year and
-    days infected are those of the eight states once the arrangement has lasted. With telling and without."""
+    days infected are those of the eight states once the arrangement has lasted. With notification and without."""
     eq = nw.solve(system, "2026")
     st, s2, nan = eq.st, eq.st.partner[side], float("nan")
     (cls_old, b_old), (cls_new, b_new) = (st.classes[3], st.behaviours[s2][0]), (st.classes[1], st.behaviours[s2][-1])
@@ -3092,8 +3094,11 @@ def test_a_star_with_an_established_and_a_new_partner_is_its_two_pairs_and_one_j
                                     for people, joined in (((you, old, new), (since, begun)), ((you, old), (since,)), ((you, new), (begun,))))
         risk, whole, first, second = lumped.risk(star), lumped.parts(star), lumped.parts(with_old), lumped.parts(with_new)
         for k in eq.pathogens:
-            assert close(whole["group"][k], first["group"][k] + second["group"][k], rtol=1e-9, atol=1e-15), (k, tell)
-            assert close(whole["group_intro"][k], first["group_intro"][k] + second["group_intro"][k], rtol=1e-9, atol=1e-15), (k, tell)
+            for part in ("group", "group_intro"):
+                if k == "hiv" and tell:                     # a notice from one partner goes through you to the other
+                    assert np.all(whole[part][k] < first[part][k] + second[part][k])
+                else:
+                    assert close(whole[part][k], first[part][k] + second[part][k], rtol=1e-9, atol=1e-15), (k, tell)
             assert close(whole["susceptible"][k], first["susceptible"][k], rtol=1e-12) and np.array_equal(second["susceptible"][k], 1 - whole["immune"][k]), (k, tell)
         assert np.all(whole["susceptible"]["hbv"] < 1 - whole["immune"]["hbv"])
         assert group_joins_your_own_partners(nw, lumped, eq, star, side, own, 2)
@@ -3549,7 +3554,7 @@ def line_from_the_far_end(seed, into_a, into_you, a_to_b, b_to_a, a, b, tell):
 def test_a_line_of_three_is_the_chain_written_out_from_the_population_and_from_the_runs_own_rates(nw, lumped, profile, pool, system, side, own):
     """You - a - b: a tests every three months, takes doxyPEP and has nobody else, b never tests and has three outside
     partners a year. What reaches you of a curable infection is b's new infections at each site times the chance
-    that one gets through a, from the five states written out in `line_from_the_far_end`, with telling and
+    that one gets through a, from the five states written out in `line_from_the_far_end`, with notification and
     without. The rates in it are built here from the population: how long an infection lasts in each under their own
     tests and how often it ends in a diagnosis, where one caught inside the group sits, the hazard each way across
     each partnership with its own encounters and the recipient's own doxyPEP, b's rate from outside and the share of
@@ -3558,7 +3563,7 @@ def test_a_line_of_three_is_the_chain_written_out_from_the_population_and_from_t
     Together for two years, that is all. Where you and a are new and a and b have been together ten years, what a and
     b hold between them on the day is added (`carry`), and nobody brings a stock. `group_lumped` takes b as one state
     from the start; `group_path` is the two chances of passing it on multiplied, with neither second chances nor
-    `carry`, so without telling it is the lower."""
+    `carry`, so without notification it is the lower."""
     eq = nw.solve(system, "2026")
     s2, kind = eq.st.partner[side], COUPLE[system]
     tests, never = replace(QUARTERLY[system], doxypep=True), replace(QUARTERLY[system], testing_interval_days=None)
@@ -3617,7 +3622,7 @@ def test_a_line_of_three_is_the_chain_written_out_from_the_population_and_from_t
 def groups_of_three_to_six(eq, side, own, most=None):
     """{(name, tell): Scenario}: a line of three together two years; a new partner who has a partner of ten years; you and a
     partner of ten years, a, who has another of ten years, x, and starts seeing someone new, n, who tests; and, with
-    telling only, a long line of `most` people (six, the most a group can have, for a woman with men, and otherwise five: six
+    notification only, a long line of `most` people (six, the most a group can have, for a woman with men, and otherwise five: six
     take 2 s), in which you are new to the first of the others, together ten years."""
     system, s2, kind, tests = eq.system, eq.st.partner[side], COUPLE[eq.system], QUARTERLY[eq.system]
     never = replace(tests, testing_interval_days=None)
@@ -3629,7 +3634,7 @@ def groups_of_three_to_six(eq, side, own, most=None):
               "a starts seeing n": ((you, a, x, n), (Partnership("you", "a", kind, "none", "long"), Partnership("a", "x", 40.0, "none", "long"),
                                                      Partnership("a", "n", 40.0, "none", "new"))),
               "a long line": (six, tuple(Partnership(p.name, q.name, 40.0, "none", "long" if i else "new") for i, (p, q) in enumerate(zip(six, six[1:]))))}
-    # the engine's own test has six people without telling
+    # the engine's own test has six people without notification
     return {(name, tell): Scenario(f"engine {name} {system} {side} {tell}", "A group", system, people, joined, tell=tell)
             for (name, (people, joined)), tell in itertools.product(groups.items(), (False, True)) if tell or name != "a long line"}
 
@@ -3641,7 +3646,7 @@ def test_a_groups_headline_is_the_engines_reach_and_carry_on_the_runs_own_rates(
     brought on the day. For a line of three together two years (no stock, no carry); for a new partner who has a
     partner of ten years (carry); for you and a partner of ten years, a, who has another partner of ten years, x,
     and starts seeing someone new, n, who tests: a and x have a flow and a carry, n a flow and a stock (there
-    telling makes n's tests everyone's, and some of the carry is below zero); and for a line of six (five in two of
+    notification makes n's tests everyone's, and some of the carry is below zero); and for a line of six (five in two of
     the places), the most a group can have, in which you are new to the first of people who have been together ten years. The expected acquisitions count the
     stock as stock x reach; the lumped and the path figures are the same sums with `engine.reach_lumped` and with
     `engine.path_product`; and the seeds in `parts` hold what the sums are made of."""
@@ -3683,7 +3688,7 @@ def test_a_groups_headline_is_the_engines_reach_and_carry_on_the_runs_own_rates(
 
 
 def test_a_seed_whose_carry_is_below_minus_its_reach_counts_for_nothing_and_never_against_you():
-    """You - A and A - B together five years, A - C new, C diagnosed fast, telling on: C gets everyone treated before
+    """You - A and A - B together five years, A - C new, C diagnosed fast, with everyone notified: C gets everyone treated before
     B's infection reaches you, so B's carry (-0.39) is below minus B's reach (0.10). The infections B catches then
     count for nothing: the group's hazard is what C brought on the day and what C catches, and not less for B having
     outside partners. With C diagnosed at a tenth of that rate the carry is still below zero and lowers B's part.
@@ -3752,9 +3757,9 @@ def test_a_closed_group_has_no_curable_risk_once_established_and_only_what_was_b
 def test_a_partnership_across_which_nothing_passes_changes_nothing(nw, run, forever, profile, pool, system, side, own):
     """You with two partners, a and b, who are also each other's, two years all of it. With one encounter between a and b
     in a billion years that partnership joins nobody to you, and every result is that of the two without it, for
-    every infection, with telling and without. With 100 encounters a year it is not. Among heterosexual people three
+    every infection, with notification and without. With 100 encounters a year it is not. Among heterosexual people three
     cannot all be partners: there b is a's other partner and not yours, and without that partnership b is not in the
-    group, so the results are those of you and a. One thing still crosses it when people tell: a diagnosis of anyone
+    group, so the results are those of you and a. One thing still crosses it when people notify: a diagnosis of anyone
     in the group gets everyone treated, b's own infections included. The headline does not see that (it follows one
     infection at a time, and none of b's comes near you), but the joint chain of a curable infection does: you are
     infected on fewer days, and less often within the year. That is for the long run (`start="long_run"`): followed from
@@ -3774,15 +3779,18 @@ def test_a_partnership_across_which_nothing_passes_changes_nothing(nw, run, fore
         lasting = (*(k for k in eq.pathogens if k not in CURABLE), "hpv")
         treated = {key for key in without if tell and not all_three and key.startswith(("fp_", "per_year", "days_infected"))
                    and not key.endswith(lasting)}
+        # HIV has it in the headline too: b's diagnosis finds a's infection, and yours
+        found = {key for key in without if tell and not all_three and (key.endswith("hiv") or key.removeprefix("fp_").startswith(("any", "infections")) or key == "qaly")}
         for key in without:
-            assert key in treated or close(idle[key], without[key], rtol=1e-6), (key, tell)
+            assert key in treated | found or close(idle[key], without[key], rtol=1e-6), (key, tell)
+        assert not found or np.all(idle["hiv"] < without["hiv"]) and np.all(idle["days_unaware_hiv"] < without["days_unaware_hiv"])
         for key in (key for key in treated if not key.startswith("per_year")):
             assert np.all(idle[key] < without[key]), key
         for k in eq.pathogens:
             if which is forever and k in CURABLE:
                 left, alone = (run.parts(sc)["left_over"][k] for sc in (nothing, apart))
                 assert np.all(left < alone + (1e-13 if k == "syphilis" else 0)), k          # of syphilis nothing is left after two years, to rounding
-            assert close(which.parts(nothing)["group"][k], which.parts(apart)["group"][k], rtol=1e-6) and without[k].any(), (k, tell)
+            assert (k == "hiv" and found or close(which.parts(nothing)["group"][k], which.parts(apart)["group"][k], rtol=1e-6)) and without[k].any(), (k, tell)
         assert all(not close(joined[key], without[key], rtol=1e-3) for key in ("chlamydia", "fp_chlamydia", "days_infected_chlamydia", "hsv2")), tell
 
 
@@ -3825,7 +3833,7 @@ def test_a_partner_whose_old_partner_is_protected_still_holds_what_they_caught_b
 
 
 @places
-def test_telling_never_raises_the_reach_of_any_seed(nw, lumped, profile, pool, system, side, own):
+def test_notification_never_raises_the_reach_of_any_seed(nw, lumped, profile, pool, system, side, own):
     """You - a - b and you - c, everyone with outside partners. When a diagnosis of anyone gets everyone treated, an
     infection in a or b reaches you less often: the relay, or whoever was infected beside it, is found and it ends
     everywhere. One that starts in c does not depend on it: c passes it to nobody but you, and is a source until
@@ -3836,18 +3844,21 @@ def test_telling_never_raises_the_reach_of_any_seed(nw, lumped, profile, pool, s
     people = (Person("you", own, side=side), Person("a", QUARTERLY[system], partners=1, side=s2), Person("b", never, partners=2, side=side),
               Person("c", never, partners=1, side=s2))
     joined = tuple(Partnership(p, q, "ongoing", "none", "years") for p, q in (("you", "a"), ("a", "b"), ("you", "c")))
-    quiet, told = (lumped.parts(Scenario(f"telling {system} {side} {tell}", "Four people", system, people, joined, tell=tell)) for tell in (False, True))
+    quiet, notified = (lumped.parts(Scenario(f"notifying {system} {side} {tell}", "Four people", system, people, joined, tell=tell)) for tell in (False, True))
     for k in eq.pathogens:
-        if k not in CURABLE:
-            assert np.array_equal(told["group"][k], quiet["group"][k]) and quiet["group"][k].any(), k
+        if k == "hiv":
+            assert np.all(notified["group"][k] < quiet["group"][k])
             continue
-        for before, after in zip(quiet["seeds"][k], told["seeds"][k]):
+        if k not in CURABLE:
+            assert np.array_equal(notified["group"][k], quiet["group"][k]) and quiet["group"][k].any(), k
+            continue
+        for before, after in zip(quiet["seeds"][k], notified["seeds"][k]):
             assert np.array_equal(before["flow"], after["flow"]) and np.array_equal(before["path"], after["path"]), k
             if before["member"] == "c":
                 assert close(after["reach"], before["reach"], rtol=1e-12) and np.all(before["reach"] > 0), k
             else:
                 assert np.all(after["reach"] <= before["reach"] * (1 + 1e-12)) and after["reach"].mean() < before["reach"].mean() * (1 - 1e-6), (k, before["member"])
-        assert np.all(told["group"][k] < quiet["group"][k]), k
+        assert np.all(notified["group"][k] < quiet["group"][k]), k
 
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -4259,7 +4270,7 @@ def test_therapy_never_raises_the_hazard(nw, run, profile, pool, system, side, o
 def test_someone_whose_hiv_is_suppressed_does_not_pass_it_on(nw, run):
     """The project owner's decision: one row, 0, for everyone. With a suppressed partner and no other source of HIV your risk of it
     is exactly zero in every place and draw and in both calculations, by either reading, with PrEP or without, with condoms or without, however often you
-    have sex, new or after ten years, and when they have herpes as well; days with HIV too. Other infections are as with someone whose HIV
+    have sex, new or after ten years, and when they have herpes as well. You can still have brought it yourself (`days_unaware_hiv`). Other infections are as with someone whose HIV
     is untreated. A second source is not hidden by it: someone on treatment beside them, or outside partners."""
     row, = [x for x in nw.ds.rows if x["param_id"] == "hiv_suppressed_relative_transmission"]
     assert [row[x] for x in ("pathogen", "population", "era", "act")] == ["hiv", "all", "all", "all"] and float(row["mode"]) == 0 and not row["low"] and not row["high"]
@@ -4275,7 +4286,7 @@ def test_someone_whose_hiv_is_suppressed_does_not_pass_it_on(nw, run):
             for which in (run, check):
                 for x in (sc, herpes):
                     risk = which.risk(x)
-                    assert {"hiv", "fp_hiv", "infections_hiv"} <= set(risk) and not any(risk[name].any() for name in risk if name.split("_")[-1] == "hiv"), x.name
+                    assert {"hiv", "fp_hiv", "infections_hiv"} <= set(risk) and not any(risk[name].any() for name in risk if name.split("_")[-1] == "hiv" and name != "days_unaware_hiv"), x.name
                 assert all(np.array_equal(which.risk(sc)[k], which.risk(untreated)[k]) for k in ("chlamydia", "hsv2", "syphilis")) and np.all(which.risk(untreated)["hiv"] > 0)
         third = Person("third", NO_PREP, side=sc.people[1].side, status=Status(hiv="on_treatment"))
         both = replace(sc, name=f"{sc.name} and another", people=(*sc.people, third), partnerships=(*sc.partnerships, replace(sc.partnerships[0], b="third")))
@@ -4503,11 +4514,11 @@ def test_a_line_of_threes_first_passage_infections_per_year_and_days_infected_ar
     population are the ones the run hands the engine, and first passage, infections per year, days infected and the
     crowding index are those of the eight states of who is infected, written out draw by draw (`year_of_a_line`).
 
-    Together two years, with telling and without; you new to a, with a and b together ten years, where the day starts
+    Together two years, with notification and without; you new to a, with a and b together ten years, where the day starts
     from what a and b hold between them, without you; and b new to a, with you and a together two years, where it
     starts from you and a, given you uninfected, and what people like b carry. For vaccine-type HPV there are four
     cases of who is protected: each counts by its chance and, for first passage, by the chance that you are uninfected
-    today in it. Your own protection is the share of people like you, and is not in the index. Telling does nothing
+    today in it. Your own protection is the share of people like you, and is not in the index. Notification does nothing
     to HPV."""
     eq = nw.solve(system, "2026")
     s2, tests = eq.st.partner[side], QUARTERLY[system]
@@ -4561,7 +4572,7 @@ def joint_chain_by_the_engine(nw, run, sc, k):
 
 @places
 def test_run_level_first_passage_and_infections_per_year_are_the_engines_on_the_runs_own_rates(nw, lumped, profile, pool, system, side, own):
-    """In the groups of three, four and six of `groups_of_three_to_six`, with telling and without: first passage, infections per
+    """In the groups of three, four and six of `groups_of_three_to_six`, with notification and without: first passage, infections per
     year, days infected and the crowding index of every curable infection and of HPV are the engine's lumped joint chain on
     the arrays `group_rates` gives. For vaccine-type HPV (three and four people here; six in the next test) every case
     of who is protected among the named people is worked on its own; each counts by its chance and, for first
@@ -5493,7 +5504,8 @@ def unlike_the_document(ds, raw):
     wanted = after_the_numbers(scenarios_in_the_document(ds.config["network"]))
     got, _, errors = describe._read(ds, raw)
     assert not errors, errors
-    say("the scenarios", list(got) == list(wanted) and len(raw["scenarios"]) == 42)
+    fixed, later = list(raw["scenarios"])[:42], list(raw["scenarios"])[42:]             # the later ones have a section of their own, which test_notification.py reads
+    say("the scenarios", [name for name in got if name.split("@")[0] in fixed] == list(wanted) and len(later) == 17)
     for name, sc in wanted.items():
         say(name, name in got and replace(got[name], label="") == sc and bool(got[name].label))
     for _, name, *_, group, _, _ in table_of("| Family | Name | Places |"):            # which the `Scenario` of a couple with no one else does not show
@@ -5565,9 +5577,14 @@ PHRASES = [(re.compile(text), true) for text, true in (
     ("uses no condoms with them", lambda x: x.has_condoms and x.partner.routine.condoms == "none"),
     ("(?:your partner )?tests every three months", lambda x: x.tests(x.partner) == 91),
     ("all three of you test every three months", lambda x: [x.tests(p) for p in x.people] == [91] * 3),
+    ("all four of you test every three months", lambda x: [x.tests(p) for p in x.people] == [91] * 4),
+    ("all three of you test once a year", lambda x: [x.tests(p) for p in x.people] == [365] * 3),
+    ("only one of the two tests, every three months", lambda x: [x.tests(p) for p in x.people] == [None, 91, None]),
     ("take doxyPEP", lambda x: all(p.routine.doxypep for p in x.people)),
     ("nobody tests", lambda x: not any(x.tests(p) for p in x.people)),
-    ("a diagnosis of one treats everyone the same day", lambda x: x.sc.tell),
+    ("a diagnosis of one treats everyone the same day", lambda x: x.sc.tell is True),
+    ("partners notify each other, but seldom", lambda x: x.sc.tell == Notification("poor")),
+    ("partners notify each other, as people usually do", lambda x: x.sc.tell == Notification("usual")),
     (rf"You and two new ongoing partners, each with {N} partners? a year until now", lambda x, n: x.shape == SHAPE["two"] and x.together == {"new"} and x.of("partners_before", "ab") == {n}),
     ("nobody has anyone else from now on", lambda x: x.alone),
     ("The same closed group, where both of your partners tested negative on the day it began", lambda x: x.is_like("group_closed_untested", tested=0)),
@@ -5665,6 +5682,9 @@ def test_every_label_says_what_the_scenario_is(ds, raw):
             ("couple_theirs_affair_2", "A couple of many years; your partner has two outside partners a year you do not know about, and uses no condoms with them", ["wsw"]),
             ("status_hiv_suppressed", "A couple of two years, neither with anyone else; your partner has HIV and is on treatment, whether it is suppressed is not known, and you are not on PrEP",
              ["msm", "het_women", "het_men"]),
+            ("group_two_open_yearly", "Two ongoing partners, each with {a.partners outside partner} a year; all three of you test every three months", PLACE_OF),
+            ("group_two_open_yearly_notify_poor", "Two ongoing partners, each with {a.partners outside partner} a year; all three of you test once a year; partners notify each other, as people usually do", PLACE_OF),
+            ("group_two_open_tests_notify_usual", "Two ongoing partners, each with {a.partners outside partner} a year; all three of you test every three months; a diagnosis of one treats everyone the same day", PLACE_OF),
             ("group_open_3hop", "An ongoing partner whose other ongoing partner has {a3.partners outside partner} a year", PLACE_OF)):
         broken = copy.deepcopy(raw)
         scenario(broken, name)["label"] = label
@@ -5988,9 +6008,9 @@ def test_no_two_levels_of_a_stage_two_input_are_the_same_description_in_any_plac
 def test_every_notebook_scenario_loads_and_evaluates_at_four_draws(ds, filed):
     """Every scenario of the file in every place, in both calculations: the outputs are exactly the ones its system has (no
     trichomoniasis among MSM), each a finite number in every draw, no probability is outside 0 to 1 and no count or number of days below 0
-    or, for days, above 365 for one infection. Every scenario with a partnership says whether people tell."""
+    or, for days, above 365 for one infection. Every scenario with a partnership says whether people notify."""
     names = list(load(ds))
-    assert len(names) == 152
+    assert len(names) == 220
     for run in (filed, filed.simple()):
         for name in names:
             sc, risk = filed.scenarios[name], run.risk(name)
@@ -6004,7 +6024,7 @@ def test_every_notebook_scenario_loads_and_evaluates_at_four_draws(ds, filed):
                     assert (x <= 1).all(), (name, key)
                 if key.startswith("days_infected_") and key != "days_infected_ex_trich":
                     assert (x <= 365).all(), (name, key)
-            assert not sc.partnerships or isinstance(sc.tell, bool)
+            assert not sc.partnerships or isinstance(sc.tell, (bool, Notification))
 
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -6182,10 +6202,10 @@ def test_the_simulation_gives_the_same_numbers_for_the_same_seed():
         assert one == two and one != other
 
 
-@pytest.mark.parametrize("tell", [False, True], ids=["not telling", "telling"])
+@pytest.mark.parametrize("tell", [False, True], ids=["nobody notified", "everyone notified"])
 def test_the_simulation_with_the_chains_own_rates_is_the_joint_chain(tell):
     """Three people all joined to each other: `sim.lumped` with constant rates of ending and the smooth hazard is the
-    eight-state chain written out here, with and without telling; its first passage where partnerships are new is the
+    eight-state chain written out here, with and without notification; its first passage where partnerships are new is the
     chain from the state on the day they begin."""
     pairs = {(0, 1): (3.0, 5.0), (1, 2): (4.0, 2.0), (0, 2): (1.0, 2.0)}
     group = lambda **more: make_group(3, pairs, [1.2, 0.9, 1.5], delta=[0.6, 0.5, 0.7], inflow=[0.3, 0.2, 0.4], tell=tell, D=2, **more)
@@ -6223,8 +6243,8 @@ def test_the_first_year_with_a_new_partner_is_simulated_from_what_they_carry():
     assert near(first_year(rates, protected=[0.0, 0.5]), want)
 
 
-def test_a_diagnosis_is_told_only_to_those_joined_to_the_diagnosed_through_partnerships_in_force():
-    """Two couples, both telling, on the day you, of one, begin with someone of the other. Your partner so far has it often and
+def test_only_those_joined_to_the_diagnosed_through_partnerships_in_force_are_notified():
+    """Two couples, both of whom notify, on the day you, of one, begin with someone of the other. Your partner so far has it often and
     is diagnosed within weeks, which does nothing for the couple you do not know yet, one of whom has it for years."""
     pairs = {(0, 1): 0.1, (2, 3): 0.5, (0, 2): (3.0, 0.1)}
     rates = make_group(4, pairs, [10.0, 10.0, 0.3, 0.3], ages={(0, 1): 5.0, (2, 3): 5.0}, delta=[10.0, 10.0, 0.0, 0.0], inflow=[0.0, 6.0, 0.3, 0.1], tell=True, D=2)
@@ -6310,11 +6330,11 @@ def test_someone_on_treatment_is_suppressed_or_not_for_the_whole_history():
 def test_test_dates_matter_as_a_hand_argument_says():
     """You and a partner who are both infected at once whenever one is, tested every 91 days by tests that miss nothing, and
     nothing clears by itself. Tested on the same day, both are cleared together and an outbreak lasts until the next date:
-    telling or not. With telling, two people's dates 91 / 2 days apart halve the wait, and dates at random leave the average
-    between. Without telling, whoever is cleared first is infected again by the other, so there the same day is the best and
+    notifying or not. With notification, two people's dates 91 / 2 days apart halve the wait, and dates at random leave the average
+    between. Without notification, whoever is cleared first is infected again by the other, so there the same day is the best and
     evenly spaced dates the worst. With L infections a year from outside and a date every J years that clears everyone,
     you are uninfected from each date until the first infection after it: (1 - exp(-L J)) / L of the J years. Where everyone
-    tells, the two are joined through a third, who is never tested: they are told, and count for nothing in how dates are spaced."""
+    notifies, the two are joined through a third, who is never tested: they are notified, and count for nothing in how dates are spaced."""
     I, L = 91 / 365, 2.0
     def days(tests, tell, passes=1.0, **options):
         n, pairs = (3, [(0, 1), (1, 2)]) if tell and passes == 1 else (2, [(0, 1)])
@@ -6339,20 +6359,20 @@ def test_test_dates_matter_as_a_hand_argument_says():
     assert path(untested, tests="together", enough=200) == path(untested, tests="staggered", enough=200) == path(untested, tests="alternating", enough=200)
 
 
-def test_who_tells_when_infections_end_by_symptoms_or_by_themselves():
-    """With symptoms, tests and clearance as they come (`course="dated"`) and everyone telling: you and a partner; a share s of infections show symptoms
+def test_who_notifies_when_infections_end_by_symptoms_or_by_themselves():
+    """With symptoms, tests and clearance as they come (`course="dated"`) and everyone notified: you and a partner; a share s of infections show symptoms
     and are treated at once, and with them everyone; the others end by themselves, and nobody hears of it. That is a
     chain of four states in which a share s of infections, yours included, leads straight to nobody infected."""
     lam, h, rho, s = [0.5, 0.8], [3.0, 1.5], [0.8, 0.5], 0.3
-    def pair(symptoms_tell=True, clearance_tells=False):
+    def pair(symptoms_notify=True, clearance_notifies=False):
         Q, held, into = np.zeros((4, 4)), np.zeros((4, 4)), np.zeros(4)
         for m in range(4):
             for i in (0, 1):
                 if m >> i & 1:
-                    moves, yours = [(0 if clearance_tells else m ^ 1 << i, rho[i])], False
+                    moves, yours = [(0 if clearance_notifies else m ^ 1 << i, rho[i])], False
                 else:
                     force = lam[i] + (h[i] if m else 0.0)
-                    moves, yours = [(m | 1 << i, (1 - s) * force), (0 if symptoms_tell else m, s * force)], i == 0
+                    moves, yours = [(m | 1 << i, (1 - s) * force), (0 if symptoms_notify else m, s * force)], i == 0
                 for to, rate in moves:
                     Q[m, to] += rate
                     Q[m, m] -= rate
@@ -6371,7 +6391,7 @@ def test_who_tells_when_infections_end_by_symptoms_or_by_themselves():
 
 def site_chain(spec, treats="site", encounters="poisson"):
     """Generator over the sets of infected SITES of a spec, each infection ending at its constant rate, a diagnosis clearing the site, the
-    person or (telling) everyone; encounters at random times, in one of which any number of sites can be infected, or the
+    person or (with notification) everyone; encounters at random times, in one of which any number of sites can be infected, or the
     smooth hazard, in which one is at a time; and, for each state, whether you are infected."""
     sites = [(i, x) for i in range(spec["n"]) for x in range(len(spec["sites"][i]))]
     Q = np.zeros((1 << len(sites),) * 2)
@@ -6405,7 +6425,7 @@ def test_the_simulation_keeps_every_site_of_every_person():
     """You and a partner of two sites each, every site infecting every other, one encounter often infecting two, one of each
     person's sites the one that is found: with constant rates and encounters at random times the simulation is the chain
     over sets of infected sites written out here. So it is with each of the ways to be like the chain (`treats`, `encounters`)
-    and with telling, and each of them is told from the first."""
+    and with notification, and each of them is told from the first."""
     spec = made_up_spec(n=2, sites=[["one", "two"]] * 2, encounters={(0, 1): 4.0}, inflow=[[0.1, 0.2], [0.3, 0.3]], nat=None, covers=[[1.0, 1.0]] * 2,
                         T1={(0, 1): np.array([[0.6, 0.4], [0.3, 0.7]]), (1, 0): np.array([[0.5, 0.3], [0.3, 0.6]])},
                         mean=[[(0.5, 0.0), (0.25, 0.8)], [(1.0, 0.1), (0.4, 0.9)]])
@@ -6495,7 +6515,7 @@ def test_hpv_among_men_is_the_chain_over_sites_over_the_cases_of_who_is_protecte
 
 def test_which_joint_chain_a_result_comes_from_is_a_setting_and_is_said(nw, run, forever, lumped, filed, monkeypatch):
     """In the long run (`start="long_run"`) the headline has no joint chain in it: every key of it is the same with either chain and either rule for treatment, bit for bit, in a couple of some
-    years and with a new partner who has a partner and everyone tells; and the others move for an infection with several sites. A group with more sites than `most_sites` is worked lumped, for that infection
+    years and with a new partner who has a partner and everyone notifies; and the others move for an infection with several sites. A group with more sites than `most_sites` is worked lumped, for that infection
     and every case of who is protected in it, and `parts` says so. The same problem is solved once: HPV does not see how anyone
     tests, so a group that tests and one that does not share it. Settings that mean nothing are refused, and so is a lasting infection's chain;
     and where the equations cannot be solved, the error says for which scenario and infection.
@@ -6568,13 +6588,14 @@ def test_what_the_simulation_is_given_is_what_the_chain_is_given_and_plain(run, 
         for k in run.network.solve(sc.system, "2026").pathogens:
             treated = k == "hiv" and "on_treatment" in sc.name
             spec, rates = sim.extract(run, sc, k, d), run.group_rates(sc, k, ((1, "untreated"),) if treated else ())
-            assert (spec["start"] is not None) == ((k in CURABLE or k in HPV_TYPES) and bool(sc.partnerships)), (sc.name, k)
+            dated = k == "hiv" and sc.tell is True                      # notices go round: HIV then has tests on dates, and the chances in place of `tell`
+            assert (spec["start"] is not None) == ((k in CURABLE or k in HPV_TYPES or dated) and bool(sc.partnerships)), (sc.name, k)
             assert treated or spec["alternatives"] == [None] * spec["n"]
             if treated:
                 share, less = (run.network.g(row, "hiv", "2026", "msm")[d] for row in ("hiv_on_treatment_suppressed_share", "hiv_suppressed_relative_transmission"))
                 assert less == 0
                 assert spec["alternatives"][0] is None and close(spec["alternatives"][1], [(1 - share, 1.0), (share, less)], 1e-12)
-            assert plain(spec) and len(pickle.dumps(spec)) < 1e5 and (spec["n"], spec["tell"], spec["lasting"]) == (rates.n, rates.tell, k not in CURABLE)
+            assert plain(spec) and len(pickle.dumps(spec)) < 1e5 and (spec["n"], isinstance(spec["tell"], dict) if dated else spec["tell"], spec["lasting"]) == (rates.n, rates.tell, k not in CURABLE)
             assert close([sum(lam) for lam in spec["inflow"]], rates.inflow[:, d], 1e-12)
             if k in CURABLE or k in HPV_TYPES:                          # and the chain over sites, site by site
                 by_site, flat = run.site_rates(sc, k), lambda what: [x for person in spec[what] for x in person]

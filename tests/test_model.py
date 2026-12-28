@@ -15,7 +15,7 @@ from safer import analysis
 from safer.condoms import _pert, grade
 from safer.data import lognormal_params
 from safer.network import NetOptions, Network
-from safer.scenario import Partnership, Person, Prevention, Scenario, ScenarioRun, Status
+from safer.scenario import Notification, Partnership, Person, Prevention, Scenario, ScenarioRun, Status, notices_for, sim
 from safer.scenario.targets import load_targets
 
 # The reference model (safer-dataset/scripts/reference_model.py) has a fixed list of eight pathogens
@@ -399,6 +399,12 @@ def test_every_dataset_row_is_consulted(ds):
     for system, side, often in (("het", "women", "established"), ("msm", "men", "main")):
         ScenarioRun(net).risk(Scenario(f"rows {system}", "", system, (Person("you", "unscreened", side=side), partner),
                                        (Partnership("you", "partner", often, "none", "years"),), tell=False))
+    # people who notify each other: the chances, for a main and a casual partner, and the delays, which the simulation alone reads and doesn't draw
+    notifying = ScenarioRun(net)
+    notices_for(notifying, Scenario("rows notifying", "", "msm", (Person("you", "unscreened"), Person("main", "unscreened"), Person("casual", "unscreened")),
+                                   (Partnership("you", "main", "main"), Partnership("you", "casual", "casual")), tell=Notification("usual")))
+    delays = [tuple(float(ds.rows[ds.match(name)][x]) for x in ("low", "mode", "high")) for name in ("days_to_notice", "days_notice_to_seen", "days_test_to_treatment")]
+    assert [tuple(x) for x in sim.notification_delays(notifying)] == delays
     used |= set(net.model.draws.used)
     # established partners alongside new ones (v0.36, off by default)
     net = Network(ds, NetOptions(n_draws=4, overlap=True))
