@@ -10,7 +10,7 @@ Seven of the 42 scenarios are not in the notebooks yet: those with a partner kno
 
 The results are in [scenarios.ipynb](../scenarios.ipynb), and the analysis behind them in [scenarios_appendix.ipynb](../scenarios_appendix.ipynb). Below, a table or figure with an A in its number is in the appendix, and one without is in the results notebook.
 
-After the rules come six sections: how the model works, the decisions open with the project's owner, what was changed after numbers had been seen, how the results compare with the rules, the limitations, and the open questions.
+After the rules comes a second section fixed beforehand, on partners who tell each other about a positive test, which is not built yet. Then come six sections: how the model works, the decisions open with the project's owner, what was changed after numbers had been seen, how the results compare with the rules, the limitations, and the open questions.
 
 The section "Rules fixed before the numbers" was written and committed before any scenario had been evaluated, so that the rules for reading the results could not be shaped by the results. When it was committed, the only code of this model that existed was the arithmetic for a group, which had been run on made-up rates and never on the solved populations. The commit that fixed these rules is the one that added this file (`git log --diff-filter=A -- docs/scenario_model.md`), on 26 December 2026. The notebooks were first executed on 27 December 2026. The commit that added them is found in the same way (`git log --diff-filter=A -- scenarios.ipynb`).
 
@@ -724,6 +724,289 @@ The figures below come from arithmetic on made-up cases, done to check the formu
 
 Any later change to this section is recorded here as a change made after the numbers were seen.
 
+## Partners telling each other: fixed before the numbers
+
+Written on 28 December 2026, before any of it was built. When people test positive they can tell their partners, who can then be tested or treated. Until now the model has had two versions of this: nobody tells, or everyone in the group is treated the same day. This section fixes what goes between them. **Nothing in this section has been built or evaluated yet.** The rest of this document describes the model without it.
+
+What had been seen when it was written:
+
+- the results of the two versions the model already has, for the group of `group_two_open_tests` (results notebook §3);
+- some figures from tests of the code, for couples close to two of the studies in [scenario_tests.md](scenario_tests.md), which records them under its rule 2. They compared nobody telling with everyone being treated the same day. One of those couples is close to `couple_theirs_known_2` below, with two years together in place of ten. What was printed was how often both partners were infected and how many new infections would be counted, not days infected.
+
+None of this was used to choose a value or a rule here. Telling makes one kind of comparison in those tests larger: couples in which the partner was treated, against couples in which the partner was not. Where a choice below moves that, this section says so.
+
+A change to this section after a result has been seen is recorded at its end, with the reason.
+
+### Whose decisions these are
+
+The project's owner decided the following, on 27 December 2026 except where a date is given. The wording is Claude's summary of the decisions in `CLAUDE.md`.
+
+- Partners tell each other about a positive test. Anyone who hears tells their other partners right away, before they have a result of their own. Each step can fail or be late.
+- The immediate partners of someone treated are normally treated too.
+- Pausing sex until treated or negative is the main case. Carrying on is shown as a variation.
+- In the model's own scenarios, telling is a strategy to compare and not the default.
+- It is built before the comparison with studies of couples, not after.
+- In that comparison, a study's couples get the testing and telling to be expected of that study's population: what the paper reports, otherwise typical telling (28 December 2026).
+- Trichomoniasis is told like any other infection. Couples in the studies are taken to have no routine test for it, apart from the study's own (28 December 2026).
+
+Everything else in this section is Claude's, and the owner has not reviewed it: every value, the details of the process, the four settings, the scenarios, how delays and the pause are handled, and the expectations. The points where the owner may want something else are under "Decisions open with the project's owner".
+
+### The words used
+
+- **News** is the message that a certain person was diagnosed with a certain infection. Each diagnosis is one piece of news.
+- **The diagnosed person** is the one it is about. **Direct partners** are those the diagnosed person tells. Anyone else who hears is told **at second hand**.
+- **Being seen** is the visit at which someone who was told is treated or tested.
+- A **main partner** here is a partnership whose encounters are written `place`, `main` or `established` in the scenario file: a couple. A **casual partner** is one written `ongoing` or `casual`: a named, ongoing partner who is not a main partner. A partnership can state `partner: main` or `partner: casual` instead. It has to if its encounters are a plain number and the setting is *poor* or *usual*.
+- **The chances** below are drawn once for each of the model's draws.
+- **The arithmetic** is the model's own calculation, which gives the results. **The simulation** follows the same group event by event and checks it. Only the simulation has dates.
+
+### The process, step by step
+
+This is the whole process, as the simulation has it. What the arithmetic leaves out comes after it.
+
+**Who takes part**
+
+1. Only you and the named people tell and are told. Outside partners and unnamed ongoing partners do neither. What they do is already in the network model's populations.
+2. You are treated like everyone else: you tell, you pass news on, you go or don't go, you pause.
+3. It covers the four curable infections: chlamydia, gonorrhea, syphilis and trichomoniasis. Herpes, hepatitis B, HPV and HIV are left out (HIV: see "Limits known beforehand").
+4. Each infection is followed by itself. News of one infection brings no test or treatment for another.
+5. A group that tells has done so since the day it began, not only in the coming year.
+
+**A diagnosis**
+
+6. A diagnosis comes from a routine test, from symptoms, or from a test taken because of news. It is treated on the day of the diagnosis. It clears what a diagnosis clears without telling: the body site, or the whole person in the variant that has it so.
+7. Infections found at several body sites of one person on one day are one diagnosis, and one piece of news.
+
+**Telling**
+
+8. The diagnosed person tells each named partner with the chance *told* for that kind of partnership, independently for each partner. The messages arrive after the delay *diagnosis to telling*. The partners are those they have on the day the messages arrive.
+9. Everyone who hears passes the news on at once to each of their own named partners, with the same chance *told*, before they have been seen or have a result. They do this whether or not they go to be seen.
+10. So a piece of news goes round the group in steps, all on one day: first the direct partners, then those they tell, and so on. **What counts for each person is the first step at which they hear.** Hearing the same news again changes nothing and is not passed on again. The diagnosed person takes no notice of their own news coming back.
+11. A partnership that has not begun carries no news. When one begins, neither side tells the other about earlier diagnoses. Past partners are not told.
+
+**Going to be seen**
+
+12. Everyone who hears goes to be seen with the chance *goes for care* of the partnership they heard it through. If several partners tell them at the same step, the highest of those chances counts. The visit is *told to seen* days later.
+13. **A direct partner who is seen** is treated on the spot with the chance *treated at once*. That clears every body site. Otherwise they are tested, as in step 14.
+14. **Someone told at second hand who is seen** is tested, at every body site the model has for the infection, whatever sites their routine tests cover. Each infected site is found with the sensitivity of the test for that site. The result comes *test to treatment* days later, and every site at which something was found is cleared that day, whatever has happened there since. A site at which nothing was found is left as it is.
+15. A positive result is a new diagnosis. It is news of its own, and steps 7 to 14 start again. The exception is someone who has been diagnosed with the same infection since the test was taken: their partners have just been told, and the result starts nothing.
+16. Someone who was treated on the spot was not diagnosed. They start no news. They have already passed on the news they heard.
+17. **When things overlap.** A person has at most one visit to come. If they are told of another diagnosis before that visit, the visit stands and there is no second one. If either message came from the diagnosed person, they are seen as a direct partner. Being told while waiting for a result changes nothing for the person told. A routine test or symptoms can lead to a diagnosis in the meantime. It is treated and told as usual, and the visit or the result still comes.
+
+**Sex in the meantime**
+
+18. **The pause.** Someone who has been told and will go to be seen has no sex with any named partner from the message until they are treated or have a negative result. This stops passing the infection in both directions, in all of that person's named partnerships. It does not stop sex with outside partners. Three things follow, and each is a choice:
+    - Someone who was told and will not go to be seen does not pause.
+    - The diagnosed person does not pause by themselves. Between the diagnosis and the message the two go on as before.
+    - Treatment works at once and protects against nothing afterwards. A person can be infected again the same day, by a partner who was not told, did not go, or did not pause.
+
+    With the pause switched off, all sex goes on.
+
+### What the arithmetic leaves out
+
+The arithmetic has no dates. In it, a diagnosis changes who is infected at that moment, and nothing is still to come. So it has a shorter version of the process:
+
+- **News, visits, tests and treatment all happen at the moment of the diagnosis.** There are no delays, and nothing to pause for.
+- **An infection found because of news starts no further news.** The person is cleared at the sites where it was found. Each of the others is then left alone, treated or tested, which is at most 27 patterns in a group of four.
+- **Each body site is diagnosed by itself**, so step 7 does not hold: two infected sites of one person give two pieces of news.
+- **The reach reading** (the headline) has each person infected or not, without saying where. There, a test finds an infected person with the test's sensitivity averaged over their body sites, each counting by how likely the infection is to sit there. Those are the weights the reading already uses for how long an infection lasts. That reading also follows one infection at a time, so it understates what telling does to the headline.
+
+Carrying dates would need several more states for each person: a message on its way, a visit to come, a result to come and the sites it will name. That is too much for the larger groups. So **delays and the pause stay in the simulation**, and what they do is measured there and printed beside the results, as set out under "What delays and the pause do".
+
+### The values
+
+Each has a lowest, a usual and a highest value. The five chances are drawn from a PERT distribution between them (a smooth hump with its peak at the usual value). Because the lowest is mostly further away than the highest, the middle of what is drawn lies below the usual value. The delays are not drawn: the simulation is run with all three at their usual values, at their lowest and at their highest. The values are given here and are not in the dataset yet: a test fails on a dataset row that no code reads, so the rows go in with the code.
+
+| Input | Lowest | Usual | Highest | Middle of the draws | Grade | Where the usual value is from |
+|---|---|---|---|---|---|---|
+| **Told**, main partner | 0.50 | 0.85 | 0.95 | 0.82 | C | Five studies: 0.53, 0.73, 0.76, 0.87, 0.93, by the rule below |
+| **Told**, casual partner who is named | 0.25 | 0.65 | 0.95 | 0.64 | C | The same five: 0.03, 0.25, 0.37, 0.93, 0.95, by the same rule |
+| **Goes for care**, told by a main partner | 0.50 | 0.80 | 0.90 | 0.77 | B | Median of four: 0.74, 0.81, 0.82, 0.88 is 0.82 |
+| **Goes for care**, told by a casual partner | 0.25 | 0.50 | 0.80 | 0.51 | C | Median of four: 0.37, 0.39, 0.62, 0.79 is 0.51 |
+| **Treated at once**, direct partner who is seen | 0 | 0.90 | 1 | 0.80 | C | 0.87 to 0.91 in one clinic over 25 years; US guidelines; the owner's decision that this is normal |
+| **Diagnosis to telling**, days | 0 | 2 | 14 | not drawn | X | Assumed |
+| **Told to seen**, days | 1 | 3 | 7 | not drawn | C | Median and middle half of 2,182 visits to one clinic |
+| **Test to treatment**, days | 5 | 7 | 8 | not drawn | B | Median and middle half for chlamydia in one clinic |
+
+The grades are the dataset's: B is a good study or several that agree, C is weak or indirect, X is assumed. The chances are rounded to the nearest 0.05.
+
+**Where each comes from.** *Read in full* means that the figure was checked in the paper for this section. *Abstract only* means that no open copy could be had.
+
+- **Told: which studies count.** Those that give a figure for each partner, for main and casual partners apart, and that were read in full. There are five, and the same five serve both rows:
+
+  | Study | Partners counted | Main | Casual |
+  |---|---|---|---|
+  | Lima, MSM (Braun 2018) | all who were not anonymous | 0.53 | 0.25 |
+  | Bangkok, heterosexual men (Charoenwatanachokchai 2017) | all | 0.73 (274 of 376 wives and girlfriends) | 0.37 (76 of 204) |
+  | Shenzhen, syphilis (Wang 2020) | all | 0.76 (488 of 641 spouses and regular partners) | 0.03 (37 of 1,108) |
+  | Dutch clinics, MSM (van Aar 2012) | those who could be reached | 0.87 (34 of 39) | 0.93 (154 of 165) |
+  | One UK service, chlamydia (McMahon 2025) | those who could be reached | 0.93 (96 of 103) | 0.95 (41 of 43 "occasional" partners) |
+
+- **Told: the rule.** The median of all five is 0.76 for main and 0.37 for casual partners. The two that count only partners who could be reached average 0.90 and 0.94. A named partner can be reached, which speaks for the second pair. But in Lima only a quarter of the casual partners who were not anonymous were told, which speaks for the first. Nothing here decides between them, so **the usual value lies half way**: 0.83 and 0.66. The lowest value is Lima's in both rows, rounded, and the highest is the UK service's.
+- **What to know about those five.** For casual partners the half-way value is a judgement: none of the five found anything near it. Shenzhen's 0.03 lies far below the lowest value, because most of those partners could not be contacted. In Bangkok "told" means that the patient was given a slip to pass on. In the Dutch clinics a health worker told 4 of the 34 regular and 12 of the 154 casual partners.
+- **Goes for care.** The four studies are McMahon 2025 (71 of 96 established and 16 of 41 occasional partners told used a service; 60 and 13 were tested), Wang 2020 (tested: 202 of 246 spouses and 193 of 242 other regular partners, 81% together; 23 of 37 casual ones), van Aar 2012 (tested: 28 of the 34 regular and 57 of the 154 casual partners told; the paper prints the shares over all 39 and 165), and Estcourt 2022 (treated: 84% of established and 75% of occasional partners, divided by the 95% of all partners who were told, in the group with ordinary care). All read in full.
+- **Many outcomes in those studies are not known.** McMahon and van Aar count them as not seen. Estcourt 2022 leaves them out: 46% of established and 66% of occasional partners. Counting those as not treated gives 0.48 and 0.27, and the two lowest values are those, rounded. For casual partners the four figures again fall in two pairs, two near 0.4 and two well above. Without Estcourt the median would be 0.39. A study in Peru found that about a third of all partners told went for care (Clark 2007, abstract only).
+- **Treated at once.** The usual value is the practice of one clinic in Seattle, whose policy was to treat contacts on the day they came. Of 8,886 visits by people without symptoms who named a partner with chlamydia or gonorrhea, 88% ended in treatment without waiting for a result, and 87% to 91% in each five-year period from 1994 to 2018 (Rowlinson 2020, read in full). **The lowest value is 0, because other clinics don't do this.** In Amsterdam the rule was not to treat someone without symptoms before a result if a partner alone had told them, with no health worker involved. That held before and after the clinic changed its policy in 2020 (Teker 2026, read in full). That is the case this model describes. A Sydney clinic stopped in 2019 (Rasul 2023, abstract only).
+- **Diagnosis to telling.** No study measured it. What there is bounds it from above, since a partner is told before being treated. The median from the patient's diagnosis to the partner's treatment was 0 days in a UK pilot (Estcourt 2015, read in full) and 3 days in an earlier study by the same group (Estcourt 2012, as quoted in Althaus 2014). Althaus 2014 also takes 14 days from a study in two London clinics (Brook 2011), whose abstract doesn't give the figure. The first two count only partners known to have been treated. 2 is a round figure, and the highest value is the 14.
+- **Told to seen.** Sydney, 2,182 visits by people told by a partner: median 3 days, middle half 1 to 7 (Hall 2025, abstract only). Bangkok gives a median of 2.5 days, and 80% within 9. It is not used, because 26 of the 92 partners came together with the patient, so part of that time comes before telling and would be counted twice.
+- **Test to treatment.** Amsterdam, people treated only on a positive result: median 7 days (5 to 8) for chlamydia and 6 (4 to 7) for gonorrhea (Teker 2026, read in full). Clinics that give results the same day would have less.
+
+**Studies of couples that the model is tested on are not used here.** Five trials with some of the best figures on telling (Golden 2005, Kissinger 2006, Schillinger 2003, Schwebke 2010, Whittington 2001) are among the tests in [scenario_tests.md](scenario_tests.md). Its rule 8 keeps a study that a value rests on from being a test. The same goes for a paper that reports the same infection in the same participants, so Mohammed 2010, which includes the women of Kissinger 2006, is not used either. The first notes on the evidence had arrived at 2 days from diagnosis to telling by way of Schwebke 2010. It is kept as a round figure, and graded as assumed for that reason.
+
+**What moves the comparison with those studies.** A choice that makes telling do more makes the model's contrast between treated and untreated partners larger. None of the following was made for its direction.
+
+- *Smaller contrast:* the two lowest values for going for care are below those in the first notes on the evidence, made before this section (0.50 and 0.25 against 0.55 and 0.35), because the notes had misread a figure from the Bangkok study. The usual value for telling a casual partner is below theirs too (0.65 against 0.75), because Mohammed 2010 was taken out. That does not touch a couple.
+- *Larger contrast:* the arithmetic has no delays. How that is allowed for in the studies is settled in [scenario_tests.md](scenario_tests.md) before any comparison.
+
+**One more value, used in one variation only.** People may pass news on less often than they tell about their own diagnosis. No study measured it. The variation takes 0.45 for both kinds of partner. It is a guess with some arithmetic behind it: 85% of MSM asked in Seattle said they would tell their other partners (Kerani 2013, abstract only), and in Lima 51% of the partners whom people had said they would tell were told (Braun 2018). The product is 0.43.
+
+### The four settings
+
+| Setting | In the file | What it is |
+|---|---|---|
+| **None** | `tell: false` | Nobody tells. A diagnosis changes nothing for anyone else. This is the model as it is, and has to give the same numbers to the last digit. |
+| **Poor** | `tell: poor` | Fixed values: told 0.50 (main) and 0.25 (casual), goes for care 0.50 and 0.25, nobody treated without a result; in the simulation, delays of 14, 7 and 8 days. Everything is at its worst at once, so this is a bound and not a description of anybody. |
+| **Usual** | `tell: usual` | The values of the table, drawn; in the simulation, delays of 2, 3 and 7 days. |
+| **Perfect** | `tell: true` | The version the model already has: a diagnosis of anyone treats everyone they are joined to, at every body site, the same day. It has to give the same numbers as today to the last digit, HIV included. |
+
+- **What a diagnosis clears differs.** Under *perfect* it clears every body site of the diagnosed person too. Under the other three it clears the site where the infection was found, unless the variant "the whole person" is used. So part of the difference between *usual* and *perfect* is not telling. Both variants are therefore shown, and the second is the cleaner comparison of the settings.
+- **What has to hold exactly**, as a check of the code. With every chance *told* at 0 the result is *none*. With every chance at 1, a test that misses nothing and the variant "the whole person", the result is *perfect*. In a couple the last holds whatever the test misses, since the partner is always a direct partner. In the simulation the news has random numbers of its own, so with nobody told a run is the same as today's.
+- A scenario can change one thing about a setting by writing it out: `tell: {setting: usual, onward: 0.45}`. The keys are `setting`, `told` (one chance for every partnership), `onward` (the chance of passing news on, 0 for never) and `treated_at_once`. Delays and the pause are options of the simulation, not of the file.
+
+**Variations**, each with one change from *usual*: news passed on with a chance of 0.45; news not passed on at all; nobody treated without a result; a diagnosis clears the whole person; casual partners given the values of main partners; and, in the simulation, no pause.
+
+### The scenarios
+
+Five groups, each under the four settings and in all four places. Two are in the scenario file already and three are new. All follow the file's conventions: `before` and `sees_others` are the numbers of partners in the file's `counts`, `ongoing` is about weekly, `years` is 2 and `long` is 10.
+
+| Group | People and testing | Status |
+|---|---|---|
+| `group_two_open_tests` | You and two ongoing partners, who each have outside partners. All three test every three months. | In the file, with *none* and *perfect* |
+| `group_two_open_yearly` | The same. All three test once a year. | New |
+| `group_two_open_one_tests` | The same. Only the first of your two partners tests, every three months. | New |
+| `group_open_3hop_tests` | A line of four: you, your partner, theirs, and a fourth person who has outside partners. All four test every three months. | New |
+| `couple_theirs_known_2` | A couple of ten years. Your partner has two outside partners a year and tests every three months. You test as people in that place do: every three months for MSM, never otherwise. | In the file, with *none* |
+
+The numbers of outside partners a year are those of `sees_others`: 5 for MSM, 2 for women with male partners, 3 for men with female partners, and 2 for WSW, each person having the number of their own kind. Everyone in the couple, and everyone with no outside partners, had the number `before` until they joined.
+
+The three new groups, with nobody telling:
+
+```yaml
+scenarios:
+  group_two_open_yearly:
+    label: Two ongoing partners, each with {a.partners outside partner} a year; all three of you test once a year
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_two_open
+    you: {partners: 0, partners_before: before, routine: tests_yearly}
+    people:
+      a: {partners: sees_others, partners_before: sees_others, routine: tests_yearly}
+      b: {partners: sees_others, partners_before: sees_others, routine: tests_yearly}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  group_two_open_one_tests:
+    label: Two ongoing partners, each with {a.partners outside partner} a year; only one of the two tests, every three months
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_two_open
+    you: {partners: 0, partners_before: before, routine: tests_none}
+    people:
+      a: {partners: sees_others, partners_before: sees_others, routine: tests_quarterly}
+      b: {partners: sees_others, partners_before: sees_others, routine: tests_none}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [you, b], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+
+  group_open_3hop_tests:
+    label: An ongoing partner whose other partner has a partner with {a3.partners outside partner} a year; all four of you test every three months
+    family: 2
+    places: [msm, het_women, het_men, wsw]
+    reference: group_open_3hop
+    you: {partners: 0, partners_before: before, routine: tests_quarterly}
+    people:
+      a: {partners: 0, partners_before: before, routine: tests_quarterly}
+      a2: {partners: 0, partners_before: before, routine: tests_quarterly}
+      a3: {partners: sees_others, partners_before: sees_others, routine: tests_quarterly}
+    partnerships:
+      - {between: [you, a], encounters: ongoing, condoms: none, together: years}
+      - {between: [a, a2], encounters: ongoing, condoms: none, together: years}
+      - {between: [a2, a3], encounters: ongoing, condoms: none, together: years}
+    group: {closed: false, tell: false}
+    measure: infections_ex_hpv_trich
+```
+
+**A version with telling is its group with four changes and nothing else:**
+
+- the name ends in `_tell_poor`, `_tell_usual` or `_tell` (perfect);
+- `tell` is `poor`, `usual` or `true`;
+- the label ends in "; people tell their partners about a positive test, late and seldom", "; people tell their partners about a positive test, as people usually do", or "; a diagnosis of one treats everyone the same day";
+- `reference` is the group without telling.
+
+`group_two_open_tests_tell` is in the file already. It keeps its reference (`group_two_open`) and its label. The comparisons below pair it with `group_two_open_tests` all the same.
+
+That is 17 new scenarios: 2 for the first group, 4 each for the next three, and 3 for the couple. The file goes from 42 scenarios to 59, and from 152 to 220 when each place is counted.
+
+### What is compared, and how it is read
+
+- **The main comparison** is days infected with chlamydia, gonorrhea or syphilis in the coming year: each setting against the same group with *none*, as a paired ratio with its 90% interval. Days with trichomoniasis are shown beside it by themselves. Days come first because telling mostly shortens infections. It prevents some, and those show in the next line.
+- **Beside it:** the main count of the headline (any infection except HPV and trichomoniasis), and infections per year.
+- **How far usual telling gets.** For each draw, (none − usual) ÷ (none − perfect) in days infected: the share of what perfect telling does that usual telling does. It is left out where perfect telling lowers the days by less than 10%, since the share then means nothing.
+- **The verdict** follows the rule in "Rules fixed before the numbers", with its band of 1.1. "Lower" needs both calculations to have a median ratio below 0.91 and an interval that lies below 1. With a median below 0.91 in both but a wider interval it is "likely lower".
+- **A verdict says little here; the size of the ratio is the result.** In the arithmetic telling can hardly do anything but shorten infections, so the interval is almost bound to exclude 1. And the two calculations share everything that happens inside the group, telling included, so their agreement is no evidence for it.
+- **Everything is shown both ways a diagnosis can clear**, the site and the whole person. If a verdict differs between them, both are given.
+- **The variations** go in the appendix, for `group_two_open_tests` and `couple_theirs_known_2`.
+- **Four candidates for a tool's inputs** come from this, each judged on days infected from `group_two_open_tests_tell_usual`. *The chance that people tell* and *whether partners are treated at once* go through the existing input rule, at the lowest and highest values of the table. *How soon* and *whether people pause* exist only in the simulation. They are judged there as the fixed rules judge test dates, at the lowest and highest delays, and with the pause on and off.
+
+### What delays and the pause do
+
+This is measured in the simulation and printed beside the results. It decides nothing about the model.
+
+1. **What is run.** The five groups in all four places, under *usual* and *poor*, for chlamydia, gonorrhea and syphilis. Each person has their own test dates. A diagnosis clears the site, as the model has it by default. The chances and the delays are at fixed values: for *usual* the usual ones, for *poor* the lowest chances and the highest delays. Each case is run in three ways, with the same random events, so that the runs differ only in what follows a diagnosis:
+   - *short*: the process as the arithmetic has it;
+   - *full*: the whole process, with delays and the pause;
+   - *full, no pause*.
+2. **What is measured.** **M** is *full* ÷ *short*, for two quantities: days infected, summed over the three infections, and the number of infections that reach you, summed in the same way. A second M is *full, no pause* ÷ *short*. Above 1, the arithmetic makes telling do too much.
+3. **Which draw.** All other inputs are those of one draw: the middle one, when the draws are put in order of the days infected with the three infections in that group and place under *none*. For women with male partners and for MSM, *usual* is also run on the 10th and 90th draw in every hundred, and with all delays at their lowest and at their highest.
+4. **How it is used.** The owner's main case has delays and a pause. So **the figure given for *usual* and *poor* is the arithmetic's ratio times M**, with the ratio without M and M itself beside it, and the M without a pause as the variation. The interval is multiplied by the same M. That is an approximation, since M comes from one draw. If M moves the ratio across an edge of the verdict's band (0.91 or 1.1), the verdict is given as "depends on how late people tell".
+5. **Noise.** Each M is shown with its standard error. The runs are made long enough to bring it below 0.03, up to ten times the usual length. If that is not enough, the M is marked.
+
+### What is expected beforehand
+
+These come from reasoning and arithmetic on the values above. None has been evaluated. Each can turn out wrong, and the results will say which did. "Share" is the share of what perfect telling does (above). "Ratio" is days infected against *none*. Both are medians, from the arithmetic, before M. An expectation fails if any place it names falls outside.
+
+1. **The order.** Days infected: none, then poor, then usual, then perfect, from most to fewest, in every group and place. With the variant "the whole person" this follows from the arithmetic, so there a failure means a mistake in the code.
+2. **In the couple, usual telling gets a share of 0.45 to 0.8.** The chance that your partner's news leads to your being seen is about 0.62 in the middle of the draws. The band is for the variant "the whole person". With "the site" the share is lower among MSM, because perfect telling also clears the diagnosed person's other sites. Poor telling gets a share of 0.1 to 0.4: 0.50 × 0.50 is 0.25.
+3. **In the groups of ongoing partners, usual telling gets a share of 0.2 to 0.55.** The same chance is about 0.31 for each partnership, and a partner who is missed this time may be reached the next. Poor telling gets less than 0.15: 0.25 × 0.25 is about 0.06.
+4. **Telling matters more where people test once a year than every three months**: the ratio under *usual* is lower in `group_two_open_yearly` than in `group_two_open_tests`, in every place. With frequent tests a partner's infection would soon be found anyway. Against that, yearly tests give fewer diagnoses to tell about. If this second effect is the larger one, the expectation is wrong.
+5. **Where only one of your partners tests, what helps you is that partner's news.** Perfect telling is expected to bring the ratio below 0.67, since it turns one person's tests into treatment for three. The share under usual telling is that of expectation 3.
+6. **In the couple, the ratio under usual telling is lower outside MSM than for MSM**, because you never test there and nothing else ends your infection early.
+7. **In the line of four, news from the far end seldom gets to you.** It has to be told three times to reach you, which happens about a quarter of the time (0.65³ is 0.27), and half of those told go. So passing news on, against telling direct partners only, is expected to change your days infected by a factor of less than 1.1. In a couple it changes nothing, since there is nobody to pass it to.
+8. **The headline moves less than days infected.** In the couple, the part that comes from new infections does not change at all, to the last digit: it counts infections of your partner's that get to you, and one that has been diagnosed has ended in your partner whether or not you are told. Only what is left from before you met can change, and by a factor of less than 1.05. In groups of three or more the headline falls, by less than a quarter.
+9. **Infections per year** can go either way. Treating you sooner leaves you open to a new infection sooner. Treating the partner who would reinfect you works against that. The second is expected to win, as the fixed rules expected for perfect telling: in the groups of three or more, the number under usual telling is 0.75 to 1 times that under *none*.
+10. **M for days infected under usual telling is between 0.95 and 1.1 with the pause, and at most 1.2 without it.** The delays add up to 5 days for a partner treated at once and 12 for one who is tested, against infections that last for weeks to months in groups that test.
+11. **Trichomoniasis falls less than chlamydia** in every group and place where the model has it, because only some of it is found and told. With the usual values about 47% of women's and 28% of men's infections would be found, among people who test often enough: 19% and 8% have symptoms, and routine tests look for it in 34% and 22%. If it falls as much as chlamydia, routine tests may be wrongly taken to look for it in everybody.
+
+### Limits known beforehand
+
+- **The values are what patients said**, mostly in clinics, and in part about partners who could be reached. People who agreed to be asked probably tell more often than others.
+- **The studies come from places that differ in law, stigma and care**: the UK, the Netherlands, the US, Australia, China, Thailand and Peru. The same values are used in all four places of the model, and none was measured among women who have sex with women.
+- **No study was found of telling in groups** in which several people have ongoing partners in common, or of news passed on before a result. Step 9 follows the owner's decision, and its chance is borrowed from telling about one's own diagnosis.
+- **The chances are taken to be independent.** In life some people tell everyone and some tell nobody, and those who tell may be the ones whose partners go. What that would do has not been worked out.
+- **One infection at a time.** A partner who is seen for chlamydia would often be tested for gonorrhea, syphilis and HIV as well. The model leaves that out, so telling does more in life than here.
+- **HIV is left out of telling.** Someone diagnosed with HIV no longer passes it on in this model. So their news could lower your risk only by way of a third person, and in a couple not at all. The model also gives no figure for the time lived with undiagnosed HIV. Yet that is where the news matters most: an earlier diagnosis is worth a great deal to the person told, and people who hear may start PrEP. **Nothing here says that telling a partner about HIV does little.**
+- **Treatment always works, and nobody waits after it.** Patients are asked to have no sex for a week. In a US study 89% of men and 90% of women with a new infection said they had no sex until they were treated, and 70% and 66% that they had none with an exposed partner until that partner was tested (Gallo 2016, read in full). This is why the pause is shown both on and off. Nobody measured whether the partner who was told paused.
+- **Tests find an infection from its first day.** Real tests miss very recent ones. The model has no such window for these four infections, with or without telling. It matters more here, since news often comes soon after the infection.
+- **Outside partners are never told**, and go on bringing in infections during a pause.
+- **A partner kept secret is not described.** Everyone tells each of their named partners with the chance for that kind of partnership.
+- **The limitation about your own long-term partner starting to see someone new** ("What the arithmetic simplifies") applies to *usual* and *poor* as well. The model should not be used for that case with any telling.
+- **What the couples in the studies are given** is not settled here. It is written down study by study in [scenario_tests.md](scenario_tests.md) before any comparison: what the paper reports, then what was usual there and then, then the usual values above.
+
 ## How the model works
 
 This describes the model as it stands. The [network model's document](network_model.md) describes the populations that outside partners come from. Terms defined in the section above keep their meaning. Except where a line says otherwise, each choice below is Claude's, and the project's owner has not reviewed it.
@@ -809,6 +1092,11 @@ None of these has been made. Each line says what is done meanwhile. Table number
 - **How a named partner is described.** It can be by what they do, as now, or as one of the network model's kinds of person (a band of partner count and a way of testing). The two differ for herpes, HIV and hepatitis B: someone described by what they do asks their own outside partners about those infections.
 - **Which rule decides the inputs of a tool:** the owner's, with W, or the stricter one, with T (appendix Table A8.1).
 - **Whether the number of steps (input 19) should be judged on one step against three** for heterosexual people. At two steps the person with the outside partners is of the other sex than at one or three, so the levels differ in more than distance. Since change 6 the number of outside partners differs too: at one, two and three steps it is 3, 2 and 3 for a woman, and 2, 3 and 2 for a man. For MSM (5) and WSW (2) it is the same at every step. Holding one number along the whole line would be another way out. Meanwhile all three levels are used, as the rules say.
+- **How partners tell each other.** The owner decided that they do, and how in outline. The rest is Claude's (section "Partners telling each other: fixed before the numbers"), and nothing of it is built yet. Four points may need the owner's word:
+  - *Whose partners are treated without waiting for a result.* The decision says the immediate partners of someone treated. Here it is the partners of someone **diagnosed**. If your partner tests positive and you are treated on the spot, your other partner is only tested, since nobody knows yet that you had anything.
+  - *HIV is left out.* The plan had news of HIV bring an earlier test. In this model it could hardly change your own risk, and nothing in the model could check it.
+  - *How often a casual partner is told.* The studies give two very different answers, and 0.65 lies half way between them.
+  - *Delays and the pause* are in the simulation and not in the model's own arithmetic. The results are multiplied by what the simulation says they do.
 - **Whether to build a tool for the public, and what it would show.**
 
 ## Changes made after the numbers were seen
@@ -1007,7 +1295,7 @@ Grouped, with the ones that matter most first. The results notebook (§7) has th
 
 - **What a diagnosis clears.** The model clears the site where the infection was found, because the network model does and the rates come from it. The usual treatment clears the whole person. Doing that instead leaves 0.53 to 0.77 times as many days with gonorrhea for heterosexual people in couples and groups where people don't tell each other. The ratio between a group that tests and one that does not moves by about a fifth at most (appendix Table A5.4, Figure A5.1).
 - **Tests have no dates.** In the model a test comes at a random moment. In the simulation, when three people test on the same day they clear the group together, and you are infected on fewer days. Evenly spaced dates give 1.5 to 2.5 times as many on the middle draw, and up to 3.7 times on a high one. The model's figure is close to the one for people who each have their own date (appendix Table A6.4).
-- **Telling is instant and complete, and is only about curable infections.** Everyone is treated the same day. So what telling does is probably overstated.
+- **Telling is instant and complete, and is only about curable infections.** Everyone is treated the same day. So what telling does is probably overstated. A version in which each step can fail or be late is written down in "Partners telling each other: fixed before the numbers", and not built yet.
 - **Treatment always works.** It may not. In a trial, 8% (5–11) of the women who said they had not had sex since their treatment for chlamydia still tested positive at follow-up, and none of the men did (Golden 2005). Some of those may be tests that find what is left of a treated infection. If treatment sometimes fails, testing does less than the model says.
 - **A named man's tests check every body site.** In the population only a share of MSM have the throat and rectum checked. So a named man's infections are found sooner than those of men like him.
 - **A testing routine does not always change what a partner brings on the first day.** The heterosexual and WSW populations have nobody who tests every three months. Someone described that way carries what a person who tests once a year does, unless they have a recent negative test. That is probably too much.
