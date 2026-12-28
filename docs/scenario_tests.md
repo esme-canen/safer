@@ -4,6 +4,12 @@
 
 The [scenario model](scenario_model.md) gives one person's risk of each infection from a described situation: their partners, those partners' partners, and what each of them does. This document says how it will be compared with studies of real couples. It is committed before any comparison is computed, so that the rules cannot be shaped by the results. The commit that adds this file fixes them (`git log --diff-filter=A -- docs/scenario_tests.md`). Any later change is recorded here, with its date and reason.
 
+**Changed on 27 December 2026, the day the rules were first committed.** No study's figures had been written down for the test, and no comparison had been computed. The owner made three decisions on the points rule 2 had left open. How each is written into the rules is Claude's.
+
+- **Count what the study could have counted.** A study cannot tell a second infection from one that never went away, unless it saw the first one end. The model now counts under the same limit (rule 31; changes in kinds B to E under rule 11).
+- **Couples may carry an infection from before they met**, whatever they do about other partners. A couple is no longer assumed to start free of curable infections (rule 33; changes in rules 15 and 28 and in kinds B and E).
+- **No comparison at a body site the study did not test** (rule 32).
+
 What was already known when the rules were written:
 
 - **The studies' results.** Claude had read summaries of the candidate studies, made while searching the literature, and those summaries include results. The rules are about design, but Claude knew many of the results when writing them.
@@ -23,7 +29,7 @@ They leave these things untested:
 - **Groups of three or more.** No study was found of several ongoing partners with measured infections.
 - **Women with female partners.** No study of couples was found.
 - **Probably also herpes and HIV from a partner of known status, and concordance in male couples.** Every study found so far is behind one of the model's inputs, is too small, or reports something the model does not give.
-- **The headline way of counting curable infections.** The headline, the "reach reading" in [scenario_model.md](scenario_model.md), counts each infection that enters the group once. The comparisons below for curable infections use instead the calculation that follows a couple through time, reinfection included (the "joint chain" of that document), because that is what studies count. Both use the same rates of transmission. Which of the two should be the headline is still open with the owner, and the answer changes nothing in this test.
+- **The headline way of counting curable infections.** The headline, the "reach reading" in [scenario_model.md](scenario_model.md), counts each infection that enters the group once. The comparisons below for curable infections use instead the calculation that follows a couple through time (the "joint chain" of that document), because a study follows people or tests them on a day, and count only what the study could have counted (rule 31). Both use the same rates of transmission. Which of the two should be the headline is still open with the owner, and the answer changes nothing in this test.
 
 ## Words used here
 
@@ -43,7 +49,8 @@ They leave these things untested:
 1. **The study's figures come first, the model's second.** For each comparison, these are written into `safer-dataset/data/couple_targets.yaml` and committed: the observed figure with its interval, the situation, what is read out of the model, and its role with the reason (test, consistency check or listed; see "Which studies count"). Only then is the model's value computed. Many papers still have to be obtained, so this can be done in batches. Every entry of a batch is committed before any value in that batch is computed.
 2. **The model does not change during the test.** From the commit of the first batch until this document says that the test is closed, no input and no part of the model is changed. That commit is recorded here. A change made afterwards is marked as made after this test. Before that commit, only these may change:
    - the three inputs still to be added for a partner with a known status: how much daily therapy lowers the transmission of herpes, the chance of HIV transmission from a partner whose virus is suppressed, and the share of people on HIV treatment whose virus is suppressed;
-   - three points about the model that are open with the owner and bear on this test: whether an untested couple's reinfection of each other belongs on top of rates that are already set to match surveys; what a couple with no outside partners still holds from before; and whether the routine tests of MSM described one by one look at every body site.
+   - what a couple carries from before they met, which the owner has decided and the model does not have yet (rule 33);
+   - what the model needs in order to count as rules 31 and 32 say. This adds ways of reading the model and changes none of its rates.
 
    Any other change made before then is recorded here with its date and reason.
 3. **An entry does not change once its model value has been computed.** If a mistake is found in its figure, its situation or its role, the correction is recorded here with its date and reason, and the result is shown both ways.
@@ -62,7 +69,7 @@ Every comparison gets one of three roles. One study can supply several compariso
 The role is set by three questions, in this order.
 
 7. **Can the model give the study's quantity?** If it is not one of those in the table under rule 11, the comparison is listed. These cases are known already:
-   - Concordance at one body site by the partner's infection at another. The model reports whether a person is infected, not at which site.
+   - Concordance at one body site by the partner's infection at another. The comparison is made over all the sites the study tested, taken together (rule 32).
    - Concordance of "any infection". The two partners may have different ones.
    - A partner known to carry HPV or hepatitis B. The model has no such description. A study of HPV that counts only the types the partner carried at the start is one of these.
    - The chance of infection after one or a few acts with an infected person.
@@ -103,20 +110,36 @@ The role is set by three questions, in this order.
 | Kind of study | Observed figure | What the model gives |
 |---|---|---|
 | **A. Partner known to be infected** (herpes, HIV) | New infections per 100 couple-years if the paper gives it, otherwise the share of uninfected partners infected by the end of follow-up | Your chance of catching it within the same length of time, from a partner with that known infection. For a rate, a chance *x* over *T* years is turned into 100 × −ln(1 − *x*) ÷ *T* new infections per 100 couple-years |
-| **B. Both partners examined** | Concordance | You are the person found infected first. The model gives the chance that your partner is infected at a random moment at which you are, in a couple that has gone on as described for many years. An infection at any body site counts |
-| **C. Repeat infection by whether the partner was treated** | The difference between the two groups in the share infected again by the end of follow-up | The same difference, in your chance of being infected at least once in that time. You have just been treated. In one case your partner was treated the same day. In the other your partner was not, and carries what the partner of an infected person carries in B |
-| **D. People tested repeatedly, compared by outside partners** (yours or your partner's), curable infections | Ratio of new diagnoses between the two groups | Ratio of your infections per year, reinfections included |
-| **E. People tested once, compared by outside partners**, curable infections | Ratio of the share infected | Ratio of the share of the year you are infected. For couples whose first sex was within the last six months, ratio of your chance of having been infected at least once since then |
+| **B. Both partners examined** | Concordance | You are the person found infected first. The model gives the chance that your partner is infected on a day when you are, after the couple has been together as long as the study's couples. An infection at any site the study tested counts |
+| **C. Repeat infection by whether the partner was treated** | The difference between the two groups in the share infected again by the end of follow-up | The same difference, in your chance of being found infected at a test the study made in that time. You have just been treated. In one case your partner was treated the same day. In the other your partner was not, and carries what the partner of an infected person carries in B |
+| **D. People tested repeatedly, compared by outside partners** (yours or your partner's), curable infections | Ratio of new diagnoses between the two groups | Ratio of the new infections the study's own tests would have counted (rule 31) |
+| **E. People tested once, compared by outside partners**, curable infections | Ratio of the share infected | Ratio of your chance of being infected on the day of the test, after the couple has been together as long as the study's couples |
 | **F. HPV by time together** | Ratio of new infections between newer and older couples | Ratio of your chance of catching either of the model's two HPV groups (the types in the 9-valent vaccine, and the other high-risk types) within the follow-up |
 
 Notes to the table:
 
 - *Several infections as one outcome.* The model's value is for the same ones together. If the outcome includes an infection the model does not have, and the paper does not separate it, the comparison is listed. In D and E it is also listed if the outcome includes a lasting infection or HPV that the paper does not separate, because the figures read out for D and E are for curable infections only.
-- *E, new couples.* The share of the year describes a couple that has gone on for years, so it does not fit a new one. The figure used instead is somewhat more than what one test finds, because some infections will have cleared or been treated by the day of the test.
 - *F, which reading.* The model has two calculations for HPV (its "two readings" in [scenario_model.md](scenario_model.md)). The one used here follows the couple from the day it began and gives the risk of someone who has not caught HPV from this partner so far. The other starts every couple that is past its first day from the same long-run state. It would give two couples of different ages exactly the same risk, whatever the study found.
 - *F, which analysis.* The study's figure is for new detections of any HPV type in all the couples it followed, whatever the partner carried. If the paper gives high-risk types separately, those are used. Types outside the model's two groups do not make an outcome one the model does not have: the comparison is a ratio, and the network model's test treated lists of types in the same way.
 
 12. **Levels that depend on outside partners are shown but not counted.** The model's outside partners come from the United States in 2026, and no study here was done there and then. So a study's rate of infection among people with outside partners is given beside the model's as context. What counts is the ratio between two groups in the same study (D, E, F), the difference between two groups (C), or a figure that depends mainly on what passes between two people (A, B). For the same reason a study from another country or decade can be a test. This is wider than the network model's test in two ways. That test was limited to high-income countries, and it left out studies made up only of people with HIV. Under its limits Gray 2025 and Weir 2015 could not be used, in part or in full; here they can.
+
+### Counting within the limits of the study
+
+These three rules were added on 27 December 2026 (see the top of this document). They come before rules 11 to 30 wherever the two differ.
+
+31. **An infection counts for the model only if the study would have counted it.**
+    - The model follows the couple through the study's own tests, at the study's own times. If the paper gives only how often people were tested, the tests are evenly spaced.
+    - A positive test counts as a new infection if the study had reason to think the earlier one was over: the person had tested negative since, or had been treated. If the paper has its own rule for this, the paper's rule is used.
+    - Otherwise a second positive test is the same infection going on, and is not counted again. This is also how it is read if the paper does not say.
+    - Several infections between two tests count once. An infection that comes and goes between two tests is not counted.
+    - Treatment given in the study ends the infection at every body site of the person treated.
+    - A study that tested people once shows who was infected on that day, and nothing about how many infections led to it. So nothing about how often a couple reinfects each other is read from it.
+32. **Only the body sites the study tested are compared.** This holds for both partners.
+    - An infection at a site the study did not test is not counted on the model's side. In the model it can still be there, and can still be passed on.
+    - Tests made by the study find infections only at the sites it tested.
+    - If the paper does not say which sites were tested, or the model does not have one of them, the comparison is listed. A cervical, vaginal or urine sample from a woman is taken as the same site, and so is a urethral or urine sample from a man.
+33. **What each person carried when the couple met.** For the curable infections, each of the two starts with the same chance of being infected as people in the model's population who are dating with the number of new partners a year that the person had before. That number is the paper's, or five (rule 15). This holds for every couple, whether or not they have outside partners now. From that day on the infection is passed on, treated or cleared like any other.
 
 ### How the situation is written
 
@@ -131,7 +154,7 @@ Notes to the table:
 | How often a couple has sex | The dataset's figure for an established couple in that place (about 86 times a year; about 79, anal sex, for MSM). For couples together under six months and for partners who are not main partners, its assumed figure for an ongoing partner (50), as in the model's own scenarios |
 | Condoms in the couple | None. For couples together under six months, the survey rate the model uses with new partners |
 | Time together | Two years |
-| Whether either has outside partners | None for anyone in a group defined by having none. In kinds A, D, E and F, also none if the paper says the couples were monogamous. Otherwise one new partner a year each |
+| Whether either has outside partners | None for anyone in a group defined by having none. Also none if the paper says the couples were monogamous. Otherwise one new partner a year each |
 | How many, for a person known to have outside partners | Two new partners a year |
 | Condoms with outside partners | The survey rate the model uses with new partners |
 | Partners before the couple met | Five a year, for each of them |
@@ -141,9 +164,7 @@ Notes to the table:
 
 The values in this table that do not come from the dataset are Claude's round figures.
 
-In kinds B and C, couples the paper calls monogamous still get one new partner a year each. The infection the study started from came from somewhere, and in the model a couple with no outside partners has no curable infection in the long run, so there would be nothing to compare.
-
-A couple together under six months is entered as a new partnership, and the model follows it from its first day. Every other couple is entered as established, with its time together. That time matters in kinds A and F. In B, C and D, and in E for established couples, the model starts from or gives a long-run figure, which does not depend on it.
+A couple together under six months is entered as a new partnership, and the model follows it from its first day. Every other couple is entered as established, with its time together. The model follows it from the day the couple met, with what each of them carried then (rule 33).
 
 A partner's known infection is entered only if it is the infection being compared. A study of chlamydia in couples where one man has HIV is entered without the HIV.
 
@@ -175,7 +196,7 @@ A partner's known infection is entered only if it is the infection being compare
 
 27. **Overlap is reported beside agreement**: whether the model's 90% interval and the study's 95% interval have any value in common. Overlap never turns a disagreement into an agreement. A very wide interval on either side overlaps easily and shows little.
 
-28. **Where the model gives the comparison group no risk at all**, the comparison keeps its role. This will happen in kind E when people with one partner are compared by whether that partner has others: in the group whose partner has none, neither person has outside partners, and in the model such a couple has no curable infection in the long run. A draw with some risk in the first group and none in the comparison group counts as a ratio larger than any number. A draw with none in either is left out. If the median is then larger than any number, the comparison is reported as a disagreement, "too large: no risk in the comparison group". The study found infections there, so this is a real miss and not a gap in the arithmetic. If more than one draw in ten is left out, the result is "not computed", and that does not count as agreement.
+28. **Where the model gives the comparison group no risk at all**, the comparison keeps its role. With rule 33 this should no longer happen in kind E, because a couple with no outside partners can still carry an infection from before they met. The rule stands in case it does. A draw with some risk in the first group and none in the comparison group counts as a ratio larger than any number. A draw with none in either is left out. If the median is then larger than any number, the comparison is reported as a disagreement, "too large: no risk in the comparison group". The study found infections there, so this is a real miss and not a gap in the arithmetic. If more than one draw in ten is left out, the result is "not computed", and that does not count as agreement.
 
 29. **The network calculation is what counts.** The scenario model computes everything twice: with partners outside the couple taken from the network model's solved population, and more simply, giving every outside partner the survey prevalence. The simple calculation's value is shown beside the other.
 
@@ -276,7 +297,7 @@ Reviews that pool these studies (Ferreira 2013, Hosenfeld 2009, Balaji 2020, Rei
 
 ## What is expected beforehand
 
-These are Claude's expectations, not results. No model run is behind them. "Agreement" is agreement under rules 24 to 28. A dagger (†) marks a line whose direction, or whose whole outcome, is fixed by how the model is built, so that it could not have come out otherwise.
+These are Claude's expectations, not results. No model run is behind them. They were written before rules 31 to 33 were added, and are left as they were. Rule 33 bears most on the comparisons that rule 28 was expected to settle (Weir 2015, Jennings 2004): that disagreement is no longer certain. "Agreement" is agreement under rules 24 to 28. A dagger (†) marks a line whose direction, or whose whole outcome, is fixed by how the model is built, so that it could not have come out otherwise.
 
 One reason runs through the comparisons by outside partners. In the model, everyone described as having no outside partners has none. In a study some of them do, and that brings the two groups closer together.
 
@@ -317,7 +338,6 @@ Known differences between the studies and the model that no rule corrects:
 
 - **People are found because they are ill.** Concordance studies start from patients at clinics, often with symptoms, or from contacts who were traced. The model gives a random moment in a couple's life. Its transmission also leaves out sex during symptoms.
 - **Concordance does not say who infected whom.** The model allows either direction, as the studies do. Its answer also depends, to a smaller degree, on both partners' outside partners, which few studies report.
-- **Body sites.** The model counts an infection at any site. A study counts only the sites it tested.
 - **The outside partners are those of 2026**, vaccinated against HPV and hepatitis B as people are now. Most of the studies are older. The couple itself is entered as unvaccinated unless the paper says otherwise (rule 15).
 - **A factor of two is a wide margin.** It is the margin the network model's tests use. For a ratio near 1 it is hard to fail except by direction, so the direction of the errors, and whether they repeat across studies, will matter more than the count.
 
