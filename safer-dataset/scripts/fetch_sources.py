@@ -16,7 +16,7 @@ source_links.csv are kept: `resolve` skips rows that are already there unless --
 
 Where the copies go depends on whether the source can be found again:
 - A source with a DOI, PMID or PMCID can always be retrieved again, so its copy is kept in the
-  gitignored cache, `cache/fulltext/<source_id>.<pdf|xml|html|xlsx>`.
+  gitignored cache, `cache/fulltext/<source_id>.<pdf|xml|html|xlsx|docx>`.
 - A source with none of these (a web page, an agency report, a news item) may change or vanish, so
   its copy is mirrored in `mirror/<source_id>.<ext>`, which is committed. `fetch` moves a cached
   copy into the mirror when it finds one there.
@@ -346,7 +346,24 @@ def xlsx_text(path: Path) -> str:
     return "\n".join(out).replace("\xa0", " ").strip()
 
 
+def docx_text(path: Path) -> str:
+    """The text of a Word document: a line for each paragraph, and for each row of a table with its cells between bars."""
+    ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    words = lambda x: "".join(t.text or "" for t in x.iter(ns + "t"))
+    with zipfile.ZipFile(path) as z:
+        body = xml.etree.ElementTree.fromstring(z.read("word/document.xml")).find(ns + "body")
+    out = []
+    for part in body:
+        if part.tag == ns + "tbl":
+            out += [" | ".join(words(c) for c in row.iter(ns + "tc")) for row in part.iter(ns + "tr")] + [""]
+        elif words(part).strip():
+            out.append(words(part))
+    return "\n".join(out).strip()
+
+
 def kind_of(body: bytes, content_type: str) -> str:
+    if body[:4] == b"PK\x03\x04" and b"word/document.xml" in body:
+        return "docx"
     if body[:4] == b"PK\x03\x04" and "spreadsheetml" in content_type:      # before the test for "xml" in the type
         return "xlsx"
     if body[:5] == b"%PDF-":
@@ -386,7 +403,7 @@ def web_only(link: dict) -> bool:
 
 def cached(sid: str) -> Path | None:
     for d in (MIRROR, CACHE):
-        for ext in ("pdf", "xml", "html", "xlsx"):
+        for ext in ("pdf", "xml", "html", "xlsx", "docx"):
             p = d / f"{sid}.{ext}"
             if p.exists():
                 return p
@@ -398,7 +415,7 @@ def text_path(sid: str) -> Path:
 
 
 def extract(path: Path) -> Path | None:
-    text = {".pdf": pdf_text, ".xlsx": xlsx_text}.get(path.suffix, lambda p: markup_text(p.read_bytes()))(path)
+    text = {".pdf": pdf_text, ".xlsx": xlsx_text, ".docx": docx_text}.get(path.suffix, lambda p: markup_text(p.read_bytes()))(path)
     if text is None:
         return None
     out = text_path(path.stem)

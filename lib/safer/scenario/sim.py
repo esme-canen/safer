@@ -137,8 +137,7 @@ def extract(run, scenario, k: str, draw: int) -> dict:
                                     shared among your sites as the site rates are: one outside infection is one event
         prior[i][x]                 the chance that i carries it on the day all their partnerships begin, if they are new
         start[i][x]                 the chance that i carried it on the day of their first partnership, if that was before today, else 0; `start`
-                                    is None if the group is not followed from its beginning (the run's `start`, a group that begins today, an
-                                    infection with no joint chain)
+                                    is None if the group is taken to have lasted for ever (the run's `start`) or the infection has no joint chain
         protected[i]                the chance that i is protected by vaccination; 0 for you: results are for someone who is not
         tell, lasting               the group's option; whether partnerships' ages matter (the group's history is followed)
         seeds                       [(member, site number)] for mode "seed": every site of every named person
@@ -156,7 +155,7 @@ def extract(run, scenario, k: str, draw: int) -> dict:
     passes = lambda i, status: at(run._known_to_pass(sc, k, people[i], status))
     known = {i: passes(i, "untreated" if i in treated else run._known(p, k)) for i, p in enumerate(people) if run._known(p, k)}
     spec = dict(scenario=sc.name, infection=k, draw=int(draw), n=len(people), sites=[list(comps[side]) for side in sides], T1={}, encounters={}, age={}, nat=[],
-                mean=[], interval=[], covers=[], asked=[], inflow=[], prior=[], start=[] if (curable or k in HPV_TYPES) and run._followed(sc) else None, protected=[],
+                mean=[], interval=[], covers=[], asked=[], inflow=[], prior=[], start=[] if (curable or k in HPV_TYPES) and run._from_today(sc) else None, protected=[],
                 alternatives=[None] * len(people), tell=bool(sc.tell), lasting=not curable and run.lasting != "steady")
     for ps in sc.partnerships:
         a, b = sorted((number[ps.a], number[ps.b]))
@@ -434,7 +433,8 @@ def simulate_rates(spec: dict, opt: SimOptions = SimOptions()) -> dict:
     began, each partnership begins on its own day, and an entry is a pair: reached by today, and by `opt.years` from today.
     Also `replicates`. For a curable infection in a group whose beginning is described, also `left_over` and `left_over_se`: among the groups in
     which you are uninfected today, the share in which something that somebody brought on joining, you too, reaches you
-    after today, with nobody's outside partners in it. (What someone joining today brings is their seeds'.)
+    after today, with nobody's outside partners in it. (What someone joining today brings is their seeds'.) And if you join an established part
+    today, `held_today` and `held_today_se`: the share in which anything that part holds today reaches you, its outside partners on until today.
 
     mode "path", each with `<key>_se`:
 
@@ -488,10 +488,14 @@ def _by_seed(spec, opt, rng) -> dict:
         reach.append(tuple(map(float, shares)) if spec["lasting"] else float(shares[0]))
         errors.append(tuple(se) if spec["lasting"] else se[0])
     out = dict(reach=reach, reach_se=errors, replicates=opt.replicates)
-    if spec.get("start") is not None and not spec["lasting"]:
+    yours = [age for pair, age in spec["age"].items() if 0 in pair]
+    past = spec.get("start") is not None and not spec["lasting"] and any(age > 0 for age in spec["age"].values())
+    for name, arrivals in (("left_over", False), ("held_today", True)):
+        if not past or arrivals and max(yours) > 0:
+            continue
         clean = reached = 0
         for r in range(opt.replicates):
-            people, group, _ = _until_today(spec, opt, rng, arrivals=False)
+            people, group, _ = _until_today(spec, opt, rng, arrivals=arrivals)
             if group.sick(0):
                 continue
             clean, t = clean + 1, 0.0
@@ -500,7 +504,7 @@ def _by_seed(spec, opt, rng) -> dict:
                 t = group.follow(people, _stretch(spec, opt, rng, t, t + BLOCK, links, ()), t, t + BLOCK, settled)
             reached += group.sick(0)
         p = (reached + 1) / (clean + 2)
-        out.update(left_over=reached / clean if clean else math.nan, left_over_se=math.sqrt(p * (1 - p) / clean) if clean else math.nan)
+        out.update({name: reached / clean if clean else math.nan, f"{name}_se": math.sqrt(p * (1 - p) / clean) if clean else math.nan})
     return out
 
 
@@ -508,9 +512,9 @@ def _until_today(spec, opt, rng, arrivals=True) -> tuple:
     """(people, the group as it is today, the encounters and arrivals of the year from today or None if they are still to be drawn): one group lived
     through from the day of its oldest partnership. Each partnership begins on its own day. A person comes in on the day of their
     first, each of their sites infected with the chance in `spec["start"]`, and from that day their outside partners bring
-    what they do (`arrivals`)."""
+    what they do (`arrivals`). In a group that begins today nobody has come in yet."""
     days = sorted({age for age in spec["age"].values() if age > 0}, reverse=True)
-    people, group, here = _people(spec, opt, rng), _Group(spec, opt, ()), []
+    people, group, here, on = _people(spec, opt, rng), _Group(spec, opt, ()), [], False
     for day, following in zip(days, [*days[1:], 0.0]):
         links = [pair for pair in spec["encounters"] if spec["age"][pair] >= day]
         group.link(links)
@@ -534,18 +538,20 @@ def _comes_in(chances, people, group, i, t, rng) -> None:
 
 
 def _from_the_start(spec, opt, rng) -> dict:
-    """Mode "path" of `simulate_rates` where the group's beginning is described: `opt.replicates` groups, each lived through to today and a year on."""
+    """Mode "path" of `simulate_rates` where the group's beginning is described: `opt.replicates` groups, each lived through to today and a year on.
+    Whoever joins today, you too, comes in with what `spec["prior"]` says; whether you are uninfected today is asked after that."""
     links = list(spec["encounters"])
-    joining = [i for i in range(1, spec["n"]) if not any(i in pair and age > 0 for pair, age in spec["age"].items())]
+    joining = [i for i in range(spec["n"]) if not any(i in pair and age > 0 for pair, age in spec["age"].items())]
     free, follows, caught, infected = (np.zeros(opt.replicates) for _ in range(4))
     events = 0
     for r in range(opt.replicates):
         people, group, year = _until_today(spec, opt, rng)
-        free[r] = not group.sick(0)
         if year is None:
             group.link(links)
             for i in joining:
                 _comes_in(spec["prior"][i], people, group, i, 0.0, rng)
+        free[r] = not group.sick(0)
+        if year is None:
             year = _stretch(spec, opt, rng, 0.0, 1.0, links, range(spec["n"]))
         group.follow(people, year, 0.0, 1.0)
         new = [spell for spell in group.spells if spell[0] > 0]

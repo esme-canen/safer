@@ -7,7 +7,7 @@ and those partners' partners), as a layer on the network model's solved populati
     run        `ScenarioRun`: scenarios evaluated on a `Network`, in two calculations; and the rules for reading the
                results: `compare`, `reading_gap`, `threshold`, `screen`
     readout    a couple read out as a study would have measured it (docs/scenario_tests.md), and the dataset rows behind a situation
-    targets    the file of those studies' figures, and what the model gives for each: `load_targets`, `model_value`
+    targets    the file of those studies' figures, and what the model gives for each: `load_targets`, `model_value`; whether they agree: `result`, `report`
     sim        the check: the same group simulated person by person and event by event, from the same inputs and with none
                of the engine's arithmetic; the only place where a test has a date: `extract`, `simulate_rates`, `SimOptions`
 
@@ -18,7 +18,7 @@ only): nothing in `lib/safer/*.py` may import it."""
 from . import engine, readout, sim
 from .describe import Input, Level, Partnership, Person, Prevention, Scenario, Status, check, load, load_inputs, validate
 from .run import ScenarioRun, compare, reading_gap, screen, threshold
-from .targets import Target, load_targets, model_value, target_inputs
+from .targets import Target, agreement, load_targets, model_value, report, result, target_inputs
 
-__all__ = ["Input", "Level", "Partnership", "Person", "Prevention", "Scenario", "ScenarioRun", "Status", "Target", "check", "compare", "engine",
-           "load", "load_inputs", "load_targets", "model_value", "reading_gap", "readout", "screen", "sim", "target_inputs", "threshold", "validate"]
+__all__ = ["Input", "Level", "Partnership", "Person", "Prevention", "Scenario", "ScenarioRun", "Status", "Target", "agreement", "check", "compare", "engine",
+           "load", "load_inputs", "load_targets", "model_value", "reading_gap", "readout", "report", "result", "screen", "sim", "target_inputs", "threshold", "validate"]

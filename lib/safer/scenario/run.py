@@ -24,15 +24,18 @@ own outside partners (a flow), by site, and `engine` says how much of it reaches
                           are new the stock, read as "ever". For one established partner of a population type it is
                           `Equilibrium.ongoing_partner`, for a new closed one `closed_group_member`. Where some
                           partnerships are new and some are not, what the established part of the group holds on
-                          the day is counted by the reach the new partnerships open (flow x carry). Beside it the
+                          the day, brought or caught since, is counted by the chance that it reaches you by a way the new
+                          partnerships open (`_held_today`: the part followed from its first day, every site a state). Beside it the
                           joint chain of the whole group, every body site of everyone infected or not
                           (`joint="sites"`): first passage, infections per year, days infected.
     a group with a past   where a partnership is from before today, the group is followed from the day it began (`start="met"`):
                           everyone, you too, carried on joining what people dating with their past carry, and it runs out or is
                           passed on until today. What is left of a curable infection in the named people, while you are uninfected,
-                          is added to the headline by its reach (`_left_over`), and the joint chain starts from there. An infection you brought
+                          is added to the headline by its reach (`_left_over`), and the joint chain starts from there. A named group that begins
+                          today has no past, but its joint chain starts from what everyone carries today, so infections per year and days
+                          infected are those of the coming year in both. An infection you brought
                           and still have is not one you catch; one that you brought, lost and get back from a partner is. "long_run":
-                          the group has lasted for ever and nothing is left.
+                          the group has lasted for ever, nothing is left, and what an established part holds is read to first order (flow x carry).
     lasting infections    the group's history is replayed (`lasting="history"`): your risk this year given that you
                           have not been reached so far, with HPV cleared and HIV diagnosed along the way
                           ("history_no_removal": neither; a new pair is then `ongoing_partner` exactly). "steady"
@@ -192,8 +195,9 @@ class ScenarioRun:
                    "met": it is followed from the day it began, when everyone, you too, carried what people dating with
                    their past carry (`Person.partners_before`), each from the day they joined. "long_run": nobody's past is
                    read, and the group is taken to have been as it is for ever, so that one without outside partners has
-                   lost every curable infection. The two agree for a group that has been together long enough, and are the
-                   same for one that begins today
+                   lost every curable infection. The two agree for a group that has been together long enough. For one that begins today
+                   the headline and first passage are the same; infections per year, days infected and the crowding index are over the coming
+                   year with "met", from what everyone carries today, and of the long run otherwise. With nobody named nothing depends on it
     chunk          draws per block where the engine holds a matrix for every draw
 
     `model` is the network's, so `analysis.sensitivity(run, x)` works."""
@@ -334,9 +338,9 @@ class ScenarioRun:
             overlap        the crowding index: the odds that the infection is somewhere in the group, you included, at a
                            random moment, if you are not protected (curable infections and HPV, the ones the joint
                            chain is solved for); with no named group the group is you alone. `per_year`, `overlap` and the days infected are
-                           over the coming year for a group that is followed from the day it began (`start="met"`, with a
-                           partnership from before today), and once the arrangement has lasted for any other: one that begins
-                           today, you alone, or `start="long_run"`. A group followed for long enough comes to the same
+                           over the coming year for a named group (`start="met"`), from how it stands today: as its history has left it, or, for
+                           one that begins today, with what everyone carries today, you too. They are those of an arrangement that has
+                           lasted for you alone and with `start="long_run"`. A group followed for long enough comes to the same
                            numbers, which is why you are not taken to be uninfected today in them: in the long run you are
                            not either. The days infected so hold what is left of an infection you brought yourself;
                            `per_year` counts only new ones
@@ -350,10 +354,17 @@ class ScenarioRun:
             left_over      curable infections: the part of `group` that comes from what people carried on joining, you too, and is not from
                            anybody's outside partners since: the chance that some of it is in the named people today and
                            reaches you, given that you are uninfected today (`_left_over`). 0 with `start="long_run"`, and for a
-                           group that begins today, where each `stock` says it
+                           group that begins today, where each `stock` says it. Where `held_today` is read it is in that, and not added
+            held_today     curable infections, where some partnerships are new and some are not: the part of `group` that is what the
+                           established part holds today, brought or caught since. It is the chance that any of it ever reaches you, given that
+                           you are uninfected today, less, where you are in that part yourself, what its people caught and would have
+                           given you anyway (`_held_today`). 0 for any other group, and where `day_read` is not "sites"
+            day_read       curable infections: how `held_today` was come by: "sites", every body site of the group a state; or "first order: 15
+                           sites, limit 12" where there are too many (`most_sites`), and each seed's `carry` and `left_over` stand in for it.
+                           None where no partnership is new beside an established one, and with `start="long_run"`
             group_path     curable infections: what a table could give in place of the chain: `group` with each
-                           seed's `path` in place of its `reach`, and nothing for what an established part holds on
-                           the day (a path product has no `carry`)
+                           seed's `path` in place of its `reach`, and of what an established part holds on the day only what
+                           people brought (a path product has nothing for the rest)
             seeds          a list with, for each named person's site, a dict: `member` (the name), `site`, `stock`
                            (the chance that they carry it there today, if they are not protected), `flow` (their
                            acquisitions there a year from their own outside partners) and `reach` (the chance that
@@ -361,11 +372,12 @@ class ScenarioRun:
                            was there when the person entered and has not reached you so far). For an infection
                            read by reach, `stock` is only what someone all of whose partnerships are new brought
                            on the day. It is 0 for anyone with an established partnership, which does not say that
-                           they carry nothing today: what the established part of the group holds on the day, of
-                           what this seed brings in, is `flow` x `carry`, and a table of what people carry should
-                           print that beside `stock`, and `left`, the chance that something they or
-                           anyone else brought on joining is there today, given that you are uninfected (with
-                           `start="met"`; `brought` is then what they carried on the day they joined). `carry` is per unit of `flow`, counted by the reach that only
+                           they carry nothing today. In a group that is followed, `brought` is what they carried on the day they joined, and `left` the chance
+                           that something they or anyone else brought is there today, given that you are uninfected. Where `day_read` is
+                           "sites" there is also `held`: the chance that it is there today from any source, given the same (0 for someone
+                           joining today). It says what they carry, and not what of that reaches you: `held_today` is one figure for the group.
+                           Otherwise there is `carry` in its place, what the established part holds on
+                           the day of what this seed brings in, per unit of `flow` and to first order, counted by the reach that only
                            the new partnerships open: 0 unless some partnerships are new and some are not, and it
                            can be below 0 with telling, which is a limit of the reading and no measurement of
                            what telling does (`_reach_reading`). Also `path` (`engine.path_product`). For a
@@ -453,7 +465,7 @@ class ScenarioRun:
         established = any(describe.age(ps) > 0 for ps in sc.partnerships)
         out, extra = {}, {}
         parts = {name: {} for name in ("new", "immune", "susceptible", "first_passage", "per_year", "joint", "overlap", "group", "group_intro",
-                                       "group_lumped", "group_path", "left_over", "seeds")}
+                                       "group_lumped", "group_path", "left_over", "held_today", "day_read", "seeds")}
         parts["flags"] = []
         log_escape, count = ({name: np.zeros(D) for name in GROUPS} for _ in range(2))
         fp_log_escape = {name: np.zeros(D) for name in FP_GROUPS}
@@ -474,7 +486,8 @@ class ScenarioRun:
                 if self._carries_more(group["seeds"]):
                     parts["flags"].append(f"entry floored: {k}")
                 if k in CURABLE:
-                    parts["group_lumped"][k], parts["group_path"][k], parts["left_over"][k] = group["lumped"], group["path"], group["left_over"]
+                    parts["group_lumped"][k], parts["group_path"][k] = group["lumped"], group["path"]
+                    parts["left_over"][k], parts["held_today"][k], parts["day_read"][k] = group["left_over"], group["held_today"], group["day_read"]
             out[k] = sus * -np.expm1(-first)
             out[f"qaly_{k}"] = sus * intro * g("qaly_loss_per_infection", k, ERA, host=host)
             qaly = qaly + out[f"qaly_{k}"]
@@ -548,6 +561,8 @@ class ScenarioRun:
                             reading), and the expected first acquisitions, per introduction
             lumped, path    curable infections: `first` with every person one state, and from path products (`_reach_reading`)
             left_over       curable infections: the chance that what is left of what people brought on joining reaches you (`_left_over`)
+            held_today, day_read    curable infections: the chance that what an established part holds on the day new partnerships
+                            begin reaches you by them (`_held_today`), and how that was read (`_way_to_read_the_day`), as `parts` has them
             unreached       replayed infections: the chance that the group has not reached you so far, if you are not protected
             seeds           `parts`' list of dicts
 
@@ -587,17 +602,21 @@ class ScenarioRun:
         if curable or self.lasting == "steady":
             # a protected person stays in the group, idle: `engine.carry` reads from the partnerships who is established
             each = [(gone, base.protected(gone) if gone else base) for gone, _ in patterns]
-            tables = [kept(gone, lambda rates: self._reach_tables(rates, since_joining=followed), rates) for gone, rates in each]
+            # what the established part holds on the day new partnerships begin: as it is, or to first order (`engine.carry`)
+            way = self._way_to_read_the_day(sc, k, built) if followed else None
+            tables = [kept((gone, way == "sites"), lambda rates: self._reach_tables(rates, since_joining=followed, carry=way != "sites"), rates) for gone, rates in each]
             left = self._left_over(sc, k, built, tables[0]) if followed else None
-            read = [self._reach_reading(rates, table, left) for (_, rates), table in zip(each, tables)]
+            held = self._held_today(sc, k, built) if way == "sites" else None
+            read = [self._reach_reading(rates, table, left, held) for (_, rates), table in zip(each, tables)]
             intro = sum(w * r["intro"] for r, w in zip(read, weights))
             # No curable infection has a vaccine, so there is one pattern. The steady reading is linear in the introductions.
             out = dict(first=read[0]["first"], intro=intro, lumped=read[0]["lumped"], path=read[0]["path"]) if curable else dict(first=intro, intro=intro)
             if curable:
-                out["left_over"] = np.zeros(D) if left is None else left["reached"][0]
-            per_seed = [dict(reach=r, carry=c, path=p) for r, c, p in zip(read[0]["reach"], read[0]["carry"], read[0]["path_product"])]
-            if left is not None:
-                per_seed = [dict(seed, brought=b, left=l) for seed, b, l in zip(per_seed, left["brought"], left["here"])]
+                out.update(left_over=np.zeros(D) if left is None else left["reached"][0], held_today=np.zeros(D) if held is None else held["reached"][0], day_read=way)
+            per_seed = [dict(reach=r, path=p) for r, p in zip(read[0]["reach"], read[0]["path_product"])]
+            for name, rows in (("carry", None if held is not None else read[0]["carry"]), ("held", None if held is None else held["here"]),
+                               ("brought", None if left is None else left["brought"]), ("left", None if left is None else left["here"])):
+                per_seed = per_seed if rows is None else [dict(seed, **{name: row}) for seed, row in zip(per_seed, rows)]
         else:
             year, tables = self._replayed(sc, k, built, patterns)
             out = dict(first=year["first"], intro=year["intro"], unreached=year["U0"])
@@ -640,65 +659,107 @@ class ScenarioRun:
         return dict(year, first=-np.log1p(-over(-np.expm1(-year["first"]))), intro=over(year["intro"]))
 
     @staticmethod
-    def _reach_tables(rates: engine.GroupRates, since_joining=False) -> dict:
+    def _reach_tables(rates: engine.GroupRates, since_joining=False, carry=True) -> dict:
         """What the engine makes of the hazards and clearances of one group, whatever its people bring: `reach`, `carry` and
         `path_product`, each (S, D) with a row for each seed, and `person` (n, D), the reach of each member taken as one state.
-        `since_joining`: `carry` counts what people caught from outside since they joined and nothing older."""
-        return dict(reach=engine.reach(rates), carry=engine.carry(rates, since_joining), path_product=engine.path_product(rates), person=engine.reach_lumped(rates))
+        `since_joining`: `carry` counts what people caught from outside since they joined and nothing older. `carry` false: it is not worked out."""
+        out = dict(reach=engine.reach(rates), path_product=engine.path_product(rates), person=engine.reach_lumped(rates))
+        return dict(out, carry=engine.carry(rates, since_joining)) if carry else out
 
     @staticmethod
-    def _reach_reading(rates: engine.GroupRates, tables: dict, left: dict | None = None) -> dict:
+    def _reach_reading(rates: engine.GroupRates, tables: dict, left: dict | None = None, held: dict | None = None) -> dict:
         """The reach reading of one infection in one group, one pattern of who is protected (`tables`: the group's
         `_reach_tables`). Each (D,):
 
             first    the cumulative hazard a year that the group adds to your own outside partners'. Each seed counts
-                     its person's new infections a year (`flow`) times the chance that one reaches you (`reach`),
-                     plus, where some partnerships are new and others are not, `flow` times `carry`: what the
-                     established part of the group holds of that seed's infections on the day, counted by the reach
-                     that only the new partnerships open. What someone all of whose partnerships are new brought on
+                     its person's new infections a year (`flow`) times the chance that one reaches you (`reach`).
+                     What someone all of whose partnerships are new brought on
                      the day (`stock`) is one infection that reaches you or does not: -log(1 - stock x reach).
                      What is left today of what the established people brought when they joined (`left`, from
                      `_left_over`: L, the chance that it is in the named people and reaches you, given that you are uninfected
-                     today) is one more: -log(1 - L)
+                     today) is one more: -log(1 - L). Where some partnerships are new and others are not, L is replaced by what
+                     the established part holds today of everything, brought or caught since: the chance that it reaches you
+                     by a way that the new partnerships open (`held`, from `_held_today`)
             intro    the same as expected first acquisitions: the stock counts stock x reach, and what is left over L
             lumped   `first` with a person's lumped reach (`engine.reach_lumped`) in place of each of their seeds',
                      and the chance that a joining person carries it at any site in place of the stock by site
-            path     `first` from path products: `engine.path_product` in place of `reach`, and no `carry`
+            path     `first` from path products: `engine.path_product` in place of `reach`, and nothing for what the established part
+                     has caught before today
 
-        and (S, D), one row for each seed of `rates`: `reach`, `carry`, `path_product`.
+        and (S, D), one row for each seed of `rates`: `reach`, `path_product` and, without `held`, `carry`.
+        `carry` is what stands in for `held` in a group taken to have lasted for ever and in one whose established part has too many sites:
+        `flow` times `carry` is added, what the established part holds of that seed's infections to first order.
 
         Nothing is counted twice, because every infection that can reach you from today on has one origin. Either someone caught
         it from an outside partner, or someone brought it on joining. The first kind is `flow`: the year's own arrivals by `reach`,
-        and those from before today, in the established part, by `carry` where a way to you opens today. (Where no way is new,
+        and those from before today, in the established part, by `held` where a way to you opens today. (Where no way is new,
         the ones from before today that will still reach you stand against this year's that will reach you only later:
-        the reading counts each arrival once, in the year it arrives.) With `start="met"` `carry` goes back to the day the person
-        joined and no further, because what they had caught before that is what they brought. The second kind is `stock` for someone who joins today
-        and `left` for everyone else, worked out in a group with no arrivals at all.
+        the reading counts each arrival once, in the year it arrives.) The second kind is `stock` for someone who joins today
+        and `left` for everyone else, worked out in a group with no arrivals at all; `held` has both kinds in it.
 
-        A seed whose `reach` + `carry` is below 0 counts for nothing: a person's infections cannot make your risk lower
-        than if that person caught none. It happens with telling, where you are in the established part and someone
-        in it starts seeing a person who is diagnosed soon. `carry` then takes off what the established part would
-        have passed on had it stayed as it was, which is more than there is to take off once everyone is being
-        treated. The figure is too low there well before it reaches 0, and 0 is too low as well (the infections that
-        reach you within the year are more than none), so in such a group the difference between telling and not
-        telling is exaggerated and is not to be read as the effect of telling."""
+        With telling, where you are in the established part and someone in it starts seeing a person who is diagnosed soon, `held` and
+        `carry` can be below 0. They then take off what the established part would have passed on had it stayed as it was, which is
+        more than there is to take off once everyone is being treated. What the year's arrivals and `held` add up to counts for
+        nothing where it is below 0, and so does a seed whose `reach` + `carry` is. The figure is too low there well before it
+        reaches 0, and 0 is too low as well (the infections that reach you within the year are more than none), so in such a group
+        the difference between telling and not telling is exaggerated and is not to be read as the effect of telling."""
         D = rates.D
         table = lambda name: np.stack([getattr(seed, name) for seed in rates.seeds]) if rates.seeds else np.zeros((0, D))
         flow, stock = table("flow"), table("stock")
-        reach, carry, path, person = (tables[name] for name in ("reach", "carry", "path_product", "person"))
-        arriving = lambda r: (flow * np.maximum(r + carry, 0.0)).sum(0)     # (D,) from the infections caught over the year
-        out = dict(first=arriving(reach) - np.log1p(-stock * reach).sum(0), intro=arriving(reach) + (stock * reach).sum(0),
-                   lumped=arriving(person[[seed.member for seed in rates.seeds]]) - np.log1p(-rates.prior * person).sum(0),
-                   path=(flow * path).sum(0) - np.log1p(-stock * path).sum(0), reach=reach, carry=carry, path_product=path)
+        reach, path, person = (tables[name] for name in ("reach", "path_product", "person"))
+        by_member = person[[seed.member for seed in rates.seeds]]
+        out = dict(path=(flow * path).sum(0) - np.log1p(-stock * path).sum(0), reach=reach, path_product=path)
+        if held is not None:
+            by_reach, by_person = held["reached"]
+            year = lambda r, day: np.maximum((flow * r).sum(0) + day, 0.0)      # (D,) the year's arrivals and what is there today
+            out.update(first=year(reach, -np.log1p(-by_reach)) - np.log1p(-stock * reach).sum(0), intro=year(reach, by_reach) + (stock * reach).sum(0),
+                       lumped=year(by_member, -np.log1p(-by_person)) - np.log1p(-rates.prior * person).sum(0))
+        else:
+            carry = tables["carry"]
+            arriving = lambda r: (flow * np.maximum(r + carry, 0.0)).sum(0)     # (D,) from the infections caught over the year
+            out.update(first=arriving(reach) - np.log1p(-stock * reach).sum(0), intro=arriving(reach) + (stock * reach).sum(0),
+                       lumped=arriving(by_member) - np.log1p(-rates.prior * person).sum(0), carry=carry)
         if left is not None:
             by_reach, by_person, by_path = left["reached"]
-            out.update(first=out["first"] - np.log1p(-by_reach), intro=out["intro"] + by_reach, lumped=out["lumped"] - np.log1p(-by_person),
-                       path=out["path"] - np.log1p(-by_path))
+            out.update(path=out["path"] - np.log1p(-by_path))
+            if held is None:
+                out.update(first=out["first"] - np.log1p(-by_reach), intro=out["intro"] + by_reach, lumped=out["lumped"] - np.log1p(-by_person))
         return out
 
     def _followed(self, sc: Scenario) -> bool:
         """Whether the scenario's group is followed from the day it began: `start="met"`, and some partnership is from before today."""
         return self.start == "met" and any(describe.age(ps) > 0 for ps in sc.partnerships)
+
+    def _from_today(self, sc: Scenario) -> bool:
+        """Whether the joint chain reads the coming year, from what everyone carries today: `start="met"` and a named group, one that begins today too."""
+        return self.start == "met" and bool(sc.partnerships)
+
+    def _way_to_read_the_day(self, sc: Scenario, k, built) -> str | None:
+        """How a followed group in which some partnerships are new is read for what its established part holds today: "sites", every body
+        site of everyone a state (`_held_today`), or, if the group has too many, to first order (`engine.carry`), in the words of `parts`. None where
+        no partnership is new."""
+        if not (built["rates"].age == 0).any():
+            return None
+        return self._affordable(self._by_site(sc, k, built)).replace("lumped", "first order")
+
+    def _held_today(self, sc: Scenario, k, built) -> dict:
+        """What the established part of a followed group holds of a curable infection on the day new partnerships begin (`engine.held_today`):
+
+            reached    (2, D) the chance that it ever reaches you, given that you are uninfected today: with every site a state, and with every person one
+            here       (S, D) for each seed, the chance that the infection is there today, given the same; 0 for someone joining today
+
+        If you join the established part today, every way to you is new, and this is the chance that anything in it reaches you. If you
+        are in it yourself, what its people caught before today and would have given you anyway is not counted: this year's arrivals
+        stand for that, as in a group in which nothing is new."""
+        sites = self._by_site(sc, k, built)
+        got = []
+        for z in (sites, self._people_as_sites(built["rates"], sites)):
+            z = replace(z, prior=np.zeros(z.prior.shape))                                   # not read
+            key = ("held today", z.key())
+            if key not in self._solved:
+                self._solved[key] = engine.held_today(z)
+            got.append(self._solved[key])
+        return dict(reached=np.stack([x["reached"] for x in got]), here=got[0]["here"][int(np.sum(sites.owner == 0)):])
 
     def _left_over(self, sc: Scenario, k, built, tables) -> dict:
         """What is left today of a curable infection that the people of an established group (`_followed`) carried when they joined.
@@ -735,10 +796,10 @@ class ScenarioRun:
     @staticmethod
     def _people_as_sites(rates: engine.GroupRates, sites: engine.SiteRates) -> engine.SiteRates:
         """The group with each person one state, as the chain over sites takes it, for following it from the day it began: `rates`, and
-        for what a person carried on joining the chance that it was at any of their sites (`sites`)."""
-        start = np.stack([1 - np.prod(1 - sites.start[sites.owner == i], axis=0) for i in range(rates.n)])
+        for what a person carried on joining, before today or today, the chance that it was at any of their sites (`sites`)."""
+        start, prior = (np.stack([1 - np.prod(1 - chance[sites.owner == i], axis=0) for i in range(rates.n)]) for chance in (sites.start, sites.prior))
         return engine.SiteRates(n=rates.n, tell=rates.tell, treats="site", owner=np.arange(rates.n), eta=rates.eta, rho=rates.rho, delta=rates.delta,
-                                inflow=rates.inflow, prior=rates.prior, age=rates.age, start=start)
+                                inflow=rates.inflow, prior=prior, age=rates.age, start=start)
 
     def _no_steady_figure(self, sc: Scenario, k) -> str | None:
         """Why infection k has no figure in this run's reading of a named group; None where it has one. `lasting="steady"`
@@ -760,7 +821,7 @@ class ScenarioRun:
         `per_year`. `built`: `_rates` of the group, with nobody protected; `patterns`: as `_patterns` gives them. Every
         pattern is worked with the same chain, chosen by the group in which nobody is protected."""
         which, rates = self.joint, built["rates"]
-        by_site = self._by_site(sc, k, built) if which == "sites" or self._followed(sc) else None
+        by_site = self._by_site(sc, k, built) if which == "sites" or self._from_today(sc) else None
         if which == "sites":
             which = self._affordable(by_site)
         if which == "sites":
@@ -770,7 +831,7 @@ class ScenarioRun:
             if k in HPV_TYPES and self.lasting == "history_no_removal":
                 # the joint chain has no meaning for an infection that never ends: HPV clears in it whatever the replay is told
                 rates = replace(rates, rho=np.broadcast_to(self._removal(k, None), rates.rho.shape))
-            if self._followed(sc):
+            if self._from_today(sc):
                 rates, solve = self._people_as_sites(rates, by_site), lambda z: self._solve_sites(sc, k, z)
         free, hit, infected, clean, busy, per_year = (np.zeros(rates.D) for _ in range(6))
         for gone, w in patterns:
@@ -815,9 +876,9 @@ class ScenarioRun:
     def _by_site(self, sc: Scenario, k, built: dict) -> engine.SiteRates:
         """The group of `built` (`_rates`) with every body site of everyone a state of its own, from the same rates before they
         are averaged over sites. A named person's rates from outside are by site and unscaled; yours are scaled (`_your_inflow`).
-        Where the group is followed, everyone with a partnership from before today has a `start`: what people with their past carry
-        (`_brings`' `prior`), which they carried on the day of their first partnership in the group. Yours is read as anyone else's; if all
-        your partnerships begin today you bring nothing, because you are uninfected today."""
+        With `start="met"`, everyone with a partnership from before today has a `start`: what people with their past carry
+        (`_brings`' `prior`), which they carried on the day of their first partnership in the group. Everyone else has it as their `prior`,
+        today. Yours is read as anyone else's: first passage then takes you as uninfected today, and the averages over the coming year do not."""
         if "by_site" in built:                                      # the headline and the joint chain both read it
             return built["by_site"]
         people, D, rates = sc.people, self.network.D, built["rates"]
@@ -835,10 +896,12 @@ class ScenarioRun:
             inflow[of[j]] = brings["lam"]
             if not np.nanmax(rates.age[j]) > 0:                 # joining: an established person's state on the day is the group's own
                 prior[of[j]] = brings["prior"]
-        start = np.zeros((at[-1], D)) if self._followed(sc) else None
+        start = np.zeros((at[-1], D)) if self._from_today(sc) else None
         for i in range(len(people)) if start is not None else ():
             if np.nanmax(rates.age[i]) > 0:
                 start[of[i]] = built["brings"][i]["prior"] if i else self._carries(sc, k, people[0])[1]
+            elif i == 0:
+                prior[of[0]] = self._carries(sc, k, people[0])[1]
         rho = np.concatenate([e["rho"] for e in ends])
         if k in HPV_TYPES and self.lasting == "history_no_removal":
             rho = np.broadcast_to(self._removal(k, None), rho.shape)

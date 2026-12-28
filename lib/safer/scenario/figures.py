@@ -16,7 +16,8 @@ for a scenario with no risk at all ("no HIV risk from this partner", `run.compar
 at the axis's end. "quiet": True prints the note in grey.
 
 Colour is the place's, the same in every figure. What a marker stands for is its shape and fill: network calculation, reach reading
-filled circle; simple calculation open circle; first-passage reading filled diamond; the other settings of the model have squares."""
+filled circle; simple calculation open circle; first-passage reading filled diamond; the other settings of the model have squares. The
+same scenario with fewer or more partners has a filled triangle, pointing down for fewer and up for more."""
 
 from __future__ import annotations
 
@@ -31,11 +32,13 @@ from ..plots import AXIS, GRID, INK, INK_2, MUTED, SLOTS, SURFACE, Interval
 
 PLACE_COLORS = {"msm": SLOTS[0], "het_women": SLOTS[1], "het_men": SLOTS[2], "wsw": SLOTS[6]}
 MARKERS = {"network": ("o", True), "simple": ("o", False), "reach": ("o", True), "first": ("D", True),      # (shape, filled)
-           "person": ("s", True), "lumped": ("s", False), "uncalibrated": ("s", False)}
+           "person": ("s", True), "lumped": ("s", False), "uncalibrated": ("s", False), "long_run": ("s", False),
+           "low": ("v", True), "high": ("^", True)}
 SERIES_LABELS = {"network": "network calculation", "simple": "simple calculation (the check)", "reach": "reach reading (the headline)",
                  "first": "first-passage reading", "person": "by site, treating the person", "lumped": "by person",
-                 "uncalibrated": "without the network model's multipliers", "like": "MSM: the ratio the verdict uses (median)"}
-TICKS = (1000, 300, 100, 30, 10, 3)          # factors either side of "same"; a narrow axis has 2, 5 and 10
+                 "uncalibrated": "without the network model's multipliers", "long_run": "taken to have been as it is for ever",
+                 "low": "the low number of partners", "high": "the high number of partners", "like": "MSM: the ratio the verdict uses (median)"}
+TICKS = (1000, 300, 100, 30, 10, 3)          # factors either side of "same"; a narrow axis has 2, 5 and 10, a very wide one powers of a hundred
 ROW, HEAD, TOP = 0.40, 0.36, 0.42            # inches: a row, a block's heading, the strip inside a panel that says which side is which
 LABEL, PLOT, NOTE = 3.15, 2.75, 1.32         # inches: the labels, a panel, the text beside it
 WRAP = 46                                    # characters in a line of a row's label
@@ -99,10 +102,12 @@ def _panels(blocks, places, series, lo, hi, title, footnotes, columns=2, labels=
                 continue
             label, cells = what
             if column == 0:
-                ax.text(-0.03, at, textwrap.fill(label, WRAP), transform=ax.get_yaxis_transform(), ha="right", va="center", fontsize=8.5, color=INK_2, linespacing=1.05)
+                ax.text(-0.045, at, textwrap.fill(label, WRAP), transform=ax.get_yaxis_transform(), ha="right", va="center", fontsize=8.5, color=INK_2, linespacing=1.05)
             cell = cells.get(place)
             if cell is None or "absent" in cell:
-                ax.text(0.04, at, (cell or {}).get("absent", "not for this place"), transform=ax.get_yaxis_transform(), ha="left", va="center", fontsize=8, color=MUTED, style="italic")
+                said = (cell or {}).get("absent")        # a reason is part of the result, and in the reader's ink; "not for this place" is not
+                ax.text(0.04, at, said or "not for this place", transform=ax.get_yaxis_transform(), ha="left", va="center", fontsize=8, color=INK_2 if said else MUTED, style="italic",
+                        bbox=dict(facecolor=SURFACE, edgecolor="none", pad=1.5), zorder=5)
                 continue
             shown = [(s, cell[s]) for s in series if cell.get(s) is not None and not np.isnan(cell[s][1])]
             if not shown:                    # a ratio of nothing to nothing: say so, or the row would look forgotten
@@ -150,7 +155,7 @@ def gap_figure(points, places, title, footnotes=(), lo=0.93, hi=700, top=6):
     fig.subplots_adjust(left=0.065, right=0.985, top=1 - 1.0 / fig.get_figheight(), bottom=(1.05 + foot) / fig.get_figheight(), wspace=0.08)
     for ax, (place, name) in zip(np.atleast_1d(axes), places.items()):
         _factors(ax, "x", lo, hi, (1, 2, 5, 20, 100, 500))
-        _factors(ax, "y", lo, top, (1, 1.5, 2, 3, 5))
+        _factors(ax, "y", lo, top, (1, 1.5, 2, 3, 5, 10))
         ax.fill_between([lo, top], [lo, top], [top, top], color=MUTED, alpha=0.10, lw=0, zorder=0)
         ax.plot([lo, top], [lo, top], color=MUTED, lw=1, zorder=1)
         here = [(min(limit, hi), min(gap, top), number, limit > hi or gap > top) for where, limit, gap, number in points if where == place]
@@ -271,7 +276,7 @@ def inputs_figure(rows, places, title, footnotes=(), hi=30.0):
                     ax.plot([cell[key]] * 2, [y + up * step, y + down * step], color=ink, lw=2.2, solid_capstyle="butt", zorder=3)
             if F > hi:
                 ax.plot(hi, y, ">", ms=6.5, mfc=SURFACE, mec=color, mew=1.4, clip_on=False, zorder=4)
-                ax.text(hi / 1.2, y - 0.02, "∞" if np.isinf(F) else f"×{F:.0f}", ha="right", va="center", fontsize=8, color=INK, zorder=5, bbox=dict(facecolor=SURFACE, edgecolor="none", pad=0.8))
+                ax.text(hi / 1.2, y - 0.02, "∞" if np.isinf(F) else f"×{F:.0f}" if F < 10_000 else "over ×10,000" if F < 10_000 else "over ×10,000", ha="right", va="center", fontsize=8, color=INK, zorder=5, bbox=dict(facecolor=SURFACE, edgecolor="none", pad=0.8))
             else:
                 ax.plot(F, y, "o", ms=7, color=color, mec=SURFACE, mew=1, zorder=4)
             ax.text(1.03, y, cell.get("note", ""), transform=ax.get_yaxis_transform(), ha="left", va="center", fontsize=8, color=INK_2)
@@ -306,9 +311,9 @@ def _axis(ax, lo, hi, depth):
     ax.axvline(1, color=MUTED, lw=1, zorder=1)
     ax.set_yticks([])
     ax.grid(axis="y", visible=False)
-    factors = TICKS if max(1 / lo, hi) > 12 else (10, 5, 2)
+    factors = (1_000_000, 10_000, 100) if hi / lo > 30_000 else TICKS if max(1 / lo, hi) > 12 else (10, 5, 2)
     ticks = [1 / f for f in factors if 1 / f >= lo] + [1.0] + [f for f in factors[::-1] if f <= hi]
-    names = [f"÷{f:g}" for f in factors if 1 / f >= lo] + ["same"] + [f"×{f:g}" for f in factors[::-1] if f <= hi]
+    names = [f"÷{f:,}" for f in factors if 1 / f >= lo] + ["same"] + [f"×{f:,}" for f in factors[::-1] if f <= hi]
     ax.xaxis.set_major_locator(mpl.ticker.FixedLocator(ticks))
     ax.xaxis.set_major_formatter(mpl.ticker.FixedFormatter(names))
     ax.spines["left"].set_visible(False)

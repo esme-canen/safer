@@ -56,7 +56,7 @@ It covers men who have sex with men (MSM), heterosexual women and men, and women
 
 *Elsewhere:* the [appendix](network_appendix.ipynb) has the analysis behind this notebook (its sections, tables and figures are numbered A…). [docs/network_model.md](docs/network_model.md) describes the model, every limitation and the open questions. The [strategy notebook](prevention_strategy.ipynb) compares condoms, PrEP, doxyPEP, vaccines and testing for people in these same populations.
 
-## Summary (dataset v0.48, default seed)
+## Summary (dataset v0.49, default seed)
 
 1. **Risk rises more slowly than partner count.** People with ten times as many partners have two to three times the risk, not ten times (Figure 1.1, Table 1.1).
 2. **For MSM, casual partners seen more than once carry about half of the risk.** A man in quarterly care with five one-time partners a year has a 41% chance of an infection other than HPV; without the usual casual partners it would be 20% (Table 1.1).

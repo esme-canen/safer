@@ -2,10 +2,12 @@ import importlib.util
 import re
 import subprocess
 import sys
+from collections import Counter
 
 import numpy as np
 import pandas as pd
 import pytest
+import yaml
 
 from safer import DEFAULT_DATASET, Cell, CondomStudies, failure_fit, Dataset, Draws, Model, Options, expected_untreated_days
 
@@ -14,6 +16,7 @@ from safer.condoms import _pert, grade
 from safer.data import lognormal_params
 from safer.network import NetOptions, Network
 from safer.scenario import Partnership, Person, Prevention, Scenario, ScenarioRun, Status
+from safer.scenario.targets import load_targets
 
 # The reference model (safer-dataset/scripts/reference_model.py) has a fixed list of eight pathogens
 REFERENCE_PATHOGENS = ("hiv", "hsv2", "gonorrhea", "chlamydia", "syphilis", "trichomoniasis", "hpv9v", "hbv")
@@ -818,6 +821,48 @@ def test_condom_studies_left_out_are_in_the_log(ds):
     assert weak and all(f"`{st['source'].rstrip('+')}`" in log for st in weak)
     cited = set(re.findall(r"`([a-z]+[a-z0-9_]*[0-9][a-z0-9_]*)`", log))
     assert cited and cited <= set(ds.sources), cited - set(ds.sources)
+
+
+def test_the_couple_studies_have_sources_roles_and_log_entries(ds):
+    """couple_targets.yaml against the rules of docs/scenario_tests.md. It is only read: nothing here may compute a value of the model for a study."""
+    targets = {t.id: t for t in load_targets(ds)}
+    assert not any(t.provisional for t in targets.values())
+    candidates = yaml.safe_load((ds.root / "data" / "couple_targets.yaml").read_text())["candidates"]
+    log = (ds.root / "EXCLUDED_REFERENCES.md").read_text().split("\n## 8. ")[1]
+    rows_rest_on = {s.rstrip("+") for r in ds.rows for s in r["sources"].split(";")}
+    for c in candidates:
+        read_from = {c["quotes_from"]} if "quotes_from" in c else set()
+        assert read_from | {k.removeprefix("quotes_") for k in c if k.startswith("quotes_") and k != "quotes_from"} <= set(ds.sources), c["id"]
+        roles = {k["role"] for k in c.get("comparisons", [])}
+        assert read_from or not roles, c["id"]                                     # a study with a figure is a source
+        if "test" in roles:                                                        # rule 8: a study that a row cites is no test
+            assert not read_from & rows_rest_on, c["id"]
+        if "listed" in roles:                                                      # rule 4
+            assert f"`{c['quotes_from']}`" in log, c["id"]
+        elif not roles and read_from:
+            assert f"`{c['quotes_from']}`" in log, c["id"]
+        elif not roles:
+            names = re.findall(r"([A-Z][A-Za-z-]+) (?:19|20)\d\d", c["study"])
+            assert names and all(name in log for name in names), c["id"]
+        for k in c.get("comparisons", []):                                         # the figure is what its counts say
+            n = (k["observed"].get("counts") or {})
+            if k["kind"] == "B" and "infected" in n:
+                assert k["observed"]["value"] == pytest.approx(n["infected"] / n.get("found_first", n.get("partners")), abs=6e-5), k["id"]
+            if k["kind"] == "C" and "fewer_treated" in n:
+                (a, m), (b, q) = n["fewer_treated"], n["more_treated"]
+                assert k["observed"]["value"] == pytest.approx(a / m - b / q, abs=6e-5), k["id"]
+            if "first_visit" in n:                                                 # chained: women leave when they are found infected
+                missed = {who: np.prod([1 - n[v][who][0] / n[v][who][1] for v in ("first_visit", "second_visit")]) for who in ("fewer", "more")}
+                assert k["observed"]["value"] == pytest.approx(missed["more"] - missed["fewer"], abs=6e-5), k["id"]
+    # the number of comparisons by kind and role, as the document has them
+    counts = Counter((t.kind, t.role) for t in targets.values())
+    roles, studies = ("test", "consistency check", "listed"), len({t.study for t in targets.values() if t.role == "test"})
+    text = (ds.root.parent / "docs" / "scenario_tests.md").read_text()
+    for kind in "ABCDEF":
+        row = re.search(rf"\n\| {kind}\. [^|]*\| (\d+) \| (\d+) \| (\d+) \|\n", text)
+        assert row and tuple(map(int, row.groups())) == tuple(counts[kind, role] for role in roles), kind
+    tests, checks, listed = (sum(counts[kind, role] for kind in "ABCDEF") for role in roles)
+    assert f"There are {len(targets)} comparisons" in text and f"| All | {tests} | {checks} | {listed} |" in text and f"The {tests} tests come from {studies} studies" in text
 
 
 def test_every_row_of_the_log_has_the_cells_of_its_table(ds):

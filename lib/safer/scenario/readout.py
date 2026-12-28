@@ -44,6 +44,7 @@ from .run import ScenarioRun, strategy_name, strategy_spec
 DAYS = 365.0
 STARTS = ("followed", "negative", "just_treated")
 TREATS = ("nobody", "found", "both")
+AFTER_POSITIVE = ("treated", "negative")
 
 
 @dataclass(frozen=True)
@@ -57,20 +58,35 @@ class Visits:
     treats    who is treated at a visit after `start`: "nobody"; "found", each person whose own test is positive; or "both", the two of them
               if either is positive
     leave     you leave the study when you are found infected, so that you count once at most
-    partner_tested    whether your partner is tested at the visits too. Read where the study treats"""
+    partner_tested    whether your partner is tested at the visits too. Read where the study treats
+    share_tested      the chance that the tests of a visit are made, of both people or of neither, whatever was made before. A visit without
+              tests finds nothing and treats nobody: for a study that counts such a visit as no infection
+    after_positive    what has to come between two positive tests at the visits for the second to count: "treated", a treatment by the study or a negative
+              test; or "negative", a negative test, even where the study treated. For a paper that leaves out the interval after a positive
+              visit. After `start` "just_treated" the first positive test counts under either
+    uncounted    the days among `days`, all before the first counted visit, on which the study tested and did not count what it found: a test of cure. A
+              positive there is treated, or leaves, as at any visit. With `leave`, the figures are then for the people who are still there at the first
+              counted visit, as the study's are"""
     days: tuple
     start: str
     treats: str = "found"
     leave: bool = False
     partner_tested: bool = False
+    share_tested: float = 1.0
+    after_positive: str = "treated"
+    uncounted: tuple = ()
 
     def __post_init__(self):
         wrong = []
         if not (isinstance(self.days, tuple) and self.days and all(describe._number(x) and x >= 0 for x in self.days)
                 and all(a < b for a, b in zip(self.days, self.days[1:]))):
             wrong.append(f"days {self.days!r} is not a tuple of days from 0 up, each later than the one before")
-        wrong += [f"{name} {x!r} is not one of {list(allowed)}" for name, x, allowed in (("start", self.start, STARTS), ("treats", self.treats, TREATS)) if x not in allowed]
+        wrong += [f"{name} {x!r} is not one of {list(allowed)}" for name, x, allowed in (("start", self.start, STARTS), ("treats", self.treats, TREATS), ("after_positive", self.after_positive, AFTER_POSITIVE)) if x not in allowed]
         wrong += [f"{name} {x!r} is not true or false" for name, x in (("leave", self.leave), ("partner_tested", self.partner_tested)) if not isinstance(x, bool)]
+        if not (describe._number(self.share_tested) and 0 < self.share_tested <= 1):
+            wrong.append(f"share_tested {self.share_tested!r} is not a share above 0")
+        if not wrong and not (isinstance(self.uncounted, tuple) and len(self.uncounted) < len(self.days) and self.uncounted == self.days[:len(self.uncounted)]):
+            wrong.append(f"uncounted {self.uncounted!r} are not the first of the days {self.days}, with a counted one after them")
         if wrong:
             raise ValueError("Visits: " + "; ".join(wrong))
 
@@ -278,13 +294,15 @@ def infected(run: ScenarioRun, scenario, infections, sites: dict, years: float |
 
 
 def follow_up(run: ScenarioRun, scenario, infections, sites: dict, visits: Visits, partners_treated: float | None = None, index=None,
-              years: float | None = None) -> dict:
+              years: float | None = None, before=None) -> dict:
     """Kinds C and D: the couple is followed from the day it met to the study's first day, so many `years` later (as the scenario has it, if not
     given), and then through the study's tests of you.
 
     `partners_treated`, with `start="just_treated"`: the share of partners treated on the first day, every site of theirs. The others carry what
     the partner of someone infected carries in kind B, and the figures are the mixture of the two (rule 16). `index`: the infection or
     infections you were treated for, all those counted if not given. You start free of any other that is counted, at the tested sites.
+    `before`: the couple as it was until the study's first day, where that differs from `scenario`, which then holds from that day on. For two groups that
+    differ in something that happened during the study, and have the same past.
 
         ever        (D,) the chance that at least one new infection is counted: kind C's figure
         counted     (D,) the new infections counted, on average over people: kind D's figure. Several infections add up
@@ -294,9 +312,15 @@ def follow_up(run: ScenarioRun, scenario, infections, sites: dict, visits: Visit
                     don't add up to `counted`. counted / the sum of at_risk is the risk for each interval that begins free of infection
 
     A positive test counts if you had tested negative since the last one, or the study had treated you (rule 31): not on an entry test, unless
-    `start` says that you were tested or treated then. Someone the study tests at its visits, and treats, has no routine tests of their
-    own between them: the visits are their tests. Until the first day, and for a partner who is not tested, the scenario's routine holds."""
+    `start` says that you were tested or treated then, and with `after_positive="negative"` only after a negative test. Someone the study tests at its visits, and treats, has no routine tests of their
+    own between them: the visits are their tests. Until the first day, and for a partner who is not tested, the scenario's routine holds.
+
+    With `share_tested` below 1 and several infections, `ever` is nan and `leave` is refused: a visit without tests misses them all at once, and here
+    each infection is followed by itself. `counted` adds up all the same."""
     sc = _couple(run, scenario)
+    past = sc if before is None else _couple(run, before)
+    if (past.system, past.partnerships, [p.side for p in past.people]) != (sc.system, sc.partnerships, [p.side for p in sc.people]):
+        raise ValueError(f"scenario {sc.name}: the couple before the first day, {past.name}, is not the same two people in the same partnership")
     infections, met = _curable(run, sc, infections), _met(sc, years)
     treated = visits.start == "just_treated"
     if treated != (partners_treated is not None):
@@ -308,14 +332,17 @@ def follow_up(run: ScenarioRun, scenario, infections, sites: dict, visits: Visit
         raise ValueError(f"scenario {sc.name}: the infections treated at the start, {list(index)}, are not among those counted, {list(infections)}")
     if visits.partner_tested and "partner" not in sites:
         raise ValueError(f"scenario {sc.name}: the partner is tested at the visits: at which sites?")
+    together = visits.share_tested < 1 and len(infections) > 1
+    if together and visits.leave:
+        raise ValueError(f"scenario {sc.name}: visits without tests, with several infections and people who leave when found infected, are not supported")
     found = tested_sites(run.network, sc, infections, sites)
     during = sc if visits.treats == "nobody" else _untested(run, sc, (0, 1) if visits.partner_tested else (0,))
     # {whether the partner was treated on the first day: the share of people for whom it is so}
     cases = {True: partners_treated, False: 1 - partners_treated} if treated else {False: 1.0}
     walks = {case: {} for case, share in cases.items() if share > 0}
     for k in infections:
-        rates = _rates(run, sc, k, met)
-        after = rates if during is sc else _rates(run, during, k, met)
+        rates = _rates(run, past, k, met)
+        after = rates if during is past else _rates(run, during, k, met)
         states, now = _States(rates, found, k), engine.follow(rates)
         you = states.found[0]
         for case in walks:
@@ -329,7 +356,14 @@ def follow_up(run: ScenarioRun, scenario, infections, sites: dict, visits: Visit
             else:
                 start = states.cleared(_given(now, you), (0, you))
             walks[case][k] = _walk(after, states, start, visits)
-    mixed = lambda figure: sum(cases[case] * figure(case) for case in walks)
+    first = len(visits.uncounted)
+
+    def mixed(figure, of=infections):
+        """The mixture over the partners treated and not: per person at the start, or, where people left at a visit that is not counted, per person still there after it."""
+        total = sum(cases[case] * figure(case) for case in walks)
+        if not (first and visits.leave):
+            return total
+        return _share(total, np.broadcast_to(sum(cases[case] * np.prod([walks[case][k]["still"][first] for k in of], axis=0) for case in walks), total.shape))
 
     def counted_with(case, k):
         """(V, D) the new infections k counted at each visit. Someone who has left, for whichever infection, is not there to be counted."""
@@ -348,9 +382,9 @@ def follow_up(run: ScenarioRun, scenario, infections, sites: dict, visits: Visit
     by_visit = mixed(lambda case: sum(counted_with(case, k) for k in infections))
     by = {}
     for k in infections:
-        by[k] = {name: mixed(lambda case: walks[case][k][name]) for name in ("ever", "by_visit", "at_risk")}
+        by[k] = {name: mixed(lambda case: walks[case][k][name], (k,)) for name in ("ever", "by_visit", "at_risk")}
         by[k]["counted"] = by[k]["by_visit"].sum(0)
-    return dict(ever=mixed(ever_counted), counted=by_visit.sum(0), by_visit=by_visit, by_infection=by)
+    return dict(ever=np.full(by_visit.shape[1], np.nan) if together else mixed(ever_counted), counted=by_visit.sum(0), by_visit=by_visit, by_infection=by)
 
 
 def _given(weights, where) -> np.ndarray:
@@ -362,7 +396,7 @@ def _given(weights, where) -> np.ndarray:
 def _walk(rates: engine.SiteRates, states: _States, start, visits: Visits) -> dict:
     """One infection in the couple from the study's first day (`start` (2**S, D), the chance of each state) through its visits:
 
-        ever      (D,) the chance that at least one new infection of yours is counted
+        ever      (D,) the chance that at least one new infection of yours is counted, as a share of everyone at the start
         by_visit  (V, D) the chance that one is counted at each visit
         at_risk   (V, D) the chance that you are tested there and a positive test would count
         still     (V, D) the chance that you have not left before it"""
@@ -376,18 +410,19 @@ def _walk(rates: engine.SiteRates, states: _States, start, visits: Visits) -> di
     out, last = dict(by_visit=[], at_risk=[], still=[]), 0.0
     for day in visits.days:
         people = {what: engine.follow(rates, w, (day - last) / DAYS) if day > last else w for what, w in people.items()}
-        last = day
+        last, counted = day, day not in visits.uncounted
         zero = np.zeros(start.shape[1])
         out["still"].append(sum((w.sum(0) for w in people.values()), zero))
-        out["at_risk"].append(sum((w.sum(0) for (counts, _), w in people.items() if counts), zero))
-        out["by_visit"].append(sum((w[you].sum(0) for (counts, _), w in people.items() if counts), zero))
-        after = {}
+        made = visits.share_tested
+        out["at_risk"].append(sum((made * w.sum(0) for (counts, _), w in people.items() if counts and counted), zero))
+        out["by_visit"].append(sum((made * w[you].sum(0) for (counts, _), w in people.items() if counts and counted), zero))
+        after = {what: (1 - made) * w for what, w in people.items()} if made < 1 else {}         # whose tests were not made: all as it was
         for (counts, before), w in people.items():
             for positive in (False, True):
                 if positive and visits.leave:
                     continue
-                what = (not positive or bool(treated), before or (positive and counts))
-                seen = w * (you == positive)[:, None]
+                what = (not positive or (bool(treated) and visits.after_positive == "treated"), before or (positive and counts and counted))
+                seen = made * w * (you == positive)[:, None]
                 after[what] = after.get(what, 0.0) + states.cleared(seen, *treated)
         people = after
     out = {name: np.stack(x) for name, x in out.items()}

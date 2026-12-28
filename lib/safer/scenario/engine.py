@@ -10,7 +10,8 @@ Three chains, all continuous-time Markov chains over which named people are infe
     reach chain   One infection (a seed: a named person's site) is put into the group and nothing more
                   arrives. You are not a state: the chain stops (HIT) when anyone infects you, or dies out.
                   `reach` is the chance that it stops at you, `carry` what the established part of the group
-                  holds on the day a new partnership opens a way to you, `path_product` the first-order
+                  holds on the day a new partnership opens a way to you, to first order (`held_today`, on
+                  `SiteRates`, has that as it is, with every site a state), `path_product` the first-order
                   figure a table could give. A pair gives h / (h + rho) = x / (1 + x), x = hazard x duration.
     replay        The same chain for an infection that lasts (HSV-2, HIV, hepatitis B, HPV), run through the
                   group's history: each partnership has an age, and between two ages the set of partnerships
@@ -25,7 +26,9 @@ Three chains, all continuous-time Markov chains over which named people are infe
                   on `GroupRates`: a state is the set of infected people, 2**n of them, each with rates averaged
                   over sites. `stationary`, `today` (who is infected today, given that you are not) and
                   `first_passage`. It is wrong for an infection that sits at several sites (gonorrhea above all),
-                  and is kept for groups with too many sites and to say what the averaging does.
+                  and is kept for groups with too many sites and to say what the averaging does. With `SiteRates.start`
+                  the group is followed from the day it began, or from today if that is the day; `left_over` and
+                  `held_today` give what of that is still there and reaches you.
 
 Conventions, everywhere:
 
@@ -79,6 +82,7 @@ PULL = 3.0          # a year; any positive number gives the same answer (`_stati
 TAIL = 1e-9         # what the series for first passage may leave out
 LEFT_OUT = 1e-13    # the same for the series that follows a group through time (`_advance`), out of weights that add up to 1
 POINTS = 1 << 15    # how many terms that series may be set up for before the time is cut into shorter pieces
+UNSETTLED = 1e-10   # the chance, that an infection has neither reached you nor died out, at which `_ever` stops following it
 SWELL = 1e4         # and how large its terms may become before the time is cut into shorter pieces: digits lost to rounding
 
 
@@ -288,7 +292,8 @@ def carry(rates: GroupRates, since_joining: bool = False) -> np.ndarray:
     carried on that day is then nobody's flow, and is counted apart (`left_over`).
 
     To first order in the inflows, and with one state a person after the seed's first step. For gonorrhea in an old couple of several sites each that is much too
-    little (docs/dev/scenario_code.md). With `tell` it is signed: a new partner who is diagnosed quickly gets the
+    little: by a factor of about two. `held_today` has the established part as it is, site by site, and is what a group followed from its first day is
+    read with; this is for a group taken to have lasted for ever, and for an established part of too many sites. With `tell` it is signed: a new partner who is diagnosed quickly gets the
     group treated, and where you are in the established part the figure can be negative, even below minus the seed's
     reach. That is not the size of what telling does: the term taken off assumes that the established part goes
     on as it was. Without `tell`, a partnership more can only add reach, and it is at or above 0. It is 0 where no
@@ -673,10 +678,10 @@ class SiteRates:
     rho: np.ndarray        # (S, D) rate at which an infection there ends
     delta: np.ndarray      # (S, D) the part of rho that is a diagnosis
     inflow: np.ndarray     # (S, D) rate a year at which it is infected from outside, if uninfected
-    prior: np.ndarray      # (S, D) chance that a joining person carries it there today; 0 for you and established people
+    prior: np.ndarray      # (S, D) chance that a joining person carries it there today; 0 for established people
     age: np.ndarray        # (n, n) as in `GroupRates`
     # (S, D) chance that an established person, you among them, carried it there on the day they joined; 0 for the others. The
-    # group is then followed from the day it began. None: it is taken to have lasted for ever (`site_chain`)
+    # group is then followed from the day it began, or, if that is today, from today. None: it is taken to have lasted for ever (`site_chain`)
     start: np.ndarray | None = None
 
     def __post_init__(self):
@@ -754,7 +759,8 @@ def site_chain(rates: SiteRates, years: float = 1.0, given: str = "uninfected") 
     long-run state. With `rates.start` given the group is followed from the day it began (`_followed`), and they are averages
     over the coming `years`, of the group as its history has left it. You are then not taken to be uninfected today, because
     in the long run you are not either: for a group that has been together long enough the two are the same numbers.
-    Someone with no partnership before today, you too, comes in today: with `prior`, and you uninfected.
+    Someone with no partnership before today, you too, comes in today, with `prior`. A group in which everything begins today has no
+    history: its averages are over the coming years from what everyone carries today.
 
         pi         (2**n, D) chance of each set of infected people, someone infected at any site (bit i for person i). The
                    first, nobody, is 0 where it is too small to be told from 0 (an index beyond about 1e8 with more than `DENSE` sites)
@@ -896,7 +902,7 @@ def _followed(z: SiteRates, years: float = 0.0) -> tuple:
         - Two people pass it on to each other from the day their own partnership begins.
         - People not yet joined to each other through partnerships in force are followed apart, so with `tell` a diagnosis
           clears those joined to the diagnosed that day and nobody else.
-        - Someone whose partnerships all begin today comes in today, infected with the chances in `z.prior`: 0 for you."""
+        - Someone whose partnerships all begin today comes in today, infected with the chances in `z.prior`."""
     apart = []                                              # the pieces the group is in so far: (their people, their sites, the chance of each set of those)
     whole, mean = frozenset(range(z.n)), None
     days = sorted({float(a) for a in z.age[z.age > 0]}, reverse=True)
@@ -1103,6 +1109,66 @@ def left_over(rates: SiteRates, reaches) -> dict:
     got = _in_blocks(z, work)
     out["reached"], out["here"][sites] = np.clip(got["reached"], 0.0, 1.0), np.clip(got["here"], 0.0, 1.0)
     return out
+
+
+def held_today(rates: SiteRates) -> dict:
+    """What the established part of a group holds on the day new partnerships begin, brought on joining or caught outside since, given that
+    you are uninfected that day, and whether it reaches you once they have begun:
+
+        reached    (D,) the chance that it ever does, with nothing more arriving from outside and nothing brought by whoever joins today. If you join
+                   today, that is all. If you are in the established part yourself, only what the new partnerships change counts for
+                   what was caught outside: the chance that everything there reaches you with them, less the same without them, plus the chance
+                   that what people brought on joining would have reached you without them
+        here       (S, D) the chance that each site is infected today; 0 at yours
+
+    Everyone established is followed from the day the group began (`_followed`), every site a state, and from today on the group is
+    followed as it then is until nobody has the infection or you do. Nothing is taken as independent. With `tell`, `reached` can be
+    below 0 where you are in the established part yourself: a new partner who is soon diagnosed gets everyone treated."""
+    if rates.start is None:
+        raise ValueError("held_today: needs the chances of carrying it on joining (`start`)")
+    others, D = np.flatnonzero(rates.owner > 0), rates.D
+    yours, old = rates.S - len(others), rates.age > 0
+    all_of_it = replace(rates, prior=np.zeros(rates.prior.shape))
+    brought = replace(all_of_it, inflow=np.zeros(rates.inflow.shape))
+    # without the new partnerships: the part you are in, which may be one of several (a diagnosis in another tells nobody here)
+    joined = np.isin(rates.owner, sorted(_joined(old, 0)))
+    before = replace(rates, eta=rates.eta * old[np.ix_(rates.owner, rates.owner)][:, :, None]).part(np.flatnonzero(joined))
+    in_it = joined[others]
+
+    def work(draws):
+        def today(z):
+            now = _followed(z.part(draws=draws))[0].reshape(-1, 1 << yours, len(draws))[:, 0]
+            return now / now.sum(0)
+
+        now = today(all_of_it)
+        reached = _ever(rates.part(draws=draws), now)
+        if old[0].any():
+            sets, mine = np.arange(len(now)), before.part(draws=draws)
+            at = sum(((sets >> int(a) & 1) << q for q, a in enumerate(np.flatnonzero(in_it))), np.zeros(len(sets), int))
+            there = lambda now: np.stack([np.bincount(at, x, 1 << int(in_it.sum())) for x in now.T], axis=1)
+            reached = reached - _ever(mine, there(now)) + _ever(mine, there(today(brought)))
+        sets = np.arange(len(now))
+        there = np.stack([np.zeros(len(draws))] * yours + [now[sets >> a & 1 == 1].sum(0) for a in range(len(others))])
+        return dict(reached=reached, here=there)
+
+    got = _in_blocks(rates, work)
+    return dict(reached=np.clip(got["reached"], -1.0 if rates.tell and old[0].any() else 0.0, 1.0), here=np.clip(got["here"], 0.0, 1.0))
+
+
+def _ever(z: SiteRates, weights) -> np.ndarray:
+    """(D,): the chance that an infection there today ever reaches you, with every partnership of `z` in force and nothing more arriving. `weights`
+    (2**others, D): the chance of each set of infected sites of the other people. The group is followed over spans of time each twice as long as the one before, until the
+    chance that it is not settled is below `UNSETTLED`."""
+    others = np.flatnonzero(z.owner > 0)
+    yours = z.S - len(others)
+    rest = z.part(others)
+    moves = _Moves(replace(rest, inflow=np.zeros(rest.inflow.shape)), leaving=_sums(z.eta[:yours, others].sum(0)))
+    whole, years = weights.sum(0), 1.0
+    while weights[1:].sum(0).max() > UNSETTLED:
+        if years > 1 << 24:
+            raise FloatingPointError(f"held_today: {z.S} sites, an infection that hardly ever dies out")
+        weights, years = _advance(moves, weights, years)[0], 2 * years
+    return whole - weights.sum(0)
 
 
 def _sums(rates, base=0.0) -> np.ndarray:

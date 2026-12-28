@@ -1,6 +1,32 @@
 # Changelog — Safer STI risk parameter dataset
 
-One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`, and `data/scenarios.yaml` since v0.47) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
+One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`, `data/scenarios.yaml` since v0.47, and `data/couple_targets.yaml` since v0.49) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
+
+## v0.49
+
+The studies of couples that the scenario model will be tested on. The project owner asked for the models to be checked on observed data and approved the rules of this test (27 December 2026). The choice of studies, the readings of the rules, the figures and the way each study is described to the model are Claude's work, not reviewed by the owner. **No value of the model has been computed for any of them.** Two couples from the model's own scenarios, read out to see how much telling partners could matter, came close to the comparisons of Kenyon 2017 and Gray 2025. What was printed pointed to the model missing both, so they stay in the count, and the total is given again without them (`docs/scenario_tests.md`, the record under rule 2). The rules ask for the figures to be committed first. This commit does not open the test: the model is frozen for it by a later one, after notification of partners is built, which the owner asked for (`docs/scenario_tests.md`, the record under rule 2).
+
+**Data.**
+
+- **`data/couple_targets.yaml`**, new: 48 candidates, 60 comparisons. 20 are tests, from 12 studies. 20 are consistency checks, because the study is behind an input. 20 are listed: shown and not counted. The outcome of four tests is certain before the model is run, and they are marked. Each has the observed figure with its interval and counts, the paper's own words, the situation, the visits and body sites, and the reason for its role.
+- **What is left untested:** herpes and HIV from a partner of known status, HPV by time together, trichomoniasis and syphilis in both partners, both partners of male couples, and women with female partners.
+- **18 new sources**: 17 papers, each read in its own text, and one supplement. No parameter rests on any of them.
+- **`EXCLUDED_REFERENCES.md`**, section 8: the studies that are listed or could not be read, with the reason. Four older entries now say what became of the study (Cornelisse 2017, Golden 2005, Kenyon 2017, Mujugira 2013).
+- 484 rows, 273 sources, 163 targets (484, 255 and 163 in v0.48). `parameters.csv` is unchanged.
+
+**What the papers changed.** Several differ from the notes the rules were written from.
+
+- *Lin 1998* was expected to be a test and is listed: 97 of the 603 partners named were examined.
+- *Weir 2015* doesn't say which body sites were sampled. *Schillinger 2003*, as a trial, doesn't give the share of partners treated. *Nyitray 2014* counts only types a partner already carried. All three are listed.
+- *Seven papers* compare people by their own new or other partners, which the table of candidates had not named. Six of these comparisons are tests. Three of the six found fewer infections among people with other partners, which the model can't give. Where everyone had just been treated, the two groups differ from that day on, and have the paper's own number of partners before it.
+- *Schwebke 2010* is a test once its two visits are chained, as Whittington 2001's are: 28 infections, and more of them where more partners were treated. The share of partners treated is 71.5% in the group given medicine for them, not the 79.9% to whom it was delivered. The visit a week after treatment is a test of cure: it counts nothing, and whoever is positive there leaves.
+- *Mujugira 2013* is a consistency check through Magaret 2016, on the same couples. It found no benefit from daily therapy, against the model's input.
+- *Cornelisse 2017*: the supplement was found. Its tables cover the 416 couples without symptoms in the urethra, not all 473, and don't give concordance at any site.
+- The DOI given for Hernandez 2008 in `docs/scenario_tests.md` was wrong and is corrected.
+
+**Model.** Two changes to the scenario model were made before the test, neither of which a comparison with a study uses. The headline of a group that someone new joins uses what the group holds on that day instead of an approximation, for the curable infections. Days infected and infections a year are those of the coming year in new groups too. They are recorded in `docs/scenario_tests.md` under rule 2 and in `docs/scenario_model.md`.
+
+**What moved.** Nothing in the strategy and network models: every row and its draws are identical, and so is `reference_output.csv`.
 
 ## v0.48
 

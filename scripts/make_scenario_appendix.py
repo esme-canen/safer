@@ -39,26 +39,29 @@ This notebook is for looking things up and for judging how far the results can b
 | A6 | Whether a simulation of the same groups agrees |
 | A7 | What the results owe to the model's own choices |
 | A8 | Which questions a tool built on this model would ask |
+| A9 | Tests against studies of couples (not run yet) |
+| A10 | Telling partners about a positive test (not in the model yet) |
 
 **Words used throughout**
 
 - A **scenario** is one described situation: **you**, whose risk is counted, and the people you are with. The people described are the **group**. Anyone in it other than you is a **named person**.
 - A **place** is the population you belong to: men who have sex with men (MSM), women with male partners, men with female partners, or women who have sex with women (WSW).
 - **Outside partners** are anyone's new partners who are not described. They come from the network model's population. A group is **closed** if nobody in it has any.
+- Everyone in a couple or a group has a **past**: the number of new partners a year they had until they joined. It says what they carried on that day.
 - A **couple** is a main partnership. An **ongoing partner** is someone you go on seeing who is not a main partner. **Casual partners** are men a man sees again who are not described in the scenario.
-- Every result is a ratio to another scenario, the **reference**. Unless a table says otherwise that is someone dating, with five new partners a year.
+- Every result is a ratio to another scenario, the **reference**. Unless a table says otherwise that is someone dating, with the usual number of new partners a year for their place (results notebook, Table 1.1).
 - The **main count** is infections other than HPV and trichomoniasis.
 - The **network calculation** is the result: it takes outside partners from the network model. The **simple calculation** is the check: every outside partner has the infections surveys find.
-- The **verdict** puts the two calculations together in words, such as "lower" or "cannot say" (results notebook, §1). For MSM it uses the ratio to a man without casual partners, because the simple calculation has none. A star marks a verdict that does not fit the ratio drawn.
+- The **verdict** puts the two calculations together in words, such as "lower" or "cannot say" (results notebook, §1). Where a scenario has no risk at all, it says so in words and there is no ratio. For MSM it uses the ratio to a man without casual partners, because the simple calculation has none. A star marks a verdict that does not fit the ratio drawn.
 - The **reach reading** counts each infection that enters the group once, and asks whether it reaches you. It is the headline. The **first-passage reading** is the chance that you are infected at least once within a year, given that you are not infected today.
-- Two **marks** are warnings and change no number. *Several at once*: an infection is often present in the group, so the main count may be too high. *Carries more than the population*: a partner of some years ends up with a lasting infection more often than people like them.
+- Two **marks** are warnings and change no number. *Several at once*: an infection is often present in the group, so the main count may be too high. *Carries more than the population*: a partner of some years ends up with a lasting infection more often than people with their past.
 - **Median (90% interval)**: the middle of the 4,000 draws, and the range that holds the middle nine tenths of them.
 
-**What limits everything here.** The outside partners come from the [network model](network.ipynb), so its weak points are this model's too. It multiplies infection rates to match surveys, and those multipliers have no clear meaning. Its slow rise of risk with partner count is a pattern between people, not a finding about one person. Its inputs were corrected after some of its misses had been seen. The results notebook lists the other limits (§7).
+**What limits everything here.** The outside partners come from the [network model](network.ipynb), so its weak points are this model's too. It multiplies infection rates to match surveys, and those multipliers have no clear meaning. Its slow rise of risk with partner count is a pattern between people, not a finding about one person. Its inputs were corrected after some of its misses had been seen. The results notebook lists the other limits (§8).
 
-**What was left out to keep the run short.** Nothing below uses fewer draws than the results notebook. The simulation (§A6) covers six of the 35 scenarios, two places, two infections and three draws. The model's other options (§A7) are run on a few scenarios each, except that the multipliers are taken out of every comparison.
+**What was left out to keep the run short.** Nothing below uses fewer draws than the results notebook. The simulation (§A6) covers six of the 42 scenarios, two places, two infections and three draws. The model's other options (§A7) are run on a few scenarios each, except that the multipliers are taken out of every comparison.
 
-Unless a line says otherwise, the choices described here are Claude's, and the project's owner has not reviewed them.
+The project's owner decided that partner counts follow from who the people are, that a couple starts with some rate of infection from before they met, and that suppressed HIV is not passed on. Unless a line says otherwise, every other choice described here is Claude's, and the owner has not reviewed it.
 ''')
 
 code(SETUP)
@@ -66,30 +69,38 @@ code(RUN)
 
 code(r'''
 # What this appendix adds to the two cells above, which are the results notebook's own
-import itertools, yaml
-from dataclasses import replace
+import itertools
+from concurrent.futures import ProcessPoolExecutor
 from safer import Cell, PersonRun
 from safer.model import CURABLE
 from safer.scenario import Partnership, Person, Scenario, Status, engine, load_inputs, screen
-from safer.scenario.figures import gap_figure, inputs_figure, reach_figure, simulation_figure, variants_figure
-from safer.scenario.run import CROWDED, _change, _factor, _levels_left, outcome
+from safer.scenario.figures import gap_figure, inputs_figure, reach_figure, simulation_figure
+from safer.scenario.run import CARRIES_MORE, CROWDED, _change, _factor, _levels_left, outcome
 from safer.scenario.sim import SimOptions, extract, simulate_rates
 
 pd.set_option("display.max_rows", 400)
-raw = yaml.safe_load((ds.root / "data" / "scenarios.yaml").read_text())
 inputs = {x.name: x for x in load_inputs(ds)}
 SIM_SCALE = 0.1 if QUICK else 1.0                              # length of the simulations, as a share of the committed run's
 WITHIN = 0.15                                                  # the model agrees with the simulation within this share of it, or within three standard errors: written before the first simulation was run
-lumped = run.variant(joint="lumped")                           # the quicker way of following the group (section A5): the counts are the same, so what needs only counts uses it
+lumped = counted                                               # the quicker way of following the group (section A5): the counts are the same, so what needs only counts uses it
+for which in ("low", "high"):
+    check.add(*recounted(which).values())                      # the simple calculation of the low and high numbers of partners, for their verdicts (Table A2.3)
+compared = results[results.reference.notna()]
+assert (results.scenario.nunique(), len(results), len(compared), len(inputs)) == (42, 152, 148, 37)       # the numbers that the text of both notebooks gives
 # each place's system, side, own routine, act profile and partner pool, as the network and strategy notebooks name them
 WHO_IS = {"msm": ("msm", "men", "quarterly", "versatile_anal", "msm"), "het_women": ("het", "women", "unscreened", "receptive_vaginal", "msw"),
           "het_men": ("het", "men", "unscreened", "insertive_vaginal", "wsm"), "wsw": ("wsw", "women", "unscreened", "wsw", "wsw")}
 names_of = lambda ks: ", ".join(PATHOGEN_LABELS[k] for k in ks) or "–"
-percent = lambda x: "0%" if not np.any(x) else (lambda q: f"{100 * q[1]:.2g}% ({100 * q[0]:.2g}–{100 * q[2]:.2g})")(np.quantile(x, (0.05, 0.5, 0.95)))
+small = lambda v: "0" if v == 0 else "<0.001" if v < 0.001 else f"{v:.2g}"
+percent = lambda x: "0%" if not np.any(x) else (lambda q: f"{small(q[1])}% ({small(q[0])}–{small(q[2])})")(100 * np.quantile(x, (0.05, 0.5, 0.95)))
 def number(x):
     """a single figure as text, two or three significant digits"""
     return "–" if x is None or np.isnan(x) else "∞" if np.isinf(x) else "0" if x == 0 else f"{x:.0f}" if abs(x) >= 100 else f"{x:.3g}" if abs(x) >= 1 else f"{x:.2g}"
 apart = lambda x: "none" if x == 0 else "under 10⁻¹²" if x < 1e-12 else number(x)          # a difference that is only the rounding of the arithmetic, in words
+def simulated_together(jobs):
+    """what `simulate_rates` gives for each (what to simulate, options), in four processes; they hold no populations"""
+    with ProcessPoolExecutor(4) as pool:
+        return list(pool.map(simulate_rates, *zip(*jobs)))
 def show(rows, index, caption):
     display(pd.DataFrame(rows).set_index(index).style.set_caption(caption))
 ''')
@@ -102,7 +113,7 @@ Table A1.1 says what a place stands for, Table A1.2 what people do with partners
 
 **One detail matters for MSM.** The tests of a named person check every body site. In the network model's population, only a share of the men who test every three months have the throat and rectum checked. So a named man's tests find more than the population's do. Whether named men should be tested as the population is tested is open with the project's owner.
 
-Seven scenarios with a partner known to have herpes or HIV are planned and not in the file yet.
+**People's numbers of partners are words in the file**, such as "usual" or "before". Each stands for a number that depends on who the person is. Table 1.1 of the results notebook has the numbers and says where they come from.
 ''')
 code(r'''
 rows = []
@@ -134,20 +145,37 @@ show(rows, "routine", "Table A1.2. The routines a scenario can give a person: wh
      "Several rows say the same thing: each input of section A8 names its own levels.")
 ''')
 code(r'''
-def of_person(p):
-    n = p["partners"]
-    return f"{n:g} a year" + (f" ({p['partners_before']:g} until they joined)" if "partners_before" in p else "") + f"; {ROUTINE[p.get('routine', 'place')]}" + ("; casual partners" if p.get("ongoing") not in (None, "place", 0) else "")
+COUNT_WORDS = {"few": "few", "usual": "the usual number", "many": "many", "before": "as before a couple or closed group", "sees_others": "as someone who sees others"}
+KNOWN = {"positive": "has herpes", "positive_suppressive": "has herpes, takes daily medicine", "suppressed": "has HIV, suppressed", "on_treatment": "has HIV, on treatment", "untreated": "has HIV, not treated"}
+INSIDE = {"none": "no condoms", "routine": "condoms as with others", "always": "condoms always", 0.5: "condoms half the time"}
+def of_person(p, here, closed=False):
+    """a person of the file in words: outside partners, past, routine, and what is known of them"""
+    n, past, status = p.get("partners", 0), p.get("partners_before"), p.get("status", {})
+    say = lambda x: COUNT_WORDS.get(x) or f"{x:g} a year"
+    out = ["nobody outside" if closed or n == 0 else f"outside: {say(n)}", ROUTINE[p.get("routine", "place")]]
+    past = n if past is None and closed else past
+    if past is not None:
+        out.insert(1, f"past: {say(past)}")
+    if p.get("ongoing", here) not in (None, 0):
+        out.append("casual partners (MSM)")
+    if "tested_days_ago" in status and status["tested_days_ago"] is not None:
+        out.append(f"tested negative {status['tested_days_ago']} days ago" if status["tested_days_ago"] else "tested negative today")
+    return ", ".join(out + [KNOWN[status[k]] for k in ("hsv2", "hiv") if status.get(k)])
 TOGETHER = {"new": "starts today", "years": "2 years", "long": "10 years"}
 rows = []
 for name, s in raw["scenarios"].items():
     group = s.get("group", {})
     met = lambda n: n if n in ("you", "partner") else f"person {n}"
-    rows.append({"scenario": NAMES[name], "in the file's own words": s["label"], "you: outside partners; routine": of_person(s["you"]), "named people": "; ".join(f"{met(n)}: {of_person(p)}" for n, p in s.get("people", {}).items()) or "nobody",
-                 "partnerships": "; ".join(f"{met(ps['between'][0])} and {met(ps['between'][1])}, {'couple' if ps['encounters'] == 'place' else 'ongoing'}, {TOGETHER[ps['together']]}" for ps in s.get("partnerships", [])) or "–",
+    first = next(p for p in ("het_women", *PLACES) if f"{name}@{p}" in scenarios)
+    sc = scenarios[f"{name}@{first}"]
+    rows.append({"scenario": NAMES[name], "in the file's own words": sc.label, "you": of_person(s["you"], None if s.get("partnerships") else "place", group.get("closed")),
+                 "named people": "; ".join(f"{met(n)}: {of_person(p, None, group.get('closed'))}" for n, p in s.get("people", {}).items()) or "nobody",
+                 "partnerships": "; ".join(f"{met(ps['between'][0])} and {met(ps['between'][1])}, {'couple' if ps['encounters'] == 'place' else 'ongoing'}, {TOGETHER[ps['together']]}, {INSIDE[ps['condoms']]}" for ps in s.get("partnerships", [])) or "–",
                  "group": ", ".join((["closed"] if group.get("closed") else ["open"] if group else []) + ["all tested on joining"] * bool(group.get("tested_on_joining")) + ["people tell"] * bool(group.get("tell"))) or "–",
-                 "counts": COUNTS[s["measure"]], "compared with": "nothing: the reference" if name == raw["reference"] else NAMES[s.get("reference", raw["reference"])],
+                 "counts": COUNTS[sc.measure], "compared with": "nothing: the reference" if name == raw["reference"] else NAMES[sc.reference.split("@")[0]],
                  "places": "all four" if len(s["places"]) == 4 else ", ".join(PLACES[p] for p in s["places"])})
-show(rows, "scenario", f"Table A1.3. The {len(rows)} scenarios, as the file has them. A couple has sex as often as Table A1.1 says; an ongoing partner who is not a main partner, about once a week. Nobody uses condoms inside the group. "
+show(rows, "scenario", f"Table A1.3. The {len(rows)} scenarios, as the file has them. Outside: new partners a year while in the group. Past: the same until they joined, in the words of Table 1.1 of the results notebook. Someone with no past given is dating, or has a past like their present. "
+     "The file's own words are those for women with male partners, or for MSM where the scenario is only for them; elsewhere the numbers in them can differ. A couple has sex as often as Table A1.1 says; an ongoing partner who is not a main partner, about once a week. "
      "Closed: nobody has had anyone outside since they joined. People tell: a diagnosis of one treats everyone the same day.")
 ''')
 
@@ -155,54 +183,83 @@ show(rows, "scenario", f"Table A1.3. The {len(rows)} scenarios, as the file has 
 md(r'''
 ## A2. Every scenario in every place
 
-There are 132 comparisons: each of the 34 scenarios other than the reference, in every place it applies to. The results notebook shows 125 of them. It leaves out the couple whose herpes status is not known and the couple whose HIV status is not known, seven rows in all. They are there to be compared with partners of known status, which are not built yet. Meanwhile they are compared with dating. What the scenarios with a partner known to have HIV will be compared with is open ([docs/scenario_model.md](docs/scenario_model.md), "Decisions open with the project's owner").
+There are 148 comparisons: each of the 41 scenarios other than the reference, in every place it applies to. The results notebook shows 145 of them. It leaves out one couple, in three places: you take PrEP, and your partner of two years has HIV, is on treatment, and nobody knows whether it is suppressed. Its ratio is below, and it misleads. The model asks what your risk is if you have not been infected so far, and two years without infection say more about your partner than PrEP does. The results notebook shows PrEP for a new partnership instead (Table 5.2).
 
-Table A2.1 is the full version of the results notebook's figures. Table A2.2 splits it into the main count, HPV and trichomoniasis.
+Table A2.1 is the full version of the results notebook's figures. Table A2.2 splits it into the main count, HPV and trichomoniasis. Table A2.3 repeats every comparison with fewer and with more partners.
 
 Two columns of Table A2.1 need a definition. The **reading gap** is the factor by which a ratio would change if first passage replaced the reach reading. The **limit** is the larger of two factors: the width of the ratio's 90% interval (upper end ÷ lower end), and the gap between the two calculations. A factor of 1 means no gap, or no uncertainty. Where the reading gap is above the limit, which reading is used matters more than the uncertainty.
+
+**Days infected are for the coming year** in a couple or group, from where it stands today. For someone dating they are the network model's long-run figure. So a ratio of days between a group and dating sets one year against a long run. Between two groups it compares like with like.
 ''')
 code(r'''
-compared = results[results.reference.notna()]
-rows = [{"scenario": NAMES[r.scenario], "place": PLACES[r.place], "compared with": NAMES[r.reference], "counts": COUNTS[r.measure], "network calculation": text(r.network),
-         LIKE: text(r.like) if r.place == "msm" and r.reference == "dating_5" else "the same", "simple calculation": simple_text(r),
+rows = [{"scenario": NAMES[r.scenario], "place": PLACES[r.place], "compared with": NAMES[r.reference], "counts": COUNTS[r.measure], "network calculation": network_text(r),
+         LIKE: like_text(r), "simple calculation": simple_text(r),
          "verdict": words_of(r) + (" (network only)" if r.network_only else ""), "chance, reach reading": text(r.reach), "chance, first passage": text(r["first"]),
-         "reading gap": number(r.E) + (" ▲" if r.over else ""), "limit": number(r["T"]), "days infected": number(np.median(run.risk(f"{r.scenario}@{r.place}")["days_infected_ex_trich"])),
+         "reading gap": number(r.E) + (" ▲" if r.over else ""), "limit": number(r["T"]), "days infected": text(interval(run.risk(f"{r.scenario}@{r.place}")["days_infected_ex_trich"])),
          "several at once": names_of(r["several at once"]), "carries more than the population": names_of(r["carries more"])} for _, r in compared.iterrows()]
 show(rows, ["scenario", "place"], "Table A2.1. Every comparison: ratio to the scenario it is compared with, median (90% interval). The ratio the verdict uses is to the reference man without his casual partners. "
      "* the verdict does not fit the network ratio. Network only, not used: the simple calculation has no casual partners seen again. Each chance is first turned into the number of infections that would give it, so that a chance near 100% can still double. "
-     "▲ the reading gap is above its limit. Days infected: median days a year with chlamydia, plus those with gonorrhea, plus those with syphilis, so the sum can be more than 365. It is a long-run average for a group that carries on as described, and nobody's own figure.")
+     "▲ the reading gap is above its limit; “–”: no limit, because the scenario has no risk. Days infected: with chlamydia, plus those with gonorrhea, plus those with syphilis, so the sum can be more than 365. For a couple or group they are for the coming year; for someone dating they are a long-run average. They are nobody's own figure.")
 ''')
 code(r'''
 def of_reference(r, key):
     a, b = run.risk(f"{r.scenario}@{r.place}")[key], run.risk(f"{r.reference}@{r.place}")[key]
     return "0" if not a.any() else text(paired_ratio(a, b)) if b.any() else "none"
-first_day = lambda r: r.scenario.startswith("newpartner_tested")      # these differ from their reference only on the first day, which a long-run average does not show
 rows = [{"scenario": NAMES[r.scenario], "place": PLACES[r.place], "compared with": NAMES[r.reference], "main count": text(r.main), "main count, simple": text(r.main_simple), "HPV": text(r.hpv),
          "HPV chance, reach reading": text(r.hpv_reach), "HPV chance, first passage": text(r.hpv_first), "trichomoniasis": text(r.trichomoniasis) if r.place != "msm" else "–",
-         "days infected": "–" if first_day(r) else of_reference(r, "days_infected_ex_trich"), "infections a year, reinfections counted": "–" if first_day(r) else of_reference(r, "per_year_ex_trich")} for _, r in compared.iterrows()]
+         "days infected": of_reference(r, "days_infected_ex_trich"), "infections a year, reinfections counted": of_reference(r, "per_year_ex_trich")} for _, r in compared.iterrows()]
 show(rows, ["scenario", "place"], "Table A2.2. The main count, HPV and trichomoniasis separately, as ratios to the scenario each is compared with: median (90% interval). Network calculation unless the column says otherwise. "
-     "The last two columns are long-run averages for chlamydia, gonorrhea and syphilis, if the group carried on as described. “–” there: a test on the first day does not change a long-run average. Table A2.1 has the marks.")
+     "The last two columns are for chlamydia, gonorrhea and syphilis: over the coming year for a couple or a group, and the network model's long-run figure for someone dating. “None”: the scenario it is compared with has none. Table A2.1 has the marks.")
 ''')
 code(r'''
 above = compared[compared.over.astype(bool)]
 number_of = {s: i + 1 for i, s in enumerate(dict.fromkeys(above.scenario))}
-points = [(r.place, r["T"], r.E, number_of[r.scenario] if r.over else None) for _, r in compared.iterrows()]
+limited = compared[compared["T"].notna()]                      # without a risk there is no limit, and nothing to draw
+points = [(r.place, r["T"], r.E, number_of[r.scenario] if r.over else None) for _, r in limited.iterrows()]
 key = [f"{i}  {NAMES[s]}" for s, i in number_of.items()]
 gap_figure(points, PLACES, "Figure A2.1. The gap between the two readings of risk against its limit, one point for each comparison",
-           ["Shaded: the gap is above the limit, so which reading is used matters more than the uncertainty. The numbered comparisons:", *key])
+           ["Shaded: the gap is above the limit, so which reading is used matters more than the uncertainty. Not drawn: "
+            f"the {len(compared) - len(limited)} comparisons with a partner whose HIV is suppressed, who has no risk. The numbered comparisons:", *key], top=12)
 plt.show()
-print(f"{len(above)} of {len(compared)} comparisons are above the limit; not computed: {int(compared.E.isna().sum())}. The results notebook leaves out the two couples whose status is not known, and counts "
-      f"{int(compared[~compared.scenario.isin(NOT_SHOWN)].over.sum())} of {int((~compared.scenario.isin(NOT_SHOWN)).sum())}.")
+shown_there = compared[~compared.scenario.isin(NOT_SHOWN)]
+print(f"{len(above)} of {len(compared)} comparisons are above the limit; not computed: {int(compared.E.isna().sum())}. The results notebook leaves out {len(compared) - len(shown_there)} of them, and counts "
+      f"{int(shown_there.over.sum())} of {len(shown_there)}.")
+''')
+code(r'''
+# Every scenario that uses a number of partners which is not well known, at its low, usual and high value (Table 1.1 of the results notebook), with the verdict at each
+uses = lambda s: {p.get(key) for p in (s["you"], *s.get("people", {}).values()) for key in ("partners", "partners_before")} & {"before", "sees_others"}
+rows, turns = [], []
+for (short, place), r in compared.iterrows():
+    if not uses(raw["scenarios"][short]):
+        continue
+    at = {}
+    for which in ("low", "usual", "high"):
+        sc = counted.scenarios[f"{short}@{place}" + ("" if which == "usual" else f", {which}")]
+        at[which] = compare(counted, sc.name, sc.reference, check=check)
+    ways = {which: direction(c["network_ratio_median"]) for which, c in at.items()}
+    said = {which: c["verdict"] for which, c in at.items()}
+    side = {"lower", "higher"} <= set(ways.values())
+    if side:
+        turns.append(f"{NAMES[short]} ({PLACES[place]})")
+    rows.append({"scenario": NAMES[short], "place": PLACES[place], "compared with": NAMES[r.reference], "counts": COUNTS[r.measure],
+                 **{f"network calculation, {which} number": c["verdict"] if c["verdict"] in NO_RISK else text(statistics(c, "network")) for which, c in at.items()},
+                 **{f"verdict, {which} number": c["verdict"] + ("*" if contradicts(c["network_ratio_median"], c["verdict"]) else "") + (" (network only)" if c["calculations"] == "network only" else "") for which, c in at.items()},
+                 "what changes": "the ratio goes from one side of “same” to the other" if side else "between same and one side" if len(set(ways.values())) > 1 else "the verdict only" if len(set(said.values())) > 1 else "nothing"})
+show(rows, ["scenario", "place"], "Table A2.3. The same comparisons with fewer and with more partners. Two numbers are changed together, for everyone who has them: how many partners someone had before a couple or a closed group began, and how many a partner who sees others has. "
+     "Low, usual and high are in Table 1.1 of the results notebook. A scenario compared with another couple, group or new partner is compared with that one at the same numbers; dating keeps the usual number. Ratio, median (90% interval). * the verdict does not fit the network ratio. Table A2.1 has the marks.")
+t = pd.DataFrame(rows)
+print(f"{len(t)} comparisons use one of these numbers. " + "; ".join(f"{what}: {n}" for what, n in t["what changes"].value_counts().items()) + ".")
+print("From one side to the other: " + ("; ".join(turns) or "none"))
 ''')
 md(r'''
-**The choice of reading matters in 13 of 132 comparisons**, 11 of them for heterosexual people (Figure A2.1). They are of three kinds: nobody tests and an infection can circulate; testing stops it circulating; or a ratio is so precise that even a small gap exceeds the limit.
-
-For a couple who have had nobody else for years, the reading gap is 1 because both readings start from a couple free of the infections that can be cured.
+**The choice of reading matters in [[n: comparisons above the limit, of how many, the line under Figure A2.1]] comparisons** (Figure A2.1). [[words: which scenarios and places they are, and what they have in common, the key of Figure A2.1]].
 
 **The last two columns of Table A2.2 show what the main count leaves out.** The main count takes each infection that enters the group once. These columns also count catching one back from a partner, and an infection that stays in the group.
 
-- A woman in a couple with five outside partners of her own has a main count of 1.00 times (1.00–1.01) that of someone dating five. With reinfection counted she has 1.9 times (1.5–2.3) the chlamydia, gonorrhea and syphilis, and 3.5 times (2.7–4.7) the days infected.
-- A man with three ongoing female partners in a group where nobody tests would be infected for 689 days a year, added over the three infections (Table A2.1). That is more than is plausible. The model lets infections pass back and forth without limit, and some of that may be counted twice (§A4).
+- A woman in a couple with two outside partners of her own has a main count of [[n: `couple_yours_2` ÷ `dating`, main count, women with male partners, with interval, Table A2.2]] times that of someone dating. With reinfection counted she has [[n: the same, infections a year, Table A2.2]] times the chlamydia, gonorrhea and syphilis, and [[n: the same, days infected, Table A2.2]] times the days infected.
+- A man with three ongoing female partners in a group where nobody tests would be infected for [[n: `group_three_open`, men with female partners, days infected with interval, Table A2.1]] days of the coming year, added over the three infections. [[words: whether that is more than is plausible, Table A2.1]]. The model lets infections pass back and forth without limit, and some of that may be counted twice (§A4).
+
+**How many partners people have decides some answers** (Table A2.3). With the low and the high number in place of the usual one, [[n: comparisons whose ratio goes from one side of "same" to the other, of how many, the lines under Table A2.3]] comparisons go from one side of "same" to the other. [[words: which they are, the lines under Table A2.3]]. For these the honest answer is that it depends on the partner. Comparisons between two groups or two couples [[words: whether they keep their direction, Table A2.3]].
 ''')
 
 # ---------------------------------------------------------------------------------------------------------------- A3
@@ -210,6 +267,8 @@ md(r'''
 ## A3. Against the two existing models
 
 Someone with nobody named should have exactly the risk the [network model](network.ipynb) and the [strategy model](prevention_strategy.ipynb) give the same person. One named partner should bring exactly what the network model gives for an ongoing partner, or for a member of a closed group. These tables test that. They check the arithmetic and say nothing about whether the shared inputs are right.
+
+**One setting differs in Tables A3.2 and A3.3.** The network model has no first day: its partnerships have always existed. So the scenario model is run there in the same way, and not from the day the two people met.
 ''')
 code(r'''
 def dating(place, routine, partners, **you):
@@ -221,9 +280,10 @@ IDEALS = {"none": "no prevention", "ideal_2026_biomedical_perfect": "the 2026 bi
 rows = []
 for place, (system, side, own, profile, pool) in WHO_IS.items():
     casual = {"ongoing": "casual"} if system == "msm" else {}
-    for n in (2, 5, 15):
-        theirs, ours = eqs[system].annual_risk(side, n, own, **casual), run.risk(f"dating_{n}@{place}")
-        rows.append({"place": PLACES[place], "person": f"dating, {n} new partners a year, the place's routine", "the other model": "network model", "its figure": percent(theirs["any_ex_hpv_trich"]),
+    for short, word in (("dating_few", "few"), ("dating", "usual"), ("dating_many", "many")):
+        n = raw["counts"][place][word]
+        theirs, ours = eqs[system].annual_risk(side, n, own, **casual), run.risk(f"{short}@{place}")
+        rows.append({"place": PLACES[place], "person": f"dating, {n} new partner{'s' * (n != 1)} a year, the place's routine", "the other model": "network model", "its figure": percent(theirs["any_ex_hpv_trich"]),
                      "the scenario model's": percent(ours["any_ex_hpv_trich"]), "largest difference, any figure, any draw": apart(max(np.abs(theirs[k] - ours[k]).max() for _, k in KEYS))})
     for strategy, words in IDEALS.items():
         cell = Cell(profile, pool, ERA, strategy)
@@ -238,7 +298,8 @@ show(rows, ["place", "person", "the other model"], "Table A3.1. Someone with nob
 ''')
 code(r'''
 # One named partner described as one of the network model's own types of person, against the network model's figures for an ongoing partner and for a member of a closed group
-unremoved = lumped.variant(lasting="history_no_removal")          # the network model lets no lasting infection end within the first year
+always = lumped.variant(start="long_run")                        # the network model's partnerships have no first day
+unremoved = always.variant(lasting="history_no_removal")         # and it lets no lasting infection end within the first year
 def pair(place, cls, behaviour, together, **partner):
     system, side, own, *_ = WHO_IS[place]
     theirs = nw.net["systems"][system]["sides"][side]["partner_side"]
@@ -258,7 +319,7 @@ for place, (system, side, own, *_) in WHO_IS.items():
     for what, theirs, how, ks in CASES:
         def figures(k, cls, b):
             sc = pair(place, cls, b, **how)
-            ours = -np.expm1(-(lumped if k in CURABLE else unremoved).parts(sc)["group"][k])
+            ours = -np.expm1(-(always if k in CURABLE else unremoved).parts(sc)["group"][k])
             return ours, eq.ongoing_partner(k, side, own, cls, b) if theirs == "ongoing partner" else eq.closed_group_member(k, side, own, cls, b, how["status"].tested_days_ago == 0)
         ks = [k for k in ks if k in eq.pathogens]
         got = {(k, *t): figures(k, *t) for k in ks for t in types}
@@ -275,18 +336,20 @@ show(rows, ["place", "the partner is"], "Table A3.2. One named partner, describe
 show(apart_by_design, ["place", "infection"], "Table A3.3. Where the two differ by design: a new partner who sees others, for the two infections with a vaccine. Ratio of the chances, median (90% interval), for the first kind of person in Table A3.2.")
 ''')
 md(r'''
-**Wherever the models should agree, they do. No difference is larger than the computer's own rounding** (Tables A3.1 and A3.2). The first rows for each place in Table A3.1 are the network notebook's Table 1.1, and the rows without prevention are the strategy notebook's Table 7.2.
+**Wherever the models should agree, they do.** The largest difference is [[words: "only the computer's own rounding", or the largest difference if it is more, Tables A3.1 and A3.2]]. The rows of Table A3.1 with the place's own routine use the network notebook's calculation (its Table 1.1), and those without prevention the strategy notebook's (its Table 7.2).
 
-**Table A3.3 is the exception, and it is intended.** The network model spreads a vaccine's protection over everyone. Here a named person is either protected or not, because they are one person. Once an unprotected person is infected, more exposure adds nothing, so the two forms differ slightly: by 1–4% for HPV, and by nothing visible for hepatitis B.
+**Table A3.3 is the exception, and it is intended.** The network model spreads a vaccine's protection over everyone. Here a named person is either protected or not, because they are one person. Once an unprotected person is infected, more exposure adds nothing, so the two forms differ slightly: by [[n: lowest to highest difference for HPV (vaccine types), Table A3.3]] for HPV, and by [[n: the same for hepatitis B, Table A3.3]] for hepatitis B.
 ''')
 
 # ---------------------------------------------------------------------------------------------------------------- A4
 md(r'''
 ## A4. What each person in a group brings
 
-The model asks two things of each named person: how many infections they pick up, and how likely each one is to get to you. Table A4.1 shows both for five scenarios. Figure A4.1 shows how the second changes with distance.
+The model asks three things about the people named: how many infections each one picks up outside, what they still hold today from before, and how likely each infection is to get to you. Table A4.1 shows this for five scenarios. Figure A4.1 shows how the last of these changes with distance.
 
-**What a partner of many years carries.** For herpes, HIV, hepatitis B and HPV, the model works backwards. It asks what share of people like your partner must have carried the infection when the couple began, so that this share plus what they have caught since gives the share the population shows today. That starting share cannot be below zero or above the population's own, so the model stops it there. Table A4.2 shows how often that happens, and what the partner then carries today.
+**What people hold today** comes from two sources: what they carried on the day they joined, and what they have caught since. Someone who joins today brings what people with their past carry. For a couple or group that began earlier, the model follows everyone from the first day, and the result is one figure for the group, not one for each person. Table A4.1 gives it a row of its own.
+
+**What a couple starts with** depends on how many partners each had before. Table A4.4 shows it at the low, the usual and the high number, and what is left of it two and ten years later.
 ''')
 code(r'''
 FEW = ["couple_theirs_known_2", "group_two_open", "group_open_3hop", "newpartner_untested", "newpartner_has_partner"]
@@ -296,24 +359,31 @@ for short, place, k in itertools.product(FEW, PLACES, ("chlamydia", "gonorrhea")
     by_person = {}
     for seed in parts["seeds"][k]:
         by_person.setdefault(seed["member"], []).append(seed)
-    done = {}
+    at = {"scenario": NAMES[short], "place": PLACES[place], "infection": PATHOGEN_LABELS[k]}
+    done, whole = {}, 0.0
     for who, seeds in by_person.items():
         flow, stock = (sum(s[key] for s in seeds) for key in ("flow", "stock"))
-        held = sum(s["flow"] * s["carry"] for s in seeds)
         if not flow.any() and not stock.any():
             continue
-        brings = sum(s["flow"] * np.maximum(s["reach"] + s["carry"], 0) + s["stock"] * s["reach"] for s in seeds)
-        reach = np.divide(sum((s["flow"] + s["stock"]) * s["reach"] for s in seeds), flow + stock)
+        brings = sum((s["flow"] + s["stock"]) * s["reach"] for s in seeds)
+        whole = whole + brings
         same = next((row for row, x in done.values() if np.allclose(x, brings, rtol=1e-9)), None)
         if same is not None:                                    # two people described alike share a row
-            same["person"] += f", and person {who} the same"
+            same["who"] += f", and person {who} the same"
             continue
-        rows.append({"scenario": NAMES[short], "place": PLACES[place], "infection": PATHOGEN_LABELS[k], "person": "your partner" if who == "partner" else f"person {who}", "catches outside, a year": text(interval(flow)),
-                     "carries on the first day": text(interval(stock)) if stock.any() else "0", "chance that one gets to you": text(interval(reach)),
-                     "what people already together hold on the first day, counted as infections that reach you": text(interval(held)) if held.any() else "0", "brings you, a year": text(interval(brings))})
+        rows.append(at | {"who": "your partner" if who == "partner" else f"person {who}", "catches outside, a year": text(interval(flow)), "carries, joining today": text(interval(stock)) if stock.any() else "–",
+                          "chance that one gets to you": text(interval(np.divide(brings, flow + stock))), "brings you, a year": text(interval(brings))})
         done[who] = rows[-1], brings
-show(rows, ["scenario", "place", "infection", "person"], "Table A4.1. What each named person brings, for five scenarios and two infections: expected infections, median (90% interval). People who catch nothing outside and carry nothing on the first day are left out. "
-     "Chance that one gets to you: averaged over the body sites at which the person is infected.")
+    # what an older part of the group holds today is one figure for all of them; if you join it today it is what they carried and what they have caught since, otherwise only what is left of what everyone carried on joining
+    joining = parts["day_read"][k] == "sites"
+    today = parts["held_today" if joining else "left_over"][k]
+    if np.any(today):
+        rows.append(at | {"who": "the two of them together, what they hold today" if joining else "everyone together, what is left from before you met", "catches outside, a year": "–", "carries, joining today": "–", "chance that one gets to you": "–",
+                          "brings you, a year": text(interval(today))})
+    assert np.allclose(whole + today, parts["group_intro"][k], rtol=1e-9, atol=1e-15)              # the rows of a scenario, place and infection add up to what the group brings
+    rows.append(at | {"who": "all of these", "catches outside, a year": "–", "carries, joining today": "–", "chance that one gets to you": "–", "brings you, a year": text(interval(parts["group_intro"][k]))})
+show(rows, ["scenario", "place", "infection", "who"], "Table A4.1. What the people named bring you, for five scenarios and two infections: expected infections, median (90% interval). People who catch nothing outside and don't join today are left out. "
+     "Chance that one gets to you: averaged over the body sites at which the person is infected. The last row of each block is the sum of the others in every draw; medians need not add up.")
 ''')
 code(r'''
 STEPS = [("group_open_1hop", "1"), ("group_open_2hop", "2"), ("group_open_3hop", "3")]
@@ -322,29 +392,24 @@ def reached(short, place, k):
     return float(np.median(sum(s["flow"] * s["reach"] for s in seeds) / sum(s["flow"] for s in seeds)))
 lines = {p: {PATHOGEN_LABELS[k]: (plots.PATHOGEN_COLORS[k], [reached(s, p, k) for s, _ in STEPS]) for k in CURABLE if k in eqs[WHO_IS[p][0]].pathogens} for p in PLACES}
 reach_figure(lines, PLACES, [n for _, n in STEPS], "Figure A4.1. The chance that an infection someone catches outside gets to you, by how many steps away they are\n(median)",
-             ("Nobody tests, and people have been together for two years. 1: your own ongoing partner. 2: their other partner. 3: that person's other partner.",
+             ("Nobody tests, and people have been together for two years. The people in between have nobody else outside. 1: your own ongoing partner. 2: their other partner. 3: that person's other partner.",
               "Among women with male partners and men with female partners the steps alternate between men and women, so the lines need not fall steadily."))
 plt.show()
 ''')
 code(r'''
 LASTING = ("hsv2", "hiv", "hbv", "hpv9v", "hpv_other")
 rows = []
-for place, k in itertools.product(PLACES, LASTING):
-    both = {n: [s for s in run.parts(f"couple_theirs_known_{n}@{place}")["seeds"][k]] for n in (2, 5)}
-    for at in range(len(both[2])):
-        row = {"place": PLACES[place], "infection": PATHOGEN_LABELS[k], "body site": both[2][at]["site"].replace("any", "–")}
-        for n, seeds in both.items():
-            s = seeds[at]
-            some = s["stock"] > 0
-            row[f"{n} a year: carried ÷ population's figure"] = text(paired_ratio(s["carried"][some], s["stock"][some])) if some.any() else "–"
-            row[f"{n} a year: share on joining set to 0"] = f"{np.mean(s['entry'][some] == 0):.0%}" if some.any() else "–"
-            row[f"{n} a year: share on joining held at the population's figure"] = f"{np.mean(s['entry'][some] == s['stock'][some]):.0%}" if some.any() else "–"
-        rows.append(row)
-show(rows, ["place", "infection", "body site"], "Table A4.2. A partner of ten years with two or five known outside partners a year: what they carry today ÷ what people like them carry in the population, median (90% interval), "
-     "and the share of draws in which the share on joining was stopped at 0 or at the population's figure.")
+for place, k, n in itertools.product(PLACES, LASTING, (2, 5)):
+    if n == 5 and place != "msm":                                # five outside partners a year, in a couple: MSM only
+        continue
+    for s in run.parts(f"couple_theirs_known_{n}@{place}")["seeds"][k]:
+        rows.append({"place": PLACES[place], "infection": PATHOGEN_LABELS[k], "body site": s["site"].replace("any", "–"), "outside partners a year": n, "carried on joining": percent(s["entry"]), "carries today": percent(s["carried"]),
+                     "today ÷ people with their past": text(paired_ratio(s["carried"], s["stock"])) + (" ‡" if np.median(s["carried"] / s["stock"]) > CARRIES_MORE else "")})
+show(rows, ["place", "infection", "body site", "outside partners a year"], "Table A4.2. A partner of ten years with known outside partners: what they carried on joining, what they carry today, and today's figure ÷ what people with their past carry in the population, median (90% interval). "
+     f"Shares are of those who are not protected by a vaccine. ‡ the median ratio is above {CARRIES_MORE:g}, which gives the mark “carries more than the population”.")
 ''')
 code(r'''
-# The curable infections in a couple of ten years: what the partner has at a random moment, following the couple as a whole, beside the population's figure for people like them
+# The curable infections in a couple of ten years: how much of the coming year the partner is infected, following the couple as a whole, beside the population's figure for people like them
 quiet = {place: dict(inputs["partner_testing"].levels[0].scenarios)[place] for place in PLACES}         # the couple whose partner has two outside partners a year, where that partner does not test
 rows = []
 for place, k in itertools.product(PLACES, CURABLE):
@@ -354,17 +419,43 @@ for place, k in itertools.product(PLACES, CURABLE):
     for words, sc in (("the partner does not test", quiet[place]), ("the partner tests every three months", scenarios[f"couple_theirs_known_2@{place}"])):
         holds = engine.site_chain(run.site_rates(sc, k))["infected"][1]
         like = run._brings(sc, k, sc.people[1])["prev"].sum(0)
-        row |= {f"{words}: share of time infected": percent(holds), f"{words}: people like them": percent(like), f"{words}: ratio": text(paired_ratio(holds, like))}
+        row |= {f"{words}: share of the coming year infected": percent(holds), f"{words}: people like them": percent(like), f"{words}: ratio": text(paired_ratio(holds, like))}
     rows.append(row)
-show(rows, ["place", "infection"], "Table A4.3. Curable infections in a couple of ten years whose partner has two outside partners a year: the share of time the partner is infected in the model's couple, beside the share of people like them who are in the "
+show(rows, ["place", "infection"], "Table A4.3. Curable infections in a couple of ten years whose partner has two outside partners a year: the share of the coming year that the partner is infected in the model's couple, beside the share of people like them who are infected in the "
      "population. Median (90% interval). You test as your place does. The population's figure adds up body sites, so it is if anything too high.")
 ''')
+code(r'''
+# What a couple starts with, and what is left of it: your partner and you, by the number of partners each had before
+rows = []
+for place in PLACES:
+    system = WHO_IS[place][0]
+    for k in (*CURABLE, *LASTING):
+        if k not in eqs[system].pathogens:
+            continue
+        either = lambda sites: 1 - np.prod(1 - np.stack(list(sites)), axis=0)       # at one body site or more, the sites taken as independent
+        row = {"place": PLACES[place], "infection": PATHOGEN_LABELS[k]}
+        for which in ("low", "usual", "high"):
+            sc = run.scenarios[f"newcouple_untested@{place}" + ("" if which == "usual" else f", {which}")]
+            row["your partner, on the day you meet", which] = percent(either(run._brings(sc, k, sc.people[1])["prior"]))
+        sc = run.scenarios[f"newcouple_untested@{place}"]
+        row["you, that day", "usual"] = percent(either(run._brings(sc, k, sc.people[0])["prior"]))
+        for short, words in (("couple_years", "after two years"), ("couple_long", "after ten years")):
+            row["your partner, usual number", words] = percent(either(seed["left" if k in CURABLE else "carried"] for seed in run.parts(f"{short}@{place}")["seeds"][k]))
+        rows.append(row)
+t = pd.DataFrame(rows).set_index(["place", "infection"])
+t.columns = pd.MultiIndex.from_tuples(t.columns)
+display(t.style.set_caption("Table A4.4. What a couple with nobody else starts with, and what is left of it: the chance that the person carries the infection, at any body site, median (90% interval). Low, usual and high: the number of new partners a year until they met "
+                            "(results notebook, Table 1.1). Not counted: people who are protected by a vaccine, and infections that a person knows of and would tell you about. Later: for the infections that can be cured, anything that either of you brought and your partner has today, "
+                            "if you are not infected today; for the others, what your partner brought and still has, whether or not you have caught it. Body sites are taken as independent."))
+''')
 md(r'''
-**Distance protects MSM and WSW more than heterosexual people.** Chlamydia that your own ongoing partner picks up reaches an MSM about one time in three (0.31, 0.15–0.50). From three steps away it is about one time in seventeen (0.057, 0.0075–0.22). For women and men with partners of the other sex it stays near 60% (Table A4.1, chlamydia; Figure A4.1 shows every infection that can be cured). Nobody tests in these groups, so an infection has time to travel. Syphilis lasts long when nobody treats it, and its chance hardly falls with distance.
+**Distance protects** [[words: in which places the chance falls with distance and in which it stays, Figure A4.1]]. Chlamydia that your own ongoing partner picks up reaches an MSM with a chance of [[n: chlamydia, one step, MSM, median and interval, `reached` for `group_open_1hop`, Figure A4.1]]. From three steps away it is [[n: the same, three steps, MSM, Table A4.1, person a3]]. For women and men with partners of the other sex the figures from three steps away are [[n: the same, women and men, Table A4.1, person a3]]. Nobody tests in these groups, so an infection has time to travel. Syphilis lasts long when nobody treats it, and its chance [[words: how it changes with distance, Figure A4.1]].
 
-**A long-term partner with outside partners can end up carrying more of an infection than people like them do.** With five a year outside MSM, that happens with HPV even if they carried none when the couple began: they carry 1.4 to 1.6 times the population's figure. A man's female partner also carries 2.3 times (1.0–4.6) the hepatitis B (Table A4.2). This is what the mark "carries more than the population" warns of. HIV goes the other way: a partner who had it all along would mostly have been diagnosed by now and would have said so.
+**A long-term partner with outside partners can end up carrying more of an infection than people with their past do** (Table A4.2). [[words: which infections, places and numbers of partners have the mark, Table A4.2]]. The largest ratio is [[n: largest median ratio, with infection and place, Table A4.2]]. This is what the mark "carries more than the population" warns of.
 
-**An untested heterosexual couple holds more curable infection than the population it is drawn from** (Table A4.3). Take a couple in which the partner has two outside partners a year and does not test. A woman's male partner then has chlamydia 23% (15–34) of the time, against 6.2% (4.5–8.5) among men like him in the population. For a man's female partner it is 32% (20–46) against 8.4% (6.0–12). The infection passes back and forth inside the couple, while the rates at which it comes in from outside were already matched to surveys. This may count some of it twice, and whether it does is open. Among MSM the couple holds less chlamydia and gonorrhea than the population, because you test every three months there even when your partner does not.
+**An untested heterosexual couple holds more curable infection than the population it is drawn from** [[words: confirm, for which places, Table A4.3]]. Take a couple in which the partner has two outside partners a year and does not test. A woman's male partner has chlamydia [[n: share of the coming year, women with male partners, Table A4.3]] of the time, against [[n: people like him, the same row]] among men like him in the population. For a man's female partner it is [[n: the same, men with female partners, Table A4.3]] against [[n: people like her, the same row]]. The infection passes back and forth inside the couple, while the rates at which it comes in from outside were already matched to surveys. This may count some of it twice, and whether it does is open.
+
+**How much a couple starts with depends on the past that is assumed** (Table A4.4). A woman's male partner carries chlamydia on the first day with a chance of [[n: chlamydia, women with male partners, partner, at the low, usual and high number, Table A4.4]] at the low, the usual and the high number. After ten years [[n: chlamydia, partner, after ten years, women with male partners, Table A4.4]] is left at the usual number, if you are not infected today. Herpes stays for life, and so does the hepatitis B counted here, so what was brought of them does not fade. HIV is diagnosed over the years, and then your partner knows and tells you.
 ''')
 
 # ---------------------------------------------------------------------------------------------------------------- A5
@@ -382,6 +473,8 @@ The reach reading follows one infection at a time. First passage, the days infec
 The main count, the verdicts and the limit are the same in all three.
 
 The reading gap has two parts when people are followed "by person". One is the choice of reading. The other comes from averaging a person's body sites, which the reach reading does not do. The rule asks for the second part to be shown beside the gap, so Table A5.2 has a column for it.
+
+All three follow a couple or a group from its first day, with what everyone carried then. All days infected here are for the coming year, except for someone dating.
 ''')
 code(r'''
 t0 = time.time()
@@ -391,18 +484,22 @@ WAY = {"site": "by site, treating the site", "person": "by site, treating the pe
 chains = {}
 for (short, place), r in compared.iterrows():
     name, ref = f"{short}@{place}", f"{r.reference}@{place}"
+    if r.verdict in NO_RISK:                                    # no risk under any of them, so no gap
+        continue
     head = HEADLINE.get(r.measure, r.measure.removeprefix("infections_"))
     for way, which in THREE.items():
         gap = reading_gap(which, name)
         chains[short, place, way] = dict(E=gap["E"], E_lump=gap["E_lump"], over=not gap["E"] <= r["T"], first=paired_ratio(hazard(which.risk(name)[f"fp_{head}"]), hazard(which.risk(ref)[f"fp_{head}"])))
 print(f"every scenario under the other two ways of following the group: {time.time() - t0:.0f} s")
-show([{"way of following the group": WAY[w], **{PLACES[p]: sum(chains[s, q, w]["over"] for s, q in compared.index if q == p) for p in PLACES}, "all": sum(chains[s, q, w]["over"] for s, q in compared.index),
-       "differs from the first row in (+ above there, − not above)": "; ".join(f"{'+' if chains[s, q, w]['over'] else '−'} {NAMES[s]} ({PLACES[q]})" for s, q in compared.index if chains[s, q, w]["over"] != chains[s, q, "site"]["over"]) or "none"} for w in THREE],
+show([{"way of following the group": WAY[w], **{PLACES[p]: sum(x["over"] for (_, q, v), x in chains.items() if (q, v) == (p, w)) for p in PLACES}, "all": sum(x["over"] for (*_, v), x in chains.items() if v == w),
+       "differs from the first row in (+ above there, − not above)": "; ".join(f"{'+' if chains[s, q, w]['over'] else '−'} {NAMES[s]} ({PLACES[q]})" for s, q in compared.index if (s, q, w) in chains and chains[s, q, w]["over"] != chains[s, q, "site"]["over"]) or "none"} for w in THREE],
      "way of following the group", f"Table A5.1. In how many of the {len(compared)} comparisons the reading gap is above its limit, under each way of following the group. The first row is the model's.")
 ''')
 code(r'''
 rows = []
 for (short, place), r in compared.iterrows():
+    if (short, place, "site") not in chains:
+        continue
     x = {w: chains[short, place, w] for w in THREE}
     if any(v["over"] for v in x.values()):
         rows.append({"scenario": NAMES[short], "place": PLACES[place], "limit": number(r["T"]), **{f"reading gap: {WAY[w]}": number(v["E"]) + (" ▲" if v["over"] else "") for w, v in x.items()},
@@ -417,7 +514,7 @@ for (short, place), r in results.iterrows():
     for k in index["site"]:
         x = {w: float(np.median(v[k])) for w, v in index.items()}
         if len({v > CROWDED for v in x.values()}) > 1:
-            rows.append({"scenario": NAMES[short], "place": PLACES[place], "infection": PATHOGEN_LABELS[k], **{WAY[w]: number(v) + (" †" if v > CROWDED else "") for w, v in x.items()}})
+            rows.append({"scenario": NAMES[short], "place": PLACES[place], "infection": PATHOGEN_LABELS[k], **{WAY[w]: f"{v:.3f}" + (" †" if v > CROWDED else "") for w, v in x.items()}})
 show(rows, ["scenario", "place", "infection"], f"Table A5.3. Where the mark “several at once” (†) depends on the way of following the group: the time the infection is somewhere in the group ÷ the time it is not, median. The mark is given above {CROWDED:g}, which is about a sixth of the time.")
 ''')
 code(r'''
@@ -431,26 +528,26 @@ def days_blocks():
         out.append((NAMES[s], cells))
     return [("Compared with the same group where nobody tests", out)]
 TESTING = ["group_two_open_tests", "group_two_open_tests_tell", "group_two_open_tests_doxy"]
-variants_figure(days_blocks(), PLACES, ("network", "person", "lumped"), 0.002, 3, "Figure A5.1. Two ongoing partners, each with five outside partners a year: days a year infected with chlamydia, gonorrhea or syphilis,\n"
+variants_figure(days_blocks(), PLACES, ("network", "person", "lumped"), 0.002, 3, "Figure A5.1. Two ongoing partners who both see others: days of the coming year infected with chlamydia, gonorrhea or syphilis,\n"
                 "as a ratio to the same group where nobody tests (median and 90% interval), under the three ways of following the group",
-                ("Filled circle: the way the model uses (Figure 3.2 of the results notebook). Beside each row: the three medians, top to bottom. Table A2.1 has the marks.",),
+                ("Filled circle: the way the model uses (Figure 3.3 of the results notebook). Beside each row: the three medians, top to bottom. Table A2.1 has the marks.",),
                 labels={"network": "by site, treating the site (used)"})
 plt.show()
 rows = []
-for short in ("dating_5", "couple_yours_2", "couple_theirs_affair_2", "group_open_2hop", "group_two_open", "group_three_open", "newpartner_has_partner", "group_two_open_tests", "group_two_open_tests_tell"):
+for short in ("dating", "couple_yours_2", "couple_theirs_affair_2", "group_open_2hop", "group_two_open", "group_three_open", "newpartner_has_partner", "group_two_open_tests", "group_two_open_tests_tell"):
     for place in ("msm", "het_women", "het_men"):
         d = {w: which.risk(f"{short}@{place}")["days_infected_gonorrhea"] for w, which in THREE.items()}
         rows.append({"scenario": NAMES[short], "place": PLACES[place], **{f"days: {WAY[w]}": number(np.median(x)) for w, x in d.items()}, "treating the person ÷ treating the site": text(paired_ratio(d["person"], d["site"])),
                      "by person ÷ by site, treating the site": text(paired_ratio(d["lumped"], d["site"]))})
-show(rows, ["scenario", "place"], "Table A5.4. Gonorrhea, the infection for which the way of following the group matters most: median days a year infected if the group carried on as described, and the ratios between the ways, median (90% interval). "
-     "The days are long-run averages for comparing the ways, and nobody's own figure. WSW have one body site for each infection in the model, so all three are the same there. Table A2.1 has the marks.")
+show(rows, ["scenario", "place"], "Table A5.4. Gonorrhea, the infection for which the way of following the group matters most: median days infected, and the ratios between the ways, median (90% interval). "
+     "The days are for comparing the ways, and nobody's own figure: of the coming year for a couple or group, and a long-run average for someone dating. WSW have one body site for each infection in the model, so all three are the same there. Table A2.1 has the marks.")
 ''')
 md(r'''
-**Where the choice of reading matters hardly depends on this.** The reading gap is above its limit in 13 comparisons under either way that follows body sites, and in 15 followed by person (Table A5.1). The three ways differ on four comparisons. The first-passage ratios move by an eighth at most between the two ways by site, and by up to a third followed by person (Table A5.2).
+**Where the choice of reading matters** [[words: whether it depends on the way of following the group, Table A5.1]]. The reading gap is above its limit in [[n: comparisons, by site treating the site, by site treating the person, and by person, Table A5.1]] comparisons. The first-passage ratios move by [[n: largest factor between the two ways by site, Table A5.2]] at most between the two ways by site, and by up to [[n: largest factor against by person, Table A5.2]] followed by person (Table A5.2).
 
-**The days infected depend on it more.** Where two people keep reinfecting each other, treating the person and not the site cuts the days with gonorrhea. For heterosexual people in couples and groups they fall to between 0.53 and 0.77 times, and for MSM to between 0.78 and 0.95 times (Table A5.4). Where people tell each other it makes no difference, because everyone is treated at every site on the same day.
+**The days infected depend on it more.** Where two people keep reinfecting each other, treating the person and not the site cuts the days with gonorrhea. For heterosexual people in couples and groups they fall to between [[n: lowest and highest median, treating the person ÷ treating the site, heterosexual people, rows other than dating and telling, Table A5.4]] times, and for MSM to between [[n: the same, MSM, Table A5.4]] times. Where people tell each other it makes no difference, because everyone is treated at every site on the same day.
 
-**How much testing cuts the days depends on it less.** The ratio of the days in a group that tests to those in one that does not moves by about a fifth at most between treating the site and treating the person (Figure A5.1). Followed by person it moves more, by a factor of about 1.5 where people tell each other.
+**How much testing cuts the days depends on it less.** The ratio of the days in a group that tests to those in one that does not moves by [[n: largest factor between treating the site and treating the person, Figure A5.1]] at most between treating the site and treating the person. Followed by person it moves by [[n: largest factor between by site and by person, with the row, Figure A5.1]].
 ''')
 
 # ---------------------------------------------------------------------------------------------------------------- A6
@@ -461,35 +558,43 @@ The simulation follows the same groups one event at a time: every act of sex, ev
 
 It covers six scenarios chosen before its first run, two places, and chlamydia and gonorrhea. Each is run on three draws of the inputs: a low, a middle and a high one, in the order of the chance in the first-passage reading (the 10th, 50th and 90th in every hundred). Three draws show whether agreement holds from low to high risk. They cannot give a 90% interval, and none is given.
 
-A **check** is one quantity for one scenario, place, infection and draw. A simulated figure is off by chance because a run is finite, and its **standard error** says by how much, typically. The rule for agreement was written before the first run: the model is within 15% of the simulation, or within three standard errors of it.
+A **check** is one quantity for one scenario, place, infection and draw. The simulation does what the model does: it starts each group on its first day, with what everyone carried then, lives through its years up to today, and then through the coming year. A run is many such groups. How many was fixed beforehand by a rule: as many as give 6,000 infections of you by the model's own figure, but at least 2,000 and at most 40,000. A simulated figure is off by chance because a run is finite, and its **standard error** says by how much, typically. The rule for agreement was written before the first run: the model is within 15% of the simulation, or within three standard errors of it.
 ''')
 code(r'''
 t0 = time.time()
 SIX = ["couple_yours_2", "couple_theirs_affair_2", "group_open_2hop", "group_two_open", "group_two_open_tests_tell", "newpartner_has_partner"]
-QUANTITY = {"first_passage": "infected within a year, if not infected today", "per_year": "infections a year", "days": "days a year infected"}
+QUANTITY = {"first_passage": "infected within a year, if not infected today", "per_year": "infections in the coming year", "days": "days of it infected"}
 KEY = {"first_passage": "fp_{}", "per_year": "per_year_{}", "days": "days_infected_{}"}
 agree = lambda model, simulated, error: abs(model - simulated) <= max(3 * error, WITHIN * simulated)
 def of_path(got):
     return {"first_passage": (got["first_passage"], got["first_passage_se"]), "per_year": (got["per_year"], got["per_year_se"]), "days": (365 * got["share_infected"], 365 * got["share_infected_se"])}
-cells, seeds, fewest = [], [], np.inf
+cases, jobs = [], []
 for short, place, k in itertools.product(SIX, ("het_women", "msm"), ("chlamydia", "gonorrhea")):
     name = f"{short}@{place}"
-    risk, parts = run.risk(name), run.parts(name)
+    risk = run.risk(name)
     for q in (0.1, 0.5, 0.9):
         d = int(np.argsort(risk[f"fp_{k}"])[int(q * (N_DRAWS - 1))])                                              # the draw at this place in the order of first passage
-        spec = extract(run, name, k, d)
-        years = max(min(6000 / float(risk[f"per_year_{k}"][d]), 100_000.0) * SIM_SCALE, 500.0)                    # as long as the model gives you 6,000 infections: fixed beforehand, so that no rate depends on where the run stops
-        simulated = {treats: simulate_rates(spec, SimOptions(mode="path", enough=None, path_years=years, replicates=int(8000 * SIM_SCALE), treats=treats)) for treats in (("site", "person") if q == 0.5 else ("site",))}
-        fewest = min(fewest, *(s["infections_of_you"] for s in simulated.values()))
-        for what in QUANTITY:
-            model = {w: float(which.risk(name)[KEY[what].format(k)][d]) for w, which in THREE.items()}
-            row = dict(scenario=short, place=place, infection=k, draw=q, what=what, **model, headline=float(risk[k][d]))
-            for treats in simulated:
-                row[f"sim_{treats}"], row[f"se_{treats}"] = of_path(simulated[treats])[what]
-            cells.append(row)
-        one = simulate_rates(spec, SimOptions(replicates=int(2000 * SIM_SCALE)))
-        for at, (seed, x, e) in enumerate(zip(parts["seeds"][k], one["reach"], one["reach_se"])):
-            seeds.append(dict(scenario=short, place=place, infection=k, draw=q, who=seed["member"], site=seed["site"], model=float(seed["reach"][d]), simulated=x, error=e))
+        groups = int(max(np.clip(6000 / float(risk[f"per_year_{k}"][d]), 2000, 40_000) * SIM_SCALE, 500))          # by a rule fixed beforehand, so that no figure depends on where the run stops
+        spec, treated = extract(run, name, k, d), ("site", "person") if q == 0.5 else ("site",)
+        cases.append((short, place, k, q, d, treated))
+        jobs += [(spec, SimOptions(mode="path", replicates=groups, treats=treats)) for treats in treated] + [(spec, SimOptions(replicates=int(2000 * SIM_SCALE)))]
+done = iter(simulated_together(jobs))
+cells, seeds, fewest = [], [], np.inf
+for short, place, k, q, d, treated in cases:
+    name = f"{short}@{place}"
+    risk, parts = run.risk(name), run.parts(name)
+    simulated, one = {treats: next(done) for treats in treated}, next(done)
+    fewest = min(fewest, *(x["infections_of_you"] for x in simulated.values()))
+    for what in QUANTITY:
+        model = {w: float(which.risk(name)[KEY[what].format(k)][d]) for w, which in THREE.items()}
+        row = dict(scenario=short, place=place, infection=k, draw=q, what=what, **model, headline=float(risk[k][d]))
+        for treats in simulated:
+            row[f"sim_{treats}"], row[f"se_{treats}"] = of_path(simulated[treats])[what]
+        cells.append(row)
+    for seed, x, e in zip(parts["seeds"][k], one["reach"], one["reach_se"]):
+        seeds.append(dict(kind="one infection", scenario=short, place=place, infection=k, draw=q, who=seed["member"], site=seed["site"], model=float(seed["reach"][d]), simulated=x, error=e))
+    today = "held_today" if "held_today" in one else "left_over"                                             # what the group holds today, as one: everything, for someone who joins it today, otherwise what is left of what people brought
+    seeds.append(dict(kind="what the group holds today", scenario=short, place=place, infection=k, draw=q, who="everyone", site="", model=float(parts[today][k][d]), simulated=one[today], error=one[f"{today}_se"]))
 cells, seeds = pd.DataFrame(cells), pd.DataFrame(seeds)
 for w, treats in (("site", "site"), ("lumped", "site"), ("person", "person")):
     cells[f"ok_{w}"] = [bool(agree(m, s, e)) for m, s, e in zip(cells[w], cells[f"sim_{treats}"], cells[f"se_{treats}"])]
@@ -522,109 +627,113 @@ show([{"scenario": NAMES[r.scenario], "place": PLACES[r.place], "infection": PAT
        "followed by person": number(r.lumped), "model ÷ simulation": f"{r.site / r.sim_site:.2f}"} for _, r in off.iterrows()] or [{"scenario": "none", "place": ""}],
      ["scenario", "place"], "Table A6.2. Every check in which the model does not agree with the simulation (± one standard error). These are single draws, for checking the arithmetic, and nobody's own figure.")
 rows = []
-for (place, k), g in [*seeds.groupby(["place", "infection"], sort=False), (("all", None), seeds)]:
-    rows.append({"place": PLACES.get(place, "all"), "infection": PATHOGEN_LABELS.get(k, ""), "infections followed": len(g), "agree": int(g.ok.sum()), "the model is too high": int((~g.ok & (g.model > g.simulated)).sum()),
+alone = seeds[seeds.kind == "one infection"]
+held = seeds[seeds.kind != "one infection"]
+for what, (place, k), g in [*(("one infection", *x) for x in alone.groupby(["place", "infection"], sort=False)), ("one infection", ("all", None), alone), *(("what the group holds today", *x) for x in held.groupby(["place", "infection"], sort=False)),
+                            ("what the group holds today", ("all", None), held)]:
+    rows.append({"followed": what, "place": PLACES.get(place, "all"), "infection": PATHOGEN_LABELS.get(k, ""), "cases": len(g), "agree": int(g.ok.sum()), "the model is too high": int((~g.ok & (g.model > g.simulated)).sum()),
                  "too low": int((~g.ok & (g.model < g.simulated)).sum()), "model ÷ simulation": spread((g.model / g.simulated)[g.simulated > 0])})
-show(rows, ["place", "infection"], "Table A6.3. The reach reading: one infection at a time, put at each body site of each named person, and the share of times it gets to you. Agreement is by the same rule. Ratios: median (lowest to highest), where the simulation saw any.")
+show(rows, ["followed", "place", "infection"], "Table A6.3. The reach reading, by what is followed: one infection at a time, put at each body site of each named person, and the share of times it gets to you; or a whole group from its first day, and the share of times that something it holds today gets to you. "
+     "For the new partner who has a partner that is everything the older couple holds; for the other five it is what is left of what people brought on joining. Agreement is by the same rule. Ratios: median (lowest to highest), where the simulation saw any.")
 ''')
 code(r'''
 # The order of people's test dates, which only the simulation has. Three schedules on the same random events, 20 runs each
 t0 = time.time()
 SCHEDULES = {"together": "everyone on the same day", "staggered": "each on a day of their own", "alternating": "evenly spaced"}
-RUNS, YEARS = 20, max(2000 * SIM_SCALE, 500.0)
-dates = {}
+RUNS, GROUPS = 20, int(max(2000 * SIM_SCALE, 500))
+at, jobs = [], []
 for place in PLACES:
     name = f"group_two_open_tests@{place}"
     order = np.argsort(run.risk(name)["days_infected_ex_trich"])
     for q in (0.1, 0.5, 0.9):
         d = int(order[int(q * (N_DRAWS - 1))])
         specs = [extract(run, name, k, d) for k in CHLAMYDIA_GONORRHEA_SYPHILIS]
-        dates[place, q] = np.array([[sum(365 * simulate_rates(spec, SimOptions(mode="path", enough=None, path_years=YEARS, tests=tests, seed=seed))["share_infected"] for spec in specs)
-                                     for tests in SCHEDULES] for seed in range(1, RUNS + 1)])                       # (runs, schedules): days a year infected
+        at.append((place, q))
+        jobs += [(spec, SimOptions(mode="path", replicates=GROUPS, tests=tests, seed=seed)) for seed in range(1, RUNS + 1) for tests in SCHEDULES for spec in specs]
+days_of = np.reshape([365 * x["share_infected"] for x in simulated_together(jobs)], (len(at), RUNS, len(SCHEDULES), len(CHLAMYDIA_GONORRHEA_SYPHILIS)))
+dates = dict(zip(at, days_of.sum(-1)))                         # {(place, draw): (runs, schedules)}, days of the coming year infected
 def of_dates(x):
     """the largest factor between two schedules: (factor, its two schedules, how many standard errors its logarithm is from 0)"""
     out = []
     for i, j in itertools.combinations(range(len(SCHEDULES)), 2):
-        logs = np.log(x[:, i] / x[:, j])
+        with np.errstate(divide="ignore", invalid="ignore"):   # a short run can have no day infected
+            logs = np.log(x[:, i] / x[:, j])
         logs = logs[np.isfinite(logs)]
         out.append((float(np.exp(abs(logs.mean()))), (i, j), float(abs(logs.mean()) / (logs.std(ddof=1) / np.sqrt(len(logs))))))
     return max(out)
-show([{"place": PLACES[p], "draw": QUANTILE[q], **{f"days a year infected, tests {w}": number(x[:, i].mean()) for i, w in enumerate(SCHEDULES.values())},
+show([{"place": PLACES[p], "draw": QUANTILE[q], **{f"days infected, tests {w}": number(x[:, i].mean()) for i, w in enumerate(SCHEDULES.values())},
        "the model, on the same draw": number(float(np.quantile(run.risk(f"group_two_open_tests@{p}")["days_infected_ex_trich"], q, method="lower"))), "largest factor between two": f"{of_dates(x)[0]:.2f}",
        "in standard errors": f"{of_dates(x)[2]:.1f}", "larger than chance": "yes" if of_dates(x)[2] > 2 else "no"} for (p, q), x in dates.items()], ["place", "draw"],
-     f"Table A6.4. Two ongoing partners, all three of you tested every three months: the days you are infected with chlamydia, gonorrhea or syphilis under three orders of the test dates. Mean of {RUNS} runs of {YEARS:,.0f} years each, "
-     "with the same random events under every order. Days are added up over the three infections; they are long-run averages on single draws, and nobody's own figure. The model has no dates: a test comes at a random moment. Larger than chance: more than two standard errors.")
+     f"Table A6.4. Two ongoing partners, all three of you tested every three months: the days you are infected with chlamydia, gonorrhea or syphilis under three orders of the test dates. Mean of {RUNS} runs of {GROUPS:,} groups each, "
+     "with the same random events under every order. Days are of the coming year, for a group that began two years ago, and added up over the three infections; they are for single draws, and nobody's own figure. The model has no dates: a test comes at a random moment. Larger than chance: more than two standard errors.")
 print(f"{time.time() - t0:.0f} s")
 ''')
 md(r'''
-**The model agrees with the simulation in 209 of 216 checks. Followed by person, it agrees in only 93** (Table A6.1). The seven that fail are off by 27% at most, in both directions (Table A6.2). If both treat the whole person after a diagnosis, 70 of 72 agree. So the simulation supports following each body site. It cannot say what a diagnosis treats, because it can be run either way.
+**The model agrees with the simulation in [[n: checks in which the model agrees, of how many, Table A6.1]] checks. Followed by person, it agrees in [[n: checks in which the version by person agrees, Table A6.1]]** (Table A6.1). [[words: how far off those that fail are, and in which direction, Table A6.2]]. If both treat the whole person after a diagnosis, [[n: agree, of how many, Table A6.1, second last column]] agree. So the simulation [[words: whether it supports following each body site, Table A6.1]]. It cannot say what a diagnosis treats, because it can be run either way.
 
-**The two readings are different quantities.** The simulation counts what the first-passage reading counts, and that reading agrees with it in 70 of 72 checks. The headline, put beside the same number, agrees in 48 (the line under Table A6.1).
+**The two readings are different quantities.** The simulation counts what the first-passage reading counts, and that reading agrees with it in [[n: first-passage checks that agree, of how many, the line under Table A6.1]] checks. The headline, put beside the same number, agrees in [[n: the same for the headline, the line under Table A6.1]].
 
-**The reach reading itself was checked by following single infections.** It agrees in 266 of 312 cases (Table A6.3). Where it fails it is more often too high, mostly for chlamydia. The likely reason is that the model gives every infection the same average length. In the simulation some cause symptoms and end early, before they can be passed on. Where it is too low, it is nearly always gonorrhea among MSM.
+**The reach reading itself was checked by following single infections.** It agrees in [[n: cases that agree, of how many, Table A6.3, one infection]] cases (Table A6.3). [[words: whether it is more often too high or too low where it fails, and for which infection and place, Table A6.3]]. One likely reason for a figure that is too high: the model gives every infection the same average length. In the simulation some cause symptoms and end early, before they can be passed on. What a group holds today agrees in [[n: cases that agree, of how many, Table A6.3, what the group holds today]] cases.
 
-**The order of test dates matters.** Being tested on the same day leaves you infected on fewer days than spacing the tests out. On the middle draw, evenly spaced dates give 1.5 to 2.5 times as many days as a shared date (Table A6.4). The model's figure is close to the one for people who each have their own date.
+**The order of test dates matters.** Being tested on the same day leaves you infected on fewer days than spacing the tests out. On the middle draw, evenly spaced dates give [[n: lowest to highest factor over places, evenly spaced ÷ same day, middle draw, Table A6.4]] times as many days as a shared date (Table A6.4). The model's figure is [[words: which of the three orders it is closest to, Table A6.4]].
 ''')
 
 # ---------------------------------------------------------------------------------------------------------------- A7
 md(r'''
 ## A7. What the results owe to the model's own choices
 
-Four choices could have been made otherwise.
+Four choices could have been made otherwise. A fifth table shows what one uncertain input does: how often a couple has sex (Table A7.6).
 
 - **The multipliers.** The network model multiplies the rates at which people catch each infection, so that it reproduces surveys. Taking the multipliers out shows how much of a result rests on them. This was run on every comparison.
 - **Fewer than one outside partner a year.** The network model has no pattern to follow there, so risk falls in proportion to the number.
 - **Sex with each outside partner, for someone in a couple.** In the network model, people with fewer partners have more sex with each. A person in a couple is assumed to have as much with each outside partner as someone dating five a year, whatever their own number.
-- **Lasting infections.** What a long-term partner carried at the start is worked backwards (§A4), and HPV clears and HIV is diagnosed over the years.
+- **Lasting infections end.** Over the years of a partnership HPV clears, and HIV is diagnosed and then told.
 ''')
 code(r'''
 t0 = time.time()
 bare = lumped.variant(calibrated=False)
 without = {}
-for (short, place), r in compared.iterrows():
+for (short, place), r in compared[~compared.verdict.isin(NO_RISK)].iterrows():
     without[short, place] = paired_ratio(bare.risk(f"{short}@{place}")[r.measure], bare.risk(f"{r.reference}@{place}")[r.measure])
-CHOSEN = [("Compared with dating, five new partners a year", ["couple_yours_2", "couple_theirs_known_2", "couple_theirs_affair_2", "group_open_1hop", "group_open_3hop", "group_three_open", "newpartner_untested", "newpartner_has_partner", "newcouple_untested"]),
-          ("Compared with two ongoing partners, each with five, where nobody tests", ["group_two_open_tests", "group_two_open_tests_doxy"]), ("Compared with the same new partner, not tested", ["newpartner_tested_0"])]
+CHOSEN = [("Compared with dating, the usual number of new partners", ["couple_yours_2", "couple_theirs_known_2", "couple_theirs_affair_2", "group_open_1hop", "group_open_3hop", "group_three_open", "newpartner_untested", "newpartner_has_partner", "newcouple_untested"]),
+          ("Compared with two ongoing partners who both see others, where nobody tests", ["group_two_open_tests", "group_two_open_tests_doxy"]), ("Compared with the same new partner, not tested", ["newpartner_tested_0"])]
 cells_of = lambda s: {p: dict(network=results.loc[(s, p)].network, uncalibrated=without[s, p], note=f"{number(results.loc[(s, p)].network[1])}\n{number(without[s, p][1])}") for p in PLACES}
 variants_figure([(h, [(NAMES[s], cells_of(s)) for s in names]) for h, names in CHOSEN], PLACES, ("network", "uncalibrated"), 0.05, 12,
                 "Figure A7.1. With and without the network model's multipliers: expected infections as a ratio to the scenario named above each block\n(median and 90% interval)",
                 ("Beside each row: the two medians, with and without. The new couple counts every infection, HPV included; the other rows leave out HPV and trichomoniasis.", "Table A2.1 has the marks."))
 plt.show()
-moved = [(s, p) for s, p in compared.index if direction(without[s, p][1]) != direction(results.loc[(s, p)].network[1])]
+moved = [(s, p) for s, p in without if direction(without[s, p][1]) != direction(results.loc[(s, p)].network[1])]
 turned = [(s, p) for s, p in moved if {direction(without[s, p][1]), direction(results.loc[(s, p)].network[1])} == {"lower", "higher"}]
-print(f"Without the multipliers {len(moved)} of {len(compared)} ratios change between lower, same and higher; {len(turned)} of them go from one side to the other. {time.time() - t0:.0f} s")
+print(f"Without the multipliers {len(moved)} of {len(without)} ratios change between lower, same and higher; {len(turned)} of them go from one side to the other. {time.time() - t0:.0f} s")
 show([{"scenario": NAMES[s], "place": PLACES[p], "compared with": NAMES[results.loc[(s, p)].reference], "with the multipliers": text(results.loc[(s, p)].network), "without": text(without[s, p]), "simple calculation": simple_text(results.loc[(s, p)]),
        "verdict": words_of(results.loc[(s, p)])} for s, p in moved], ["scenario", "place"], "Table A7.1. Every ratio that changes between lower, same and higher (a factor of 1.1) without the network model's multipliers: median (90% interval). * the verdict does not fit the network ratio. Table A2.1 has the marks.")
 ''')
 code(r'''
 t0 = time.time()
-half, one = (dict(inputs["partner_outside_partners"].levels[i].scenarios) for i in (1, 2))
+half, one = (dict(next(lv for lv in inputs["partner_outside_partners"].levels if lv.name == n).scenarios) for n in ("half", "one"))
 power = lumped.variant(below_one="power")
 budgets = {"as dating with their own number": lumped.variant(couple_budget=None), "as dating with fifteen": lumped.variant(couple_budget=15.0)}
 show([{"place": PLACES[p], "in proportion (used)": text(paired_ratio(lumped.risk(half[p])[MAIN], lumped.risk(one[p])[MAIN])), "by the population's slower rise": text(paired_ratio(power.risk(half[p])[MAIN], power.risk(one[p])[MAIN]))} for p in PLACES],
      "place", "Table A7.2. A partner with one outside partner every two years, against one a year, under two rules for less than one partner a year: expected infections other than HPV and trichomoniasis, ratio, median (90% interval).")
-COUPLES = ["couple_yours_1", "couple_yours_2", "couple_yours_5", "couple_theirs_known_1", "couple_theirs_known_2", "couple_theirs_known_5", "couple_theirs_affair_2", "couple_both_known_2"]
-show([{"scenario": NAMES[s], "place": PLACES[p], "as dating with five (used)": text(results.loc[(s, p)].main), **{w: text(paired_ratio(b.risk(f"{s}@{p}")[MAIN], run.risk(f"dating_5@{p}")[MAIN])) for w, b in budgets.items()}}
+COUPLES = ["couple_yours_1", "couple_yours_2", "couple_theirs_known_1", "couple_theirs_known_2", "couple_theirs_affair_2", "couple_both_known_2"]
+show([{"scenario": NAMES[s], "place": PLACES[p], "as dating with five (used)": text(results.loc[(s, p)].main), **{w: text(paired_ratio(b.risk(f"{s}@{p}")[MAIN], run.risk(f"{REFERENCE}@{p}")[MAIN])) for w, b in budgets.items()}}
       for s in COUPLES for p in ("het_women", "het_men", "wsw")], ["scenario", "place"], "Table A7.3. How often someone in a couple has sex with each outside partner, three assumptions: expected infections other than HPV and trichomoniasis as a ratio to dating with "
-     "five new partners a year, median (90% interval). Among MSM a new partnership is one encounter whatever the assumption.")
+     "the usual number of new partners, median (90% interval). “Five” and “fifteen” say how often you have sex with each partner, not how many partners you have. Among MSM a new partnership is one encounter whatever the assumption.")
 print(f"{time.time() - t0:.0f} s")
 ''')
 code(r'''
 t0 = time.time()
-OPTIONS = {"the population's figure taken as what they carried on joining": lumped.variant(backdate=False), "nothing ends: no clearance of HPV, no diagnosis of HIV": lumped.variant(lasting="history_no_removal")}
+endless = lumped.variant(lasting="history_no_removal")
 rows = []
-for s, p in itertools.product(("couple_theirs_known_2", "couple_theirs_known_5", "group_two_open", "newcouple_untested", "couple_years"), PLACES):
-    base = run.risk(f"{s}@{p}")
+for s, p in itertools.product(("couple_theirs_known_2", "couple_theirs_known_5", "group_two_open", "newcouple_untested", "couple_years", "couple_long"), PLACES):
+    if f"{s}@{p}" not in scenarios:
+        continue
     row = {"scenario": NAMES[s], "place": PLACES[p]}
-    for words, which in OPTIONS.items():
-        other = which.risk(f"{s}@{p}")
-        for label, ks in (("herpes", ("hsv2",)), ("HIV", ("hiv",)), ("hepatitis B", ("hbv",)), ("HPV", HPV), ("main count", None)):
-            x, y = ((r[MAIN] if ks is None else sum(r[f"infections_{k}"] for k in ks)) for r in (other, base))
-            row[f"{label}: {words}"] = text(paired_ratio(x, y))
+    for label, ks in (("HIV", ("hiv",)), ("HPV", HPV), ("main count", None)):
+        x, y = ((r[MAIN] if ks is None else sum(r[f"infections_{k}"] for k in ks)) for r in (which.risk(f"{s}@{p}") for which in (endless, run)))
+        row[label] = text(paired_ratio(x, y))
     rows.append(row)
-t = pd.DataFrame(rows).set_index(["scenario", "place"])
-t.columns = pd.MultiIndex.from_tuples([tuple(c.split(": ", 1)[::-1]) for c in t.columns])
-display(t.style.set_caption("Table A7.4. Lasting infections under two other rules: expected infections under the rule named ÷ under the model's, median (90% interval)."))
+show(rows, ["scenario", "place"], "Table A7.4. If no lasting infection ended, so that HPV never cleared and HIV was never diagnosed in the group: expected infections ÷ those in the model, median (90% interval). Herpes and hepatitis B don't end in the model, so theirs don't change.")
 print(f"{time.time() - t0:.0f} s")
 ''')
 code(r'''
@@ -640,27 +749,43 @@ show(rows, ["scenario", "place"], "Table A7.5. The five uncertain inputs that go
      "(rank correlation; + the ratio rises with the input, − it falls). A pool is a population partners come from: MSW men with female partners, WSM women with male partners.")
 print(f"{time.time() - t0:.0f} s")
 ''')
+code(r'''
+# How often a couple has sex, for one very easily passed infection and one that is passed rarely
+TIMES = {"enc_20": "20 times a year", "enc_50": "50 times a year", "enc_150": "150 times a year"}
+rows = []
+for what, name, k in (("HPV (9v types), partner with two outside partners a year", "partnership_encounters", "hpv9v"), ("herpes, partner with two outside partners a year", "partnership_encounters", "hsv2"),
+                      ("herpes, partner known to have it, nobody else", "partnership_encounters_known_hsv2", "hsv2")):
+    at = {lv.name: dict(lv.scenarios) for lv in inputs[name].levels}
+    for p in PLACES:
+        if p in at["place"]:
+            usual = lumped.risk(at["place"][p])[f"infections_{k}"]
+            rows.append({"infection, and couple": what, "place": PLACES[p], **{words: text(paired_ratio(lumped.risk(at[lv][p])[f"infections_{k}"], usual)) for lv, words in TIMES.items()}})
+show(rows, ["infection, and couple", "place"], "Table A7.6. How often you have sex with your partner: expected infections of one kind ÷ those at the usual number of times for the place (Table A1.1), median (90% interval). No condoms inside the couple. "
+     "In the first two blocks the couple is ten years old, and in the last two years old; all are for someone not infected so far.")
+''')
 md(r'''
-**Comparisons with dating lean on the multipliers wherever something is brought on the first day.** The multipliers act on what comes from outside partners, not on what a named partner already carries. Without them, 16 ratios go from one side of "same" to the other. Fourteen of these set a new partner, a new couple or a closed group against dating (Table A7.1). For a new couple among MSM the ratio goes from 0.38 (0.26–0.54) to 2.8 (2.1–3.8). Most of these already read "cannot say", because the simple calculation, which has no multipliers, disagrees in the same way. Two read "lower" or "likely lower", both for MSM: the new couple, and the closed group whose partners tested first. They deserve the same caution.
+**Comparisons with dating lean on the multipliers wherever something is brought on the first day** [[words: confirm, Table A7.1]]. The multipliers act on what comes from outside partners, not on what a named partner already carries. Without them, [[n: ratios that go from one side of "same" to the other, of how many, the line under Figure A7.1]] ratios go from one side of "same" to the other. [[n: how many of these set a new partner, a new couple or a closed group against dating, Table A7.1]] of these set a new partner, a new couple or a closed group against dating (Table A7.1). For a new couple among MSM the ratio goes from [[n: `newcouple_untested` ÷ `dating`, MSM, with the multipliers, Table A7.1]] to [[n: the same, without, Table A7.1]]. [[words: which of these read "cannot say" already, and which have a verdict of a direction, Table A7.1]]. Those with a direction deserve the same caution.
 
-**Comparisons between groups keep their direction.** Testing, doxyPEP and a new partner's test today still lower risk without the multipliers, by more in some places and less in others (Figure A7.1).
+**Comparisons between groups** [[words: whether testing, doxyPEP and a new partner's test today still lower risk without the multipliers, Figure A7.1]].
 
 **The other choices matter in places:**
 
-- *Fewer than one partner a year.* With one outside partner every two years, a partner brings about half of what one a year would, and two thirds for WSW. Under the slower rise seen in the population it would be between 0.65 and 0.81 times (Table A7.2).
-- *Sex with each outside partner.* On the main count, the assumption moves the ratios for couples by up to about 1.6 times, most for WSW (Table A7.3). With every infection counted, going from the most sex to the least changes what a partner with two outside partners brings by a factor of 1.7 to 1.9 (input 20 in Table A8.1).
-- *Lasting infections.* The rules do not move the main count by more than about 10%. If HIV were never diagnosed, a long-term partner would bring far more of it, 11 times (6.6–18) for MSM and more elsewhere (Table A7.4).
+- *Fewer than one partner a year.* With one outside partner every two years, a partner brings [[n: in proportion, all four places, Table A7.2]] times what one a year would. Under the slower rise seen in the population it would be between [[n: lowest and highest median, by the population's slower rise, Table A7.2]] times (Table A7.2).
+- *Sex with each outside partner.* On the main count, the assumption moves the ratios for couples by up to [[n: largest factor between two of the three assumptions, with place, Table A7.3]] (Table A7.3). With every infection counted, going from the most sex to the least changes what a partner with two outside partners brings by a factor of [[n: F of input 20, lowest to highest place, Table A8.1]] (input 20 in Table A8.1).
+- *Lasting infections that never end.* The main count would move by [[n: largest change of the main count, Table A7.4]] at most. A long-term partner would bring [[n: HIV, `couple_theirs_known_2`, MSM, with interval, Table A7.4]] times the HIV for MSM, and [[n: the same, the other places, Table A7.4]] elsewhere (Table A7.4).
 
-**The most influential unmeasured input is how often people have sex with an ongoing partner.** It is first or second in every row of Table A7.5 for two ongoing partners and for a new partner, and it is an assumption. For WSW, herpes transmission between women comes next and is also assumed. Both are priorities for research, not findings.
+**How often a couple has sex** matters most when your partner is known to have herpes (Table A7.6). At 20 times a year your risk of catching it is then [[n: herpes, partner known to have it, 20 times a year, lowest to highest median, Table A7.6]] times what it is at the usual number, and at 150 times [[n: the same, 150 times a year, Table A7.6]] times. HPV of the vaccine types passes more easily, and there the figure at 20 times a year is [[n: HPV, partner with two outside partners, 20 times a year, lowest to highest median, Table A7.6]] times. All of these are for someone not infected so far. In a couple that has sex less often, less has reached you already, so the risk ahead need not be lower.
+
+**The most influential unmeasured input** [[words: which input graded X comes first most often, and in which rows, Table A7.5]]. [[words: whether herpes transmission between women comes next for WSW, Table A7.5]]. Both are assumptions, so they are priorities for research, not findings.
 ''')
 
 # ---------------------------------------------------------------------------------------------------------------- A8
 md(r'''
 ## A8. Which questions a tool would ask
 
-A tool built on this model could ask people dozens of questions. A question is worth asking only if the answer moves the result by more than the result's own uncertainty. This section applies that test to the 31 **inputs** that can be judged now, in every place where each applies. An input is something a person could say about their situation, and its **levels** are the answers on offer. Each input is varied in one scenario, its **base scenario**. The rules, the base scenarios, the levels and the expectations were all fixed before any result existed ([docs/scenario_model.md](docs/scenario_model.md)).
+A tool built on this model could ask people dozens of questions. A question is worth asking only if the answer moves the result by more than the result's own uncertainty. This section applies that test to 37 **inputs**, each in every place where it applies. An input is something a person could say about their situation, and its **levels** are the answers on offer. Each input is varied in one scenario, its **base scenario**. The rules, and the inputs with their expectations, were fixed before any result existed ([docs/scenario_model.md](docs/scenario_model.md)). Two things came later. The numbers of partners behind the levels of inputs 1, 2, 3, 18, 19 and 27 changed, and input 29 was added; it has no expectation.
 
-**The outcome.** Under the owner's rule, 23 of the 31 inputs stay in at least one place, 6 keep two levels at most, 1 is fixed and 1 cannot be judged. Under the stricter rule 21 stay, 6 keep two levels at most, 3 are fixed and 1 cannot be judged (the lists under Table A8.2).
+**The outcome.** Under the owner's rule, [[n: inputs that stay in at least one place, of 37, the lists under Table A8.2]] of the 37 inputs stay in at least one place, [[n: inputs with two levels at most, the same lists]] keep two levels at most, [[n: inputs fixed everywhere, the same lists]] are fixed, and for [[n: inputs that read "cannot say", the same lists]] the model cannot say. Under the stricter rule [[n: the same four numbers, stricter rule, the same lists]] (the lists under Table A8.2).
 
 **The rule.** **F** is the largest factor between any two levels of an input. It is compared with a limit:
 
@@ -671,9 +796,11 @@ A tool built on this model could ask people dozens of questions. A question is w
 
 **The two versions.** The project's owner asked for F to be compared with **W**, the width of the 90% interval on the base scenario's ratio to its reference. The stricter version, added by Claude, uses **T**, the larger of W and **D**, the gap between the two calculations. T is the limit of §A2. Table A8.1 gives both. Which one to use is open with the owner.
 
+**Partners known to have herpes or HIV** (inputs 8, 9, 10a, 13b and 21b). The rule is applied to them as it is written, but it fits badly for HIV. Their base scenario is compared with a couple whose HIV status is not known, whose risk is almost nothing. A ratio to almost nothing has a very wide interval, so the limit is enormous. An input then stays only if one of its levels has no risk at all. What to judge these inputs on is open with the owner.
+
 **How it was run**
 
-- All 4,000 draws are used. The rules asked for fewer only if this notebook took more than 20 minutes; its run time is under Table A8.4.
+- The rules ask for all 4,000 draws, or for 1,000 if the results notebook takes more than 10 minutes or this one more than 20. [[words: both run times, and how many draws this section uses as a result, the last printed line of each notebook]].
 - Every input judged on a count of infections is judged in the reach reading. Table A8.4 shows where the first-passage reading might change that.
 - The order of test dates (24) exists only in the simulation. It is judged there on the middle draw of Table A6.4. The rules do not name a draw, so that is Claude's choice.
 ''')
@@ -683,22 +810,26 @@ ASKED = {
     "your_partners_dating": ("1", "Your new partners a year, dating", "stays"), "your_outside_partners": ("2", "Your outside partners a year, in a couple", "stays"),
     "partner_outside_partners": ("3", "Your partner's outside partners a year", "stays"), "closed_or_open": ("4", "Your partner sees others, or has stopped", "stays"),
     "time_together": ("5", "How long together", "stays"), "partner_test_days_ago": ("6", "Partner tested negative, days ago", "stays"), "tested_on_joining": ("7", "Tested on joining", "stays"),
+    "known_hsv2": ("8", "Your partner is known to have herpes", "stays"), "known_hiv": ("9", "Your partner is known to have HIV", "stays"), "your_prep_known_hiv": ("10a", "Your PrEP, when your partner has HIV", "stays"),
     "your_prep_dating": ("10b", "Your PrEP, dating", "as 10a: stays for HIV"), "your_doxypep": ("11a", "Your doxyPEP", "stays"), "your_vaccines": ("11b", "Your vaccines", "stays"), "your_act_profile": ("12", "Receptive, versatile or insertive", "stays"),
-    "condoms_in_partnership": ("13a", "Condoms with your partner", None), "your_condoms_outside": ("14a", "Your condoms with outside partners", None), "partner_condoms_outside": ("14b", "Your partner's condoms with outside partners", None),
+    "condoms_in_partnership": ("13a", "Condoms with your partner", None), "condoms_with_known_hsv2": ("13b", "Condoms with a partner who has herpes", None), "your_condoms_outside": ("14a", "Your condoms with outside partners", None), "partner_condoms_outside": ("14b", "Your partner's condoms with outside partners", None),
     "partner_testing": ("15", "Your partner's routine tests", None), "partner_doxypep": ("16a", "Your partner's doxyPEP", None), "partner_prep": ("16b", "Your partner's PrEP", None), "telling": ("17", "Telling, and treating together", None),
     "ongoing_partners": ("18", "Number of ongoing partners", None), "hops": ("19", "How many steps away the outside partners are", "third step merges with the second"), "outside_encounters": ("20", "Sex with each outside partner", None),
-    "partnership_encounters": ("21a", "Sex a year with your partner", "fixed for curable infections; may stay for herpes and HIV"), "your_testing": ("22", "Your own routine tests", "lowers days infected"),
+    "partnership_encounters": ("21a", "Sex a year with your partner", "fixed for curable infections; may stay for herpes and HIV"), "partnership_encounters_known_hsv2": ("21b", "Sex a year with a partner who has herpes", "may stay (not scored)"),
+    "your_testing": ("22", "Your own routine tests", "lowers days infected"),
     "new_partners_class": ("23a", "Who your new partners are: their partner count", "stays"), "new_partners_routine": ("23b", "Who your new partners are: their routine", None),
     "new_partners_test_days_ago": ("23c", "Who your new partners are: their last negative test", "stays"), "test_dates": ("24", "The order of people's test dates", "fixed, or not resolved"),
     "partner_unnamed_ongoing": ("25", "Your partner's own casual partners", None), "partner_vaccination": ("26", "Your partner's vaccines", None), "partner_partners_before": ("27", "A new partner's partners a year until now", "stays"),
-    "your_unnamed_casual": ("28", "Your own casual partners, in a couple", None)}
-WAITING = {"known_hsv2": "8, a partner known to have herpes", "known_hiv": "9, a partner known to have HIV", "your_prep_known_hiv": "10a, your PrEP with a partner who has HIV", "condoms_with_known_hsv2": "13b, condoms with a partner who has herpes",
-           "partnership_encounters_known_hsv2": "21b, sex a year with a partner who has herpes"}
-assert set(ASKED) == set(inputs) and set(WAITING) | set(ASKED) == {e["input"] for e in raw["screening"]}
-LEVEL = {"usual_mix": "the usual mix", "never": "never", "none_stated": "none stated", "enc_20": "20", "enc_50": "50", "place": "the place's", "enc_150": "150", "p0_1": "0–1", "p2": "2", "p2_4": "2–4", "p3_4": "3–4", "p5_9": "5–9", "p10_19": "10–19",
+    "your_unnamed_casual": ("28", "Your own casual partners, in a couple", None), "ongoing_partner_sees_others": ("29", "How many others each ongoing partner sees", None)}
+assert set(ASKED) == set(inputs) == {e["input"] for e in raw["screening"]}
+LEVEL = {"zero": "none", "half": "half", "one": "1", "two": "2", "three": "3", "five": "5", "fifteen": "15", "few": "few", "usual": "the usual number", "many": "many", "low": "the low number", "high": "the high number", "closed": "stopped", "open": "sees others",
+         "not_tested": "not tested", "tested": "tested", "unknown": "not known", "positive": "has herpes", "suppressive": "has herpes, daily medicine", "suppressed": "HIV, suppressed", "on_treatment": "HIV, on treatment", "untreated": "HIV, not treated",
+         "receptive_anal": "receptive", "versatile_anal": "versatile", "insertive_anal": "insertive", "no_condoms": "never", "always": "always", "none": "no tests", "yearly": "yearly", "quarterly": "every 3 months", "vaccinated": "vaccinated",
+         "no_telling": "no", "telling": "yes", "usual_mix": "the usual mix", "never": "never", "none_stated": "none stated", "enc_20": "20", "enc_50": "50", "place": "the place's", "enc_150": "150", "p0_1": "0–1", "p2": "2", "p2_4": "2–4", "p3_4": "3–4", "p5_9": "5–9", "p10_19": "10–19",
          "p10plus": "10+", "doxy_off": "no doxyPEP", "doxy_on": "doxyPEP", "prep_off": "no PrEP", "prep_typical": "PrEP, typical adherence", "prep_high": "PrEP, high adherence", "no_casual": "none", "casual": "casual partners",
          "unscreened": "no tests", "annual": "yearly", "quarterly_doxy": "quarterly with doxyPEP", "new": "starts today", "years": "2 years", "long": "10 years", "together": "the same day", "staggered": "days of their own", "alternating": "evenly spaced", "p20_49": "20–49", "p50plus": "50+", "outside_bare": "none", "tests_quarterly": "as people use them", "outside_always": "always", "as_dating": "their own number", "cohort": "as a 25-year-old of 2026"}
-level = lambda n: LEVEL.get(n, n.removeprefix("days_").replace("_", " "))
+level = lambda n: n.removeprefix("days_") if n.startswith("days_") else LEVEL[n]
+assert all(level(lv.name) for x in inputs.values() for lv in x.levels)      # every level has a name in words
 levels_left = lambda groups: " | ".join(" = ".join(map(level, g)) for g in groups) or "–"
 
 t0 = time.time()
@@ -743,7 +874,7 @@ def merges(r, limit):
     return _factor(_change(two, three)) < np.sqrt(limit)
 def as_expected(r, rule):
     expected, said = ASKED[r.input][2], r[rule]
-    if expected is None or said == "not judged":
+    if expected is None or "not scored" in expected or said == "not judged":
         return "–"
     if r.input == "your_prep_dating":                          # the one expectation written for 10a and 10b is about HIV, and 10b is judged on the main count
         return "not comparable"
@@ -752,12 +883,12 @@ def as_expected(r, rule):
                      "fixed for curable infections; may stay for herpes and HIV": r.input == "partnership_encounters" and outcome(r.by_kind["curable"], r["W" if rule == "owner" else "T"]) == "fixed"}[expected] else "no"
 for rule in ("owner", "strict"):
     judged[f"{rule}_expected"] = [as_expected(r, rule) for _, r in judged.iterrows()]
-JUDGED_ON = {MAIN: "main count", "infections": "every infection", "infections_hiv": "HIV", "infections_hpv9v": "HPV, vaccine types", "days_infected_ex_trich": "days infected"}
+JUDGED_ON = {MAIN: "main count", "infections": "every infection", "infections_hiv": "HIV", "infections_hsv2": "herpes", "infections_hpv9v": "HPV, vaccine types", "days_infected_ex_trich": "days infected"}
 rows = [{"no.": ASKED[r.input][0], "input": ASKED[r.input][1], "place": PLACES[r.place], "judged on": f"{JUDGED_ON[r.measure]}; {NAMES[r.base.split('@')[0]][0].lower() + NAMES[r.base.split('@')[0]][1:]}",
          "F": number(r.F) + (f" ({number(r.F_nonzero)} without the level at zero)" if np.isinf(r.F) else ""), "W": number(r.W), "D": number(r.D), "T": number(r["T"]), "first level to last": r.direction,
          "owner's rule (F, W)": r.owner, "stricter rule (F, T)": r.strict, "levels left, owner's rule": levels_left(r.owner_levels), "levels left, stricter rule": levels_left(r.strict_levels),
          "expected beforehand": ASKED[r.input][2] or "open", "as expected, owner's rule": r.owner_expected, "as expected, stricter rule": r.strict_expected} for _, r in judged.iterrows()]
-show(rows, ["no.", "input", "place"], "Table A8.1. Every input that can be judged, in every place it applies to. F: the largest factor between two of its levels. W: the width of the 90% interval on the base scenario's ratio to its reference. D: the gap between the "
+show(rows, ["no.", "input", "place"], "Table A8.1. Every input, in every place it applies to. F: the largest factor between two of its levels. W: the width of the 90% interval on the base scenario's ratio to its reference. D: the gap between the "
      "two calculations for that ratio. T: the larger of W and D. Levels left: | separates the levels a tool would show, = joins those it would merge; two levels are the first and the last.")
 print("Levels of one input whose figures are equal in every draw: " + ("; ".join(f"{ASKED[r.input][0]} ({PLACES[r.place]}): " + ", ".join(" = ".join(map(level, e)) for e in r.equal) for _, r in judged.iterrows() if r.equal) or "none"))
 ''')
@@ -795,7 +926,6 @@ for rule, words in (("owner", "Under the owner's rule (F against W)"), ("strict"
     print("  in no place more than fixed: " + ("; ".join(f"{ASKED[n][0]} {ASKED[n][1]}" for n in left if not where(n, rule, "two levels", "cannot say", "not judged")) or "none"))
     print("  cannot say: " + ("; ".join(f"{ASKED[n][0]} {ASKED[n][1]} ({', '.join(where(n, rule, 'cannot say'))})" for n in ASKED if where(n, rule, "cannot say")) or "none")
           + ".  not judged: " + ("; ".join(f"{ASKED[n][0]} ({', '.join(where(n, rule, 'not judged'))})" for n in ASKED if where(n, rule, "not judged")) or "none") + "\n")
-print("Waiting for the scenarios with a partner of known status: " + "; ".join(WAITING.values()))
 one_level = [f"{ASKED[r.input][0]} ({SHORT_PLACE[r.place]}, {words})" for _, r in judged.iterrows() for rule, words in (("owner", "owner's rule"), ("strict", "stricter rule")) if r[rule] == "stays" and len(r[f"{rule}_levels"]) == 1]
 print("Stays, though merging leaves it a single level: " + ("; ".join(one_level) or "none"))
 ''')
@@ -845,25 +975,42 @@ print(f"This notebook ran in {(time.time() - START) / 60:.0f} minutes; its peak 
 md(r'''
 **How to read the outcome.** Table A8.1 has the outcome for each input and place, and Table A8.2 and the lists under it count them up. An input that stays in at least one place would be in the tool, and would be shown in the places where it stays. In the lists, "women" are women with male partners and "men" are men with female partners.
 
-**An input can stay and still lose its levels.** For WSW, the number of new partners a year (1) stays under the stricter rule, because its first and last levels differ by more than the limit. But each level is close to the next, so merging them one by one leaves a single level.
+**An input can stay and still lose its levels.** Its first and last levels can differ by more than the limit while each level is close to the next, so merging them one by one leaves a single level. [[words: which inputs and places this happens to, the last line under Table A8.2]].
 
-**Against what was expected.** Of the 65 cases with an expectation, 40 came out as expected under the owner's rule and 35 under the stricter one (Table A8.2). The clearest misses:
+**Against what was expected.** Of the [[n: cases with an expectation, Table A8.2]] cases with an expectation, [[n: as expected under the owner's rule, Table A8.2]] came out as expected under the owner's rule and [[n: the same, stricter rule, Table A8.2]] under the stricter one (Table A8.2). The clearest misses:
 
-- A partner's negative test (6), tests on joining a closed group (7), and how many partners a new partner had until now (27) were expected to stay. They stay nowhere. Their effect is smaller than the uncertainty.
-- Your own vaccines (11b) were expected to stay and do so only for MSM, under the owner's rule.
-- Being receptive, versatile or insertive (12) was expected to stay. The two calculations move in opposite directions, so the model cannot say.
-- Sex a year with your partner (21a) was expected to be fixed for the infections that can be cured. It stays in every place, because at 20 times a year risk has not levelled off. The line under Table A8.3 gives F by kind of infection, as the expectation was written.
+- [[words: which inputs were expected to stay and stay nowhere, Table A8.1]].
+- [[words: whether the direction of receptive, versatile or insertive (12) can be told, Table A8.1]].
+- [[words: whether sex a year with your partner (21a) comes out fixed for the infections that can be cured, as expected, the line under Table A8.3]]. The line under Table A8.3 gives F by kind of infection, as the expectation was written.
 
-For your PrEP while dating (10b), one expectation was written together with 10a, and it is about HIV with a partner who has it. On the main count, on which 10b is judged, PrEP changes almost nothing. Claude reads the two as not comparable and leaves 10b out of the count. The line under Table A8.2 counts it the other way.
+For your PrEP while dating (10b), one expectation was written together with 10a, and it is about HIV with a partner who has it. On the main count, on which 10b is judged, PrEP [[words: how much PrEP changes the main count, Table A8.1]]. Claude reads the two as not comparable and leaves 10b out of the count. The line under Table A8.2 counts it the other way.
 
-**What waits.** Five inputs need a partner of known herpes or HIV status, and those scenarios do not exist yet.
+**A partner known to have herpes or HIV.** [[words: outcomes of inputs 8, 9, 10a, 13b and 21b, Table A8.1]]. Two things to keep in mind for 10a, your PrEP when your partner has HIV. Its limit is the spread of a ratio to almost nothing, as said above. And its couple has been together for two years: having escaped infection for so long says a great deal about your partner, and that hides most of what PrEP does. In a new partnership PrEP matters more (results notebook, Table 5.2). So its outcome here says nothing about whether PrEP is worth taking.
 
 **What turns on an open choice** (Table A8.3)
 
-- *What a diagnosis treats*, the site or the person, changes no outcome.
-- *How the group is followed.* By person, two outcomes would change: telling (17) for men with female partners, and your own tests (22) for MSM.
-- *Which man MSM are compared with.* Five outcomes would change, all under the stricter rule. All five are judged on a man dating two new partners a year, who has casual partners. The rule removes them from the reference man and not from him, which makes D large (results notebook, §7).
+- *What a diagnosis treats*, the site or the person: [[words: which outcomes change, Table A8.3]].
+- *How the group is followed*, by site or by person: [[words: which outcomes change, Table A8.3]].
+- *Which man MSM are compared with*: [[words: which outcomes change, and under which rule, Table A8.3]]. These inputs are judged on a man dating few new partners a year, who has casual partners. The rule removes them from the reference man and not from him, which makes D large (results notebook, §8).
 - *Which reading of risk is used.* No outcome was worked out in the first-passage reading. Table A8.4 lists the inputs that involve a scenario in which the choice of reading matters. Those judged on days infected do not use either reading, so for them it changes nothing.
+''')
+
+# ---------------------------------------------------------------------------------------------------------------- A9
+md(r'''
+## A9. Tests against studies of couples
+
+> **Empty: not run yet.** This section will hold the comparison of the model with studies that tested both partners of a couple.
+
+The rules were written before any comparison ([docs/scenario_tests.md](docs/scenario_tests.md)). They say which studies count, what is compared, and what counts as agreement. Nothing in this notebook has been compared with a study of couples, and no cell does it.
+''')
+
+# ---------------------------------------------------------------------------------------------------------------- A10
+md(r'''
+## A10. Telling partners about a positive test
+
+> **Empty: not in the model yet.** This section will show what changes when people tell a partner about a positive test some of the time.
+
+Today the model has two extremes. In most scenarios nobody tells anyone. Where people "tell each other", a diagnosis of one treats everyone the same day (results notebook, Figure 3.3 and Table 3.3). What most people do lies between the two, so results that depend on testing are for one end or the other.
 ''')
 
 
