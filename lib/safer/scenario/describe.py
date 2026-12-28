@@ -23,7 +23,8 @@ The scenarios themselves are in safer-dataset/data/scenarios.yaml, where one ent
 places (MSM, women with male partners, ...). `load(ds)` gives {"<scenario>@<place>": Scenario} and `load_inputs(ds)`
 the inputs a tool could offer. A number of partners can be a word there ("before", "sees_others"), read from the file's `counts`
 for the kind of person it is said of, and a label can have those numbers filled in. `validate(ds, raw)` lists everything wrong with the file as read, `check`'s messages on
-every scenario it describes among them, and the two loaders raise with that list.
+every scenario it describes among them, and the two loaders raise with that list. `variations(scenario)` gives the ones of the document's section on
+notification, which are not in the file.
 """
 
 from __future__ import annotations
@@ -218,6 +219,31 @@ def notification(stated):
     return stated
 
 
+def variations(scenario) -> dict:
+    """{name: (Scenario, {setting of `ScenarioRun`: value})}: the document's variations of a scenario whose `tell` is "usual", each with one thing changed.
+    Compare each with nobody notified under the same setting of the run.
+
+        passed_on_less      a notice is passed on with a chance of 0.45
+        not_passed_on       it never is, so only the partners of the person diagnosed hear
+        nobody_at_once      nobody is treated without a result
+        whole_person        a diagnosis clears every site of the person: the scenario as it is, in a run with that setting
+        casual_as_main      casual partners have the chances of main ones
+
+    In a couple the first two and the last change nothing: there is nobody to pass a notice on to, and the partner is a main one."""
+    if scenario.tell != Notification("usual"):
+        raise ValueError(f"scenario {scenario.name}: the variations are of tell: usual, not of {scenario.tell}")
+    name, at, place = scenario.name.partition("@")
+
+    def changed(what, **change) -> tuple:
+        return replace(scenario, name=f"{name}={what}{at}{place}", **change), {}
+
+    return {"passed_on_less": changed("passed_on_less", tell=Notification("usual", onward=0.45)),
+            "not_passed_on": changed("not_passed_on", tell=Notification("usual", onward=0)),
+            "nobody_at_once": changed("nobody_at_once", tell=Notification("usual", treated_at_once=0)),
+            "whole_person": (scenario, {"treats": "person"}),
+            "casual_as_main": changed("casual_as_main", partnerships=tuple(replace(ps, partner="main") for ps in scenario.partnerships))}
+
+
 def output_keys(ds, system) -> tuple:
     """Every key of `ScenarioRun.risk` for a scenario in `system`: the keys of `Equilibrium.annual_risk`, then the
     scenario model's own. A system has no key for an infection it lacks (no trichomoniasis among MSM)."""
@@ -313,8 +339,8 @@ def check(ds, scenario: Scenario) -> list[str]:
         _check_partnership(ds, scenario, ps, people[ps.a], people[ps.b], say)
         for b, a in ((people[ps.a], people[ps.b]), (people[ps.b], people[ps.a])):
             if a.name != "you" and _known_of(b).get("hiv") in NOT_SURELY_SUPPRESSED and "hiv" not in _known_of(a):
-                say(f"person {b.name}: HIV status {b.status.hiv!r} with a partner other than you, {a.name}, whose HIV status is not known. The model lets "
-                    f"someone who has been diagnosed catch HIV again, so {b.name} would infect {a.name} over and over: state {a.name}'s status, or call "
+                say(f"person {b.name}: HIV status {b.status.hiv!r} with a partner other than you, {a.name}, whose HIV status is not known. {b.name} may have "
+                    f"infected {a.name}, and whether {a.name} would know by now and have told you is not settled: state {a.name}'s status, or call "
                     f"{b.name} suppressed")
     if scenario.measure not in output_keys(ds, scenario.system):
         say(f"measure {scenario.measure!r} is not an output of the {scenario.system} system")

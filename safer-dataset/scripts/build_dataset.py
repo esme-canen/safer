@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.50).
+"""Build the Safer STI risk parameter dataset (v0.51).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each

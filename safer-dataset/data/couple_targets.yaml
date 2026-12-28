@@ -30,7 +30,8 @@
 # Who wrote it: Claude, on 27 December 2026, from the papers, knowing the studies' results and no value of the model. Notification and the changed
 # testing intervals were entered on 28 December 2026, before any value too. The project's owner approved the rules on 27 December 2026, and decided that a
 # study's couples get the testing and the notification to be expected of its population. They have reviewed neither what was added to the rules on 28 December
-# (rule 15's new rows on testing and on notification) nor these entries. The loader and the keys it reads are in lib/safer/scenario/targets.py.
+# (rule 15's new rows on testing and on notification) nor these entries. Later that day, and still before any value, five studies got the figures on
+# notification that their own papers report, in place of the usual ones: Golden 2005, Schillinger 2003, Kissinger 2006, Schwebke 2010, Whittington 2001. The loader and the keys it reads are in lib/safer/scenario/targets.py.
 
 legend:
   from:
@@ -39,7 +40,7 @@ legend:
     filled: "not in the paper: the value in rule 15's table"
     group: set by which of the two groups is being compared
     unruled: "a setting of the model that the table does not have: nobody takes PrEP or doxyPEP"
-    usual row: "of `tell` only: the values of the setting `usual`. The paper gives no figure for these people's earlier diagnoses, and no better source was found. Where it has figures for the diagnosis that brought them into the study, `how` gives them"
+    usual row: "of `tell` only: the values of the setting `usual`. The paper gives no figure that fits these people, and no better source was found"
     not applicable: "of `tell` only: notification does nothing for this infection in this study"
   treated_as: "worked out by rule 14, and so repeated at other values like a filled one (rule 18)"
   encounters_a_year: "a number, or the dataset's figure by name: established (about 86), main (about 79, MSM), ongoing (50)"
@@ -1927,7 +1928,7 @@ candidates:
         how: "mean share of acts with a condom in the 60 days before, 0.29 and 0.30 in the two groups; all acts, not this couple's alone; 0.295 as reported, x 0.85 (rule 19)"
         as_reported: 0.295
       together_years: {value: 2, from: filled}
-      tell: {before: usual, during: {later_diagnoses: usual}, from: usual row, how: "The values of the setting `usual` for a main partner, and not the paper's own figures: 78% of the partners were notified by the patient, or known to be treated or negative (1,098 of 1,403), and 52% were very likely treated or negative (732 of 1,354; standard referral, Table 2). Those are for the diagnosis that brought the woman into the study, days after the clinic had asked her to notify, and `usual` stands for earlier and later ones. Which to use is open with the project's owner. Public health departments `provide partner-notification services for less than 20 percent of patients with gonorrhea or chlamydial infection` (p. 677), so patients did the notifying themselves. On the first day nobody is notified: what came of notifying the partner is the share of partners treated"}
+      tell: {before: {setting: usual, told: 0.783, care: 0.691}, during: {later_diagnoses: {setting: usual, told: 0.783, care: 0.691}}, from: derived, how: "The paper's own figures, by the project owner's rule: what the paper reports, otherwise the usual values. Partners of the group with standard referral, Table 2, p. 681. `told`: 1,098 of 1,403 = 0.783 were notified by the patient, or known to be treated or negative. `care`: 732 of 1,354 = 0.541 were very likely treated or tested negative, and 0.541 / 0.783 = 0.691. Partners without an answer (6 and 55 of 1,409) are left out. Women and men together, by what they reported when they came back. They describe the diagnosis that brought people into the study, and are taken to hold for earlier and later ones too, which is Claude's reading. For those both are probably a floor: only patients with a partner still untreated were enrolled, and 2,501 of the 5,252 interviewed had all of theirs treated already (Figure 1, p. 678). Public health departments `provide partner-notification services for less than 20 percent of patients with gonorrhea or chlamydial infection` (p. 677), so patients did the notifying themselves. Treated at once, or tested first: as in `usual`. On the first day nobody is notified: what came of notifying the partner then is the share of partners treated"}
       people:
         woman:
           kind: woman
@@ -1953,7 +1954,7 @@ candidates:
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
       note: "The partners given are for whoever is `you`. The other person's are 1 a year (rule 15); the loader sets that."
       other_person: {partners: {value: 1, from: filled, how: "rule 15; only the treated patient's partners are reported"}}
-      repeats: {encounters_a_year: [43, 172], partners: {woman: [1.65, 5], man: [1.65, 5], other_person: [0.5, 5]}, tell: [poor, perfect], testing_interval_days: {woman: [null, 365]}}
+      repeats: {encounters_a_year: [43, 172], partners: {woman: [1.65, 5], man: [1.65, 5], other_person: [0.5, 5]}, tell: [usual, poor, perfect], testing_interval_days: {woman: [null, 365]}}
   comparisons:
     - id: golden2005_ct_women
       kind: C
@@ -2062,6 +2063,8 @@ candidates:
     completeness: "met: 1,860 of 2,751 = 68%"
     description: met
   quotes:
+    - {for: partners notified, where: "Table 2, p. 681", text: "1025/1335 (77) 1098/1403 (78)"}
+    - {for: who was enrolled, where: p. 678, text: "Patients describing at least one untreated partner for whom they had some contact information were randomly assigned"}
     - {for: "counts, chlamydia", where: "Table 3, p. 681", text: "Men 10/132 (8) 17/135 (13) 0.60 (0.29–1.27) Women 76/665 (11) 88/663 (13)"}
     - {for: share treated, where: "Table 2, p. 681", text: "816/1268 (64) 732/1354 (52)"}
     - {for: test day, where: p. 679, text: "(90.0±19.4 vs. 89.8±19.4 days)"}
@@ -2106,7 +2109,7 @@ candidates:
       encounters_a_year: {value: established, from: filled, how: about 86 a year}
       condoms_in_couple: {value: 0, from: filled, how: not reported}
       together_years: {value: 2, from: filled}
-      tell: {before: usual, during: {later_diagnoses: usual}, from: usual row, how: "The values of the setting `usual` for a main partner, and not the paper's own figures: 75% of the women with one partner complied with telling the partner themselves (p. 52). Those are for the diagnosis that brought the woman into the study, days after the clinic had asked her to notify, and `usual` stands for earlier and later ones. Which to use is open with the project's owner. The paper calls that `self-referral, the standard practice in the United States` (p. 50). On the first day nobody is notified: what came of notifying the partner is the share of partners treated"}
+      tell: {before: {setting: usual, told: 0.748}, during: {later_diagnoses: {setting: usual, told: 0.748}}, from: derived, how: "The paper's own figures, by the project owner's rule: what the paper reports, otherwise the usual values. It has one figure. `told`: 431 of 576 = 0.748, the women with one partner in the self-referral group who gave him the information sheet (`adherence to the intervention`, Table 1, p. 53; the text on p. 52 has 75%). A floor for being notified: she may have told him without the sheet, which was asked and is not reported. `care` is the usual one: the paper doesn't say how many partners went. They describe the diagnosis that brought the woman into the study, and are taken to hold for earlier and later ones too, which is Claude's reading. For those a floor once more: women whose partners had been treated already were not enrolled (p. 50). The paper calls this `self-referral, the standard practice in the United States` (p. 50). Treated at once, or tested first: as in `usual`. On the first day nobody is notified: what came of notifying the partner then is the share of partners treated"}
       people:
         woman:
           kind: woman
@@ -2130,7 +2133,7 @@ candidates:
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.777, 5], man: [0.5, 5]}, tell: [poor, perfect], testing_interval_days: {woman: [null, 365]}}
+      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.777, 5], man: [0.5, 5]}, tell: [usual, poor, perfect], testing_interval_days: {woman: [null, 365]}}
   comparisons:
     - id: schillinger2003_trial
       kind: C
@@ -2179,6 +2182,8 @@ candidates:
     completeness: "met: 1,454 of 1,787 = 81%"
     description: met
   quotes:
+    - {for: partners notified, where: p. 52, text: "85% of women in the patient-delivered partner treatment arm reported compliance, compared to 75% of women in the self-referral arm"}
+    - {for: who was left out, where: p. 50, text: "reported that their male sex partners had already been treated for exposure to chlamydial infection"}
     - {for: trial counts, where: p. 52, text: "12% (87/728) in the patient-delivered partner treatment arm, compared to 15% (108/726) in the self-referral arm"}
     - {for: new partner, where: "Table 2, p. 54", text: Yes 167 24 (14) 201 22 (11) No 561 63 (11) 525 86 (16)}
     - {for: what the women did, where: "Table 1, p. 53", text: "Yes — — — — 505 (85) 431 (75)"}
@@ -2233,7 +2238,7 @@ candidates:
         how: "57.8% of the women who went back to sex with him used a condom consistently. That is a share of people and not of acts, so it counts as not given, which means none"
         readings: {others_none: 0.491, others_half: 0.671}
       together_years: {value: 2, from: filled}
-      tell: {before: usual, during: {later_diagnoses: usual}, from: usual row, how: "The values of the setting `usual` for a main partner, and not the paper's own figures: 87.7% talked to the partner about it, and 70.4% heard from him that he had taken the medicine (women who told the partner themselves, Table 1). Those are for the diagnosis that brought the woman into the study, days after the clinic had asked her to notify, and `usual` stands for earlier and later ones. Which to use is open with the project's owner. The paper: `there was no consistently used clinic protocol for counseling women for TV` (p. 446). On the first day nobody is notified: what came of notifying the partner is the share of partners treated"}
+      tell: {before: {setting: usual, told: 0.877, care: 0.803}, during: {later_diagnoses: {setting: usual, told: 0.877, care: 0.803}}, from: derived, how: "The paper's own figures, by the project owner's rule: what the paper reports, otherwise the usual values. Women who told the partner themselves (PR, 155 partners), Table 1, p. 447. `told`: 87.7% talked to the partner about the infection. `care`: 70.4% heard from him that he had taken the medicine, and 0.704 / 0.877 = 0.803. The paper prints percentages only. By what she reported about four weeks later. They describe the diagnosis that brought the woman into the study, and are taken to hold for earlier and later ones too, which is Claude's reading. For those probably too high: study staff had counseled every woman for 10 to 20 minutes about notifying, and the authors think that this may be why so many did (p. 449). Before the study `there was no consistently used clinic protocol for counseling women for TV` (p. 446). A floor in one way: a partner who took it and didn't say so is not counted. Treated at once, or tested first: as in `usual`. On the first day nobody is notified: what came of notifying the partner then is the share of partners treated"}
       people:
         woman:
           kind: woman
@@ -2257,7 +2262,7 @@ candidates:
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.376, 5], man: [0.5, 5]}, tell: [poor, perfect]}
+      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.376, 5], man: [0.5, 5]}, tell: [usual, poor, perfect]}
   comparisons:
     - id: kissinger2006_trial
       kind: C
@@ -2299,6 +2304,8 @@ candidates:
   shown_beside: ["43.0% had gone back to sex with the partner by the test", "30 of the 31 who tested positive reported no new exposure; the authors think most were infections that had not gone away"]
   conditions: {design: met, diagnosis: "met: the same culture for all", start: met, population: met, like_with_like: not applicable, size: "met: exactly 20, and 31", completeness: "met: 376 of 463 = 81.2%", description: met}
   quotes:
+    - {for: partners notified, where: "Table 1, p. 447", text: "Subject talked to partner about infection 87.7 83.7 90.3 87.3"}
+    - {for: why so many, where: p. 449, text: "High compliance may be a result of the counseling that was provided to all arms"}
     - {for: infected by group, where: "Table 3, p. 448", text: "PDPT 9.4 1.48 (0.62–3.49) BEPR 9.0 1.42 (0.59–3.41) PR 6.3 1.00"}
     - {for: partners treated, where: "Table 1, p. 447", text: that the medication was taken 70.4 57.6 76.5 68.4}
     - {for: own new partner, where: "Table 3, p. 448", text: "Acquired a new sex partner Yes 13.3 1.66 (0.43–6.30) No 8.1 1.00"}
@@ -2340,7 +2347,7 @@ candidates:
       encounters_a_year: {value: 28, from: derived, how: "medians of 5, 4 and 5 times in two months x 6"}
       condoms_in_couple: {value: 0.233, from: derived, how: "past two months: never 264, seldom 63 (0.25), half 50, most 48 (0.75), always 55; 0.274 as reported, x 0.85 (rule 19)", as_reported: 0.274}
       together_years: {value: 2, from: filled}
-      tell: {before: usual, during: {later_diagnoses: usual}, from: usual row, how: "The values of the setting `usual` for a main partner, and not the paper's own figures: 25.1% of the partners named by women who told them themselves came to the study's clinic (p. 394), a floor. Those are for the diagnosis that brought the woman into the study, days after the clinic had asked her to notify, and `usual` stands for earlier and later ones. Which to use is open with the project's owner. The paper: patients were told of `the need for treatment of sexual partners as is the standard of care in the clinic` (p. 392). On the first day nobody is notified: what came of notifying the partner is the share of partners treated. The repeat `poor` puts 25% of partners in care, the share that Schwebke 2010 counted at a clinic in Birmingham (p. 394), a floor"}
+      tell: {before: {setting: usual, care: 0.31}, during: {later_diagnoses: {setting: usual, care: 0.31}}, from: derived, how: "The paper's own figures, by the project owner's rule: what the paper reports, otherwise the usual values. It has one figure, and it is a floor: 45 of the 179 partners named by women who told them themselves, 25.1%, came to the study's clinic and were treated there (p. 394). Men treated elsewhere are missing, and so are those who came and would not join the study of men, though they were treated too (p. 392 to 393). `told` is the usual one, drawn from its range: the paper doesn't give it. `care` is set so that 0.251 of all partners are seen: 0.251 / 0.808, the mean of what is drawn for `told`, = 0.31. The authors say that 25% `more accurately reflects real-world experience with partner referral for this infection` (p. 396). They describe the diagnosis that brought the woman into the study, and are taken to hold for earlier and later ones too, which is Claude's reading. Treated at once, or tested first: as in `usual`. On the first day nobody is notified: what came of notifying the partner then is the share of partners treated. The repeat `poor` has 25% in care too, so it differs little from the main run"}
       people:
         woman:
           kind: woman
@@ -2364,7 +2371,7 @@ candidates:
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {partners: {woman: [0.8, 5], man: [0.5, 5]}, tell: [poor, perfect]}
+      repeats: {partners: {woman: [0.8, 5], man: [0.5, 5]}, tell: [usual, poor, perfect]}
   comparisons:
     - id: schwebke2010_trial
       kind: C
@@ -2404,6 +2411,7 @@ candidates:
     completeness: "met by one test after the start: 296 of 484 = 61%; the second visit alone 40%"
     description: met
   quotes:
+    - {for: all partners who came were treated, where: "p. 392, 393", text: "participate in the male substudy were treated with a directly observed dose of metronidazole"}
     - {for: one month, where: "Table 2, p. 394", text: Yes 9 (9.8) 6 (5.8) 15 (15.0)}
     - {for: three months, where: Table 2, text: Yes 3 (5.0) 10 (14.3) 5 (7.8)}
     - {for: positives leave, where: p. 393, text: "persistence or recurrence of Trichomonas (11%)"}
@@ -2462,7 +2470,7 @@ candidates:
       encounters_a_year: {value: established, from: filled, how: about 86 a year}
       condoms_in_couple: {value: 0.462, from: derived, how: "used at last sex with all partners by 275 of 506 women; the last act taken as a share of acts; 0.543 as reported, x 0.85 (rule 19)", as_reported: 0.543}
       together_years: {value: 2, from: filled}
-      tell: {before: usual, during: {later_diagnoses: usual}, from: usual row, how: "The values of the setting `usual` for a main partner, and not the paper's own figures: at the first visit 638 of 757 women (84%) had talked to all their partners, and 476 of 595 (80%) said that all were treated (Table 2, p. 119). Those are for the diagnosis that brought the woman into the study, days after the clinic had asked her to notify, and `usual` stands for earlier and later ones. Which to use is open with the project's owner. On the first day nobody is notified: what came of notifying the partner is the share of partners treated"}
+      tell: {before: {setting: usual, told: 0.843, care: 0.746}, during: {later_diagnoses: {setting: usual, told: 0.843, care: 0.746}}, from: derived, how: "The paper's own figures, by the project owner's rule: what the paper reports, otherwise the usual values. First visit, Table 2, p. 119, by what the women reported. `told`: 638 of 757 = 0.843 had talked to all their partners. `care`: 476 women said that all their partners told them they were treated, and 476 / 638 = 0.746. The paper prints that 476 out of the 595 who answered (80%), and not out of the 757. Women without an answer count here as `not treated`, so it is a floor. The paper does the same on p. 120: of 493 women, 426 had talked to all, and 322 (65.3%) heard from one partner or more that he was treated, and 322 / 426 = 0.756. Without the women who gave no answer, `care` would be 0.80 / 0.843 = 0.95. They describe the diagnosis that brought the woman into the study, and are taken to hold for earlier and later ones too, which is Claude's reading. Treated at once, or tested first: as in `usual`. On the first day nobody is notified: what came of notifying the partner then is the share of partners treated"}
       people:
         woman:
           kind: woman
@@ -2486,7 +2494,7 @@ candidates:
           prep: {value: none, from: unruled}
           doxypep: {value: false, from: unruled}
           status: {value: {}, from: paper, how: no known infection is entered (rule 15)}
-      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.782, 5], man: [0.5, 5]}, tell: [poor, perfect], testing_interval_days: {woman: [null, 365]}}
+      repeats: {encounters_a_year: [43, 172], partners: {woman: [0.782, 5], man: [0.5, 5]}, tell: [usual, poor, perfect], testing_interval_days: {woman: [null, 365]}}
   comparisons:
     - id: whittington2001_partner_treated
       kind: C
@@ -2542,6 +2550,8 @@ candidates:
     completeness: "met by one test after the start: 792 of 1,194 = 66%; the second visit alone 42%. The condition asks for a test result, not for an answer to the question that makes the groups. The women compared are fewer: 595 = 50% at the first visit, 410 = 34% at the second"
     description: met
   quotes:
+    - {for: partners notified, where: "Table 2, p. 119", text: "No 8 /119 (6.7) Referent Yes 38 /638 (6.0)"}
+    - {for: notified and treated, where: p. 120, text: "(86.4%) reported talking to all of their sex partners about the partners’ need for treatment, and 322 women (65.3%) reported that one or more of their partners said they had been treated"}
     - {for: first visit, where: "Table 2, p. 119", text: "Yes 27 /476 (5.7) 0.7 (0.3–1.4)"}
     - {for: second visit, where: "Table 3, p. 120", text: "No 6/75 (8.1) Referent Yes 24/335 (6.8) 0.9 (0.4–2.1)"}
     - {for: followed, where: p. 118, text: "792 women (66.3%) completed the ﬁrst return visit (mean follow-up interval, 38 days"}
@@ -2549,7 +2559,7 @@ candidates:
     - {for: partners, where: "Table 1, p. 119", text: "$2 partners 154 (13.0)"}
     - {for: condoms, where: Table 2, text: No 21 /231 (9.1) Referent Yes 19 /275 (6.9)}
     - {for: new partner, where: Table 3, text: Any new sex partner No 20/286 (7.0) Referent Yes 15/213 (7.0)}
-  open: ["Table 3 prints 8.1% for 6/75 (8.0%) and 6.8% for 24/335 (7.2%). The printed ratio, 0.9, fits the counts (0.90) and not the percentages (0.84). The counts are used."]
+  open: ["Table 3 prints 8.1% for 6/75 (8.0%) and 6.8% for 24/335 (7.2%). The printed ratio, 0.9, fits the counts (0.90) and not the percentages (0.84). The counts are used.", "Of the women seen a second time, 322 of 493 are said to have heard from one partner or more that he was treated (p. 120), and 335 to have heard it from all (Table 3). The second can't be the larger."]
   quotes_from: whittington2001_ct
 
 - id: niccolai2011

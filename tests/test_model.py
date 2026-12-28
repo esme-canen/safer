@@ -871,6 +871,47 @@ def test_the_couple_studies_have_sources_roles_and_log_entries(ds):
     assert f"There are {len(targets)} comparisons" in text and f"| All | {tests} | {checks} | {listed} |" in text and f"The {tests} tests come from {studies} studies" in text
 
 
+def test_the_couple_studies_have_the_testing_and_notification_the_document_gives_them(ds):
+    """The table "What each study gets" of docs/scenario_tests.md, cell by cell, against couple_targets.yaml: routine tests, notification before and during the study, and the repeats.
+    And the figures of five studies' own papers, worked out again from the counts printed there. The file is only read."""
+    text = (ds.root.parent / "docs" / "scenario_tests.md").read_text()
+    situations = {c["id"]: c["situations"] for c in yaml.safe_load((ds.root / "data" / "couple_targets.yaml").read_text())["candidates"] if c.get("situations")}
+    number, checked = lambda x: None if x.lower() in ("none", "no") else int(x.replace(",", "")), set()
+    NOTIFIED = {"Tracing by law": dict(told=0.95, care=0.9), "African clinics": dict(told=0.53, care=0.25)}
+    rows = [[cell.strip() for cell in line.strip("| ").split(" | ")] for line in text.split("**What each study gets.**")[1].split("\n\n")[1].splitlines()[2:]]
+    for name, tests, before, during, again, _ in rows:
+        ids = [next(i for i in situations if i.startswith(x)) for x in (f"{who.lower()}{year}" for who, year in re.findall(r"(\w+) ((?:19|20)\d\d)", name))]
+        ids += [i for i, word in (("partner1", "PARTNER,"), ("partner2", "PARTNER2,")) if word in name]
+        chances = {key: float(x) for key, x in re.findall(r"(notified|goes for care) (0\.\d+)", before)}
+        want = next((dict(setting="usual", **x) for words, x in NOTIFIED.items() if words in before), None)
+        want = want or (dict(setting="usual", **{dict(notified="told").get(key, "care"): x for key, x in chances.items()}) if chances else re.fullmatch(r"`(\w+)`", before)[1])
+        repeats = repeats if again.startswith("the same") else again               # "the same": as in the row before
+        settings, _, retested = repeats.partition(";")
+        given = {who.lower(): number(x) for who, x in re.findall(r"(?i)(man without hiv|man with hiv|woman|man)? ?\b(none|\d,\d{3}|\d+)\b", tests)}
+        for i in ids:
+            for which, s in situations[i].items():
+                if i == "schober1983" and which != ("msm" if "male couples" in name else "het"):
+                    continue
+                at, tell = (name, i, which), s["tell"]
+                called = lambda who: {"hiv_negative": "man without hiv", "hiv_positive": "man with hiv"}.get(who, who)
+                for who, person in s["people"].items():
+                    x = person["testing_interval_days"]["value"]
+                    assert x in map(number, re.findall(r"\d+", tests)) if " or " in tests else x == given.get(called(who), given.get("", "not given")), at
+                assert (tell["by_infection"]["gonorrhea"] if "gonorrhea" in name else tell)["before"] == want, at
+                assert tell.get("during") == {"–": None, "`none`": "none", "Later": {"later_diagnoses": "usual"}, "Later, the same": {"later_diagnoses": want}, "`usual`, after every finding": "usual"}[during], at
+                if "chlamydia" not in name:                                        # one list for the two rows of Lycke 1980
+                    assert s.get("repeats", {}).get("tell", []) == re.findall(r"`(\w+)`", settings), at
+                    tested = {who: list(map(number, re.findall(r"\b(none|no|\d+)\b", retested))) for who in s["people"] if retested and ("her" not in retested or who == "woman")}
+                    assert s.get("repeats", {}).get("testing_interval_days", {}) == tested, at
+                checked.add((i, which))
+    assert checked == {(i, which) for i, s in situations.items() for which in s}   # every situation of the file is in the table
+    # (told, care) from the papers' counts; 0.808 is the mean of the usual chance of being notified
+    own = dict(golden2005=(1098 / 1403, (732 / 1354) / (1098 / 1403)), kissinger2006=(0.877, 0.704 / 0.877), whittington2001=(638 / 757, 476 / 638), schillinger2003=(431 / 576, None), schwebke2010=(None, 45 / 179 / 0.808))
+    for i, (told, care) in own.items():
+        before = situations[i]["main"]["tell"]["before"]
+        assert before == {"setting": "usual", **{key: pytest.approx(x, abs=0.0015) for key, x in (("told", told), ("care", care)) if x}}, i
+
+
 def test_every_row_of_the_log_has_the_cells_of_its_table(ds):
     """A row of EXCLUDED_REFERENCES.md with a cell too many is shown without its last one, which is where the reason stands."""
     head = None

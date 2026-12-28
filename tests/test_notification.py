@@ -12,7 +12,7 @@ import pytest
 import yaml
 
 from safer import Dataset, Network, NetOptions
-from safer.scenario import Notices, Notification, Partnership, Person, Scenario, ScenarioRun, check, describe, load, notices_for, validate
+from safer.scenario import Notices, Notification, Partnership, Person, Scenario, ScenarioRun, check, describe, load, load_inputs, notices_for, validate
 from safer.scenario.describe import notification
 from safer.scenario.notification import LEFT, TESTED, TREATED, patterns, three_values
 
@@ -278,3 +278,43 @@ def test_the_scenarios_in_which_people_notify_are_the_documents(ds):
             sc, without = scenarios[f"{name}@{place}"], scenarios[f"{name.split('_notify')[0]}@{place}"]
             assert replace(sc, name=without.name, label=without.label, tell=False, reference=without.reference) == without
             assert all(describe.partner_kind(ps) == ("main" if name.startswith("couple") else "casual") for ps in sc.partnerships)
+
+
+def test_the_two_inputs_about_notification_are_at_the_lowest_and_the_highest_value(ds):
+    """The document judges both from `group_two_open_tests_notify_usual`, on days infected, at the ends of its table. Everyone there is a casual partner, so the first
+    takes the row for those. Nothing but `tell` changes."""
+    inputs, scenarios = {x.name: x for x in load_inputs(ds)}, load(ds)
+    for name, field, row in (("chance_of_notifying", "told", "partner_notified_casual"), ("treated_at_once", "treated_at_once", "partner_treated_at_once")):
+        entry, low_high = inputs[name], [float(ds.rows[ds.match(row)][x]) for x in ("low", "high")]
+        assert entry.measure == "days_infected_ex_trich" and len(entry.bases) == 4 and len(entry.levels) == 2
+        for level, value in zip(entry.levels, low_high):
+            assert dict(level.scenarios).keys() == dict(entry.bases).keys() and not level.options
+            for place, sc in level.scenarios:
+                base = scenarios[f"group_two_open_tests_notify_usual@{place}"]
+                assert dict(entry.bases)[place] == base and replace(sc, name=base.name, tell=base.tell) == base
+                assert sc.tell == Notification("usual", **{field: value}), (name, level.name)
+                assert {describe.partner_kind(ps) for ps in sc.partnerships} == {"casual"}
+
+
+def test_each_variation_changes_one_thing_about_usual_notification(ds, run):
+    """Those of the document's sentence, in its order, for any scenario with `tell: usual`; and nothing else can be varied so."""
+    for name in ("group_two_open_tests_notify_usual@msm", "couple_theirs_known_2_notify_usual@het_women"):
+        sc = load(ds)[name]
+        found, usual = describe.variations(sc), notices_for(run, sc)
+        assert [settings for _, settings in found.values()] == [{}, {}, {}, {"treats": "person"}, {}] and len({x.name for x, _ in found.values()}) == 5
+        for (what, (changed, _)), field, value in zip(found.items(), ("onward", "onward", "at_once", None, None), (0.45, 0, 0, None, None)):
+            assert check(ds, changed) == [] and changed.name.endswith(name[name.index("@"):])
+            assert replace(changed, name=sc.name, tell=sc.tell, partnerships=sc.partnerships) == sc, what
+            got = notices_for(run, changed)
+            for x in ("notified", "onward", "care", "at_once"):
+                here, before = getattr(got, x), getattr(usual, x)
+                if x == field:
+                    assert set(np.unique(here[before > 0] if value else here)) == {value}, (what, x)
+                elif what != "casual_as_main" or x == "at_once":
+                    assert np.array_equal(here, before), (what, x)
+        main = notices_for(run, found["casual_as_main"][0])
+        for x, row in (("notified", "partner_notified_main"), ("onward", "partner_notified_main"), ("care", "partner_care_main")):
+            assert np.array_equal(getattr(main, x)[0, 1], run.network.model.draws.get(row)), x
+    for tell in (False, True, Notification("poor"), Notification("usual", onward=0)):
+        with pytest.raises(ValueError, match="the variations are of tell: usual"):
+            describe.variations(group(tell))

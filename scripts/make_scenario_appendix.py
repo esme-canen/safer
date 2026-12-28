@@ -86,7 +86,7 @@ lumped = counted                                               # the quicker way
 for which in ("low", "high"):
     check.add(*recounted(which).values())                      # the simple calculation of the low and high numbers of partners, for their verdicts (Table A2.3)
 compared = results[results.reference.notna()]
-assert (results.scenario.nunique(), len(results), len(compared), len(NOTIFICATION), len(inputs)) == (42, 152, 148, 17, 37)       # the numbers that the text of both notebooks gives
+assert (results.scenario.nunique(), len(results), len(compared), len(NOTIFICATION), len(inputs)) == (42, 152, 148, 17, 39)       # the numbers that the text of both notebooks gives
 # each place's system, side, own routine, act profile and partner pool, as the network and strategy notebooks name them
 WHO_IS = {"msm": ("msm", "men", "quarterly", "versatile_anal", "msm"), "het_women": ("het", "women", "unscreened", "receptive_vaginal", "msw"),
           "het_men": ("het", "men", "unscreened", "insertive_vaginal", "wsm"), "wsw": ("wsw", "women", "unscreened", "wsw", "wsw")}
@@ -788,9 +788,9 @@ md(r'''
 md(r'''
 ## A8. Which questions a tool would ask
 
-A tool built on this model could ask people dozens of questions. A question is worth asking only if the answer moves the result by more than the result's own uncertainty. This section applies that test to 37 **inputs**, each in every place where it applies. An input is something a person could say about their situation, and its **levels** are the answers on offer. Each input is varied in one scenario, its **base scenario**. The rules, and the inputs with their expectations, were fixed before any result existed ([docs/scenario_model.md](docs/scenario_model.md)). Two things came later. The numbers of partners behind the levels of inputs 1, 2, 3, 18, 19 and 27 changed, and input 29 was added; it has no expectation.
+A tool built on this model could ask people dozens of questions. A question is worth asking only if the answer moves the result by more than the result's own uncertainty. This section applies that test to 39 **inputs**, each in every place where it applies. An input is something a person could say about their situation, and its **levels** are the answers on offer. Each input is varied in one scenario, its **base scenario**. The rules, and the inputs with their expectations, were fixed before any result existed ([docs/scenario_model.md](docs/scenario_model.md)). Three things came later. The numbers of partners behind the levels of inputs 1, 2, 3, 18, 19 and 27 changed. Input 29 was added; it has no expectation. Inputs 30 and 31, about notification, were added with that part of the model. They were fixed before any scenario with notification was evaluated, also without an expectation, and are judged on days infected in a group whose partners notify each other as people usually do.
 
-**The outcome.** Under the owner's rule, [[n: inputs that stay in at least one place, of 37, the lists under Table A8.2]] of the 37 inputs stay in at least one place, [[n: inputs with two levels at most, the same lists]] keep two levels at most, [[n: inputs fixed everywhere, the same lists]] are fixed, and for [[n: inputs that read "cannot say", the same lists]] the model cannot say. Under the stricter rule [[n: the same four numbers, stricter rule, the same lists]] (the lists under Table A8.2).
+**The outcome.** Under the owner's rule, [[n: inputs that stay in at least one place, of 39, the lists under Table A8.2]] of the 39 inputs stay in at least one place, [[n: inputs with two levels at most, the same lists]] keep two levels at most, [[n: inputs fixed everywhere, the same lists]] are fixed, and for [[n: inputs that read "cannot say", the same lists]] the model cannot say. Under the stricter rule [[n: the same four numbers, stricter rule, the same lists]] (the lists under Table A8.2).
 
 **The rule.** **F** is the largest factor between any two levels of an input. It is compared with a limit:
 
@@ -825,14 +825,16 @@ ASKED = {
     "new_partners_class": ("23a", "Who your new partners are: their partner count", "stays"), "new_partners_routine": ("23b", "Who your new partners are: their routine", None),
     "new_partners_test_days_ago": ("23c", "Who your new partners are: their last negative test", "stays"), "test_dates": ("24", "The order of people's test dates", "fixed, or not resolved"),
     "partner_unnamed_ongoing": ("25", "Your partner's own casual partners", None), "partner_vaccination": ("26", "Your partner's vaccines", None), "partner_partners_before": ("27", "A new partner's partners a year until now", "stays"),
-    "your_unnamed_casual": ("28", "Your own casual partners, in a couple", None), "ongoing_partner_sees_others": ("29", "How many others each ongoing partner sees", None)}
+    "your_unnamed_casual": ("28", "Your own casual partners, in a couple", None), "ongoing_partner_sees_others": ("29", "How many others each ongoing partner sees", None),
+    "chance_of_notifying": ("30", "How often partners notify each other", None), "treated_at_once": ("31", "Partners treated without waiting for a result", None)}
+ON_DAYS = ("telling", "your_testing", "chance_of_notifying", "treated_at_once")       # judged on days infected, which depend on how the whole group is followed
 assert set(ASKED) == set(inputs) == {e["input"] for e in raw["screening"]}
 LEVEL = {"zero": "none", "half": "half", "one": "1", "two": "2", "three": "3", "five": "5", "fifteen": "15", "few": "few", "usual": "the usual number", "many": "many", "low": "the low number", "high": "the high number", "closed": "stopped", "open": "sees others",
          "not_tested": "not tested", "tested": "tested", "unknown": "not known", "positive": "has herpes", "suppressive": "has herpes, daily medicine", "suppressed": "HIV, suppressed", "on_treatment": "HIV, on treatment", "untreated": "HIV, not treated",
          "receptive_anal": "receptive", "versatile_anal": "versatile", "insertive_anal": "insertive", "no_condoms": "never", "always": "always", "none": "no tests", "yearly": "yearly", "quarterly": "every 3 months", "vaccinated": "vaccinated",
          "no_telling": "no", "telling": "yes", "usual_mix": "the usual mix", "never": "never", "none_stated": "none stated", "enc_20": "20", "enc_50": "50", "place": "the place's", "enc_150": "150", "p0_1": "0–1", "p2": "2", "p2_4": "2–4", "p3_4": "3–4", "p5_9": "5–9", "p10_19": "10–19",
          "p10plus": "10+", "doxy_off": "no doxyPEP", "doxy_on": "doxyPEP", "prep_off": "no PrEP", "prep_typical": "PrEP, typical adherence", "prep_high": "PrEP, high adherence", "no_casual": "none", "casual": "casual partners",
-         "unscreened": "no tests", "annual": "yearly", "quarterly_doxy": "quarterly with doxyPEP", "new": "starts today", "years": "2 years", "long": "10 years", "together": "the same day", "staggered": "days of their own", "alternating": "evenly spaced", "p20_49": "20–49", "p50plus": "50+", "outside_bare": "none", "tests_quarterly": "as people use them", "outside_always": "always", "as_dating": "their own number", "cohort": "as a 25-year-old of 2026"}
+         "unscreened": "no tests", "annual": "yearly", "quarterly_doxy": "quarterly with doxyPEP", "new": "starts today", "years": "2 years", "long": "10 years", "together": "the same day", "staggered": "days of their own", "alternating": "evenly spaced", "p20_49": "20–49", "p50plus": "50+", "outside_bare": "none", "tests_quarterly": "as people use them", "lowest": "25 in 100", "highest": "95 in 100", "outside_always": "always", "as_dating": "their own number", "cohort": "as a 25-year-old of 2026"}
 level = lambda n: n.removeprefix("days_") if n.startswith("days_") else LEVEL[n]
 assert all(level(lv.name) for x in inputs.values() for lv in x.levels)      # every level has a name in words
 levels_left = lambda groups: " | ".join(" = ".join(map(level, g)) for g in groups) or "–"
@@ -846,16 +848,16 @@ for place in PLACES:
     counts = ScenarioRun(nw, here, joint="lumped")
     counts_check = counts.simple()
     for name, x in inputs.items():
-        if place in dict(x.bases) and name not in ("telling", "your_testing", "test_dates"):
+        if place in dict(x.bases) and name not in (*ON_DAYS, "test_dates"):
             rows.append(screen(counts, counts_check, one_place(x, place)).iloc[0].to_dict())
             if name == "partnership_encounters":        # the expectation written for it is by kind of infection
                 measured = [{g: sum(counts.risk(dict(lv.scenarios)[place])[f"infections_{k}"] for k in ks) for g, ks in (("curable", CHLAMYDIA_GONORRHEA_SYPHILIS), ("lasting", HERPES_HIV_HBV))} for lv in x.levels]
                 rows[-1]["by_kind"] = {g: max(_factor(_change(a[g], b[g])) for a, b in itertools.combinations(measured, 2)) for g in ("curable", "lasting")}
     del counts, counts_check
-# the three judged on days infected, under each way of following the whole group; the model's own is the one that counts
+# the ones judged on days infected, under each way of following the whole group; the model's own is the one that counts
 days_judged = {}
 plain = {"site": run.simple(), "person": person.simple(), "lumped": check}      # the simple calculation under each
-for name in ("telling", "your_testing"):
+for name in ON_DAYS:
     for way, which in THREE.items():
         days_judged[name, way] = screen(which, plain[way], inputs[name])
     rows += days_judged[name, "site"].to_dict("records")
@@ -937,7 +939,7 @@ print("Stays, though merging leaves it a single level: " + ("; ".join(one_level)
 code(r'''
 # The calls that turn on a choice that is still open
 rows = []
-for name in ("telling", "your_testing"):
+for name in ON_DAYS:
     for place in PLACES:
         said = {w: days_judged[name, w].set_index("place").loc[place] for w in THREE}
         for w in ("person", "lumped"):

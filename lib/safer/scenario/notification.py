@@ -90,6 +90,8 @@ def hiv_notices(run, scenario) -> Notices | None:
         16      the diagnosed person notifies every named partner, whatever the setting. Passing it on, and going to be tested, have the chances
                 of `notices_for`, so a stated `told` counts for passing on only
         17      nobody is treated on the spot. That a test finds HIV however recent it is, is for the reader to apply
+        16, 14  someone found through a notice notifies every named partner too, by Claude's reading of the project owner's rule, against 14, which holds for the curable
+                infections. That is a notice of its own (`patterns`, once for each person found): for the reader to follow too
 
     With `tell` true every chance is 1. Unlike the curable infections, HIV needs `Notices` there too: a notice reaches those in the
     group who are joined that day, and someone found stays found."""
@@ -122,7 +124,7 @@ def patterns(notices: Notices, diagnosed: int, in_force) -> dict:
         11      they go with the `care` of the partnership they heard it through, the highest where several notified them at that step
         12      a direct partner (notified by the diagnosed person) who goes is treated with `at_once`, and tested otherwise
         13      anyone else who goes is tested
-        14      does not arise: one diagnosis at a time, over in a moment, and nothing here starts another"""
+        14      does not arise: this is one notice, over in a moment. For HIV, what it finds starts others (`engine._found_in_turn`)"""
     n, D = len(notices.notified), len(notices.at_once)
     in_force = np.asarray(in_force, bool)
     out = {}

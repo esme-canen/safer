@@ -114,7 +114,8 @@ class Curable:
 
 
 class HIV(Curable):
-    """The same for HIV, a state being whether each person has never had it (0), has it unknowingly (1) or has been diagnosed (2). One site each; `found` is the whole rate of ending."""
+    """The same for HIV, a state being whether each person has never had it (0), has it unknowingly (1) or has been diagnosed (2). One site each; `found` is the whole rate of ending.
+    Whoever is found because of a notice is a diagnosed person like any other, who always tells every partner (16): a notice about them goes round as well."""
 
     def __init__(self, g):
         self.g, self.m = g, g["n"]
@@ -131,18 +132,30 @@ class HIV(Curable):
                 if s[i] == 0:
                     Q[k, self.at[(*s[:i], 1, *s[i + 1:])]] += (g["outside"][i] if i in here else 0.0) + sum(g["passes"][j][i] for j in range(g["n"]) if s[j] == 1 and (j, i) in on)
                 elif s[i] == 1:
-                    for what, p in fates[i].items():
-                        Q[k, self.at[tuple(2 if j == i or x == 1 and what[j] else x for j, x in enumerate(s))]] += g["found"][i] * p
+                    for left, p in self.told((*s[:i], 2, *s[i + 1:]), [i], fates).items():
+                        Q[k, self.at[left]] += g["found"][i] * p
         np.fill_diagonal(Q, -Q.sum(1))
         return Q
 
+    def told(self, s, about, fates) -> dict:
+        """{state: chance} when the notices about the people in the list `about` have gone round, one after another, from the state s in which those people know."""
+        if not about:
+            return {s: 1.0}
+        out, (who, *others) = {}, about
+        for what, p in fates[who].items():
+            new = [j for j, x in enumerate(s) if x == 1 and what[j] and self.g["found"][j] > 0]           # someone whose HIV is known has nothing to be found
+            for left, q in self.told(tuple(2 if j in new else x for j, x in enumerate(s)), others + new, fates).items():
+                out[left] = out.get(left, 0.0) + p * q
+        return out
+
     def come_in(self, p, people) -> np.ndarray:
+        """`aware` is the chance that someone had been diagnosed before they joined."""
         for i in people:
             q = np.zeros(len(p))
             for s, k in self.at.items():
                 if p[k]:
-                    q[k] += p[k] * (1 - self.g["start"][i])
-                    q[self.at[(*s[:i], 1, *s[i + 1:])]] += p[k] * self.g["start"][i]
+                    for has, chance in enumerate((1 - self.g["start"][i] - self.g["aware"][i], self.g["start"][i], self.g["aware"][i])):
+                        q[self.at[(*s[:i], has, *s[i + 1:])]] += p[k] * chance
             p = q
         return p
 
@@ -188,6 +201,7 @@ def reaches(chain, x) -> float:
 # how many sites each person has, and how many years ago each partnership began
 SHAPES = {"couple": ([2, 3], {(0, 1): 1.5}), "couple, a site each": ([1, 1], {(0, 1): 0.7}), "line": ([1, 2, 2], {(0, 1): 0.8, (1, 2): 2.0}), "line, you in the middle": ([2, 1, 2], {(0, 1): 1.0, (0, 2): 0.4}),
           "triangle": ([1, 2, 1], {(0, 1): 1.0, (1, 2): 0.5, (0, 2): 0.3}), "triangle, a side new": ([1, 1, 1], {(0, 1): 1.2, (1, 2): 0.6, (0, 2): 0.0}), "line, a site each": ([1, 1, 1], {(0, 1): 1.0, (1, 2): 1.0}),
+          "line of four": ([1, 1, 1, 1], {(0, 1): 0.5, (1, 2): 1.0, (2, 3): 1.4}),
           "ring of four": ([1, 1, 1, 1], {(0, 1): 1.0, (1, 2): 1.0, (2, 3): 0.6, (0, 3): 0.6})}          # the smallest group in which someone can hear from two people at one step (11)
 
 
@@ -206,7 +220,7 @@ def group(shape, seed, notify=True, hiv=False) -> dict:
     found = ends * rng.uniform(0.5, 0.95, m)
     if hiv:
         ends, found, chances["finds"] = ends / 2, ends / 2, np.ones(m)
-    return dict(n=n, owner=owner, age=ages, passes=3.0 * lopsided(m) * joined[np.ix_(owner, owner)], outside=rng.uniform(0.05, 0.5, m), clears=ends - found, found=found, start=rng.uniform(0.05, 0.4, m),
+    return dict(n=n, owner=owner, age=ages, passes=3.0 * lopsided(m) * joined[np.ix_(owner, owner)], outside=rng.uniform(0.05, 0.5, m), clears=ends - found, found=found, start=rng.uniform(0.05, 0.4, m), aware=np.r_[0.0, rng.uniform(0.05, 0.4, n - 1)],
                 tell=chances if notify else None)
 
 
@@ -258,7 +272,7 @@ def for_the_simulation(g, hiv=False) -> dict:
                 protected=[0.0] * n, alternatives=[None] * n, tell=tell, lasting=hiv, seeds=[(j, y) for j in range(1, n) for y in range(len(mine[j]))],
                 mean=[[(1 / ends[y], g["found"][y] / ends[y]) for y in own] for own in mine], T1={}, encounters={}, age={})
     if hiv:
-        spec["window"] = 0.0
+        spec.update(window=0.0, aware=g["aware"].tolist())
     for (a, b), years in g["age"].items():
         spec["encounters"][a, b], spec["age"][a, b] = 20.0, years
         for i, j in ((a, b), (b, a)):
@@ -294,10 +308,10 @@ def test_hiv_in_the_engine(shape):
     for seed in (1, 2):
         for notify in (True, False):
             g = group(shape, seed, notify, hiv=True)
-            rates, start, notices = one_state_each(g, hiv=True), g["start"][:, None], notices_of(g, hiv=True)
-            assert np.isclose(engine.unaware_share(rates, start, notices)[0], lived(HIV(g))["days"], rtol=1e-9)
+            rates, start, notices, aware = one_state_each(g, hiv=True), g["start"][:, None], notices_of(g, hiv=True), g["aware"][:, None]
+            assert np.isclose(engine.unaware_share(rates, start, notices, aware=aware)[0], lived(HIV(g))["days"], rtol=1e-9)
             but_you = lambda x: np.r_[0.0, x[1:]]
-            want, got = lived(HIV(dict(g, start=but_you(g["start"]), outside=but_you(g["outside"])))), engine.replay_found(rates, start, notices)
+            want, got = lived(HIV(dict(g, start=but_you(g["start"]), outside=but_you(g["outside"])))), engine.replay_found(rates, start, notices, aware=aware)
             assert np.allclose([got["K"][0, 0], np.exp(got["logV0"][0, 0])], [want["first"], want["escaped"]], rtol=1e-9)
 
 
@@ -418,7 +432,7 @@ def group_of(spec) -> dict:
         passes[np.ix_(mine[j], mine[i])] = -spec["encounters"][min(i, j), max(i, j)] * np.log1p(-chance.T)
     years, diagnosed = flat([[a for a, _ in own] for own in spec["mean"]]), flat([[b for _, b in own] for own in spec["mean"]])
     diagnosed = np.ones(n) if hiv else diagnosed            # there it ends in nothing else
-    return dict(n=n, owner=owner, age=spec["age"], passes=passes, outside=flat(spec["inflow"]), clears=(1 - diagnosed) / years, found=diagnosed / years, start=flat(spec["start"]) + flat(spec["prior"]) * (flat(spec["start"]) == 0),
+    return dict(n=n, owner=owner, age=spec["age"], passes=passes, outside=flat(spec["inflow"]), clears=(1 - diagnosed) / years, found=diagnosed / years, start=flat(spec["start"]) + flat(spec["prior"]) * (flat(spec["start"]) == 0), aware=spec.get("aware"),
                 tell={**spec["tell"], "finds": flat(spec["tell"]["finds"])} if spec["tell"] else None)
 
 
@@ -489,18 +503,16 @@ def test_what_people_brought_and_still_have(run, name):
 
 @pytest.mark.parametrize("place", ["msm", "het_women", "het_men", "wsw"])
 def test_hiv_in_the_scenarios_of_the_file(run, place):
-    """The days in which you have it unknowingly; and your risk against nobody being notified, as a ratio of hazards, which is what the run multiplies the replay by."""
-    for group, perfect in (("group_two_open_tests", "_tell"), ("group_open_3hop_tests", "_notify"), ("couple_theirs_known_2", "_notify")):
-        none = f"{group}@{place}"
-        for end in ("_notify_poor", "_notify_usual", perfect):
-            name = f"{group}{end}@{place}"
-            for d in (2, 7):
-                g, without = (group_of(sim.extract(run, run._scenario(x), "hiv", d, hiv_tests=True)) for x in (name, none))
-                assert np.isclose(run.risk(name)["days_unaware_hiv"][d], 365 * lived(HIV(g))["days"], rtol=1e-6)
-                assert g["outside"][0] == 0                 # you have no outside partners here, so all of your risk is the group's
-                told, untold = (lived(HIV(dict(x, start=np.r_[0.0, x["start"][1:]])))["first"] for x in (g, without))
-                hazards = [-np.log1p(-run.risk(x)["hiv"][d]) for x in (name, none)]
-                assert np.isclose(hazards[0] / hazards[1], np.log1p(-told) / np.log1p(-untold), rtol=1e-6), (name, d)
+    """The days in which you have it unknowingly, and your risk, with nobody notified too; in a group in which some partnerships begin today, and with a partner of yours whose HIV is known."""
+    names = [f"{group}{end}" for group, perfect in (("group_two_open_tests", "_tell"), ("group_open_3hop_tests", "_notify"), ("couple_theirs_known_2", "_notify")) for end in ("", "_notify_poor", "_notify_usual", perfect)]
+    names += ["newpartner_has_partner", "newpartner_tested_7", "group_open_2hop", "couple_both_known_2"] + ["status_hiv_suppressed"] * (place != "wsw")
+    for name in names:
+        name = f"{name}@{place}"
+        for d in (2, 7):
+            g = group_of(sim.extract(run, run._scenario(name), "hiv", d))
+            assert np.isclose(run.risk(name)["days_unaware_hiv"][d], 365 * lived(HIV(g))["days"], rtol=1e-6)
+            yours, g["outside"][0], g["start"][0] = g["outside"][0], 0.0, 0.0                   # your own outside partners are counted beside the group
+            assert np.isclose(np.log1p(-run.risk(name)["hiv"][d]), np.log1p(-lived(HIV(g))["first"]) - yours, rtol=1e-6), (name, d)
 
 
 @pytest.mark.parametrize("options", [dict(process="short"), dict(pause=False), dict(pause=True)], ids=["short", "nobody pauses", "you pause"])

@@ -505,7 +505,7 @@ def test_the_notice_the_test_and_the_diagnosis_for_hiv_are_one_moment():
     for options in (dict(), dict(process="short"), dict(pause=False)):
         for sick, meet in (({(1, 0): 10}, {(0, 1): [9]}), ({(1, 0): 10, (0, 0): None}, {})):
             p = with_hiv(2, COUPLE, sick, meet=meet, **options)
-            assert p.cleared(0, before=9.5, on=10) and p.group.knows == [True, True] and not p.group.coming and not any(p.group.paused) and p.notices == [1]
+            assert p.cleared(0, before=9.5, on=10) and p.group.knows == [True, True] and not p.group.coming and not any(p.group.paused) and p.notices == [1, 0]
     # notified and gone, or not gone: only who goes is found
     p = with_hiv(3, VEE, {(0, 0): 10, (1, 0): None, (2, 0): None}, chances_of(3, at_once=0, care={(0, 1): 1})).to(1000)
     assert p.sick == {2} and p.group.knows == [True, True, False]
@@ -517,20 +517,49 @@ def test_a_test_that_finds_nothing_protects_against_nothing():
     assert p.to(10.5).group.knows == [False, True, False, False] and p.to(13).sick == {0, 2, 3}
 
 
-def test_a_notice_of_hiv_is_passed_on_and_a_find_because_of_it_starts_none():
-    """Steps 8, 9 and 14, a line whose far end is diagnosed: you are found the same moment if your partner passes it on, whether or not they go. Where 1 and 2 are your partners and nobody passes
-    anything on, 1's notice finds you, and 2 hears nothing."""
-    three = {(2, 0): 10, (1, 0): None, (0, 0): None}
-    assert with_hiv(3, LINE, three).to(10).sick == set()
-    assert with_hiv(3, LINE, three, chances_of(3, at_once=0, care={(1, 0): 1})).to(10).sick == {1}
-    assert with_hiv(3, LINE, three, chances_of(3, at_once=0, onward=0)).to(1000).sick == {0}
-    p = with_hiv(3, VEE, {(1, 0): 10, (0, 0): None, (2, 0): None}, chances_of(3, at_once=0, onward=0)).to(1000)
-    assert p.sick == {2} and p.notices == [1]
+def test_a_notice_of_hiv_is_passed_on_and_whoever_it_finds_notifies_every_partner():
+    """Steps 8, 9 and 16, a line whose far end is diagnosed: you are found the same moment if your partner passes it on, whether or not they go. If nobody passes anything on, your partner is
+    found, and notifies you of that. Someone who hears and doesn't go, or goes and doesn't have it, has nothing of their own to tell."""
+    three, quiet = {(2, 0): 10, (1, 0): None, (0, 0): None}, lambda n, **more: chances_of(n, at_once=0, onward=0, **more)
+    p = with_hiv(3, LINE, three, chances_of(3, at_once=0, care={(1, 0): 1})).to(10)
+    assert p.sick == {1} and p.notices == [2, 0]
+    for options in (dict(), dict(process="short")):
+        p = with_hiv(3, LINE, three, quiet(3), **options).to(10)
+        assert not p.sick and p.notices == [2, 1, 0] and p.group.knows == [True] * 3
+    p = with_hiv(3, LINE, three, quiet(3, care={(1, 0): 1})).to(1000)
+    assert p.sick == {0, 1} and p.notices == [2]
+    p = with_hiv(3, LINE, {(2, 0): 10, (0, 0): None}, quiet(3)).to(1000)
+    assert p.sick == {0} and p.notices == [2]
+    # it goes on for as long as someone is found, each with one notice; and through you as through anyone
+    p = with_hiv(4, [(0, 1), (1, 2), (2, 3)], {(3, 0): 10, (2, 0): None, (1, 0): None, (0, 0): None}, quiet(4)).to(10)
+    assert not p.sick and p.notices == [3, 2, 1, 0]
+    p = with_hiv(3, VEE, {(1, 0): 10, (0, 0): None, (2, 0): None}, quiet(3)).to(10)
+    assert not p.sick and p.notices == [1, 0, 2]
+    # a second notice is a second chance to go: 1 would not go for 2, and does for you, who were found because of 2
+    p = with_hiv(3, TRIANGLE, three, quiet(3, care={(2, 0): 1, (0, 1): 1})).to(10)
+    assert not p.sick and p.notices == [2, 0, 1]
+    # of a curable infection nobody notifies of a find (14)
+    p = Play(3, LINE, three, quiet(3), process="short").to(1000)
+    assert p.sick == {0} and p.notices == [2]
     # someone diagnosed long ago passes a notice on like anyone, and it changes nothing for them; nor does it for someone whose HIV is known of
     p = with_hiv(3, LINE, {(1, 0): 5, (2, 0): 10, (0, 0): None}, chances_of(3, at_once=0, notified={(2, 1): 1}))
     assert p.cleared(0, before=9, on=10) and p.group.knows == [True] * 3
     p = with_hiv(3, LINE, three, dict(chances_of(3, at_once=0), finds=[[1.0], [0.0], [1.0]])).to(10)
-    assert p.sick == {1} and p.group.knows == [True, False, True]
+    assert p.sick == {1} and p.group.knows == [True, False, True] and p.notices == [2, 0]
+
+
+def test_each_notice_of_hiv_has_its_own_luck():
+    """Step 16 in a triangle in which everyone has it. 2 is diagnosed and both others hear, and each goes with a chance of 0.5. If only one does, who is found, the other hears of that too and goes with 0.5 again:
+    both are found half the time. With one luck for both notices it would be a quarter, as if a find gave none."""
+    rng, N, both = np.random.default_rng(7), 4000, 0
+    for luck in rng.random((N, 3)):
+        p = with_hiv(3, TRIANGLE, {(2, 0): None, (1, 0): None, (0, 0): None}, chances_of(3, at_once=0, care=0.5))
+        p.group.luck = [[float(x)] for x in luck]
+        p.group.treat(2, [0], 0.0, whole=True)
+        changed = p.group.diagnosis(2, 0.0, float(luck[2]))
+        assert {i for i in (0, 1) if p.group.knows[i]} <= changed
+        both += not p.sick
+    assert abs(both / N - 0.5) < 4 * np.sqrt(0.25 / N)
 
 
 def test_you_are_treated_like_everyone_else_for_hiv():
@@ -550,25 +579,40 @@ def test_you_are_treated_like_everyone_else_for_hiv():
 # you - 1 - 2, or a triangle: partnerships of different ages, and rates high enough for many infections in three years
 HIV_GROUPS = {"line": {(0, 1): 2.0, (1, 2): 0.7}, "far pair first": {(0, 1): 0.6, (1, 2): 1.5}, "triangle": {(0, 1): 1.5, (0, 2): 0.8, (1, 2): 0.4}, "new today": {(0, 1): 0.0, (1, 2): 1.0}}
 HAZARD = {(0, 1): 1.1, (1, 0): 0.8, (1, 2): 1.4, (2, 1): 0.9, (0, 2): 0.7, (2, 0): 1.2}                      # a year, into the first from the second
-FOUND, OUTSIDE, BROUGHT = (0.8, 1.5, 1.1), (0.15, 0.4, 0.5), (0.1, 0.3, 0.4)                                  # diagnoses a year; infections a year; the chance of having it on joining
+FOUND, OUTSIDE, BROUGHT = (0.8, 1.5, 1.1), (0.15, 0.4, 0.5), (0.1, 0.3, 0.4)                                  # diagnoses a year; infections a year; the chance of having it on joining and not knowing
+AWARE = (0.0, 0.3, 0.25)                                                                                        # and of knowing
 
 
-def hiv_spec(ages, tell):
+def hiv_spec(ages, tell, aware=AWARE):
     """The group for `encounters="smooth"` and `course="exponential"`, with which the simulation is the chain below."""
     each = {pair: max(HAZARD[pair], HAZARD[pair[::-1]]) for pair in ages}
     joining = [not any(i in pair and age > 0 for pair, age in ages.items()) for i in range(3)]
-    return spec_of(3, list(ages), tell, window=WINDOW, lasting=True, age=ages, encounters=each, T1={way: np.array([[-np.expm1(-HAZARD[way] / each[pair])]]) for pair in ages for way in (pair, pair[::-1])},
+    return spec_of(3, list(ages), tell, window=WINDOW, aware=list(aware), lasting=True, age=ages, encounters=each, T1={way: np.array([[-np.expm1(-HAZARD[way] / each[pair])]]) for pair in ages for way in (pair, pair[::-1])},
                    mean=[[(1 / rate, 0.0)] for rate in FOUND], inflow=[[x] for x in OUTSIDE], prior=[[x] for x in BROUGHT], start=[[0.0 if new else x] for x, new in zip(BROUGHT, joining)])
 
 
 class HivChain:
-    """The same group written out: each person has never had it (0), has it without knowing (1) or has been diagnosed (2). What a notice does is taken from every message
-    listed (`by_messages`)."""
+    """The same group written out: each person has never had it (0), has it without knowing (1) or has been diagnosed (2), before they joined or since. What a notice does is taken from
+    every message listed (`by_messages`), and whoever it finds sends one too. `aware`: the chance that each knew on joining."""
     states = list(itertools.product((0, 1, 2), repeat=3))
 
-    def __init__(self, ages, tell):
-        self.ages, table = ages, (lambda name: np.array(tell[name])[..., None]) if tell else (lambda name: np.zeros((3, 3, 1)))
+    def __init__(self, ages, tell, aware=AWARE):
+        self.ages, self.aware, table = ages, aware, (lambda name: np.array(tell[name])[..., None]) if tell else (lambda name: np.zeros((3, 3, 1)))
         self.notices, self.at = Notices(table("notified"), table("onward"), table("care"), np.zeros(1)), {s: a for a, s in enumerate(self.states)}
+
+    def diagnosed(self, s, i, on) -> dict:
+        """{the state after a diagnosis of i in state s, with all that follows: its chance}. `left`: states with the notices still to be sent."""
+        out, left = {}, {(s[:i] + (2,) + s[i + 1:], (i,)): 1.0}
+        while left:
+            (now, senders), p = left.popitem()
+            if not senders:
+                out[now] = out.get(now, 0.0) + p
+                continue
+            for pattern, q in by_messages(self.notices, senders[0], on, 0).items():
+                new = tuple(j for j in range(3) if now[j] == 1 and pattern[j])
+                then = tuple(2 if j in new else x for j, x in enumerate(now)), senders[1:] + new
+                left[then] = left.get(then, 0.0) + p * q
+        return out
 
     def generator(self, t, outside=True, over=False):
         """(rates (27, 27) with the partnerships that have begun by time t, the rate at which you are infected in each state). `over`: nothing follows an infection of you."""
@@ -583,8 +627,8 @@ class HivChain:
                     Q[a, self.at[s[:i] + (1,) + s[i + 1:]]] += rate
                     caught[a] += rate * (i == 0)
                 elif s[i] == 1:
-                    for pattern, p in by_messages(self.notices, i, on, 0).items():
-                        Q[a, self.at[tuple(2 if x == 1 and (j == i or pattern[j]) else x for j, x in enumerate(s))]] += FOUND[i] * p
+                    for after, p in self.diagnosed(s, i, on).items():
+                        Q[a, self.at[after]] += FOUND[i] * p
         return Q - np.diag(Q.sum(1)), caught
 
     def lived(self, p, t, stop, **how):
@@ -603,7 +647,8 @@ class HivChain:
             p, t = (self.lived(p, t, day)[0] if day > t else p), day
             came = {i for pair, age in self.ages.items() if -age <= t for i in pair} - here
             for i in came:
-                p = sum(x * ((1 - BROUGHT[i]) * np.eye(27)[self.at[s]] + BROUGHT[i] * np.eye(27)[self.at[s[:i] + (1,) + s[i + 1:]]]) for s, x in zip(self.states, p) if x > 0)
+                p = sum(x * chance * np.eye(27)[self.at[s[:i] + (has,) + s[i + 1:]]] for s, x in zip(self.states, p) if x > 0
+                        for has, chance in enumerate((1 - BROUGHT[i] - self.aware[i], BROUGHT[i], self.aware[i])))
             here |= came
         first = np.array(self.states)[:, 0]
         _, spent, infections = self.lived(p, 0.0, 1.0)
@@ -611,9 +656,11 @@ class HivChain:
         return dict(per_year=infections, share_infected=spent[first == 1].sum(), first_passage=1 - self.lived(free, 0.0, 1.0, over=True)[0][first == 0].sum() / free.sum())
 
     def reach(self, j, years):
-        """The chance that HIV that j has on their first day reaches you by today, and by `years` from now, nothing coming from outside."""
+        """The chance that HIV that j has on their first day, unknowingly, reaches you by today, and by `years` from now, nothing coming from outside."""
         start = -max(age for pair, age in self.ages.items() if j in pair)
-        p = np.eye(27)[self.at[tuple(int(i == j) for i in range(3))]]
+        p, other = np.zeros(27), 3 - j
+        for has, chance in ((0, 1 - self.aware[other]), (2, self.aware[other])):
+            p[self.at[tuple({j: 1, other: has}.get(i, 0) for i in range(3))]] = chance
         return [self.lived(p, start, stop, outside=False, over=True)[0][np.array(self.states)[:, 0] > 0].sum() if stop > start else 0.0 for stop in (0.0, years)]
 
 
@@ -624,8 +671,8 @@ IN_LAW = dict(course="exponential", encounters="smooth")
 @pytest.mark.parametrize("group", HIV_GROUPS)
 def test_hiv_in_a_group_is_the_chain_written_out(group):
     """Your infections in the coming year, the share of it in which you have HIV without knowing, your risk if you are uninfected today, and how often what each of the others
-    brought reaches you, within the simulation's error, with and without notices. The two chains differ by more than that."""
-    ages, far = HIV_GROUPS[group], 0.0
+    brought reaches you, within the simulation's error, with and without notices. The two chains differ by more than that; and so does one in which those who knew when they joined can catch it like anyone."""
+    ages, far, unaware = HIV_GROUPS[group], 0.0, 0.0
     for tell in (chances_of(3, **SOME), False):
         spec, chain, other = hiv_spec(ages, tell), HivChain(ages, tell), HivChain(ages, False if tell else chances_of(3, **SOME))
         got, want = sim.simulate_rates(spec, sim.SimOptions(mode="path", replicates=12000, **IN_LAW)), chain.year()
@@ -633,11 +680,41 @@ def test_hiv_in_a_group_is_the_chain_written_out(group):
         for name, x in want.items():
             assert abs(got[name] - x) < 4 * got[f"{name}_se"], (name, bool(tell))
             far = max(far, abs(got[name] - other.year()[name]) / got[f"{name}_se"])
+            unaware = max(unaware, abs(got[name] - HivChain(ages, tell, (0.0,) * 3).year()[name]) / got[f"{name}_se"])
         got = sim.simulate_rates(spec, sim.SimOptions(replicates=6000, years=1.5, **IN_LAW))
         for j in (1, 2):
             for x, se, p in zip(got["reach"][j - 1], got["reach_se"][j - 1], chain.reach(j, 1.5)):
                 assert abs(x - p) < 4 * se, (j, bool(tell))
-    assert far > 8
+    assert far > 8 and unaware > 8
+
+
+@pytest.mark.parametrize("every", [90.0, 365.0, None])
+def test_how_long_what_someone_carries_on_joining_lasts(every):
+    """HIV that someone brings starts on the day they join, and is found, on average over test days, after the time that the arithmetic gives every infection: a window and half an interval; without tests, the years to a diagnosis.
+    That is an approximation. Found in progress it would last less with tests: the mean square of an infection's length over twice its mean."""
+    years = 1.2 if every is None else (WINDOW + every / 2) / 365
+    spec, rng = spec_of(2, COUPLE, False, window=WINDOW, lasting=True, start=[[0.0], [1.0]], interval=[None, every], mean=[[(years, 0.0)]] * 2), np.random.default_rng(6)
+    lasts = []
+    for _ in range(6000):
+        people, group = sim._people(spec, sim.SimOptions(), rng), sim._Group(spec, sim.SimOptions(), COUPLE)
+        sim._comes_in(spec["start"][1], people, group, 1, -2.0, rng)
+        lasts.append(group.ends[1][0] + 2.0)
+    se = np.std(lasts) / np.sqrt(len(lasts))
+    assert abs(np.mean(lasts) - years) < 4 * se
+    in_progress = np.mean(np.square(lasts)) / (2 * np.mean(lasts)) / years
+    assert (0.5 < in_progress < 0.7) if every else abs(in_progress - 1) < 0.1
+
+
+def test_someone_who_knows_of_their_hiv_when_they_join_neither_catches_it_nor_passes_it_on():
+    """By path and by seed. Your partner knows of theirs, or not: with nobody aware their outside partners give you HIV through them. In a line, a partner who knows stops what the far end brought; the one whose infection
+    is followed doesn't know of it."""
+    couple = lambda aware: hiv_spec({(0, 1): 2.0, (1, 2): 2.0}, False, aware)
+    alone = dict(inflow=[[0.0], [3.0], [3.0]], start=[[0.0]] * 3)
+    path = lambda aware: sim.simulate_rates(dict(couple(aware), **alone), sim.SimOptions(mode="path", replicates=300, **IN_LAW))
+    assert path((0.0, 1.0, 0.0))["per_year"] == path((0.0, 1.0, 1.0))["share_infected"] == 0 < path((0.0, 0.0, 1.0))["per_year"]
+    seed = lambda aware: [then for _, then in sim.simulate_rates(couple(aware), sim.SimOptions(replicates=400, **IN_LAW))["reach"]]
+    first, second = seed((0.0, 1.0, 1.0))
+    assert first > 0.2 and second == 0 < seed((0.0, 0.0, 1.0))[1]
 
 
 def test_the_days_you_have_hiv_without_knowing_it():
@@ -738,18 +815,36 @@ def test_what_is_taken_from_a_run(run):
             assert of["delays"] == dict(lowest=(0, 1, 5), usual=(2, 3, 7), highest=(14, 7, 8)) and of["finds"] == [[x[3] for x in sites] for sites in got["nat"]]
 
 
+def test_who_knows_of_their_hiv_on_joining(run):
+    """Everyone like a named person who has HIV has it knowingly or not: the two chances add up to the population's share among people with the partners they had until they joined, in both calculations.
+    Nobody is counted as knowing who tested negative, who takes PrEP or whose status is stated; nor are you."""
+    d = 2
+    people = lambda routine="annual", **status: (Person("you", "annual", partners=0, partners_before=5), Person("a", routine, partners=2, partners_before=10, **status))
+    joined = lambda which, name, together, **status: sim.extract(which, Scenario(name, "", "msm", people(**status), (Partnership("you", "a", "main", "none", together),), tell=False), "hiv", d)
+    for which in (run, run.simple()):
+        alike = Scenario("alike", "", "msm", (Person("you", "annual", partners=0), Person("a", "annual", partners=10)), (Partnership("you", "a", "main", "none", "years"),))
+        share = float(which._brings(alike, "hiv", alike.people[1])["prev"][0][d])
+        got, new = joined(which, "joined", "years"), joined(which, "joins today", "new")
+        assert got["aware"][0] == 0 < got["aware"][1] and got["aware"] == new["aware"]
+        assert got["aware"][1] + got["start"][1][0] == pytest.approx(share, rel=1e-12) and new["prior"][1] == got["start"][1] and new["start"][1] == [0.0]
+        for status in (Status(tested_days_ago=30), Status(hiv="untreated")):
+            assert joined(which, f"{status}", "new", status=status)["aware"] == [0.0, 0.0]
+        for prep, knows in (("none", True), ("oral_typical", False)):
+            routine = Prevention(testing_interval_days=91, prep=prep)
+            assert (joined(which, f"PrEP {prep}", "new", routine=routine)["aware"][1] > 0) is knows
+
+
 def test_what_is_taken_from_a_run_for_hiv(run):
-    """With nobody notified and no tests asked for, what it was: no window, no dates, no beginning. Asked for, or where people notify: the dataset's window, each person's own interval,
-    what each carried on joining. The diagnosed person notifies every partner whatever the setting or the scenario says (16); the rest is the setting's, or 1 with `tell` true; and nobody is treated on the spot (17)."""
+    """The dataset's window, each person's own interval, what each carried on joining, whether or not anyone is notified. None of it in a run in which nobody is ever diagnosed. The diagnosed person notifies every partner whatever the setting or the scenario says (16); the rest is the setting's, or 1 with `tell` true; and nobody is treated on the spot (17)."""
     g, d = lambda name: float(run.network.g(name, "hiv")[d]), 2
-    quiet = sim.extract(run, group_of(False, "quiet"), "hiv", d)
-    assert "window" not in quiet and quiet["interval"] == [None] * 3 and quiet["start"] is None and quiet["tell"] is False
-    asked = sim.extract(run, group_of(False, "quiet"), "hiv", d, hiv_tests=True)
+    never_found = sim.extract(run.variant(lasting="history_no_removal"), group_of(False, "quiet"), "hiv", d)
+    assert "window" not in never_found and "aware" not in never_found and never_found["interval"] == [None] * 3 and never_found["start"] is None and never_found["mean"] == [[(np.inf, 0.0)]] * 3
+    asked = sim.extract(run, group_of(False, "quiet"), "hiv", d)
     window, yearly, never = g("hiv_test_window_days"), 0.5 + g("hiv_test_window_days") / 365, g("hiv_years_to_diagnosis_unscreened")
     assert asked["window"] == window and asked["interval"] == [365.0, 365.0, None] and asked["tell"] is False
     assert [x for (x, _), in asked["mean"]] == pytest.approx([yearly, yearly, never], rel=1e-12) and asked["start"] == asked["prior"] and all(0 < x < 1 for x, in asked["start"])
-    rest = lambda spec: repr({name: x for name, x in spec.items() if name not in ("scenario", "tell", "window", "interval", "start")})
-    assert rest(asked) == rest(quiet)
+    rest = lambda spec: repr({name: x for name, x in spec.items() if name not in ("scenario", "nat", "mean", "window", "aware", "interval", "start")})
+    assert rest(asked) == rest(never_found)
     sure = [[0.0, 1.0, 1.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]]
     for name, tell in (("perfect", True), ("usual", "usual"), ("poor", "poor"), ("told", dict(setting="usual", told=0.3)), ("one step", dict(setting="usual", onward=0))):
         sc = group_of(tell, name)

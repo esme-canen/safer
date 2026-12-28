@@ -2,6 +2,42 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`, `data/scenarios.yaml` since v0.47, and `data/couple_targets.yaml` since v0.49) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.51
+
+What was left to do in the scenario model before the studies of couples are compared with it. Data: two inputs that a tool might ask about, and the notification figures of five studies. Code: HIV is followed in a new way. No row of `parameters.csv` changes. No value of the model has been computed for any study.
+
+**Data.**
+
+- **`data/scenarios.yaml`**: two more inputs, 39 in all. Both are judged on days infected from `group_two_open_tests_notify_usual`, at the lowest and the highest value of the rows of v0.50. `chance_of_notifying` (30) takes 0.25 and 0.95, the ends for a casual partner, for notifying and for passing a notice on. `treated_at_once` (31) takes 0 and 1. They were named in `docs/scenario_model.md`, "Partners notifying each other: fixed before the numbers", before anything was evaluated. No scenario changes.
+- **`data/couple_targets.yaml`**: the couples of five studies get what their own papers report about notification, for diagnoses before the study and for later ones during it. The usual values become a repeat for them. The rule is the project owner's: what the paper reports, otherwise the usual values. That it covers these figures, and how they were worked out, is Claude's reading. The reasons are in `docs/scenario_tests.md`, "Settled before the freeze".
+
+  | Study | Notified | Goes for care, if notified |
+  |---|---|---|
+  | Golden 2005 | 0.783 | 0.691 |
+  | Kissinger 2006 | 0.877 | 0.803 |
+  | Whittington 2001 | 0.843 | 0.746 |
+  | Schillinger 2003 | 0.748 | as usual |
+  | Schwebke 2010 | as usual | 0.31, a floor |
+
+  No figure of a study, no role and no count changed: 48 candidates and 60 comparisons.
+- 492 rows, 289 sources, 163 targets, as in v0.50.
+
+**Model.** Three changes to the scenario model, in the parent repo's `docs/scenario_model.md`.
+
+- *A diagnosis of HIV is for good*, with notification and without (change 11 there). Before, someone diagnosed could catch HIV again, which was a mistake. A named person may also have known of their HIV when they joined, and then doesn't catch it or pass it on. Nobody who takes PrEP or has a recent negative test is one of them.
+- *Someone whose HIV is found because of a notice notifies all their partners too.* This is Claude's reading of the owner's rule that people with HIV tell their partners, made after trial figures for the other rule had been seen. It moves your risk only in the line of four.
+- *New functions*: how far usual notification gets, as a share of what perfect notification does (`run.share_of_perfect`), and the five variations of it (`describe.variations`).
+
+**What moved.** Nothing in the strategy and network models: every row and its draws are identical, and so is `reference_output.csv`. In the scenario model only HIV and the totals that contain it. All 59 scenarios were run in every place, in both calculations, before and after (trial runs on 200 draws). Every other figure is the same to the last digit.
+
+- Your risk of HIV from a new partner who has a long-term partner is 0.61 times what it was for MSM, 0.73 for men with female partners and 0.85 for women with male partners. The two no longer reinfect each other.
+- For MSM it rises by 7% to 14% with an established partner who has outside partners when you have none, and with a new partner tested in the last week. With other new partners it rises by 2% to 3%. The older calculation took off a share for men who already have HIV, which does not hold for men on PrEP.
+- In lines of three and four people it is 0.91 to 1.05 times what it was. 172 of the 220 rows move by less than 0.5%, or have no risk of HIV.
+- The days you have HIV without knowing it move only where people notify each other: 0.88 times as many for MSM in the line of four under *usual*, and by less than 3% elsewhere.
+- The main count of infections moves by at most 0.2% (1.5% in the simple calculation), and no verdict on the measure of a scenario changes. Two verdicts on HIV alone do, both for a new partner who has a partner. The table is in the parent repo's `docs/scenario_model.md`, change 11.
+
+The notebooks have not been run again.
+
 ## v0.50
 
 People in the scenario model can notify their partners about a positive test. The project owner decided that they do and what follows from it (27 and 28 December 2026). The values, how they were derived and the details of the process are Claude's work, not reviewed by the owner. All of it was fixed in `docs/scenario_model.md`, "Partners notifying each other: fixed before the numbers", before any scenario was evaluated with it. This version puts those values and scenarios into the dataset and changes none of them.

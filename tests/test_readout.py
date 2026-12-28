@@ -5,9 +5,13 @@ committed (docs/scenario_tests.md, rule 1).
 The check on the arithmetic is a chain written out here: it shares the couple's rates with the model (`ScenarioRun.site_rates`) and nothing of
 how they are followed, tested and counted. A small simulation, which keeps each couple's list of test results and counts from
 the list afterwards, checks the counting."""
+import importlib.util
 import itertools
+import json
 import re
+import subprocess
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -1017,6 +1021,74 @@ def test_a_report_counts_the_tests_as_rule_30_says():
     assert report([])["counts"].comparisons.tolist() == [0] * 7
     with pytest.raises(ValueError, match="more than once"):
         report([results[0], results[0]])
+
+
+@pytest.fixture(scope="module")
+def script():
+    """scripts/compare_couple_studies.py, as a module. Nothing here lets it near the studies' file."""
+    spec = importlib.util.spec_from_file_location("compare_couple_studies", Path(__file__).resolve().parents[1] / "scripts" / "compare_couple_studies.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_comparison_is_refused_unless_the_model_is_as_it_was_when_the_freeze_began(script, tmp_path, monkeypatch):
+    """Rule 2, in a repository made for this."""
+    git = lambda *args: subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=x", "-c", "user.email=x@example.com", *args], check=True, capture_output=True, text=True).stdout.strip()
+    model, rules = tmp_path / "lib" / "a.py", tmp_path / script.RULES
+    for path in (model, tmp_path / "safer-dataset" / "data" / "p.csv", tmp_path / script.FROZEN[2], rules):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("one\n")
+    monkeypatch.setattr(script, "ROOT", tmp_path)
+
+    def commit(what):
+        git("add", ".")
+        git("commit", "-qm", what)
+        return git("rev-parse", "HEAD")
+
+    def refused(why):
+        with pytest.raises(SystemExit, match=why):
+            script.freeze()
+    git("init", "-q")
+    began = commit("freeze")
+    refused("names none")
+    rules.write_text(f"The freeze commit is `{began}`.\n")
+    refused("not everything is committed")
+    commit("name it")
+    assert script.freeze() == began
+    (tmp_path / "lib" / "new.py").write_text("")
+    refused("not everything is committed")
+    (tmp_path / "lib" / "new.py").unlink()
+    model.write_text("two\n")
+    changed = commit("change the model")
+    refused("not what they were in the freeze commit")
+    rules.write_text(f"The freeze commit is `{began}`. The freeze commit is `{changed}`.\n")
+    commit("two are named")
+    refused("has to name one")
+    git("checkout", "-q", "-b", "side", began)
+    rules.write_text("three\n")
+    elsewhere = commit("side")
+    git("checkout", "-q", "-")
+    rules.write_text(f"The freeze commit is `{elsewhere}`.\n")
+    commit("a commit of another branch")
+    refused("not an ancestor")
+
+
+def test_a_comparison_that_stops_with_an_error_counts_as_not_computed(script, run, tmp_path):
+    """docs/scenario_tests.md, "How the comparison is run": it stays among the tests and is named above the counts, once among those not computed; a listed one is in no count."""
+    raw = made_up_file()
+    raw["candidates"][2]["comparisons"][1] |= {"role": "listed", "rule": 9}
+    t = loaded(run, tmp_path, raw)
+    failed = {"b": "error: invented", "d": "error: invented", "m": "error: invented", "shut": t["shut"].blocked}
+    results = [script.stopped(t[id]) for id in ("b", "d", "m")]
+    all_tests = report(results)["counts"].iloc[0]
+    assert (all_tests.comparisons, all_tests.studies, all_tests.agree, all_tests.overlap, all_tests.not_computed) == (2, 2, 0, 0, 2)
+    text = script.tables(raw, list(t.values()), results, {}, failed)
+    part = lambda title: text.split(f"## {title}\n")[1].split("\n## ")[0]
+    assert "**Counted as not computed, because they stopped with an error: d, m.**" in part("Tests counted (rule 30)")
+    assert "| m | D | MSM | 1 | chlamydia, syphilis | ratio | 2 (1 to 4) | not computed | no: stopped with an error | no | not computed; agrees: no |" in part("Tests")
+    assert [line.split(" | ")[0] for line in part("Not computed").splitlines() if line.startswith("| ")][2:] == ["| b", "| d", "| shut", "| m"]
+    assert json.loads(json.dumps(results))[1]["place"] == "women with male partners"
 
 
 def test_a_wrong_file_is_refused_with_what_is_wrong(run, tmp_path):

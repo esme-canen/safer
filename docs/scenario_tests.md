@@ -29,6 +29,8 @@ The entries were then checked against the papers a second time. That brought in 
 
 **Changed later on 28 December 2026, still before any value of the model was computed for a study.** Partners can now notify each other of a diagnosis, in the model and in these studies. Each study's couples get the routine tests and the notification to be expected of their population. Rule 15's row on testing was replaced for this, and the old one is still shown. ["Testing and notification in each study"](#testing-and-notification-in-each-study) says what each study gets and why. Three misses that were certain no longer are. No figure of a study and no role changed.
 
+**The last change of 28 December 2026, still before any value of the model was computed for a study.** Five studies report on notification: four of them how often partners were notified, and four how often partners were then treated (three report both). Their couples now get those figures, in place of the usual ones. How the comparison will be run was settled as well: ["How the comparison is run"](#how-the-comparison-is-run). ["Settled before the freeze"](#settled-before-the-freeze-five-studies-get-their-own-figures) has the figures and the reason.
+
 The figures, situations and roles are in [`safer-dataset/data/couple_targets.yaml`](../safer-dataset/data/couple_targets.yaml), with the words of the papers they were taken from.
 
 What was already known when the rules were written:
@@ -85,7 +87,7 @@ They leave these things untested:
      - *What follows.* Both point to the model missing the study, by making the contrast too large. Taking the two out of the count now would therefore favour the model. **They stay tests**, marked `seen` in the file, and the total is given again without them. That is Claude's choice, and the owner can change it before the freeze. Nothing in the model or in the two situations was changed because of what was printed.
    - *Which way it leans.* Claude had seen the studies' results when this was decided. Telling makes the model's contrast larger in kind D. For Kenyon 2017 the expectation written below is that the model's contrast would be too small. **By that expectation the change moves the model towards the study.** By what was printed it moves the model away, because the contrast was already too large.
    - *What keeps it honest.* How often people tell, and how soon, will come from studies of notification, not from the studies here. It will be fixed before any value is computed. Until then every situation in the file says that nobody is told. Where this document calls an outcome certain, it is for a model in which nobody is told, and that is to be looked at again in the same step. What each study gets instead will be settled with that step and recorded here. Rule 3 allows it, because no entry has a value yet.
-   - *Settled later on 28 December 2026, with no value computed for any study.* Notification is built. The process and its values were fixed in [scenario_model.md](scenario_model.md), "Partners notifying each other", before any result, and come from studies of notification. None of the studies tested here is behind those values. Three of the owner's decisions bear on the studies: a study's couples get the testing and the notification to be expected of its population, which is what the paper reports or else the usual values; trichomoniasis is notified like any other infection; and nobody has a routine test for it, apart from the study's own. The values for each study, and the replaced row of rule 15, are Claude's and not reviewed by the owner. They were chosen knowing the studies' results, and, for Kenyon 2017 and Gray 2025, knowing the numbers printed above. Since then, trial results of notification have been seen for the model's own scenarios. One of them, `couple_theirs_known_2`, is a couple close to those of Kenyon 2017 and Gray 2025. They compared one couple under different settings of notification, which is no study's comparison, and nothing here was chosen or changed because of them. **The commit that starts the freeze is still not made.**
+   - *Settled later on 28 December 2026, with no value computed for any study.* Notification is built. The process and its values were fixed in [scenario_model.md](scenario_model.md), "Partners notifying each other", before any result, and come from studies of notification. None of the studies tested here is behind those values. Three of the owner's decisions bear on the studies: a study's couples get the testing and the notification to be expected of its population, which is what the paper reports or else the usual values; trichomoniasis is notified like any other infection; and nobody has a routine test for it, apart from the study's own. The values for each study, and the replaced row of rule 15, are Claude's and not reviewed by the owner. They were chosen knowing the studies' results, and, for Kenyon 2017 and Gray 2025, knowing the numbers printed above. *(Later that day five studies got the notification figures of their own papers, for their own couples only. The values used for everyone else still rest on none of the studies here.)* Since then, trial results of notification have been seen for the model's own scenarios. One of them, `couple_theirs_known_2`, is a couple close to those of Kenyon 2017 and Gray 2025. They compared one couple under different settings of notification, which is no study's comparison, and nothing here was chosen or changed because of them. **The commit that starts the freeze is still not made.**
 
    These are the other changes made before the freeze. No value for any study had been computed when they were made. More detail is in [scenario_model.md](scenario_model.md), "Changes made after the numbers were seen".
 
@@ -99,9 +101,11 @@ They leave these things untested:
    | The headline of a group in which a new partnership joins an established one uses what the established part holds on the day you join. Before, it used an approximation (v0.49) | Claude | The approximation gave up to 2.3 times too little gonorrhea. This is for the four curable infections only. HPV in such a group is worked out as it was before. No study here has such a group |
    | Days infected, infections a year and the measure of how many infections go round a group are those of the coming year for a group that begins today, as they already were for an established one (v0.49) | Claude | New and established groups could not be compared. No comparison with a study reads these figures |
    | Partners notify each other of a diagnosis of a curable infection or HIV (v0.50) | The owner; the values and the details are Claude's | People do so at least some of the time. See the record above |
+   | Someone found to have HIV can't catch it again, with or without notification. Nor can someone who knew of their HIV on joining, which nobody on PrEP is taken to do. And someone whose HIV is found through a notice notifies all their partners (28 December 2026) | All three are Claude's: the first is a mistake put right, the second a choice, and the last a reading of the owner's rule that people with HIV tell their partners | It changes no figure for a study. The only comparisons for HIV here are with a partner whose virus is suppressed, who passes nothing on |
    | Rule 15's row on testing was replaced (28 December 2026) | Claude, to carry out the owner's decision that couples get the testing to be expected of their population | "None for everyone else" was wrong for American women at clinics, many of whom were found by screening, and a yearly test is more than men in Australia had |
    | Ways of reading the model with notification: before a study and during it, after a visit's finding or not, one infection apart (28 December 2026) | Claude | Without them the row on notification in rule 15 could not be carried out |
    | Rule 18's repeats also cover notification and routine tests (28 December 2026) | Claude | These values are as uncertain as the filled ones. Repeats don't count, but one that changes whether the model agrees gives the mark "depends on an assumed value" |
+   | Five studies get the notification figures of their own papers (28 December 2026) | The rule is the owner's: what the paper reports, otherwise the usual values. The figures and their reading are Claude's | See ["Settled before the freeze"](#settled-before-the-freeze-five-studies-get-their-own-figures) |
 3. **An entry does not change once its model value has been computed.** If a mistake is found in its figure, its situation or its role, the correction is recorded here with its date and reason, and the result is shown both ways.
 4. **Every candidate is reported**, whatever its role and whatever the result. Every study that is listed or could not be read also gets an entry in `safer-dataset/EXCLUDED_REFERENCES.md`, with the reason.
 5. **A later study** goes into a later batch, under the same rules, until the test is closed. This holds for a study found later and for a candidate whose paper arrives later. Results are counted by batch as well as in total.
@@ -329,7 +333,7 @@ These matter most, because they were made knowing the figures. Each says what it
 
 **The words.** A diagnosis comes from symptoms, from a routine test or from a study's visit. The diagnosed person may *notify* their partner, who may then go for care, where he or she is treated on the spot or tested. *Before* is the time from the day the couple met to the study's first day. *During* is the time from that day on. The process is described in [scenario_model.md](scenario_model.md), "Partners notifying each other".
 
-**The settings.** The two in a couple are always main partners. For Drumright 2004, whose couples had just met, that is a reading: the two came to the clinic together.
+**The settings.** The two in a couple are always main partners. A stated chance is one number, the same in every draw. For Drumright 2004, whose couples had just met, that is a reading: the two came to the clinic together.
 
 | Setting | Partner is notified | Goes for care, if notified | Treated on the spot, once there | Used for |
 |---|---|---|---|---|
@@ -339,6 +343,7 @@ These matter most, because they were made knowing the figures. Each says what it
 | `perfect` | 1 | 1 | 1 | A repeat |
 | Tracing by law | 0.95 | 0.90 | as `usual` | Gonorrhea in Lycke 1980 |
 | African clinics | 0.53 | 0.25 | as `usual` | Bochner 2017 |
+| The paper's own | see the study | see the study | as `usual` | Golden 2005, Schillinger 2003, Kissinger 2006, Schwebke 2010, Whittington 2001 |
 
 The values of `usual` are drawn from the ranges in brackets.
 
@@ -358,12 +363,12 @@ The values of `usual` are drawn from the ranges in brackets.
 | Cornelisse 2017 (listed) | Both 990 | `usual` | – | `poor`, `perfect`; tests none, 365 | As the men without HIV in Gray 2025: the same city and near in time |
 | Herpes: Corey 2004, Wald 2001, Magaret 2016, Mertz 1992, Mujugira 2013 | None | `none` | `none` | – | Notification does nothing for herpes in the model. None of the papers mentions it |
 | HIV: PARTNER, PARTNER2, Bavinton 2018 | 274 or 134, from the papers | `none` | `none` | – | It is known from the first day who has HIV, and that partner's virus is suppressed. So a notice would change nothing |
-| Golden 2005 | Woman 1,440; man none | `usual` | Later | `poor`, `perfect`; her tests none, 365 | As Schillinger 2016. Symptoms led to under a third of the diagnoses. Where infections were most common, health departments offered to notify partners for fewer than 20% of patients |
-| Schillinger 2003 | Woman 1,440, **assumed**; man none | `usual` | Later | the same | The share for 2000 is taken back to 1996. The paper calls patients telling their partners "the standard practice in the United States" |
-| Whittington 2001 | Woman 1,440, **assumed**; man none | `usual` | Later | the same | The same, taken back further. At the first visit 84% of the women had talked to all their partners |
-| Niccolai 2011 | Woman 880; man none | `usual` | Later | the same | 41.6% were screened in 2007, from the same report |
-| Kissinger 2006 | None, from the paper | `usual` | Later | `poor`, `perfect` | Trichomoniasis. "Before this study, there was no screening for TV at this clinic" |
-| Schwebke 2010 | None | `usual` | Later | `poor`, `perfect` | Trichomoniasis |
+| Golden 2005 | Woman 1,440; man none | **The paper's own:** notified 0.783, goes for care 0.691 | Later, the same | `usual`, `poor`, `perfect`; her tests none, 365 | Tests as Schillinger 2016. Symptoms led to under a third of the diagnoses. Where infections were most common, health departments offered to notify partners for fewer than 20% of patients |
+| Schillinger 2003 | Woman 1,440, **assumed**; man none | **The paper's own:** notified 0.748; goes for care as `usual` | Later, the same | the same | The share for 2000 is taken back to 1996. The paper calls patients telling their partners "the standard practice in the United States" |
+| Whittington 2001 | Woman 1,440, **assumed**; man none | **The paper's own:** notified 0.843, goes for care 0.746 | Later, the same | the same | The share for 2000, taken back further |
+| Niccolai 2011 | Woman 880; man none | `usual` | Later | `poor`, `perfect`; her tests none, 365 | 41.6% were screened in 2007, from the same report |
+| Kissinger 2006 | None, from the paper | **The paper's own:** notified 0.877, goes for care 0.803 | Later, the same | `usual`, `poor`, `perfect` | Trichomoniasis. "Before this study, there was no screening for TV at this clinic" |
+| Schwebke 2010 | None | **The paper's own:** notified as `usual`; goes for care 0.31, a floor | Later, the same | `usual`, `poor`, `perfect` | Trichomoniasis |
 | Gray 2025 | Man without HIV 990, man with HIV 640 | `usual` | `usual`, after every finding | `poor`, `perfect`; tests of both none, 365 | In three places in Australia in 2012, 36.8% of men without HIV and 57.2% of men with HIV had had a full set of tests in the year (Holt 2014, doi 10.1136/sextrans-2013-051294). No share was found for Brazil and Thailand, which "predominantly undertake syndromic management" |
 | Kenyon 2017 | None | `usual` | `usual`, after every finding | `none`, `poor`, `perfect` | Trichomoniasis. The paper is silent |
 | Drumright 2004 | Woman 1,440, for chlamydia only; man none | `usual` | – | `poor`, `perfect`; her tests none, 365 | As Schillinger 2016. The paper is silent on notification |
@@ -377,30 +382,54 @@ The words of the papers, with the pages, are in the file, in the `how` of each v
 
 - **People examined once have nothing during the study.** The study's own search for partners is how the partner came to be examined. It must not clear the partner first.
 - **People just treated: nobody is notified on the first day.** Each of these entries gives the share of partners who were treated, and that share is what came of notifying them. A notice on that day as well would treat some of the partners whom the paper counted as untreated. This holds in every repeat too, `perfect` included.
-- **What that leaves counted twice.** Kissinger 2006, Whittington 2001 and Niccolai 2011 asked at a later visit whether the partner had been treated. So their share can include a partner who was treated because of a later diagnosis. In the model a later diagnosis can still lead to the treatment of a partner entered as untreated. Whittington 2001 and Niccolai 2011 compare partners who were all treated with partners of whom none was, so there it matters most. It makes the model's contrast between the two groups smaller than the study's own groups would give.
+- **What that leaves counted twice.** Golden 2005, Schillinger 2003, Kissinger 2006, Whittington 2001 and Niccolai 2011 asked at a later visit whether the partner had been treated or given the medicine. So their share can include a partner who was treated because of a later diagnosis. In the model a later diagnosis can still lead to the treatment of a partner entered as untreated. Whittington 2001 and Niccolai 2011 compare partners who were all treated with partners of whom none was, so there it matters most. It makes the model's contrast between the two groups smaller than the study's own groups would give.
 - **Lycke 1980: the two chances of tracing by law are the top of the evidence, by judgement.** 0.95 is the highest value for being notified and 0.90 the highest for going for care, in the table of [scenario_model.md](scenario_model.md). Together they put 86% of partners in care. That is what Uppsala's clinic reached for the partners of women. For the partners of men it reached 71%, which is nearer to the usual values: those put 68% in care. The usual values are among the repeats.
 - **People followed from a test: every finding counts from the first visit on**, in Gray 2025 and Kenyon 2017. One person gets one notice at a visit, however many sites were found. If both are found at the same visit, both are treated already.
 - **American women: 1,440 days is probably too long.** The share is mostly of women with commercial insurance. In Medicaid plans it was 33.3% in 2000, which would be 1,100 days, and most of these studies drew on public clinics. The whole country's figure is used because it is the report's own headline. The repeat at 365 days goes well past the other. The share is of chlamydia tests, and gonorrhea is taken to be tested with it.
 - **Men with women have no routine tests.** No source gives how often they were tested at the time.
 - **Gray 2025: a full set of tests** means a swab of the rectum and of the throat, a urine test and a blood test. That is the measure that fits, because the model gives a man one interval for every site. By any one test the shares are higher (72.9% of men without HIV had some test), and all are below the 100% that a test every 365 days stands for.
-- **Birmingham.** Schwebke 2010 counted 25% of the partners of women who told them themselves, at a clinic in Birmingham, Alabama. That is a floor: only men who came to that clinic and joined a study of men were counted. It says as much about Kenyon 2017 (12 clinics round the city) and Sena 2007 (one of three clinics) as about Schwebke, so all three are treated alike: the usual values, and `poor` as a repeat, which also puts 25% of partners in care.
+- **Birmingham.** Schwebke 2010 counted 25% of the partners of women who told them themselves, at a clinic in Birmingham, Alabama. That is a floor: only men who came to that clinic and joined a study of men were counted. Schwebke 2010 gets it, because its own paper reports it. Kenyon 2017 (12 clinics round the city) and Sena 2007 (one of three clinics) keep the usual values, because their papers report nothing. It may say as much about them, so they have `poor` as a repeat, which also puts 25% of partners in care. *(Until later on 28 December 2026 all three had the usual values.)*
 - **The repeats are rule 18's.** They don't count. If one of them changes whether the model agrees, the comparison is marked "depends on an assumed value".
 
-#### Open with the project's owner before the freeze
+#### Settled before the freeze: five studies get their own figures
 
-**Five studies give figures of their own on notification, and those figures are not what their couples get.** The owner's rule is: what the paper reports, otherwise the usual values. An earlier version of the file said that the papers give no figure. That was wrong.
+*Settled on 28 December 2026. No value of the model had been computed for any study. This replaces a part headed "Open with the project's owner before the freeze".*
 
-| Study, women who told their partners themselves | What the paper reports | The setting `usual` |
-|---|---|---|
-| Golden 2005 (men are included) | 78% of partners were notified by the patient, or known to be treated or negative. 52% were very likely treated or negative | 85% notified, 68% in care |
-| Kissinger 2006 | 88% talked to the partner, and 70% heard that he had taken the medicine | the same |
-| Whittington 2001 | 84% had talked to all partners, and 80% said that all were treated | the same |
-| Schillinger 2003 | 75% of women with one partner complied with telling him | the same |
-| Schwebke 2010 | 25% of partners came to the study's clinic, which is a floor | the same |
+**What was open.** Five studies report on notification among their own patients. Their couples had the usual values all the same, and which of the two to use was left for the owner. An earlier version of the file had said that the papers give no figure, which was wrong.
 
-- *What is done meanwhile, and why.* These couples have the usual values, by Claude's choice. The papers' figures are for the diagnosis that brought the patient into the study, days after a clinic had asked them to notify. For that diagnosis the model already uses the paper: it is the share of partners treated. What still needs a value is notification of earlier diagnoses, and of later ones.
-- *The other way.* The papers' figures are for the same people, and nothing shows that they notify differently at other times. Golden 2005, Kissinger 2006 and Whittington 2001 could be entered as they stand (for example 0.78 notified, and 0.67 of those in care). Schillinger 2003 and Schwebke 2010 give one figure and not two.
-- *How much hangs on it.* It touches 12 comparisons. The repeats at `poor` (25% in care) and `perfect` (100%) lie on either side of nearly every figure above; Schwebke's 25% is at the edge. If a repeat changes whether the model agrees, the comparison is marked. No value of the model has been computed either way.
+**What was settled.** They get what their papers report. **The rule is the owner's:** what the paper reports, otherwise the usual values. It has no exception for these five. That the figures below are what the rule means, and how they were worked out, is Claude's reading. Both were known to Claude when it was made: the papers' figures and the studies' results.
+
+| Study | Who reported | Partner notified | Partner treated, of all partners | Goes for care, if notified |
+|---|---|---|---|---|
+| Golden 2005, women and men, standard referral (Table 2, p. 681) | The patient, on coming back | 1,098 of 1,403 partners, 0.783 (or known to be treated or negative) | 732 of 1,354, 0.541 ("very likely" treated, or tested negative) | 0.541 ÷ 0.783 = 0.691 |
+| Kissinger 2006, women who told him themselves (Table 1, p. 447) | The woman, after about four weeks | 87.7% of 155 partners | 70.4% (he told her that he took it) | 0.704 ÷ 0.877 = 0.803 |
+| Whittington 2001 (Table 2, p. 119) | The woman, at the first visit | 638 of 757 women, 0.843 (all her partners) | 476 of 757, 0.629 (all said that they were treated) | 476 ÷ 638 = 0.746 |
+| Schillinger 2003, women with one partner, self-referral (Table 1, p. 53; p. 52) | The woman, at follow-up | 431 of 576, 0.748 (she gave him the information sheet) | not reported | `usual` |
+| Schwebke 2010, women who told him themselves (p. 394) | The clinic's records | not reported: `usual` | 45 of 179 partners, 0.251 (came to the study's clinic) | 0.251 ÷ 0.808 = 0.31 |
+
+0.808 is the mean of what the model draws for the usual chance of being notified. For comparison, the usual values put 68% of partners in care at their most likely, and about 62% on average over the draws.
+
+**What the figures describe.** The diagnosis that brought the patient into the study, days after a clinic had asked them to notify. They are used here for *other* diagnoses: earlier ones, and later ones during the study. Nothing shows that the same people notify differently at other times, and nothing shows that they don't. This is what they leave uncertain:
+
+- *Golden 2005: probably a floor.* Only patients with a partner still untreated were enrolled. 2,501 of the 5,252 interviewed had all their partners treated already (Figure 1, p. 678).
+- *Schillinger 2003: a floor*, for the same reason (p. 50), and because she may have told him without giving him the sheet. The paper asked about that and doesn't report it.
+- *Schwebke 2010: a floor.* Men treated elsewhere are missing, and so are those who came and would not join the study of men.
+- *Whittington 2001: a floor for going for care.* The 162 women who didn't answer whether their partners were treated are counted as "not treated".
+- *Kissinger 2006: probably too high for other diagnoses.* Study staff had counseled every woman for 10 to 20 minutes about notifying, and the authors think that this may be why so many did (p. 449).
+
+**Readings behind the numbers:**
+
+- **Whittington 2001: the paper's 80% is not used.** Table 2 has 476 "yes" out of the 595 women who answered. The share who had talked to their partners is out of 757. Dividing the one by the other would give 0.95 for going for care, which is above every study behind the usual values, and it would take the women who didn't answer to be like the others. The paper itself points the other way. Of the 493 women seen a second time, 426 had talked to all their partners, and 322, or 65.3%, had heard from at least one that he was treated (p. 120). That gives 322 ÷ 426 = 0.756, close to the 0.746 used.
+- **Golden 2005: the counts are used and not the printed 52%**, as for the trial itself (see "Readings about figures and inputs"). The 55 partners without an answer are left out. They are 4%, where in Whittington 2001 it is 21%.
+- **Only the group that was asked to notify by itself is used**, for both groups of a trial. Rule 13 would take the whole study's value. But the other groups were given medicine for the partner, or health workers who looked for him, and people don't have that at other times.
+- **Seen and treated are taken as one.** In the model a partner who goes for care is mostly treated on the spot and otherwise tested, and a test can miss an infection. So slightly fewer are cleared in the model than these papers count as treated: about 1% to 2% fewer.
+- **A stated chance has no range**, where the usual ones are drawn. So the model's intervals for these studies leave out that these figures are uncertain too.
+
+**Nothing is counted twice for the same diagnosis.** In three of the studies one count serves twice: Golden's 732 of 1,354, Kissinger's 70.4% and Schwebke's 45 of 179 are also the share of partners treated in the group that notified by itself. In Schillinger 2003 the 431 women are part of the share assumed there. That share stands for the diagnosis that began the study, and the chances above for every other. The model sends no notice on the first day, so the two never act on the same diagnosis. What can still overlap is a partner treated after a *later* diagnosis whom the paper counted under the first ("What that leaves counted twice", above).
+
+**None of the five is behind an input of another test.** The figures are given to the study's own couples only, by hand, and to nobody else. The usual values rest on other studies. The list of inputs was made again for all 58 comparisons that can be computed, without computing a value: none of the five is among the sources, nor is Mohammed 2010, which has participants of Kissinger 2006. One overlap can't be ruled out ("What decided the consistency checks").
+
+**How much hangs on it.** It touches 12 comparisons: nine tests, two that are listed, and Schillinger 2003's trial, which can't be computed. The usual values are now a repeat for all of them, beside `poor` and `perfect`. If a repeat changes whether the model agrees, the comparison is marked. Only Schwebke 2010 moves far from the usual values: 25% in care, against 62%.
 
 #### Notification is instant here
 
@@ -445,6 +474,7 @@ Reasoned from how the model is built, not computed.
 | Treated against untreated partner (kind C) | During the study it shrinks the model's difference a little. The model was expected to give too large a difference, so this is towards the studies. Before the study: not obvious |
 | Your own new or other partners | Not obvious. Fewer infections come back from the old partner in both groups, which widens the contrast. A new partner's infection can also lead to the old partner's treatment, which narrows it |
 | Gray 2025 | Expected to be small, because both men are tested and treated at each visit. The longer intervals leave more old infections on the first day, and the entry test finds most of them |
+| The five studies with their own figures, against the usual values | In four of the five, 54% to 70% of partners end up in care, against 62% on average with the usual values. In Schwebke 2010 it is 25%. During the study that makes the model's difference a little larger, which is away from the study. Before the study: not obvious |
 | Kenyon 2017 | By the expectation written beforehand it moves the model towards the study, and by what was printed on 27 December away from it (the record under rule 2). Neither was used to choose the values |
 | Herpes and HIV | None |
 | Women's routine tests | Fewer old infections. The effect on shares and ratios is not obvious |
@@ -485,7 +515,9 @@ Reasoned from how the model is built, not computed.
 
 ### What decided the consistency checks
 
-*Added on 27 December 2026.* The list that rule 8 asks for was made for every comparison with a situation, without computing a value. For the tests it names 68 sources. None of the tests' studies is among them, and none was found to be pooled in one of them or to share participants with one for the same infection. For three sources there was no text to search. One overlap can't be ruled out. Sena 2007, which is behind an input, recruited women with trichomoniasis at the health department of Birmingham, Alabama, from November 2001 to July 2003. Schwebke 2010 enrolled at the county clinic there from February 2003, and Kenyon 2017's women were seen at 12 clinics round the city from 1999 to 2003. No paper says whether anyone was in two of them. If it were known, rule 8 would make a consistency check of the test. Both stay tests, with this said.
+*Added on 27 December 2026.* The list that rule 8 asks for was made for every comparison with a situation, without computing a value. For the tests it names 68 sources. *(77 since 28 December 2026: the nine sources of the usual values of notification came in. The list was made again after the last change to the studies' notification.)* None of the tests' studies is among them, and none was found to be pooled in one of them or to share participants with one for the same infection. For three sources there was no text to search. One overlap can't be ruled out. Sena 2007, which is behind an input, recruited women with trichomoniasis at the health department of Birmingham, Alabama, from November 2001 to July 2003. Schwebke 2010 enrolled at the county clinic there from February 2003, and Kenyon 2017's women were seen at 12 clinics round the city from 1999 to 2003. No paper says whether anyone was in two of them. If it were known, rule 8 would make a consistency check of the test. Both stay tests, with this said.
+
+*Added on 28 December 2026: a second overlap that can't be ruled out.* The usual chance of being treated at once rests mostly on Rowlinson 2020: visits to the public clinic of Seattle and King County, 1994 to 2018, by people who had been in contact with chlamydia or gonorrhea. Golden 2005 was done in that county from 1998 to 2003, and told patients in its standard group that partners could have free care at that clinic. Whittington 2001 and Schillinger 2003 enrolled some of their women in Seattle. So partners of these studies' patients are probably among those visits, and perhaps some patients. They would be few of 8,886. What the input takes from that paper is what the clinic did, not who was infected, and it is not one of the studies' figures. By the letter of rule 8 (the same infection in any of the same participants) it would matter only if a patient was in both, and no paper says. The three stay tests, with this said.
 
 | Study | The input that rests on it |
 |---|---|
@@ -497,6 +529,31 @@ Reasoned from how the model is built, not computed.
 | Magaret 2016 | Herpes transmission per act, and condoms against herpes |
 | Mujugira 2013 | The same two inputs, through Magaret 2016, which is about the same couples. It is not behind the input for daily therapy, and goes against it |
 | PARTNER, PARTNER2, Opposites Attract (Bavinton 2018) | HIV from a suppressed partner. The input is zero by the owner's decision, which rests on these studies, so the model agrees by construction |
+
+### How the comparison is run
+
+*Settled on 28 December 2026, before any value of the model was computed for a study.* Writing the program that runs the comparison (`scripts/compare_couple_studies.py`) showed some points that the rules leave open. They are settled here by the reading closest to the rules. **The readings are Claude's, and the owner has not reviewed them.** The program was tried on an invented file of studies only. The numbers in brackets are the rules.
+
+**The run**
+
+- **4,000 draws, seed 20261124, the populations of 2026.** These are the project's usual numbers, those behind the committed notebooks. The program refuses fewer draws for the studies.
+- **The model's default settings** (2), so nothing is chosen for the studies: a diagnosis clears the body site it was made at (`treats=site`), infections are followed from the day the couple met (`lasting=history`), what people carried then is worked backwards where their earlier number of partners is not stated (`backdate=True`), and `calibrated=True`, `below_one=linear`, `couple_budget=5`, `couples_differ=False`. The variant in which a diagnosis clears the whole person is not run. The program prints the settings it used.
+- **It is run once** (3). A run that breaks off before its tables are written, because the machine stopped for instance, is not the run. Its files are deleted and it is started again from the same commit with the same seed, which gives the same figures. That it happened is recorded here.
+
+**What counts**
+
+- **A comparison that stops with an error counts as "not computed"** (28), and so not as agreement. It stays among the tests counted, and is named above the counts. That holds too if only one of its repeats stops. The others go on.
+- **"No risk" in rule 28 means exactly none.** A very small risk in the comparison group gives a very large ratio. The outcome is the same, too high, in other words.
+- **Listed comparisons are run where the model can give the figure**, and shown beside the study's figure with the reason that they don't count (4). Whether they agree is not said.
+- **Where only the simple calculation agrees**, the comparison does not count as agreement (29). The text says so.
+- **Women and men counted together** are a place of their own in the counts by place (30).
+- **Which checks should be reproduced** (the second role under "Which studies count"). Only one input rests on a single study: the effect of daily therapy against herpes, on Corey 2004. The model uses it for that trial's treated group together with the chance of transmission per act, which rests on two other studies. **So no check rests on one study alone, and a miss in one shows how far the input lies from that study.** Two things would show a mistake all the same: any risk of HIV at all from a suppressed partner, since that input is zero, and a treated group in Corey 2004 that is not clearly below the untreated one.
+- **How the expectations are judged.** Each line under "What is expected beforehand" is judged on the comparisons it still has. It holds only if it holds for every one of them. The direction is that of the model's median against the study's figure, whether or not the two agree. A line with no comparison left is said to have none.
+
+**Afterwards**
+
+- **If a mistake in the code is found once values have been seen**, the result of the run stands and is what counts (2, 3). The correction is made afterwards. It is recorded here with its date and reason and marked as made after the test, and the results are shown both ways. The program refuses to run once `lib/` has changed, so it would have to be changed for this, openly.
+- **The test is closed** when the results of the first batch are in this document and it says so (2). No second batch is planned. A study found after that is not part of this test. One that is added before then has its entries committed first (1), and the model stays as it is in the freeze (2).
 
 ## Candidates
 
@@ -676,4 +733,4 @@ The comparisons have not been run.
 
 *27 December 2026:* the figures, situations and roles of the first batch are written down in `safer-dataset/data/couple_targets.yaml`. The model has not been evaluated on any of them. The test is not open yet: the freeze starts with a later commit (see the record under rule 2).
 
-*28 December 2026:* routine tests and notification were entered for every situation. The model has not been evaluated on any of them, and the freeze has not started.
+*28 December 2026:* routine tests and notification were entered for every situation. The model has not been evaluated on any of them, and the freeze has not started. Later that day five studies got the notification figures of their own papers, and how the comparison is run was settled. None of this changed either of the two.

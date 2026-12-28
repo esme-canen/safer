@@ -15,6 +15,7 @@ from safer.model import CURABLE
 from safer.scenario import Notices, Notification, Partnership, Person, Prevention, ScenarioRun, Status, engine, load
 from safer.scenario import notification
 from safer.scenario import run as run_module
+from safer.scenario.describe import prep_of
 from safer.scenario.engine import GroupRates, Seed, SiteRates
 from safer.scenario.notification import TESTED, TREATED, hiv_notices, notices_for
 
@@ -401,11 +402,24 @@ HIV_GROUPS = {**GROUPS_OF_PEOPLE, "a line of four": (4, {(0, 1): 2.0, (1, 2): 2.
 
 
 def hiv_group(shape, seed=20, **fixed) -> tuple:
-    """(`GroupRates`, what each person carried on joining, the `Notices`): rates made up, slow enough for years of them to leave something to happen."""
+    """(`GroupRates`, the chance that each person carried it on joining without knowing, the `Notices`, the chance that they had it and knew): rates made up, slow enough for years of them to
+    leave something to happen."""
     rng = np.random.default_rng(seed)
     n, ages = HIV_GROUPS[shape]
     rates = without_notices(people_of(rng, n, ages))
-    return replace(rates, eta=rates.eta / 6, inflow=rates.inflow / 4, rho=rates.rho / 3), 0.4 * rng.random((n, D)), notices_among(n, ages, rng, **{"at_once": 0.0, **fixed})
+    return replace(rates, eta=rates.eta / 6, inflow=rates.inflow / 4, rho=rates.rho / 3), 0.4 * rng.random((n, D)), notices_among(n, ages, rng, **{"at_once": 0.0, **fixed}), 0.5 * rng.random((n, D))
+
+
+def all_found(sent, i, unaware) -> dict:
+    """{everyone found when i is diagnosed: chance}. What the notice of each of the `unaware` would bring about is settled beforehand, for all of them, in every combination; then whoever can be got
+    to from i, from one notice to the next, is found."""
+    out, unaware = {}, sorted(unaware)
+    for notices in itertools.product(*(sent[j].items() for j in unaware)):
+        goes, found = {j: those for j, (those, _) in zip(unaware, notices)}, {i}
+        for _ in unaware:
+            found |= {k for j in found for k in goes[j] if k in unaware}
+        out[frozenset(found)] = out.get(frozenset(found), 0.0) + np.prod([p for _, p in notices])
+    return out
 
 
 def hiv_written(rates, notices, d, on, here) -> tuple:
@@ -414,20 +428,24 @@ def hiv_written(rates, notices, d, on, here) -> tuple:
     n = rates.n
     states = ["".join(s) for s in itertools.product("cuf", repeat=n)]
     at, Q = {s: m for m, s in enumerate(states)}, np.zeros((3 ** n,) * 2)
-    sent = {i: by_messages(notices, i, on, d) if notices is not None else {(0,) * n: 1.0} for i in range(n)}
+    sent = {i: {} for i in range(n)}                        # {who goes to be tested and can be found: chance}, for one notice of each
+    for i in range(n):
+        for pattern, p in (by_messages(notices, i, on, d) if notices is not None else {(0,) * n: 1.0}).items():
+            goes = frozenset(j for j, what in enumerate(pattern) if what == TESTED and rates.rho[j, d] > 0)
+            sent[i][goes] = sent[i].get(goes, 0.0) + p
+    found = {(i, ill): all_found(sent, i, ill) for size in range(1, n + 1) for ill in itertools.combinations(range(n), size) for i in ill}
     for s in states:
         for i in here:
             if s[i] == "c":
                 Q[at[s], at[s[:i] + "u" + s[i + 1:]]] += rates.inflow[i, d] + sum(rates.eta[i, l, d] for l in range(n) if s[l] == "u" and on[i, l])
             elif s[i] == "u":
-                for pattern, p in sent[i].items():
-                    after = "".join("f" if j == i or (x == "u" and pattern[j] == TESTED and rates.rho[j, d] > 0) else x for j, x in enumerate(s))
-                    Q[at[s], at[after]] += rates.rho[i, d] * p
+                for those, p in found[i, tuple(j for j, x in enumerate(s) if x == "u")].items():
+                    Q[at[s], at["".join("f" if j in those else x for j, x in enumerate(s))]] += rates.rho[i, d] * p
     np.fill_diagonal(Q, -Q.sum(1))
     return states, Q
 
 
-def hiv_followed(rates, start, notices, d, years=1.0) -> dict:
+def hiv_followed(rates, start, notices, d, years, aware) -> dict:
     """The chance of each state today, in a year, and on average over it, everyone coming in on the day of their first partnership."""
     n = rates.n
     first = [np.nanmax([0.0, *rates.age[i]]) for i in range(n)]
@@ -438,8 +456,8 @@ def hiv_followed(rates, start, notices, d, years=1.0) -> dict:
         for i in people:
             new = np.zeros(len(p))
             for s, q in zip(states, p):
-                new[states.index(s)] += q * (1 - start[i, d])
-                new[states.index(s[:i] + "u" + s[i + 1:])] += q * start[i, d]
+                for has, chance in (("c", 1 - start[i, d] - aware[i, d]), ("u", start[i, d]), ("f", aware[i, d])):
+                    new[states.index(s[:i] + has + s[i + 1:])] += q * chance if s[i] == "c" else 0.0
             p = new
         return p
 
@@ -458,18 +476,20 @@ def hiv_followed(rates, start, notices, d, years=1.0) -> dict:
 def test_the_chain_of_diagnoses_is_its_states_written_out(shape, notify):
     """`unaware_share` as it stands. `replay_found` from the same chain with you clear on joining and nobody outside for you: whatever happens after
     you are infected is in it too, and has to make no difference. Over two years as well as one, and with someone who is known to have it."""
-    rates, start, notices = hiv_group(shape)
+    rates, start, notices, aware = hiv_group(shape)
     notices = notices if notify else None
-    cases = [(rates, start, 1.0), (rates, start, 2.0)]
+    cases = [(rates, start, 1.0, aware), (rates, start, 2.0, None)]
     if rates.n > 1:
         known = np.arange(rates.n)[:, None] == 1            # the partner has it from the start, for good, and is not found by a notice
-        cases.append((replace(rates, rho=np.where(known, 0.0, rates.rho), inflow=np.where(known, 0.0, rates.inflow)), np.where(known, 1.0, start), 1.0))
-    for z, carried, years in cases:
-        share, risk = engine.unaware_share(z, carried, notices, years), engine.replay_found(z, carried, notices, years)
-        alone, from_clear = replace(z, inflow=np.where(np.arange(z.n)[:, None] == 0, 0.0, z.inflow)), np.where(np.arange(z.n)[:, None] == 0, 0.0, carried)
+        cases.append((replace(rates, rho=np.where(known, 0.0, rates.rho), inflow=np.where(known, 0.0, rates.inflow)), np.where(known, 1.0, start), 1.0, np.where(known, 0.0, aware)))
+    but_you = lambda x: np.where(np.arange(rates.n)[:, None] == 0, 0.0, x)
+    for z, carried, years, aware in cases:
+        share, risk = (f(z, carried, notices, years, aware=aware) for f in (engine.unaware_share, engine.replay_found))
+        aware = np.zeros(carried.shape) if aware is None else aware             # None: nobody knew of any
+        alone, from_clear = replace(z, inflow=but_you(z.inflow)), but_you(carried)
         for d in range(D):
-            assert close(share[d], hiv_followed(z, carried, notices, d, years)["unaware"], rtol=1e-9)
-            want = hiv_followed(alone, from_clear, notices, d, years)
+            assert close(share[d], hiv_followed(z, carried, notices, d, years, aware)["unaware"], rtol=1e-9)
+            want = hiv_followed(alone, from_clear, notices, d, years, but_you(aware))
             assert close(risk["logV0"][0, d], np.log(want["clear_now"]), rtol=1e-8, atol=1e-10)
             assert close(risk["K"][0, d], 1 - want["clear_later"] / want["clear_now"], rtol=1e-8, atol=1e-10)
 
@@ -477,7 +497,7 @@ def test_the_chain_of_diagnoses_is_its_states_written_out(shape, notify):
 @pytest.mark.parametrize("shape", HIV_GROUPS)
 def test_a_notice_of_hiv_does_nothing_where_nobody_goes_and_never_changes_your_risk_in_a_couple(shape):
     """To the last digit. Otherwise your time without knowing is shorter in every draw, and in a group of three or more your risk is another one."""
-    rates, start, notices = hiv_group(shape)
+    rates, start, notices, _ = hiv_group(shape)
     n = rates.n
     share, risk = (f(rates, start) for f in (engine.unaware_share, engine.replay_found))
     idle = replace(notices, care=np.zeros((n, n, D)))
@@ -620,21 +640,18 @@ HIV_RISK = ("hiv", "infections_hiv", "qaly_hiv", "fp_hiv")
 @pytest.mark.parametrize("which", ["network", "simple", "lumped"])
 def test_hiv_in_the_four_settings(runs, which):
     """In the couple your risk is the same to the last digit in every setting. In a group of three or more it falls. In both, the days in which you have it without
-    knowing are fewer, the more people are notified. What multiplies the risk is `parts`' `by_notice`, and nobody notified has none."""
+    knowing are fewer, the more people are notified."""
     run = runs[which]
     for name in FEW + ["couple_theirs_known_2@msm", "group_open_3hop_tests@wsw"]:
         names = in_order(name)
-        risk, parts = [run.risk(x) for x in names], [run.parts(x) for x in names]
+        risk = [run.risk(x) for x in names]
         days = [x["days_unaware_hiv"] for x in risk]
         assert all(np.all(more > less) for more, less in zip(days, days[1:])) and np.all(days[-1] > 0) and np.all(days[0] < 365), name
-        assert not parts[0]["by_notice"] and all(set(x["by_notice"]) == {"hiv"} for x in parts[1:])
-        for x, part in zip(risk[1:], parts[1:]):
-            by = part["by_notice"]["hiv"]
+        for x in risk[1:]:
             if name.startswith("couple"):
-                assert np.all(by == 1) and all(np.array_equal(x[key], risk[0][key]) for key in HIV_RISK)
+                assert all(np.array_equal(x[key], risk[0][key]) for key in HIV_RISK)
             else:
-                assert np.all(by < 1) and np.all(by > 0.2) and all(np.all(x[key] < risk[0][key]) for key in HIV_RISK)
-                assert close(part["group"]["hiv"], by * parts[0]["group"]["hiv"], rtol=1e-12)
+                assert all(np.all(x[key] < risk[0][key]) and np.all(x[key] > 0.2 * risk[0][key]) for key in HIV_RISK)
 
 
 def test_someone_diagnosed_with_hiv_notifies_everyone(runs, scenarios):
@@ -664,25 +681,39 @@ def test_nobody_goes_to_be_tested_for_hiv(network, scenarios, monkeypatch):
         assert all(np.array_equal(x[key], none[key]) for x in others for key in (*HIV_RISK, "days_unaware_hiv"))
 
 
-def test_what_multiplies_your_risk_of_hiv(network, scenarios, monkeypatch):
-    """The ratio of two cumulative hazards, and not of two chances: the same number while HIV is rare, so here it is made common. And 1 where nothing reaches you."""
-    run, name = ScenarioRun(network, scenarios), "group_open_3hop_tests_notify_usual@msm"
-    notices, (_, start, weight), = hiv_notices(run, name), *run._hiv_groups(run.scenarios[name])
-    rates = run.group_rates(name, "hiv")
-    common = replace(rates, eta=300 * rates.eta, inflow=1000 * rates.inflow)
-    some, none = (engine.replay_found(common, start, x)["K"][0] for x in (notices, None))
-    assert np.all(some / none > 1.002 * np.log1p(-some) / np.log1p(-none))
-    for group, want in ((common, np.log1p(-some) / np.log1p(-none)), (replace(rates, eta=0 * rates.eta), 1.0)):
-        monkeypatch.setattr(run, "_hiv_groups", lambda sc: [(group, start, weight)])
-        assert close(run._by_notice(run.scenarios[name], notices), want, rtol=1e-9)
+def test_your_risk_of_hiv_is_that_of_the_chain_of_diagnoses(runs, scenarios):
+    """The chain on the run's own rates, and on what each person carried on joining as the population has it: unknowingly, or knowing of it (which someone with a negative test, or on PrEP, does not). Your own outside
+    partners come beside it. In the simple calculation too, and in a group that begins today."""
+    you = replace(scenarios["group_open_3hop_tests_notify_usual@msm"].people[0], partners=2.0)
+    line = replace(scenarios["group_open_3hop_tests_notify_usual@msm"], name="and yours", people=(you, *scenarios["group_open_3hop_tests_notify_usual@msm"].people[1:]))
+    pair = scenarios["newpartner_has_partner@msm"]
+    no_prep = replace(pair, name="without PrEP", people=(pair.people[0], *(replace(p, routine=Prevention(testing_interval_days=91)) for p in pair.people[1:])))
+    for which in ("network", "simple"):
+        run = runs[which]
+        for sc in (line, scenarios["newpartner_has_partner@msm"], no_prep, scenarios["newpartner_tested_7@het_men"]):
+            risk, rates = run.risk(sc)["hiv"], run.group_rates(sc, "hiv")
+            start, aware = np.zeros((2, rates.n, run.network.D))
+            for i, p in enumerate(sc.people[1:], 1):
+                past = replace(p, partners=p.partners_before, status=Status())
+                has, unaware = run._carries(sc, "hiv", past)
+                start[i], aware[i] = run._carries(sc, "hiv", p)[1][0], (has - unaware)[0] if p.status.tested_days_ago is None and prep_of(run.network.ds, p.routine) == "none" else 0.0
+            assert aware.any() == (sc is no_prep)
+            missed = 1 - engine.replay_found(rates, start, hiv_notices(run, sc), aware=aware)["K"][0]
+            assert close(risk, 1 - np.exp(-run.parts(sc)["new"]["hiv"]) * missed, rtol=1e-9), (which, sc.name)
+            assert all("reach" not in seed for seed in run.parts(sc)["seeds"]["hiv"])
 
 
 def test_where_nobody_is_ever_diagnosed_with_hiv(runs):
-    """`lasting="history_no_removal"`: no notice goes out, so your risk is that of nobody notified, and the days in which you have it unknowingly have no figure, with a group or without."""
+    """`lasting="history_no_removal"`: no notice goes out, so your risk is that of nobody notified, and the days in which you have it unknowingly have no figure, with a group or without.
+    And the group's part of the risk is that of `replay`, not of the chain of diagnoses."""
     run = runs["network"].variant(lasting="history_no_removal")
     none, *others = [run.risk(x) for x in in_order("group_two_open_tests@msm")]
     assert all(np.array_equal(x[key], none[key]) for x in others for key in HIV_RISK)
     assert all(np.isnan(run.risk(x)["days_unaware_hiv"]).all() for x in ("dating@msm", *in_order("group_two_open_tests@msm")))
+    for name in ("couple_theirs_known_2@msm", "group_two_open_tests@msm"):                 # what enters outside, entry by entry, as for herpes
+        rates = run.group_rates(name, "hiv")
+        seeds = {what: np.stack([getattr(seed, what) for seed in rates.seeds]) for what in ("stock", "flow")}
+        assert close(run.parts(name)["group"]["hiv"], engine.year_risk([dict(engine.replay(rates), **seeds)], np.ones((1, rates.D)))["first"], rtol=1e-12)
 
 
 def test_the_days_with_hiv_unknown_with_nobody_named_and_with_a_known_partner(runs, scenarios):

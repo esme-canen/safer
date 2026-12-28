@@ -934,7 +934,7 @@ scenarios:
 
 # The inputs a tool could offer, each judged by `safer.scenario.screen` on one base scenario and one measure. This block
 # began as the one committed in docs/scenario_model.md ("Which inputs a tool would offer"), which explains its format; what has changed
-# since is listed there under "Changes made after the numbers were seen" (6). Numbers in comments are the document's.
+# since is listed there under "Changes made after the numbers were seen" (6), and the last two are in its section on notification. Numbers in comments are the document's.
 screening:
   # 1
   - input: your_partners_dating
@@ -1246,3 +1246,17 @@ screening:
       low:   {people: {a: {partners: sees_others_low, partners_before: sees_others_low}, b: {partners: sees_others_low, partners_before: sees_others_low}}}
       usual: {people: {a: {partners: sees_others, partners_before: sees_others}, b: {partners: sees_others, partners_before: sees_others}}}
       high:  {people: {a: {partners: sees_others_high, partners_before: sees_others_high}, b: {partners: sees_others_high, partners_before: sees_others_high}}}
+  # 30 and 31, about partners notifying each other: fixed in that section of docs/scenario_model.md, at the lowest and the highest value of its table.
+  # The two partners in the base are casual ones. `told` is the chance of passing a notice on as well
+  - input: chance_of_notifying
+    base: group_two_open_tests_notify_usual
+    measure: days_infected_ex_trich
+    levels:
+      lowest:  {group: {tell: {setting: usual, told: 0.25}}}
+      highest: {group: {tell: {setting: usual, told: 0.95}}}
+  - input: treated_at_once
+    base: group_two_open_tests_notify_usual
+    measure: days_infected_ex_trich
+    levels:
+      never:  {group: {tell: {setting: usual, treated_at_once: 0}}}
+      always: {group: {tell: {setting: usual, treated_at_once: 1}}}

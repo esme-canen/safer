@@ -13,15 +13,15 @@ Four chains, all continuous-time Markov chains over which named people are infec
                   holds on the day a new partnership opens a way to you, to first order (`held_today`, on
                   `SiteRates`, has that as it is, with every site a state), `path_product` the first-order
                   figure a table could give. A pair gives h / (h + rho) = x / (1 + x), x = hazard x duration.
-    replay        The same chain for an infection that lasts (HSV-2, HIV, hepatitis B, HPV), run through the
+    replay        The same chain for an infection that lasts (HSV-2, hepatitis B, HPV), run through the
                   group's history: each partnership has an age, and between two ages the set of partnerships
                   is fixed. `replay` gives, for each seed, the chance that you have not been reached by
                   today and the chance that you are within the read-out period; `year_risk` combines seeds
                   and the patterns of who is protected; `backdate` gives what a person carried on entering and
                   `carried` what that makes them carry today.
     chain of diagnoses    For HIV: everyone at once, each clear, infected and unaware of it, or found, through the group's history as in the replay.
-                  Someone found stays so, passes nothing on and can't be infected again. `unaware_share` is the time you have it without knowing,
-                  `replay_found` your risk from the group; what notices do to a risk is the ratio of two of the latter (`run`).
+                  Someone found stays so, passes nothing on and can't be infected again. `replay_found` is your risk from the group, in the form
+                  that `year_risk` takes, and `unaware_share` the time you have it without knowing.
     joint chain   Everyone, you included, with everyone's outside partners on. `site_chain`, on `SiteRates`: a
                   state is the set of infected body sites, 2**S of them, and one call gives your infections per
                   calendar year, the time you are infected, the crowding index and first passage (the chance that you
@@ -48,7 +48,8 @@ Conventions, everywhere:
                everything) or tested, and then cleared of what the test finds, with the chances of `notification.patterns`. A notice goes along
                the partnerships in force, through you and through people who have nothing too. What it finds starts no further notice. With
                neither, a diagnosis clears what was diagnosed and nothing else, and `notices` is worked as that and what it changes, so that
-               with nobody notified the figures are the same to the last digit.
+               with nobody notified the figures are the same to the last digit. HIV differs: there what a notice finds is a diagnosis like any
+               other and starts a notice of its own (`_found_in_turn`).
     protected  One `GroupRates` is one pattern of who is protected (all or nothing). A protected member is taken
                out with `GroupRates.without` for the reach chain and the replay, which then run on a smaller
                chain, and kept, unable to catch or pass anything, with `GroupRates.protected` for the joint chain,
@@ -504,7 +505,7 @@ def replay(rates: GroupRates, years: float = 1.0, chunk: int = CHUNK) -> dict:
         A0      expected reaches by today per unit of the person's inflow a year since entering
         A1      the same by `years` from today
 
-    `rates.tell`, `rates.notices` and the deltas are not read: what notices do to HIV is worked in a chain of its own (`replay_found`). The surviving share is read
+    `rates.tell`, `rates.notices` and the deltas are not read: HIV, which people notify each other of, has a chain of its own (`replay_found`). The surviving share is read
     from the states that survive and renormalised at the end of every stretch, never formed as one minus the
     reached share, so a risk given "not reached so far" keeps its digits when almost nobody is unreached. That holds
     only while the exponential of a stretch is itself accurate to a share of each entry. Over some decades (from 30
@@ -614,47 +615,50 @@ def year_risk(patterns, weights) -> dict:
 CLEAR, UNAWARE, FOUND = 0, 1, 2         # a person in the chain of diagnoses. A state of the group is a number with a digit in base 3 for each of them, yours the lowest
 
 
-def unaware_share(rates: GroupRates, start, notices: Notices | None = None, years: float = 1.0) -> np.ndarray:
+def unaware_share(rates: GroupRates, start, notices: Notices | None = None, years: float = 1.0, aware=None) -> np.ndarray:
     """(D,): the share of the coming `years` in which you have it and don't know, in the chain of diagnoses:
 
         clear      infected at rate inflow[i] + the sum of eta[i, l] over the l who are unaware
         unaware    found at rate rho[i], the whole of it: there is no other way for this infection to end. With `notices`, everyone who is notified,
-                   goes to be tested and is unaware is found at the same moment. What a notice finds starts no further one
+                   goes to be tested and is unaware is found at the same moment, and is diagnosed like the first: a notice of their own goes round, at
+                   that moment too (`_found_in_turn`)
         found      for good. They infect nobody and can't be infected again
 
-    `start` (n, D): the chance that each person, you too, carried it unaware on the day of their first partnership; everyone else was clear, nobody
-    found. The group is followed from the day it began: a person's outside partners, and their tests, count from the day they join, and the infection and the
+    `start` (n, D): the chance that each person, you too, carried it unaware on the day of their first partnership; `aware` (n, D): the chance that
+    they had been found before that day (None: nobody had). Everyone else was clear. The group is followed from the day it began: a person's outside partners, and their tests, count from the day they join, and the infection and the
     notices pass along a partnership from the day it begins. You are not taken to be uninfected today.
 
     Someone whose `rho` is 0 is known to have it, and no notice finds them. `rates.tell`, `rates.notices`, the deltas and the seeds are not read."""
-    return np.clip(_until_found(rates, start, notices, years, alone=False)["unaware"], 0.0, 1.0)
+    return np.clip(_until_found(rates, start, notices, years, aware, alone=False)["unaware"], 0.0, 1.0)
 
 
-def replay_found(rates: GroupRates, start, notices: Notices | None = None, years: float = 1.0) -> dict:
+def replay_found(rates: GroupRates, start, notices: Notices | None = None, years: float = 1.0, aware=None) -> dict:
     """The same chain for the group's part of your risk, given that it has not reached you so far: you start clear, your own outside partners
-    are left out, and it stops when someone infects you. As in `replay`, with one row for the whole group, each (1, D):
+    are left out, and it stops when someone infects you. In the form of `replay`'s tables, for `year_risk`, with one row for the whole group, each (1, D):
 
         logV0   log of the chance that you have not been reached by today
         K       the chance that you are reached within `years` from today, given that
+        stock, flow, A0, A1     1 and three zeros: what people carried on joining and what they caught since are both in the chain
 
     You can be notified and pass it on here too, but nothing is found in you, so in a couple the figures are the same with any `notices`, to the last digit."""
-    start = np.concatenate([np.zeros((1, rates.D)), start[1:]])
-    inflow = np.concatenate([np.zeros((1, rates.D)), rates.inflow[1:]])
-    out = _until_found(replace(rates, inflow=inflow), start, notices, years, alone=True)
-    return dict(logV0=out["logV0"][None], K=np.clip(out["K"], 0.0, 1.0)[None])
+    not_you = lambda x: np.concatenate([np.zeros((1, rates.D)), x[1:]])
+    out = _until_found(replace(rates, inflow=not_you(rates.inflow)), not_you(start), notices, years, None if aware is None else not_you(aware), alone=True)
+    nothing = np.zeros((1, rates.D))
+    return dict(logV0=out["logV0"][None], K=np.clip(out["K"], 0.0, 1.0)[None], stock=nothing + 1, flow=nothing, A0=nothing, A1=nothing)
 
 
-def _until_found(rates, start, notices, years, alone) -> dict:
+def _until_found(rates, start, notices, years, aware, alone) -> dict:
     """The chain of `unaware_share` and, with `alone`, of `replay_found`: `unaware`, `logV0` and `K`, each (D,). Every term is positive, so the chance that you
     are unreached keeps its digits however small it is."""
     n, D = rates.n, rates.D
+    aware = np.zeros((n, D)) if aware is None else aware
     yours = np.arange(3 ** n) % 3
     out = {name: np.zeros(D) for name in ("unaware", "logV0", "K")}
     days = sorted({float(a) for a in rates.age[rates.age > 0]}, reverse=True)
     for sl in _blocks(D):
         v = np.ones((1, sl.stop - sl.start))
         for i in range(n):
-            v = np.concatenate([v * (1 - start[i, sl]), v * start[i, sl], np.zeros(v.shape)])
+            v = np.concatenate([v * (1 - start[i, sl] - aware[i, sl]), v * start[i, sl], v * aware[i, sl]])
         for began, lasts in [*zip(days, (a - b for a, b in zip(days, days[1:] + [0.0]))), (0.0, years)]:
             move, fast = _finding(rates, rates.age >= began, began == 0, notices, sl, alone)
             pieces = max(1, math.ceil(fast * lasts / 50.0))
@@ -671,12 +675,33 @@ def _until_found(rates, start, notices, years, alone) -> dict:
     return out
 
 
+def _found_in_turn(sent, telling, unaware, worked) -> dict:
+    """{set: (D,) chance}: whom of the people `unaware` the notices of everyone in `telling` find between them, those of the people found on the way
+    included (sets are bitmasks; the empty one is left out). `sent[i]` (`_cleared`): whom the notice of i alone finds. Each notice is about
+    another person, so whether people hear it and go is a new chance each time, and the order in which the notices are taken makes no difference.
+    `worked`: a dict for what has been worked out."""
+    if not telling or not unaware:
+        return {}
+    if (telling, unaware) not in worked:
+        i, first, out = telling.bit_length() - 1, {}, {}
+        for those, p in sent.get(i, {}).items():
+            if those & unaware:
+                first[those & unaware] = first.get(those & unaware, 0.0) + p
+        for new, p in {0: 1 - sum(first.values()), **first}.items():
+            later = _found_in_turn(sent, telling ^ 1 << i | new, unaware & ~new, worked)
+            for more, q in {0: 1 - sum(later.values()), **later}.items():
+                if new | more:
+                    out[new | more] = out.get(new | more, 0.0) + p * q
+        worked[telling, unaware] = out
+    return worked[telling, unaware]
+
+
 def _finding(rates, on, everyone, notices, sl, alone) -> tuple:
     """(one step of the chain of diagnoses for the draws `sl`, a sparse matrix over (state, draw); how many such steps a year there are) with the partnerships
     `on` in force. `everyone`: all are in the group; otherwise those with a partnership in force. `alone`: nothing happens once you are infected."""
     n, c, number = rates.n, sl.stop - sl.start, 3 ** np.arange(rates.n)
     eta, inflow, rho = rates.eta[..., sl] * on[:, :, None], rates.inflow[:, sl], rates.rho[:, sl]
-    cleared = _cleared(_notices_of(notices, draws=sl), np.where(rho > 0, 1.0, 0.0), on)
+    sent, worked = _cleared(_notices_of(notices, draws=sl), np.where(rho > 0, 1.0, 0.0), on), {}
     moves = {}                                              # {(from, to): (draws,) rate}
     for state in range(3 ** n):
         who = state // number % 3
@@ -691,11 +716,10 @@ def _finding(rates, on, everyone, notices, sl, alone) -> tuple:
                 continue
             by_itself = state + number[i]
             moves[state, by_itself] = rho[i]
-            for those, chance in cleared.get(i, {}).items():
-                others = sum(number[j] for j in ill if j != i and those >> j & 1)
-                if others:                                  # the notice finds someone else as well
-                    moves[state, by_itself] = moves[state, by_itself] - rho[i] * chance
-                    moves[state, by_itself + others] = moves.get((state, by_itself + others), 0.0) + rho[i] * chance
+            for those, chance in _found_in_turn(sent, 1 << i, sum(1 << j for j in ill if j != i), worked).items():
+                moves[state, by_itself] = moves[state, by_itself] - rho[i] * chance         # others are found with them
+                together = state, by_itself + sum(number[j] for j in ill if those >> j & 1)
+                moves[together] = moves.get(together, 0.0) + rho[i] * chance                # whichever of them was diagnosed first
     rate = np.maximum(np.array(list(moves.values())).reshape(-1, c), 0.0)           # -1e-17 where a notice is certain to find someone
     source, target = np.array(list(moves), int).reshape(-1, 2).T
     leaving = np.zeros((3 ** n, c))

@@ -15,13 +15,14 @@ inputs (what `ScenarioRun` hands over: `extract`) and none of its arithmetic, an
                    they are, as in the population model, where each site has a course of its own (`treats="site"`)
     notification   with `tell` true, a diagnosis of one person clears every site of everyone the same day. In between nobody being notified and
                    that, people notify their partners, who notify theirs, and go, or don't go, to be seen: the process of docs/scenario_model.md,
-                   "Partners notifying each other", whose steps are numbered as here. In the "full" process each message, visit and result has its
+                   "Partners notifying each other", whose steps are numbered as here. For the curable infections, in the "full" process each message, visit and result has its
                    day (`_Group.diagnosis`), and it departs from those steps in two ways: an infection found because of a notice is a
                    diagnosis like any other, with a notice of its own (against 14), and sites found at one moment give one notice (against 6)
-    HIV            where people notify, or if asked for (`extract(..., hiv_tests=True)`), HIV has tests on dates too: a person's first test that comes a
-                   window period or more after the infection finds it, and someone who never tests is diagnosed after a random time. A diagnosis is
-                   for good: the person passes nothing on and can't catch it again (18). What follows it happens at that moment, in the "full"
-                   process too (16, 17). Otherwise HIV ends at a constant rate and can be caught again, as in the engine's replay with nobody notified
+    HIV            has tests on dates too: a person's first test that comes a window period or more after the infection finds it, and
+                   someone who never tests is diagnosed after a random time. A diagnosis is for good: the person passes nothing on and can't catch it again (18). The same holds for someone who knows of their HIV when
+                   they join. What follows a diagnosis happens at that moment, in the "full" process too (17), and someone found because of a notice notifies
+                   every partner of their own diagnosis, as anyone diagnosed with HIV does (16).
+                   Under a run's other settings of `lasting` nobody has such tests: HIV then ends at the run's constant rate, if at all, and can be caught again
 
 Two modes. "seed" puts one infection into the group, lets nothing more arrive and counts how often it reaches you: the
 engine's `reach`, or for a lasting infection its replay of the group's history. "path" follows the whole group with
@@ -57,7 +58,10 @@ Two things it does not check:
 
     carried on joining      what someone brings to a new partnership starts a fresh course on the day, as the chain has it. An
                             infection found in progress is more often a silent one, or partly through its wait for
-                            treatment; in the one case tried that moved the chance of passing it on by about 10%, either way
+                            treatment; in the one case tried that moved the chance of passing it on by about 10%, either way.
+                            For HIV with tests on dates, a course that starts on the day lasts as long on average as the arithmetic has it: a
+                            window and half an interval between tests. An infection in progress would be found in less, 0.5 to 0.7
+                            of that time. For someone who never tests it makes no difference
     traits over a path      the people of a path change every `LIFE` years, and an infection that is running then keeps the course
                             of the person who caught it. Where only a share of people's tests look at a site this overstates
                             the time infected: by 2% for infections of 2,000 days, by less in proportion for shorter ones
@@ -137,7 +141,7 @@ def wrong_options(**settings) -> list[str]:
 # What the simulation is given
 # ------------------------------------------------------------------------------------------------------------------
 
-def extract(run, scenario, k: str, draw: int, hiv_tests: bool = False) -> dict:
+def extract(run, scenario, k: str, draw: int) -> dict:
     """Infection k in a scenario's named group at one parameter draw, as numbers, lists and small arrays: a few
     kilobytes to hand to a worker process, with no population behind them. People are numbered as in
     `ScenarioRun.group_rates`, you first; i and j are people, x and y their sites.
@@ -161,6 +165,8 @@ def extract(run, scenario, k: str, draw: int, hiv_tests: bool = False) -> dict:
                                     is None if the group is taken to have lasted for ever (the run's `start`) or the infection has no joint chain,
                                     but for HIV with tests on dates it is always given
         protected[i]                the chance that i is protected by vaccination; 0 for you: results are for someone who is not
+        aware[i]                    only in HIV with tests on dates: the chance that i has HIV on joining and knows of it, beside the chance in `prior` or `start` that they
+                                    have it and don't. 0 for you, for the same reason; for someone who tested negative, or takes PrEP; and for someone whose status is stated
         tell                        False: nobody is notified | True: a diagnosis of one treats everyone the same day | the numbers of `_notification`, where people
                                     notify as *poor* or *usual* has it; False then for an infection that notices are not about (herpes, hepatitis B,
                                     HPV). For HIV the numbers with True as well, every chance 1
@@ -171,8 +177,7 @@ def extract(run, scenario, k: str, draw: int, hiv_tests: bool = False) -> dict:
         seeds                       [(member, site number)] for mode "seed": every site of every named person
         scenario, infection, draw   the last seeds the random numbers, beside `SimOptions.seed`
 
-    `hiv_tests` asks for HIV with tests on dates in a scenario in which nobody is notified. Where people notify it always has them, so what is
-    compared with such a scenario needs them too (or the scenario's own spec with `tell` False).
+    HIV has tests on dates where the run follows a diagnosis for good (`lasting="history"`), whether or not anyone is notified.
 
     Refuses what `ScenarioRun.group_rates` refuses. (`run` is a `ScenarioRun` of either calculation.) What the run makes of notification is not read: the
     rates are asked for as if nobody were notified."""
@@ -180,8 +185,8 @@ def extract(run, scenario, k: str, draw: int, hiv_tests: bool = False) -> dict:
     treated = run.on_treatment(sc, k)
     run._asked(sc, k, tuple((j, "untreated") for j in treated))              # refuses what cannot be followed
     rates, by_chance = run._rates(replace(sc, tell=False), k)["rates"], isinstance(sc.tell, describe.Notification)
-    dated = k == "hiv" and (hiv_tests or by_chance or sc.tell is True)
-    if dated and run.lasting == "steady":
+    dated = k == "hiv" and run.lasting == "history"
+    if k == "hiv" and run.lasting == "steady" and sc.tell is not False:
         raise ValueError(f"{sc.name}, hiv: tests on dates need the group's history, which lasting='steady' leaves out")
     nw, people, curable = run.network, sc.people, k in CURABLE
     sides = [describe.side_of(nw.ds, sc, p) for p in people]
@@ -230,7 +235,12 @@ def extract(run, scenario, k: str, draw: int, hiv_tests: bool = False) -> dict:
     if curable and by_chance:
         spec["tell"] = _notification(run, sc, draw, [[sensitivity for *_, sensitivity in own] for own in spec["nat"]])
     if dated:
-        spec["window"] = at(nw.g("hiv_test_window_days", "hiv"))
+        spec["window"], spec["aware"] = at(nw.g("hiv_test_window_days", "hiv")), [0.0] * spec["n"]
+        for i, p in enumerate(people[1:], 1):
+            if i not in known and p.status.tested_days_ago is None and describe.prep_of(nw.ds, p.routine) == "none":           # nobody who knows takes PrEP
+                # everyone like them who has it, less those who don't know, both by the partners they had until they joined
+                has, unaware = run._carries(sc, k, p if p.partners_before is None else replace(p, partners=p.partners_before))
+                spec["aware"][i] = max(at(has[0]) - at(unaware[0]), 0.0)
         if sc.tell is not False:
             sure = [[float((min(i, j), max(i, j)) in spec["encounters"]) for j in range(spec["n"])] for i in range(spec["n"])]
             chances = _notification(run, sc, draw, None) if by_chance else dict(onward=sure, care=sure)
@@ -370,7 +380,8 @@ class _Group:
     `visit`, the visit to come as (whether they are seen as a direct partner, the notice they go for) or None; `waiting`, whether a
     result is to come; `paused`, whether they have no sex in the group; and `last`, the time of their last diagnosis.
 
-    `hiv`: whether this is HIV with tests on dates; then `knows[i]`, whether person i has been diagnosed with it, which is for good."""
+    `hiv`: whether this is HIV with tests on dates; then `knows[i]`, whether person i has been diagnosed with it, which is for good, and `aware[i]`,
+    the chance that they had been when they joined."""
 
     def __init__(self, spec, opt, links):
         self.spec, self.opt = spec, opt
@@ -379,7 +390,7 @@ class _Group:
         self.luck = [[None] * len(sites) for sites in spec["sites"]]
         self.spells, self.events, n = [], 0, spec["n"]
         self.coming, self.visit, self.waiting, self.paused, self.last = [], [None] * n, [False] * n, [False] * n, [-math.inf] * n
-        self.hiv, self.knows = spec.get("window") is not None, [False] * n
+        self.hiv, self.knows, self.aware = spec.get("window") is not None, [False] * n, spec.get("aware") or [0.0] * n
         self.notification = spec["tell"] if isinstance(spec["tell"], dict) else None
         if self.notification and not self.hiv:
             delays = opt.delays or self.notification["own"]
@@ -457,8 +468,8 @@ class _Group:
 
     def diagnosis(self, who, t, luck) -> set:
         """Person `who` was diagnosed at time t, and has been treated (6). The notice of it arrives some days later (7). In the short process, and always for HIV, all that comes of it
-        happens now: whoever goes is treated, or tested and cleared at the sites where something is found, which is no further notice (14). Returns the
-        others whose state changed."""
+        happens now: whoever goes is treated, or tested and cleared at the sites where something is found. That is no further notice (14), but for HIV: there
+        whoever is found notifies in their turn (16). Returns the others whose state changed."""
         changed = set()
         if self.opt.process == "short" or self.hiv:
             notice = self.notice_of(who, luck)
@@ -468,6 +479,8 @@ class _Group:
                     sites = range(len(self.ends[j])) if at_once else self.finds(j, notice)
                     self.treat(j, sites, t, whole=len(sites) > 0)
                     changed.add(j)
+                    if self.hiv and sites:
+                        changed |= self.diagnosis(j, t, self.luck[j][sites[0]])
         elif self.last[who] < t:                                # several sites found at one moment are one diagnosis
             self.coming.append((t + self.days[0], _Group._arrives, (self.notice_of(who, luck),)))
         self.last[who] = t
@@ -678,6 +691,8 @@ def _by_seed(spec, opt, rng) -> dict:
         for r in range(opt.replicates):
             people, group = _people(spec, opt, rng), _Group(spec, opt, links)
             people.immune[j] = False                        # the question is about an infection that they have
+            if group.hiv:
+                group.knows = [i != j and rng.random() < aware for i, aware in enumerate(group.aware)]
             group.catch(people, j, y, start, rng.random(3).tolist())
             t = start
             while not settled(group) and t < (opt.years if spec["lasting"] else math.inf):
@@ -736,11 +751,13 @@ def _until_today(spec, opt, rng, arrivals=True) -> tuple:
 
 
 def _comes_in(chances, people, group, i, t, rng) -> None:
-    """Person i joins the group at time t, each of their sites infected with its chance; a fresh infection."""
+    """Person i joins the group at time t, each of their sites infected with its chance; a fresh infection. Or they have HIV and know of it."""
     for x, carries in enumerate(chances):
         there, *numbers = rng.random(4).tolist()
         if there < carries and not people.immune[i]:
             group.catch(people, i, x, t, numbers)
+        elif group.hiv and there < carries + group.aware[i]:
+            group.knows[i] = True
 
 
 def _from_the_start(spec, opt, rng) -> dict:
