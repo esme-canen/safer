@@ -10,6 +10,8 @@ The [scenario model](scenario_model.md) gives one person's risk of each infectio
 - **Couples may carry an infection from before they met**, whatever they do about other partners. A couple is no longer assumed to start free of curable infections (rule 33; changes in rules 15 and 28 and in kinds B and E).
 - **No comparison at a body site the study did not test** (rule 32).
 
+Later the same day, still before any figure or comparison, the number of partners people had before the couple met was changed from five a year for everyone to figures taken from surveys (rule 15).
+
 What was already known when the rules were written:
 
 - **The studies' results.** Claude had read summaries of the candidate studies, made while searching the literature, and those summaries include results. The rules are about design, but Claude knew many of the results when writing them.
@@ -139,7 +141,7 @@ These three rules were added on 27 December 2026 (see the top of this document).
     - An infection at a site the study did not test is not counted on the model's side. In the model it can still be there, and can still be passed on.
     - Tests made by the study find infections only at the sites it tested.
     - If the paper does not say which sites were tested, or the model does not have one of them, the comparison is listed. A cervical, vaginal or urine sample from a woman is taken as the same site, and so is a urethral or urine sample from a man.
-33. **What each person carried when the couple met.** For the curable infections, each of the two starts with the same chance of being infected as people in the model's population who are dating with the number of new partners a year that the person had before. That number is the paper's, or five (rule 15). This holds for every couple, whether or not they have outside partners now. From that day on the infection is passed on, treated or cleared like any other.
+33. **What each person carried when the couple met.** For the curable infections, each of the two starts with the same chance of being infected as people in the model's population who are dating with the number of new partners a year that the person had before. That number is the paper's, or the one in the table under rule 15. This holds for every couple, whether or not they have outside partners now. From that day on the infection is passed on, treated or cleared like any other.
 
 ### How the situation is written
 
@@ -157,12 +159,18 @@ These three rules were added on 27 December 2026 (see the top of this document).
 | Whether either has outside partners | None for anyone in a group defined by having none. Also none if the paper says the couples were monogamous. Otherwise one new partner a year each |
 | How many, for a person known to have outside partners | Two new partners a year |
 | Condoms with outside partners | The survey rate the model uses with new partners |
-| Partners before the couple met | Five a year, for each of them |
+| New partners a year before the couple met | Women with male partners: 1. Men with female partners: 1.5. MSM: 5. WSW: 1, by assumption. See the note below |
 | Testing | Where the study tested and treated people at its visits, the time between visits. Otherwise yearly for men in male couples, and none for everyone else |
 | Vaccines against HPV and hepatitis B | None |
 | Whether a partner with herpes takes daily therapy | Entered as known to be infected, with therapy not stated. For that the model uses the dataset's transmission per act, lowered by up to 40% in some draws because some such people take therapy |
 
 The values in this table that do not come from the dataset are Claude's round figures.
+
+*New partners before the couple met.* The figure was five for everyone until the owner asked, on 27 December 2026, whether evidence supports it. It does for MSM and not for heterosexual people.
+
+- **Heterosexual people:** worked out from the National Survey of Family Growth (NSFG, 2006 to 2019, ages 15 to 49), the files already behind `safer-dataset/data/nsfg_partnerships.csv`. Among people whose current relationship began up to two months before the interview, women had 0.90 new partners on average in the year before it began (1,311 women) and men 1.28 (1,020 men). The survey sees about eleven of those twelve months, which makes it about 1.0 and 1.4. About half had none. Five or more were reported by 4% of women and 8% of men. Among those who already lived with the new partner the averages were lower, about half a partner.
+- **MSM:** Rosenberg 2011 (doi 10.1186/1471-2458-11-189), 11,191 men in 15 US cities, 2003 to 2005. Men with no main partner in the past year had a median of five casual partners. Two things may make this too high: the men were recruited at venues, and casual partners include some seen before.
+- **What it leaves out:** people in studies from clinics probably had more partners than a national survey finds. The paper's own figure is used wherever it gives one.
 
 A couple together under six months is entered as a new partnership, and the model follows it from its first day. Every other couple is entered as established, with its time together. The model follows it from the day the couple met, with what each of them carried then (rule 33).
 
