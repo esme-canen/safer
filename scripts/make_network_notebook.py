@@ -60,7 +60,7 @@ It covers men who have sex with men (MSM), heterosexual women and men, and women
 
 1. **Risk rises more slowly than partner count.** People with ten times as many partners have two to three times the risk, not ten times (Figure 1.1, Table 1.1).
 2. **For MSM, casual partners seen more than once carry about half of the risk.** A man in quarterly care with five one-time partners a year has a 41% chance of an infection other than HPV; without the usual casual partners it would be 20% (Table 1.1).
-3. **Who your partners are matters as much as how many.** For heterosexual people, partners who themselves have at most one partner a year bring a little over a quarter of the usual risk, and partners who have ten or more bring about twice as much (Figure 2.1).
+3. **Who your partners are matters as much as how many.** For heterosexual people, partners who themselves have at most one partner a year bring a little under a third of the usual risk, and partners who have ten or more bring 1.7 to 2 times as much (Figure 2.1, Table 2.1).
 4. **A partner's recent negative test is worth a lot, and wears off within a year.** A test last week cuts the risk to a quarter for MSM and to about a fifth for heterosexual people (Figure 2.1). It does nothing about HPV and little about trichomoniasis, because routine tests don't look for the first and most leave out the second.
 5. **One ongoing partner who has other partners can bring as much risk as several new ones**, above all for MSM (Figure 3.1).
 6. **The commonest infections are not the most harmful.** HIV is rare and is over half the lifetime harm for MSM. For women chlamydia is about two thirds of it, unless they use doxyPEP (Figure 1.3).
@@ -236,9 +236,9 @@ table_1_3 = pd.DataFrame(rows).set_index(["who", "what they do"]).style.set_capt
 ''')
 
 md(r'''
-**Ten times the partners, two to three times the risk.** Twenty new partners a year against two is a little under twice the risk for MSM and WSW, and nearly three times for heterosexual people (Table 1.1, last column). Nearly all of it is chlamydia and gonorrhea. §4 looks at why it rises so slowly.
+**Ten times the partners, two to three times the risk.** Without doxyPEP, twenty new partners a year against two is a little under twice the risk for MSM and WSW, and about two and a half times for heterosexual people (Table 1.1, last column). Nearly all of it is chlamydia and gonorrhea. §4 looks at why it rises so slowly.
 
-**HPV and trichomoniasis don't respond to testing or doxyPEP**, so in their rows the lines lie almost on top of each other; what little gap there is comes from condoms. HPV starts high and rises the least with partner count. Trichomoniasis rises as steeply as the main count: with five new partners a year and no routine testing, a man is as likely to catch it as anything in the top row, and a woman about three quarters as likely.
+**HPV and trichomoniasis don't respond to testing or doxyPEP**, so in their rows the lines lie almost on top of each other; what little gap there is comes from condoms. HPV starts high and rises the least with partner count. For heterosexual people without doxyPEP, trichomoniasis rises a little more steeply than the main count. With five new partners a year and no routine testing, a man is as likely to catch it as anything in the top row, and a woman about three quarters as likely.
 
 **For MSM, about half of the risk comes from casual partners**, the gap between the solid and dashed lines. Some men have a main partner as well, and if that partner also sees other people the risk is higher still (Table 1.1, last MSM rows). An exclusive couple is a different case, and is not shown.
 
@@ -362,7 +362,7 @@ table_2_1 = pd.DataFrame(who_rows).set_index(["you", "what varies", "all your pa
 ''')
 
 md(r'''
-- **How many partners they have** makes the largest difference for heterosexual people. From partners with at most one partner a year to partners with ten or more, risk goes from a little over a quarter of the usual to about twice it. For MSM the range is narrower, about two thirds to twice. For WSW it hardly matters in this figure, because the model takes chlamydia and gonorrhea between women from surveys, at the same level for everyone; it does matter for their trichomoniasis and HPV (Table 2.1).
+- **How many partners they have** makes the largest difference for heterosexual people. From partners with at most one partner a year to partners with ten or more, risk goes from a little under a third of the usual to 1.7 times it for women and twice it for men. For MSM the range is narrower, about two thirds to twice. For WSW it matters little in this figure, because the model takes chlamydia and gonorrhea between women from surveys, at the same level for everyone. Only partners with ten or more differ, and they bring less (0.70 of the usual), because people have sex fewer times with each of them. It does matter for their trichomoniasis and HPV (Table 2.1).
 - **Their routine** (MSM). Partners in quarterly care bring about two thirds of the usual risk, and partners who also use doxyPEP about a third. The difference is wider in harm than in infections, because HIV that nobody has found is mostly in partners who don't test (Table 2.1).
 - **Their last negative test.** This is the model's version of "we both got tested first". A test last week is worth the most, one from three months ago much less, and one from a year ago little.
 
@@ -526,11 +526,11 @@ md(r'''
 
 **So the model has a parameter for it**, the exposure elasticity γ: someone with *N* new partners a year has the exposure of *N*^γ partnerships. At γ = 1 every partner counts in full. For MSM it is fitted to PrEPX, and comes to about 0.3. For heterosexual people it is fitted to chlamydia by number of partners in three national surveys, and comes to about 0.6; WSW take the same value. Studies that were not used in the fit want values on both sides of these (appendix Table A2.2).
 
-**Part of the reason is known, and most of it is not.** The model already includes three likely causes: people with more partners have less sex with each, some people with few new partners have ongoing ones, and people move between having few partners and many. Only the last explains a noticeable part, and only for heterosexual people (appendix Table A2.4). What is left may be less risky sex with each partner, or partner counts reported with error.
+**Part of the reason is known, and most of it is not.** The model already includes three likely causes: people with more partners have less sex with each, some people with few new partners have ongoing ones, and people move between having few partners and many. The first and the last each explain a small part, and only for heterosexual people: with neither in the model the surveys would ask for a γ of 0.35 (appendix Table A2.4). What is left may be less risky sex with each partner, or partner counts reported with error.
 
 **This is a pattern between people, not a law about one person.** If you add partners and change nothing else, your own risk may rise faster than the curves in §1.
 
-**For heterosexual people the slope is itself uncertain.** It depends on how often people move between few partners and many, which comes from a single study of New Zealanders aged 18 to 26. The surveys fit almost as well with nobody moving, or with everyone moving twice a year. Between those, a woman with twenty partners a year has anywhere from under twice to nearly six times the infections of a woman with two (appendix Table A2.5).
+**For heterosexual people the slope is itself uncertain.** It depends on how often people move between few partners and many, which comes from a single study of New Zealanders aged 18 to 26. The surveys fit almost as well with nobody moving, or with everyone moving twice a year. Between those, a woman with twenty partners a year has anywhere from a little under twice to more than six times the infections of a woman with two (appendix Table A2.5).
 ''')
 
 md(r'''
@@ -644,8 +644,8 @@ md(r'''
 **What the results rest on**
 
 - **Scaling to match surveys.** On their own, the inputs give too little infection. To match how common infections are, the model multiplies the rate of catching the curable ones by about 4–9 for heterosexual people and 2–16 for MSM (appendix §A3). There is no clean reading of that number: it covers for whatever is missing. It is largest among heterosexual people for gonorrhea and trichomoniasis, which suggests a missing route, and overlapping relationships are one candidate.
-- **One study each** for several inputs that matter: how often people have sex with a new partner, how many ongoing partners MSM have, how often people move between few partners and many, and how easily HPV passes in vaginal and in anal sex. Trichomoniasis rests on a few small studies.
-- **Exclusive couples.** Everyone settled is exclusive, and everyone dating has no settled partner. The survey finds some overlap, which is left for a later notebook. Adding it would halve the scaling that gonorrhea and trichomoniasis need in women (appendix Table A2.4).
+- **One study each** for several inputs that matter: how often people have sex with a new partner, how many ongoing partners MSM have, how often people move between few partners and many, and how easily HPV passes in vaginal and in anal sex. Trichomoniasis rests on a few small studies. How easily chlamydia passes in one act of vaginal sex has never been measured: the model's value comes from another model's fit, chosen after this project's earlier value gave couples too many infections ([docs/scenario_tests.md](docs/scenario_tests.md)).
+- **Exclusive couples.** Everyone settled is exclusive, and everyone dating has no settled partner. The survey finds some overlap, which is left for a later notebook. Adding it would more than halve the scaling that gonorrhea and trichomoniasis need in women (appendix Table A2.4).
 - **Assumed behaviour.** Who tests, and who uses PrEP or doxyPEP, by number of partners, is mostly assumed. There is no age, place or ethnicity.
 - **A tipping point.** In the model these infections are close to the point where they could no longer sustain themselves, so small changes in how easily they pass move them a lot. That is why it should not be used to predict what a change in everyone's behaviour would do (appendix §A7).
 

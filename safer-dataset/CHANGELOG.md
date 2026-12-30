@@ -4,7 +4,9 @@ One section per dataset version, newest first. Every change to the data (`script
 
 ## v0.53
 
-Treatment that sometimes fails, in the scenario model alone. Five new rows and five new sources, and the model's open question 1 loses one of its three untouched parts. Nothing in the strategy or network model changes, and no committed notebook figure moves; the scenario notebooks have not been run again.
+Treatment that sometimes fails, in the scenario model alone. Five new rows and five new sources, and the model's open question 1 loses one of its three untouched parts. Nothing in the strategy or network model changes, and this version moves no figure of theirs. The scenario notebooks had not been run again when it was committed.
+
+**The notebooks, 30 December 2026.** All six were executed on this version. They take in v0.49 to v0.53 at once: the strategy and network ones move because of chlamydia's transmission per act (v0.52), and the scenario ones because of everything since v0.46. The scenario notebooks have sections on a partner of known status and on notification for the first time (§5 and §7; appendix §A10). The strategy appendix has one new variant, chlamydia's assumed transmission in oral sex cut by the same factor as the vaginal value (Table A6.4), and its variant with established partners uses an exposure elasticity of 0.75, the value that fits it best now. The network appendix's "as frozen" tables (§A8) put back both inputs changed since the fair test. No data changed.
 
 **Data.**
 

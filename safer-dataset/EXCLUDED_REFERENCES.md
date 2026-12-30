@@ -188,7 +188,7 @@ Not read. These have no role in the test. Where a reason is given it comes from 
 
 ## 9. How often people tell their partners about a positive test
 
-The scenario model is to let people tell each other about a diagnosis. Its values are fixed in `docs/scenario_model.md`, "Partners telling each other: fixed before the numbers", and go into the dataset with the code that reads them. The model needs the chance *for each partner* that the partner is told, and is then treated or tested, for main and for casual partners. For *telling*, five studies count: those that give a figure for each partner, for main and casual partners apart, and that were read in full. The entries were judged on 28 December 2026, before the model had been run with any of these values, so none is marked †. "Abstract only" means that no open copy could be had.
+The scenario model is to let people tell each other about a diagnosis. Its values are fixed in `docs/scenario_model.md`, "Partners notifying each other: fixed before the numbers", and go into the dataset with the code that reads them. The model needs the chance *for each partner* that the partner is told, and is then treated or tested, for main and for casual partners. For *telling*, five studies count: those that give a figure for each partner, for main and casual partners apart, and that were read in full. The entries were judged on 28 December 2026, before the model had been run with any of these values, so none is marked †. "Abstract only" means that no open copy could be had.
 
 | Reference | Considered for | What it found | Why it is not used | Used elsewhere |
 |---|---|---|---|---|

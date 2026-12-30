@@ -7,7 +7,7 @@ The notebook is generated: edit this file, not the .ipynb, then regenerate and e
     .venv/bin/python scripts/make_scenario_appendix.py --text-only  # markdown changes only: keep the outputs (seconds)
     .venv/bin/python scripts/make_scenario_appendix.py --quick      # check a change: scenarios_appendix.quick.ipynb, 300 draws, short simulations
 
-It runs the same model on the same draws as the results notebook (SETUP and RUN are imported from make_scenario_notebook.py), so a
+It runs the same model on the same draws as the results notebook (SETUP, RUN and NOTIFY are imported from make_scenario_notebook.py), so a
 number here and the same number there are identical. Sections, tables and figures are numbered A1, A2, ...; the results notebook's
 are 1, 2, .... The rules it applies were fixed before any result: docs/scenario_model.md, "Rules fixed before the numbers".
 
@@ -16,7 +16,7 @@ The text is hand-written from the notebook's own outputs: update it here when re
 
 from __future__ import annotations
 
-from make_scenario_notebook import RUN, SETUP
+from make_scenario_notebook import NOTIFY, RUN, SETUP
 from nbgen import Notebook
 
 nb = Notebook("scenarios_appendix.ipynb")
@@ -40,7 +40,7 @@ This notebook is for looking things up and for judging how far the results can b
 | A7 | What the results owe to the model's own choices |
 | A8 | Which questions a tool built on this model would ask |
 | A9 | Tests against studies of couples |
-| A10 | Notifying partners about a positive test (not written yet) |
+| A10 | What notifying partners does, both ways a diagnosis can clear, and which expectations held |
 
 **Words used throughout**
 
@@ -57,11 +57,11 @@ This notebook is for looking things up and for judging how far the results can b
 - Two **marks** are warnings and change no number. *Several at once*: an infection is often present in the group, so the main count may be too high. *Carries more than the population*: a partner of some years ends up with a lasting infection more often than people with their past.
 - **Median (90% interval)**: the middle of the 4,000 draws, and the range that holds the middle nine tenths of them.
 
-**What limits everything here.** The outside partners come from the [network model](network.ipynb), so its weak points are this model's too. It multiplies infection rates to match surveys, and those multipliers have no clear meaning. Its slow rise of risk with partner count is a pattern between people, not a finding about one person. Its inputs were corrected after some of its misses had been seen. The results notebook lists the other limits (§8).
+**What limits everything here.** The outside partners come from the [network model](network.ipynb), so its weak points are this model's too. It multiplies infection rates to match surveys, and those multipliers have no clear meaning. Its slow rise of risk with partner count is a pattern between people, not a finding about one person. Its inputs were corrected after some of its misses had been seen. The results notebook lists the other limits (§9).
 
-**What was left out to keep the run short.** Nothing below uses fewer draws than the results notebook. The simulation (§A6) covers six of the 59 scenarios, two places, two infections and three draws. The model's other options (§A7) are run on a few scenarios each, except that the multipliers are taken out of every comparison.
+**What was left out to keep the run short.** Only the simulations use fewer draws than the results notebook: three each. The one that checks the model (§A6) covers six of the 59 scenarios, two places and two infections. The model's other options (§A7) are run on a few scenarios each, except that the multipliers are taken out of every comparison the results notebook shows.
 
-The project's owner decided that partner counts follow from who the people are, that a couple starts with some rate of infection from before they met, and that suppressed HIV is not passed on. Unless a line says otherwise, every other choice described here is Claude's, and the owner has not reviewed it.
+The project's owner decided that partner counts follow from who the people are, that a couple starts with some rate of infection from before they met, that suppressed HIV is not passed on, that someone who has not said they have HIV does not know it, that a man who is dating has casual partners, and which infections the main count leaves out. The owner's decisions about notification are in §7 of the results notebook. Unless a line says otherwise, every other choice described here is Claude's, and the owner has not reviewed it.
 ''')
 
 code(SETUP)
@@ -73,7 +73,7 @@ import itertools
 from concurrent.futures import ProcessPoolExecutor
 from safer import Cell, PersonRun
 from safer.model import CURABLE
-from safer.scenario import Partnership, Person, Scenario, Status, engine, load_inputs, screen
+from safer.scenario import Partnership, Person, Scenario, Status, engine, load_inputs, screen, variations
 from safer.scenario.figures import gap_figure, inputs_figure, reach_figure, simulation_figure
 from safer.scenario.run import CARRIES_MORE, CROWDED, _change, _factor, _levels_left, outcome
 from safer.scenario.sim import SimOptions, extract, simulate_rates
@@ -184,7 +184,7 @@ show(rows, "scenario", f"Table A1.3. The {len(rows)} scenarios, as the file has 
 md(r'''
 ## A2. Every scenario in every place
 
-There are 148 comparisons: each of the 41 scenarios other than the reference, in every place it applies to. The file has 17 more scenarios, about partners who notify each other. They are in §A10 and are not counted here. The results notebook shows 145 of the 148. It leaves out one couple, in three places: you take PrEP, and your partner of two years has HIV, is on treatment, and nobody knows whether it is suppressed. Its ratio is below, and it misleads. The model asks what your risk is if you have not been infected so far, and two years without infection say more about your partner than PrEP does. The results notebook shows PrEP for a new partnership instead (Table 5.2).
+There are 148 comparisons: each of the 41 scenarios other than the reference, in every place it applies to. The file has 17 more scenarios, about partners who notify each other. They are in §A10 and the results notebook's §7, and are not counted here. The results notebook shows 145 of the 148. It leaves out one couple, in three places: you take PrEP, and your partner of two years has HIV, is on treatment, and nobody knows whether it is suppressed. Its ratio misleads: for MSM it is no lower than without PrEP (Table A2.1). The risk is for someone not infected so far. Two years without infection suggest that your partner is suppressed, but they suggest it less if you took PrEP. The results notebook shows PrEP for a new partnership instead (Table 5.2).
 
 Table A2.1 is the full version of the results notebook's figures. Table A2.2 splits it into the main count, HPV and trichomoniasis. Table A2.3 repeats every comparison with fewer and with more partners.
 
@@ -257,23 +257,25 @@ print(f"{len(t)} comparisons use one of these numbers. " + "; ".join(f"{what}: {
 print("From one side to the other: " + ("; ".join(turns) or "none"))
 ''')
 md(r'''
-**The choice of reading matters in [[n: comparisons above the limit, of how many, the line under Figure A2.1]] comparisons** (Figure A2.1). [[words: which scenarios and places they are, and what they have in common, the key of Figure A2.1]].
+**The choice of reading matters in 3 of the 148 comparisons** (Figure A2.1). All three set a couple who have been together for years, with nobody else, against the same couple on its first day: after two years for women with male partners and for men with female partners, and after ten years for the men. In both readings the risk falls a long way, but less in first passage. For women after two years the ratio is 0.043 (0.023–0.063) in the reach reading and 0.16 (0.12–0.20) in first passage (Table A2.1). The difference comes mostly from HPV (Table A2.2).
 
 **The last two columns of Table A2.2 show what the main count leaves out.** The main count takes each infection that enters the group once. These columns also count catching one back from a partner, and an infection that stays in the group.
 
-- A woman in a couple with two outside partners of her own has a main count of [[n: `couple_yours_2` ÷ `dating`, main count, women with male partners, with interval, Table A2.2]] times that of someone dating. With reinfection counted she has [[n: the same, infections a year, Table A2.2]] times the chlamydia, gonorrhea and syphilis, and [[n: the same, days infected, Table A2.2]] times the days infected.
-- A man with three ongoing female partners in a group where nobody tests would be infected for [[n: `group_three_open`, men with female partners, days infected with interval, Table A2.1]] days of the coming year, added over the three infections. [[words: whether that is more than is plausible, Table A2.1]]. The model lets infections pass back and forth without limit, and some of that may be counted twice (§A4).
+- A woman in a couple with two outside partners of her own has a main count of 0.81 (0.76–0.85) times that of someone dating. With reinfection counted she has 1.4 (1.2–1.6) times the chlamydia, gonorrhea and syphilis, and 2.2 (1.7–2.9) times the days infected.
+- A man with three ongoing female partners in a group where nobody tests would be infected for 204 (109–290) days of the coming year, added over the three infections (Table A2.1). That is 7.4 (4.0–11) times as many as someone dating, and probably more than is plausible. The model lets infections pass back and forth without limit, and some of that may be counted twice (§A4).
 
-**How many partners people have decides some answers** (Table A2.3). With the low and the high number in place of the usual one, [[n: comparisons whose ratio goes from one side of "same" to the other, of how many, the lines under Table A2.3]] comparisons go from one side of "same" to the other. [[words: which they are, the lines under Table A2.3]]. For these the honest answer is that it depends on the partner. Comparisons between two groups or two couples [[words: whether they keep their direction, Table A2.3]].
+**How many partners people have decides some answers** (Table A2.3). With the low and the high number in place of the usual one, 6 of the 140 comparisons that use such a number go from one side of "same" to the other. They are one ongoing partner who sees others, and the same with that person three steps away (both for men with female partners); two and three ongoing partners who see others (both for women with male partners); and an untested new partner who sees others (men with female partners, and WSW). All six are against dating. For these the answer depends on how many partners the people involved have. Comparisons between two groups, two couples or two new partners keep their direction: none of those 62 changes side, and 58 don't change at all.
 ''')
 
 # ---------------------------------------------------------------------------------------------------------------- A3
 md(r'''
 ## A3. Against the two existing models
 
-Someone with nobody named should have exactly the risk the [network model](network.ipynb) and the [strategy model](prevention_strategy.ipynb) give the same person. One named partner should bring exactly what the network model gives for an ongoing partner, or for a member of a closed group. These tables test that. They check the arithmetic and say nothing about whether the shared inputs are right.
+Someone with nobody named should have exactly the risk the [network model](network.ipynb) and the [strategy model](prevention_strategy.ipynb) give the same person. One named partner should bring what the network model gives for an ongoing partner, or for a member of a closed group. These tables test that. They check the arithmetic and say nothing about whether the shared inputs are right.
 
-**One setting differs in Tables A3.2 and A3.3.** The network model has no first day: its partnerships have always existed. So the scenario model is run there in the same way, and not from the day the two people met.
+**The first day is left out in Tables A3.2 and A3.3.** The network model has no first day: its partnerships have always existed. So the scenario model is run there in the same way, and not from the day the two people met.
+
+**One difference is left in.** In this model some treatments of a curable infection fail. In the network model they always work. So a named partner stays infected a little longer here, and brings slightly more of the infections that can be cured.
 ''')
 code(r'''
 def dating(place, routine, partners, **you):
@@ -341,9 +343,9 @@ show(rows, ["place", "the partner is"], "Table A3.2. One named partner, describe
 show(apart_by_design, ["place", "infection"], "Table A3.3. Where the two differ by design: a new partner who sees others, for the two infections with a vaccine. Ratio of the chances, median (90% interval), for the first kind of person in Table A3.2.")
 ''')
 md(r'''
-**Wherever the models should agree, they do.** The largest difference is [[words: "only the computer's own rounding", or the largest difference if it is more, Tables A3.1 and A3.2]]. The rows of Table A3.1 with the place's own routine use the network notebook's calculation (its Table 1.1), and those without prevention the strategy notebook's (its Table 7.2).
+**Wherever the models should agree, they do.** For someone with nobody named, the largest difference in any draw is the computer's own rounding (Table A3.1). So it is for the lasting infections that a new ongoing partner brings (Table A3.2). For the infections that can be cured there is a small difference, because some treatments fail here. The medians shown, for chlamydia, differ by 0.1 percentage points at most, and single draws by up to 1.1 points. With treatment that always works the difference is gone, which the project's tests check. The rows of Table A3.1 with the place's own routine use the network notebook's calculation (its Table 1.1), and the others the strategy notebook's (its Table 7.2).
 
-**Table A3.3 is the exception, and it is intended.** The network model spreads a vaccine's protection over everyone. Here a named person is either protected or not, because they are one person. Once an unprotected person is infected, more exposure adds nothing, so the two forms differ slightly: by [[n: lowest to highest difference for HPV (vaccine types), Table A3.3]] for HPV, and by [[n: the same for hepatitis B, Table A3.3]] for hepatitis B.
+**Table A3.3 is an exception too, and it is intended.** The network model spreads a vaccine's protection over everyone. Here a named person is either protected or not, because they are one person. Once an unprotected person is infected, more exposure adds nothing, so this model gives slightly less: 1% to 4% less for HPV of the vaccine types, and for hepatitis B a difference too small to show.
 ''')
 
 # ---------------------------------------------------------------------------------------------------------------- A4
@@ -454,13 +456,15 @@ display(t.style.set_caption("Table A4.4. What a couple with nobody else starts w
                             "if you are not infected today; for the others, what your partner brought and still has, whether or not you have caught it. Body sites are taken as independent."))
 ''')
 md(r'''
-**Distance protects** [[words: in which places the chance falls with distance and in which it stays, Figure A4.1]]. Chlamydia that your own ongoing partner picks up reaches an MSM with a chance of [[n: chlamydia, one step, MSM, median and interval, `reached` for `group_open_1hop`, Figure A4.1]]. From three steps away it is [[n: the same, three steps, MSM, Table A4.1, person a3]]. For women and men with partners of the other sex the figures from three steps away are [[n: the same, women and men, Table A4.1, person a3]]. Nobody tests in these groups, so an infection has time to travel. Syphilis lasts long when nobody treats it, and its chance [[words: how it changes with distance, Figure A4.1]].
+**Distance protects MSM and WSW from one infection, and heterosexual people less** (Figure A4.1). For MSM and WSW the chance that chlamydia or gonorrhea gets to you falls with every step. For women and men with partners of the other sex it falls less, and not always at every step. Chlamydia that your own ongoing partner picks up reaches an MSM with a chance of 32% (15–50, the figure for each of two such partners in Table A4.1). From three steps away it is 5.9% (0.8–23). For women with male partners the figures are 53% and 40% (21–56), and for men with female partners 48% and 37% (19–52). Nobody tests in these groups, so an infection has time to travel. Syphilis lasts long when nobody treats it, and its chance hardly changes with distance: it stays between about 85% and 91%.
 
-**A long-term partner with outside partners can end up carrying more of an infection than people with their past do** (Table A4.2). [[words: which infections, places and numbers of partners have the mark, Table A4.2]]. The largest ratio is [[n: largest median ratio, with infection and place, Table A4.2]]. This is what the mark "carries more than the population" warns of.
+**The whole group's risk need not fall with distance.** Everyone in the line also brings what is left of their own past. In the line of four, that is together about as much chlamydia as the person at the far end catches and brings, and more for WSW (Table A4.1). Table 3.1 of the results notebook compares the whole risk at three steps and at one.
 
-**An untested heterosexual couple holds more curable infection than the population it is drawn from** [[words: confirm, for which places, Table A4.3]]. Take a couple in which the partner has two outside partners a year and does not test. A woman's male partner has chlamydia [[n: share of the coming year, women with male partners, Table A4.3]] of the time, against [[n: people like him, the same row]] among men like him in the population. For a man's female partner it is [[n: the same, men with female partners, Table A4.3]] against [[n: people like her, the same row]]. The infection passes back and forth inside the couple, while the rates at which it comes in from outside were already matched to surveys. This may count some of it twice, and whether it does is open.
+**A long-term partner with outside partners can end up carrying more of an infection than people with their past do** (Table A4.2). With two outside partners a year this holds for herpes and hepatitis B in every place except MSM, and for men with female partners also for both kinds of HPV. For MSM no infection has the mark, even with five. The largest ratio is 2.5 (1.6–3.9), for hepatitis B in the partners of men with female partners. This is what the mark "carries more than the population" warns of.
 
-**How much a couple starts with depends on the past that is assumed** (Table A4.4). A woman's male partner carries chlamydia on the first day with a chance of [[n: chlamydia, women with male partners, partner, at the low, usual and high number, Table A4.4]] at the low, the usual and the high number. After ten years [[n: chlamydia, partner, after ten years, women with male partners, Table A4.4]] is left at the usual number, if you are not infected today. Herpes stays for life, and so does the hepatitis B counted here, so what was brought of them does not fade. HIV is diagnosed over the years, and then your partner knows and tells you.
+**In a heterosexual couple, a partner who does not test holds more curable infection than people like them in the population**, for all four infections (Table A4.3). The partner here has two outside partners a year. A woman's male partner has chlamydia 14% (9–21) of the time, against 6.6% (4.7–9.3) among men like him in the population. For a man's female partner it is 20% (13–29) against 8.9% (6.2–13). The infection passes back and forth inside the couple, while the rates at which it comes in from outside were already matched to surveys. This may count some of it twice, and whether it does is open. Among MSM the partner has less gonorrhea and chlamydia than men like him. Casual partners are one likely reason: men in the population have them, and he has none.
+
+**How much a couple starts with depends on the past that is assumed** (Table A4.4). A woman's male partner carries chlamydia on the first day with a chance of 1.8% (1.3–2.5) at the low number, 5.8% (4.2–8) at the usual one and 8% (5.3–12) at the high one. After ten years 0.07% (0.02–0.18) is left at the usual number, if you are not infected today. Herpes stays for life, and so does the hepatitis B counted here, so what was brought of them does not fade. HIV is diagnosed over the years, and then your partner knows and tells you.
 ''')
 
 # ---------------------------------------------------------------------------------------------------------------- A5
@@ -548,11 +552,11 @@ show(rows, ["scenario", "place"], "Table A5.4. Gonorrhea, the infection for whic
      "The days are for comparing the ways, and nobody's own figure: of the coming year for a couple or group, and a long-run average for someone dating. WSW have one body site for each infection in the model, so all three are the same there. Table A2.1 has the marks.")
 ''')
 md(r'''
-**Where the choice of reading matters** [[words: whether it depends on the way of following the group, Table A5.1]]. The reading gap is above its limit in [[n: comparisons, by site treating the site, by site treating the person, and by person, Table A5.1]] comparisons. The first-passage ratios move by [[n: largest factor between the two ways by site, Table A5.2]] at most between the two ways by site, and by up to [[n: largest factor against by person, Table A5.2]] followed by person (Table A5.2).
+**Where the choice of reading matters** hardly depends on the way of following the group (Table A5.1). The reading gap is above its limit in the same 3 comparisons under both ways by site. By person it is above in 4: the new couple two years on is added for MSM. In those four, the first-passage ratios move by about 2% at most between the two ways by site, and by up to a factor of 1.3 followed by person (Table A5.2).
 
-**The days infected depend on it more.** Where two people keep reinfecting each other, treating the person and not the site cuts the days with gonorrhea. For heterosexual people in couples and groups they fall to between [[n: lowest and highest median, treating the person ÷ treating the site, heterosexual people, rows other than dating and notification, Table A5.4]] times, and for MSM to between [[n: the same, MSM, Table A5.4]] times. Where people notify each other it makes no difference, because everyone is treated at every site on the same day.
+**The days infected depend on it more.** Where two people keep reinfecting each other, treating the person and not the site cuts the days with gonorrhea. For heterosexual people in couples and groups they fall to between 0.61 and 0.84 times, and for MSM to between 0.80 and 0.94 times (Table A5.4). Where a diagnosis of one always treats everyone it makes no difference, because everyone is treated at every site on the same day.
 
-**How much testing cuts the days depends on it less.** The ratio of the days in a group that tests to those in one that does not moves by [[n: largest factor between treating the site and treating the person, Figure A5.1]] at most between treating the site and treating the person. Followed by person it moves by [[n: largest factor between by site and by person, with the row, Figure A5.1]].
+**How much testing cuts the days** moves too. For chlamydia, gonorrhea and syphilis together, the ratio of the days in a group that tests to those in one that does not changes by a factor of 1.3 at most between treating the site and treating the person (Figure A5.1). Followed by person it changes by up to 1.5, for women with male partners in the group that also notifies.
 ''')
 
 # ---------------------------------------------------------------------------------------------------------------- A6
@@ -674,22 +678,22 @@ show([{"place": PLACES[p], "draw": QUANTILE[q], **{f"days infected, tests {w}": 
 print(f"{time.time() - t0:.0f} s")
 ''')
 md(r'''
-**The model agrees with the simulation in [[n: checks in which the model agrees, of how many, Table A6.1]] checks. Followed by person, it agrees in [[n: checks in which the version by person agrees, Table A6.1]]** (Table A6.1). [[words: how far off those that fail are, and in which direction, Table A6.2]]. If both treat the whole person after a diagnosis, [[n: agree, of how many, Table A6.1, second last column]] agree. So the simulation [[words: whether it supports following each body site, Table A6.1]]. It cannot say what a diagnosis treats, because it can be run either way.
+**The model agrees with the simulation in 200 of 216 checks. Followed by person, it agrees in 83** (Table A6.1). In 14 of the 16 that fail the model is too high, by between 15% and 52%. In the other two it is 16% and 22% too low (Table A6.2). Eleven of the 16 are about days infected. The largest misses are for gonorrhea among MSM, with the person who sees others two steps away. If both treat the whole person after a diagnosis, 64 of 72 agree. So the simulation supports following each body site, and not each person as a whole. It cannot say what a diagnosis treats, because it can be run either way.
 
-**The two readings are different quantities.** The simulation counts what the first-passage reading counts, and that reading agrees with it in [[n: first-passage checks that agree, of how many, the line under Table A6.1]] checks. The headline, put beside the same number, agrees in [[n: the same for the headline, the line under Table A6.1]].
+**The two readings are different quantities.** The simulation counts what the first-passage reading counts, and that reading agrees with it in 69 of 72 checks. The headline, put beside the same number, agrees in 60 (the line under Table A6.1).
 
-**The reach reading itself was checked by following single infections.** It agrees in [[n: cases that agree, of how many, Table A6.3, one infection]] cases (Table A6.3). [[words: whether it is more often too high or too low where it fails, and for which infection and place, Table A6.3]]. One likely reason for a figure that is too high: the model gives every infection the same average length. In the simulation some cause symptoms and end early, before they can be passed on. What a group holds today agrees in [[n: cases that agree, of how many, Table A6.3, what the group holds today]] cases.
+**The reach reading itself was checked by following single infections.** It agrees in 271 of 312 cases (Table A6.3). Where it fails it is mostly too high: in 33 cases against 8 that are too low. Of the 33, 25 are chlamydia, in both places, and the rest gonorrhea among MSM. One likely reason for a figure that is too high: the model gives every infection the same average length. In the simulation some cause symptoms and end early, before they can be passed on. What a group holds today agrees in all 72 cases, but that is a weak check: the simulation's errors are so wide there that ratios from 0.20 to 1.47 all pass.
 
-**The order of test dates matters.** Being tested on the same day leaves you infected on fewer days than spacing the tests out. On the middle draw, evenly spaced dates give [[n: lowest to highest factor over places, evenly spaced ÷ same day, middle draw, Table A6.4]] times as many days as a shared date (Table A6.4). The model's figure is [[words: which of the three orders it is closest to, Table A6.4]].
+**The order of test dates matters.** Being tested on the same day leaves you infected on fewer days than spacing the tests out. On the middle draw, evenly spaced dates give between 1.5 and 2.1 times as many days as a shared date (Table A6.4). The model's figure is closest to tests on days of their own in 8 of the 12 cases, and to evenly spaced ones in 3. So if you all test on the same day, the model gives too many days.
 ''')
 
 # ---------------------------------------------------------------------------------------------------------------- A7
 md(r'''
 ## A7. What the results owe to the model's own choices
 
-Four choices could have been made otherwise. A fifth table shows what one uncertain input does: how often a couple has sex (Table A7.6).
+Four choices could have been made otherwise. Two more tables are about uncertain inputs: which ones go most closely with the results (Table A7.5), and what one of them does, how often a couple has sex (Table A7.6).
 
-- **The multipliers.** The network model multiplies the rates at which people catch each infection, so that it reproduces surveys. Taking the multipliers out shows how much of a result rests on them. This was run on every comparison.
+- **The multipliers.** The network model multiplies the rates at which people catch each infection, so that it reproduces surveys. Taking the multipliers out shows how much of a result rests on them. This was run on the 145 comparisons of the results notebook.
 - **Fewer than one outside partner a year.** The network model has no pattern to follow there, so risk falls in proportion to the number.
 - **Sex with each outside partner, for someone in a couple.** In the network model, people with fewer partners have more sex with each. A person in a couple is assumed to have as much with each outside partner as someone dating five a year, whatever their own number.
 - **Lasting infections end.** Over the years of a partnership HPV clears, and HIV is diagnosed and then told.
@@ -769,19 +773,21 @@ show(rows, ["infection, and couple", "place"], "Table A7.6. How often you have s
      "In the first two blocks the couple is ten years old, and in the last two years old; all are for someone not infected so far.")
 ''')
 md(r'''
-**Comparisons with dating lean on the multipliers wherever something is brought on the first day** [[words: confirm, Table A7.1]]. The multipliers act on what comes from outside partners, not on what a named partner already carries. Without them, [[n: ratios that go from one side of "same" to the other, of how many, the line under Figure A7.1]] ratios go from one side of "same" to the other. [[n: how many of these set a new partner, a new couple or a closed group against dating, Table A7.1]] of these set a new partner, a new couple or a closed group against dating (Table A7.1). For a new couple among MSM the ratio goes from [[n: `newcouple_untested` ÷ `dating`, MSM, with the multipliers, Table A7.1]] to [[n: the same, without, Table A7.1]]. [[words: which of these read "cannot say" already, and which have a verdict of a direction, Table A7.1]]. Those with a direction deserve the same caution.
+**Comparisons with dating lean most on the multipliers where something is brought on the first day** (Table A7.1). The multipliers act on what comes from outside partners, not on what a named partner already carries. Without them, 23 of 145 ratios go from one side of "same" to the other. In every one the ratio is below 1 with the multipliers and above it without. Of the 23, 15 set a new partner, a new couple or a closed group against dating, out of 20 such comparisons. For a new couple among MSM the ratio goes from 0.38 (0.26–0.54) to 2.9 (2.1–3.8). Eleven of the 15 read "cannot say" already, and one reads "about the same". Three have a direction, all for MSM: the untested new couple ("lower"), the closed group tested today, and the new partner who has a long-term partner (both "likely lower"). These need the same caution.
 
-**Comparisons between groups** [[words: whether testing, doxyPEP and a new partner's test today still lower risk without the multipliers, Figure A7.1]].
+The other eight set a group or couple of two years against dating, out of 66 comparisons with dating that bring nothing on the first day. Six of them read "cannot say". The other two are MSM with two and three ongoing partners, whose verdicts already lean to "higher".
+
+**Comparisons between groups hold without the multipliers.** Testing every three months, doxyPEP and a new partner's test today still lower the risk in every place (Figure A7.1). Their sizes change: for MSM doxyPEP with testing leaves 0.48 times the risk and not 0.25. No comparison between two groups or two new partners changes side.
 
 **The other choices matter in places:**
 
-- *Fewer than one partner a year.* With one outside partner every two years, a partner brings [[n: in proportion, all four places, Table A7.2]] times what one a year would. Under the slower rise seen in the population it would be between [[n: lowest and highest median, by the population's slower rise, Table A7.2]] times (Table A7.2).
-- *Sex with each outside partner.* On the main count, the assumption moves the ratios for couples by up to [[n: largest factor between two of the three assumptions, with place, Table A7.3]] (Table A7.3). With every infection counted, going from the most sex to the least changes what a partner with two outside partners brings by a factor of [[n: F of input 20, lowest to highest place, Table A8.1]] (input 20 in Table A8.1).
-- *Lasting infections that never end.* The main count would move by [[n: largest change of the main count, Table A7.4]] at most. A long-term partner would bring [[n: HIV, `couple_theirs_known_2`, MSM, with interval, Table A7.4]] times the HIV for MSM, and [[n: the same, the other places, Table A7.4]] elsewhere (Table A7.4).
+- *Fewer than one partner a year.* With one outside partner every two years, a partner brings between 0.51 and 0.66 times what one a year would. Under the slower rise seen in the population it would be between 0.66 and 0.81 times (Table A7.2).
+- *Sex with each outside partner.* On the main count, the assumption moves the ratios for couples outside MSM by a factor of up to 2.1, for WSW with one outside partner a year (Table A7.3). With every infection counted, going from the most sex to the least changes what a partner with two outside partners brings by a factor of 1.7 to 1.9 (input 20 in Table A8.1).
+- *Lasting infections that never end.* The median of the main count would move by less than 1% in every row. But a partner of ten years with two outside partners would bring 9.7 (5.9–17) times the HIV for MSM, and between 30 and 290 times elsewhere. A couple of ten years with nobody else would have about 150 times the HPV (Table A7.4).
 
-**How often a couple has sex** matters most when your partner is known to have herpes (Table A7.6). At 20 times a year your risk of catching it is then [[n: herpes, partner known to have it, 20 times a year, lowest to highest median, Table A7.6]] times what it is at the usual number, and at 150 times [[n: the same, 150 times a year, Table A7.6]] times. HPV of the vaccine types passes more easily, and there the figure at 20 times a year is [[n: HPV, partner with two outside partners, 20 times a year, lowest to highest median, Table A7.6]] times. All of these are for someone not infected so far. In a couple that has sex less often, less has reached you already, so the risk ahead need not be lower.
+**How often a couple has sex** matters most when your partner is known to have herpes (Table A7.6). At 20 times a year your risk of catching it is then between 0.24 and 0.28 times what it is at the usual number, and at 150 times a year between 1.5 and 1.7 times. HPV of the vaccine types passes more easily, and there the figure at 20 times a year is between 0.77 and 1.0 times. All of these are for someone not infected so far. In a couple that has sex less often, less has reached you already, so the risk ahead need not be lower.
 
-**The most influential unmeasured input** [[words: which input graded X comes first most often, and in which rows, Table A7.5]]. [[words: whether herpes transmission between women comes next for WSW, Table A7.5]]. Both are assumptions, so they are priorities for research, not findings.
+**The most influential unmeasured input** is how often you have sex with an ongoing partner. It comes first in 6 of the 16 rows of Table A7.5: two ongoing partners, and a new partner who sees others, in every place except WSW. For WSW herpes transmission through vulva-to-vulva contact matters about as much in the same two scenarios. Both are assumptions, so they are priorities for research, not findings.
 ''')
 
 # ---------------------------------------------------------------------------------------------------------------- A8
@@ -790,7 +796,7 @@ md(r'''
 
 A tool built on this model could ask people dozens of questions. A question is worth asking only if the answer moves the result by more than the result's own uncertainty. This section applies that test to 39 **inputs**, each in every place where it applies. An input is something a person could say about their situation, and its **levels** are the answers on offer. Each input is varied in one scenario, its **base scenario**. The rules, and the inputs with their expectations, were fixed before any result existed ([docs/scenario_model.md](docs/scenario_model.md)). Three things came later. The numbers of partners behind the levels of inputs 1, 2, 3, 18, 19 and 27 changed. Input 29 was added; it has no expectation. Inputs 30 and 31, about notification, were added with that part of the model. They were fixed before any scenario with notification was evaluated, also without an expectation, and are judged on days infected in a group whose partners notify each other as people usually do.
 
-**The outcome.** Under the owner's rule, [[n: inputs that stay in at least one place, of 39, the lists under Table A8.2]] of the 39 inputs stay in at least one place, [[n: inputs with two levels at most, the same lists]] keep two levels at most, [[n: inputs fixed everywhere, the same lists]] are fixed, and for [[n: inputs that read "cannot say", the same lists]] the model cannot say. Under the stricter rule [[n: the same four numbers, stricter rule, the same lists]] (the lists under Table A8.2).
+**The outcome.** Under the owner's rule 29 of the 39 inputs stay in at least one place, 4 keep two levels at most, 5 are fixed, and for 1 the model cannot say. Under the stricter rule the numbers are 25, 8, 5 and 1 (the lists under Table A8.2).
 
 **The rule.** **F** is the largest factor between any two levels of an input. It is compared with a limit:
 
@@ -801,11 +807,11 @@ A tool built on this model could ask people dozens of questions. A question is w
 
 **The two versions.** The project's owner asked for F to be compared with **W**, the width of the 90% interval on the base scenario's ratio to its reference. The stricter version, added by Claude, uses **T**, the larger of W and **D**, the gap between the two calculations. T is the limit of §A2. Table A8.1 gives both. Which one to use is open with the owner.
 
-**Partners known to have herpes or HIV** (inputs 8, 9, 10a, 13b and 21b). The rule is applied to them as it is written, but it fits badly for HIV. Their base scenario is compared with a couple whose HIV status is not known, whose risk is almost nothing. A ratio to almost nothing has a very wide interval, so the limit is enormous. An input then stays only if one of its levels has no risk at all. What to judge these inputs on is open with the owner.
+**Partners known to have herpes or HIV** (inputs 8, 9, 10a, 13b and 21b). The rule is applied to them as it is written, but it fits badly for HIV. Their base scenario is compared with a couple whose HIV status is not known, whose risk is almost nothing. A ratio to almost nothing has a very wide interval, so the limit is enormous: a factor of 220 to 257 (Table A8.1). An input then stays only if one of its levels has no risk, or almost none. What to judge these inputs on is open with the owner.
 
 **How it was run**
 
-- The rules ask for all 4,000 draws, or for 1,000 if the results notebook takes more than 10 minutes or this one more than 20. [[words: both run times, and how many draws this section uses as a result, the last printed line of each notebook]].
+- The rules ask for all 4,000 draws, or for 1,000 if the results notebook takes more than 10 minutes or this one more than 20. The results notebook took 34 minutes, and this one 97 up to the end of this section. So the rules ask for 1,000 here. All 4,000 were used all the same, which departs from the rule but is the more exact of the two.
 - Every input judged on a count of infections is judged in the reach reading. Table A8.4 shows where the first-passage reading might change that.
 - The order of test dates (24) exists only in the simulation. It is judged there on the middle draw of Table A6.4. The rules do not name a draw, so that is Claude's choice.
 ''')
@@ -982,57 +988,217 @@ print(f"This notebook ran in {(time.time() - START) / 60:.0f} minutes; its peak 
 md(r'''
 **How to read the outcome.** Table A8.1 has the outcome for each input and place, and Table A8.2 and the lists under it count them up. An input that stays in at least one place would be in the tool, and would be shown in the places where it stays. In the lists, "women" are women with male partners and "men" are men with female partners.
 
-**An input can stay and still lose its levels.** Its first and last levels can differ by more than the limit while each level is close to the next, so merging them one by one leaves a single level. [[words: which inputs and places this happens to, the last line under Table A8.2]].
+**An input could stay and still lose its levels.** Its first and last levels can differ by more than the limit while each level is close to the next, so merging them one by one would leave a single level. This happens to none of them (the last line under Table A8.2).
 
-**Against what was expected.** Of the [[n: cases with an expectation, Table A8.2]] cases with an expectation, [[n: as expected under the owner's rule, Table A8.2]] came out as expected under the owner's rule and [[n: the same, stricter rule, Table A8.2]] under the stricter one (Table A8.2). The clearest misses:
+**Against what was expected.** Of the 75 cases with an expectation, 51 came out as expected under the owner's rule and 42 under the stricter one (Table A8.2). The clearest misses:
 
-- [[words: which inputs were expected to stay and stay nowhere, Table A8.1]].
-- [[words: whether the direction of receptive, versatile or insertive (12) can be told, Table A8.1]].
-- [[words: whether sex a year with your partner (21a) comes out fixed for the infections that can be cured, as expected, the line under Table A8.3]]. The line under Table A8.3 gives F by kind of infection, as the expectation was written.
+- Three inputs were expected to stay, and stay nowhere: a partner's negative test (6), being tested on joining (7) and your PrEP when your partner has HIV (10a). Under the stricter rule your vaccines (11b) and a new partner's partners until now (27) stay nowhere either.
+- Receptive, versatile or insertive (12) was expected to stay as well. The two calculations disagree on its direction, so the model cannot say.
+- Sex a year with your partner (21a) was expected to come out fixed for the infections that can be cured. It stays in every place. For those infections F is between 2.5 and 4.1, above W everywhere. The line under Table A8.3 gives F by kind of infection, as the expectation was written.
+- The order of test dates (24) was expected to come out fixed, or too small to tell from chance. It keeps two levels in every place.
 
-For your PrEP while dating (10b), one expectation was written together with 10a, and it is about HIV with a partner who has it. On the main count, on which 10b is judged, PrEP [[words: how much PrEP changes the main count, Table A8.1]]. Claude reads the two as not comparable and leaves 10b out of the count. The line under Table A8.2 counts it the other way.
+For your PrEP while dating (10b), one expectation was written together with 10a, and it is about HIV with a partner who has it. On the main count, on which 10b is judged, PrEP changes next to nothing: F is 1 in every place (Table A8.1). Claude reads the two as not comparable and leaves 10b out of the count. The line under Table A8.2 counts it the other way.
 
-**A partner known to have herpes or HIV.** [[words: outcomes of inputs 8, 9, 10a, 13b and 21b, Table A8.1]]. Two things to keep in mind for 10a, your PrEP when your partner has HIV. Its limit is the spread of a ratio to almost nothing, as said above. And its couple has been together for two years: having escaped infection for so long says a great deal about your partner, and that hides most of what PrEP does. In a new partnership PrEP matters more (results notebook, Table 5.2). So its outcome here says nothing about whether PrEP is worth taking.
+**A partner known to have herpes or HIV** (Table A8.1). Whether your partner has herpes (8) or HIV (9) stays under both rules wherever it applies. For herpes, condoms (13b) stay for men with female partners and are fixed for MSM and for women with male partners. How often you have sex (21b) stays for men with female partners and WSW, and keeps two levels for the other two. Your PrEP when your partner has HIV (10a) is fixed everywhere, although it moves the risk by a factor of 5.6 to 9.3. That says nothing about whether PrEP is worth taking: the limit is the spread of a ratio to almost nothing, and for MSM two years without infection hide what PrEP does at typical adherence (§A2). In a new partnership PrEP lowers the risk in all three places (results notebook, Table 5.2).
 
 **What turns on an open choice** (Table A8.3)
 
-- *What a diagnosis treats*, the site or the person: [[words: which outcomes change, Table A8.3]].
-- *How the group is followed*, by site or by person: [[words: which outcomes change, Table A8.3]].
-- *Which man MSM are compared with*: [[words: which outcomes change, and under which rule, Table A8.3]]. These inputs are judged on a man dating few new partners a year, who has casual partners. The rule removes them from the reference man and not from him, which makes D large (results notebook, §8).
-- *Which reading of risk is used.* No outcome was worked out in the first-passage reading. Table A8.4 lists the inputs that involve a scenario in which the choice of reading matters. Those judged on days infected do not use either reading, so for them it changes nothing.
+- *What a diagnosis treats*, the site or the person: no outcome changes.
+- *How the group is followed*, by site or by person: one outcome changes. For MSM your own routine tests (22) keep two levels by site, and stay by person, under both rules.
+- *Which man MSM are compared with*: five outcomes change, all of them for MSM and only under the stricter rule. They are your new partners a year (1), your doxyPEP (11a), and your new partners' partner count, routine and last negative test (23a, 23b and 23c). Each keeps more when both men are taken with casual partners, or both without. The exception is 23c, which changes only without them. These inputs are judged on a man dating few new partners a year, who has casual partners. The rule removes them from the reference man and not from him, which makes D large (results notebook, §9).
+- *Which reading of risk is used.* No outcome was worked out in the first-passage reading. Table A8.4 lists the inputs that involve a scenario in which the choice of reading matters: how long together (5), and whether your partner has herpes (8). Input 8 is judged on herpes, for which the two readings are the same (Table A2.1). So of the two only input 5 could change.
 ''')
 
 # ---------------------------------------------------------------------------------------------------------------- A9
 md(r'''
 ## A9. Tests against studies of couples
 
-The model was compared once with studies of couples, by rules written before any comparison. It agrees with 11 of 20 comparisons, from 12 studies. Eight of the nine misses are too high, and one is too low. The reading is in [docs/scenario_tests.md](docs/scenario_tests.md#results), and every figure in [docs/scenario_tests_results.md](docs/scenario_tests_results.md). No cell here repeats it.
+The model was compared once with studies of couples, by rules written before any comparison. It agreed with 11 of 20 comparisons, from 12 studies. Eight of the nine misses were too high, and one was too low. The model has been changed three times since. Chlamydia passes less easily, because of this test. Nobody named keeps an HIV diagnosis quiet, which moved none of these comparisons. And some treatments fail. The comparison was not run again. The reading is in [docs/scenario_tests.md](docs/scenario_tests.md#results), and every figure in [docs/scenario_tests_results.md](docs/scenario_tests_results.md). No cell here repeats it.
 ''')
 
 # ---------------------------------------------------------------------------------------------------------------- A10
 md(r'''
 ## A10. Notifying partners about a positive test
 
-> **Not written yet.** This section will show what changes when people notify a partner about a positive test some of the time. Its scenarios are in the tables below. Each group with notification is compared with the same group when nobody notifies anyone. The three groups that are new here are compared with the like group in which nobody tests.
+This is the analysis behind §7 of the results notebook, which explains the four settings (nobody is notified, seldom, as people usually do, and always) and says which choices are the owner's. How the process runs, its values, the groups and what was expected were all written down before any result ([docs/scenario_model.md](docs/scenario_model.md#partners-notifying-each-other-fixed-before-the-numbers)). Trial figures were seen before this run, and nothing was changed to fit them. One step for HIV was changed after they had been seen, to follow a general rule of the owner's as Claude reads it; the same document says how. The two inputs a tool might ask about are judged in §A8 (numbers 30 and 31).
 
-The results notebook has the two extremes. In most of its scenarios nobody notifies anyone. Where people "notify each other", a diagnosis of one treats everyone the same day (results notebook, Figure 3.3 and Table 3.3). What most people do lies between the two, so its results that depend on testing are for one end or the other.
+**Both ways a diagnosis can clear are shown.** Under "always", a diagnosis treats everyone at every body site. The other settings end the infection at the site where it was found, as the rest of this model does. So part of the gap between them is not notification. Where every setting treats the whole person, the gap is notification alone.
 
-**The reading gap is counted apart here.** The rule asks whether the choice of reading moves a ratio by more than its uncertainty. A group with notification and the same group without it share nearly everything, so the uncertainty is often a percent or less, and a gap of the same size can be above the limit. That says little about the result. The rule is the one of §A2, unchanged.
+**A treatment that fails sends no notice in this arithmetic.** In life partners would be notified whatever the treatment does. The simulation below has it that way. The difference makes notification look slightly weaker here.
+''')
+code(NOTIFY)
+code(r'''
+VALUES = {"partner_notified_main": "a main partner is notified", "partner_notified_casual": "an ongoing partner who is not a main partner is notified", "partner_care_main": "a main partner who is notified goes for care",
+          "partner_care_casual": "an ongoing partner who is notified goes for care", "partner_treated_at_once": "a partner of the person diagnosed, once seen, is treated without waiting for a result",
+          "days_to_notice": "days from diagnosis to notice (simulation only)", "days_notice_to_seen": "days from notice to being seen (simulation only)", "days_test_to_treatment": "days from test to treatment, if waiting for a result (simulation only)"}
+by_id = {r["param_id"]: r for r in ds.rows if r["param_id"] in VALUES}
+show([{"input": words, "lowest": by_id[k]["low"], "most likely": by_id[k]["mode"], "highest": by_id[k]["high"], "drawn": text(interval(nw.g(k))), "grade": by_id[k]["quality"]} for k, words in VALUES.items()], "input",
+     "Table A10.1. The values behind “as people usually do”: lowest, most likely and highest, and what the draws come to, median (90% interval). “Seldom” has 0.50 and 0.25 for being notified (main and other partners), 0.50 and 0.25 for going for care, and nobody treated without a result. Grades: B good, C weak or indirect, X assumed.")
+''')
+code(r'''
+# Every group, setting and place, with both ways a diagnosis can clear, and the variations, worked out in a few processes at once
+t0 = time.time()
+everything = [(which, f"{of_setting(g, w)}@{p}") for which in (run, person, plain["site"], plain["person"]) for g in GROUPS for w in (None, *SETTINGS) for p in PLACES]
+VARIED = ("group_two_open_tests", "couple_theirs_known_2")
+VARIATION = {"passed_on_less": "a notice is passed on less often (0.45)", "not_passed_on": "a notice is not passed on", "nobody_at_once": "nobody is treated without a result", "casual_as_main": "ongoing partners notify and go for care as main partners do"}
+varied = {(g, p): variations(scenarios[f"{of_setting(g, 'usual')}@{p}"]) for g in (*VARIED, "group_open_3hop_tests") for p in PLACES}
+everything += [(run, sc) for (g, p), found in varied.items() for v, (sc, _) in found.items() if v in VARIATION and (g in VARIED or v == "not_passed_on")]
+solve_ahead(everything)
+WAYS_CLEARED = {"the site where it was found": (run, plain["site"]), "the whole person": (person, plain["person"])}
+DAYS = "days_infected_ex_trich"
+def said(which, simple, g, w, p):
+    c = compare(which, f"{of_setting(g, w)}@{p}", f"{g}@{p}", metric=DAYS, check=simple)
+    return f"{text(statistics(c, 'network'))}, {c['verdict']}"
+show([{"people": NAMES[g], "place": PLACES[p], **{f"{SETTING_WORDS[w]}; clears {how}": said(*runs, g, w, p) for how, runs in WAYS_CLEARED.items() for w in SETTINGS}} for g in GROUPS for p in PLACES], ["people", "place"],
+     "Table A10.2. Days infected with chlamydia, gonorrhea or syphilis in the coming year ÷ with nobody notified, under both ways a diagnosis can clear: network calculation, median (90% interval), and the verdict of the two calculations. "
+     "Everything about notification is the same in both calculations, so the verdict is no evidence for it.")
+print(f"{time.time() - t0:.0f} s")
+''')
+code(r'''
+shares = {(how, g, w, p): share_of_perfect(which, *(f"{of_setting(g, x)}@{p}" for x in (None, w, "perfect"))) for how, (which, _) in WAYS_CLEARED.items() for g in GROUPS for w in ("seldom", "usual") for p in PLACES}
+show([{"people": NAMES[g], "place": PLACES[p], **{f"{SETTING_WORDS[w]}; clears {how}": share_text(shares[how, g, w, p]) for how in WAYS_CLEARED for w in ("seldom", "usual")}} for g in GROUPS for p in PLACES], ["people", "place"],
+     "Table A10.3. The share of what “always” does that the other settings get: (nobody − setting) ÷ (nobody − always) in days infected, median (90% interval). A draw in which “always” lowers the days by less than 10% is left out; where that happens, the number of draws left is given.")
+print("Draws left out: " + ("none" if all(np.isfinite(x).all() for x in shares.values()) else str({k: int((~np.isfinite(x)).sum()) for k, x in shares.items() if not np.isfinite(x).all()})))
+''')
+code(r'''
+BY = {"days with chlamydia": "days_infected_chlamydia", "days with gonorrhea": "days_infected_gonorrhea", "days with syphilis": "days_infected_syphilis", "days with trichomoniasis": "days_infected_trichomoniasis",
+      "infections a year, reinfections counted": "per_year_ex_trich", "main count": MAIN}
+def of_nobody(g, w, p, key):
+    return "–" if key not in run.risk(f"{g}@{p}") else "none" if not run.risk(f"{g}@{p}")[key].any() else text(against_nobody(run, g, w, p, key))
+show([{"people": NAMES[g], "notified": SETTING_WORDS[w], "place": PLACES[p], **{words: of_nobody(g, w, p, key) for words, key in BY.items()}} for g in GROUPS for w in SETTINGS for p in PLACES], ["people", "notified", "place"],
+     "Table A10.4. Each setting ÷ nobody notified, by infection, and the two counts of new infections: network calculation, median (90% interval), clearing the site where it was found. Infections a year: chlamydia, gonorrhea and syphilis.")
+show([{"people": NAMES[g], "place": PLACES[p], **{f"{what}: {SETTING_WORDS[w]}": of_nobody(g, w, p, key) for what, key in (("your risk of HIV", "infections_hiv"), ("days with HIV, not knowing", "days_unaware_hiv")) for w in SETTINGS}}
+      for g in GROUPS for p in PLACES], ["people", "place"],
+     "Table A10.5. HIV: each setting ÷ nobody notified, network calculation, median (90% interval). Someone diagnosed with HIV always tells every partner; what varies is whether it is passed on and whether people go to be tested.")
+''')
+code(r'''
+def variation_cells(g, key=DAYS):
+    # the five ways notification could work, each against the same people when nobody is notified. The whole person is compared with nobody notified in the same variant
+    def cell(which, scenario, p):
+        q = paired_ratio(which.risk(scenario)[key], which.risk(f"{g}@{p}")[key])
+        return dict(network=q, note=text(q))
+    rows = [("as people usually do (used)", {p: cell(run, f"{of_setting(g, 'usual')}@{p}", p) for p in PLACES})]
+    rows += [(words, {p: cell(run, varied[g, p][v][0], p) for p in PLACES}) for v, words in VARIATION.items()]
+    return rows + [("a diagnosis clears the whole person", {p: cell(person, f"{of_setting(g, 'usual')}@{p}", p) for p in PLACES})]
+variants_figure([(NAMES[g], variation_cells(g)) for g in VARIED], PLACES, ("network",), 0.05, 1.5,
+                "Figure A10.1. Other ways that notification could work, each with one change from what people usually do: days infected with\nchlamydia, gonorrhea or syphilis in the coming year, as a ratio to the same people when nobody is notified (median and 90% interval)",
+                ("In the couple there is nobody to pass a notice on to, and the partner is a main partner already, so three of the five change nothing.",), labels={"network": "median and 90% interval"})
+plt.show()
+''')
+code(r'''
+# The arithmetic against the simulation of the same process, and what waiting does, at a low, a middle and a high draw
+t0 = time.time()
+at = list(itertools.product(GROUPS, PLACES, (0.1, 0.5, 0.9)))
+jobs = {key: waiting_job(*key) for key in at}
+with ProcessPoolExecutor(4) as pool:
+    waited = dict(zip(at, pool.map(waiting, *zip(*jobs.values()))))
+rows, near = [], []
+for (g, p, q), x in waited.items():
+    d = jobs[g, p, q][0][0]["draw"]
+    model = float(run.risk(f"{of_setting(g, 'usual')}@{p}")[DAYS][d] / run.risk(f"{g}@{p}")[DAYS][d])
+    simulated, error = x["short"]["days_ratio"], x["short"]["days_ratio_se"]
+    ok = agree(model, simulated, error)
+    near.append((ok, model / simulated))
+    show_ = lambda way: f"{x[way]['days_ratio']:.2f} ± {x[way]['days_ratio_se']:.2f}"
+    rows.append({"people": NAMES[g], "place": PLACES[p], "draw": QUANTILE[q], "the arithmetic": f"{model:.2f}", "simulated, instant": show_("short"), "agree": "yes" if ok else "no", "with delays and a pause": show_("full"), "with delays, no pause": show_("no_pause"),
+                 "infections behind it": min(x[way]["seen"] for way in x)})
+show(rows, ["people", "place", "draw"], "Table A10.6. Days infected when people notify as they usually do ÷ with nobody notified, on single draws: the arithmetic, the simulation of the same instant process, and the simulation with days between the steps (± one standard error). "
+     "Draws: the 10th, 50th and 90th in every hundred, in the order of this ratio. Agreement is by the rule of §A6. Infections behind it: the fewest infections of you in any of the four runs; below 400 the errors are not to be believed.")
+print(f"The arithmetic agrees with the simulation in {sum(ok for ok, _ in near)} of {len(near)}; arithmetic ÷ simulation {spread(np.array([r for _, r in near]))}. {time.time() - t0:.0f} s")
+for q, word in QUANTILE.items():
+    for way, words in (("full", "with a pause"), ("no_pause", "without")):
+        factors = [x[way]["days_ratio"] - x["short"]["days_ratio"] for (*_, r), x in waited.items() if r == q]
+        print(f"What the delays add to the ratio, {word} draw, {words}: {min(factors):+.2f} to {max(factors):+.2f}, median {np.median(factors):+.2f}")
+''')
+code(r'''
+# The 13 expectations written down beforehand, each against the medians it names
+middle = lambda which, g, w, p, key: float(against_nobody(which, g, w, p, key)[1])
+share_at = lambda how, g, w, p: float(np.nanmedian(shares[how, g, w, p]))
+SITE, PERSON = WAYS_CLEARED
+ONGOING, TWO_PARTNERS, LINE_OF_FOUR, COUPLE = GROUPS[:4], GROUPS[:3], GROUPS[3], GROUPS[4]
+OTHERS = ("het_women", "het_men", "wsw")
+expected = []
+def judge(number, words, figures, holds):
+    # `figures` {(group or None, place): a figure}; `holds` says whether one is as expected
+    wrong = [key for key, x in figures.items() if not holds(x)]
+    low, high = min(figures.values()), max(figures.values())
+    expected.append({"no.": number, "expected": words, "found, lowest to highest": number_range(low, high), "held": "yes" if not wrong else f"no: {len(wrong)} of {len(figures)} outside", "outside in": "; ".join(f"{SHORT_GROUP[g]} ({SHORT_PLACE[p]}) {number_(figures[g, p])}" for g, p in wrong) or "–"})
+number_ = lambda x: f"{x:.3f}" if 0.95 < x < 1.05 and x != 1 else f"{x:.2f}" if x >= 0.095 or x == 0 else f"{x:.2g}"
+number_range = lambda a, b: number_(a) if number_(a) == number_(b) else f"{number_(a)} to {number_(b)}"
+SHORT_GROUP = {"group_two_open_tests": "two partners, 3-monthly tests", "group_two_open_yearly": "two partners, yearly tests", "group_two_open_one_tests": "two partners, one tests", "group_open_3hop_tests": "line of four", "couple_theirs_known_2": "couple"}
+for how, (which, _) in WAYS_CLEARED.items():
+    steps = {(g, p): max(b / a for a, b in itertools.pairwise([1.0, *(middle(which, g, w, p, DAYS) for w in SETTINGS)])) for g in GROUPS for p in PLACES}
+    judge("1", f"Days fall in order: nobody, seldom, usual, always. Largest step ratio below 1. Clears {how}", steps, lambda x: x < 1)
+judge("2", "Couple: usual gets a share of 0.45 to 0.8. Clears the whole person", {(COUPLE, p): share_at(PERSON, COUPLE, "usual", p) for p in PLACES}, lambda x: 0.45 <= x <= 0.8)
+for how in WAYS_CLEARED:
+    judge("2", f"Couple: seldom gets a share of 0.1 to 0.4. Clears {how}", {(COUPLE, p): share_at(how, COUPLE, "seldom", p) for p in PLACES}, lambda x: 0.1 <= x <= 0.4)
+for how in WAYS_CLEARED:
+    judge("3", f"Groups: usual gets a share of 0.2 to 0.55. Clears {how}", {(g, p): share_at(how, g, "usual", p) for g in ONGOING for p in PLACES}, lambda x: 0.2 <= x <= 0.55)
+    judge("3", f"Groups: seldom gets a share below 0.15. Clears {how}", {(g, p): share_at(how, g, "seldom", p) for g in ONGOING for p in PLACES}, lambda x: x < 0.15)
+judge("4", "Usual notification does more with yearly than with three-monthly tests: one ratio ÷ the other below 1", {(GROUPS[1], p): middle(run, GROUPS[1], "usual", p, DAYS) / middle(run, GROUPS[0], "usual", p, DAYS) for p in PLACES}, lambda x: x < 1)
+judge("5", "Where one partner tests, always brings the days below 0.67", {(GROUPS[2], p): middle(run, GROUPS[2], "perfect", p, DAYS) for p in PLACES}, lambda x: x < 0.67)
+judge("6", "Couple: the usual ratio is lower outside MSM. That ratio ÷ the one for MSM", {(COUPLE, p): middle(run, COUPLE, "usual", p, DAYS) / middle(run, COUPLE, "usual", "msm", DAYS) for p in OTHERS}, lambda x: x < 1)
+passing = {(g, p): float(paired_ratio(run.risk(varied[g, p]["not_passed_on"][0])[DAYS], run.risk(f"{of_setting(g, 'usual')}@{p}")[DAYS])[1]) for g in (LINE_OF_FOUR,) for p in PLACES}
+judge("7", "Line of four: not passing notices on changes the days by a factor below 1.1", passing, lambda x: 1 / 1.1 < x < 1.1)
+furthest = lambda a, b: float(np.abs(a - b).max())                # the largest difference in any draw: "to the last digit" is 0
+judge("7", "Couple: not passing them on changes nothing. Largest difference in days, in any draw", {(COUPLE, p): furthest(run.risk(varied[COUPLE, p]["not_passed_on"][0])[DAYS], run.risk(f"{of_setting(COUPLE, 'usual')}@{p}")[DAYS]) for p in PLACES}, lambda x: x == 0)
+def unchanged_reach(p):
+    # the chance that each infection your partner brings home gets to you: the largest difference that notification makes to it, over every draw and infection it covers
+    seeds = [run.parts(f"{of_setting(COUPLE, w)}@{p}")["seeds"] for w in (None, "usual")]
+    return max(furthest(a["reach"], b["reach"]) for k in CURABLE if k in seeds[0] for a, b in zip(seeds[0][k], seeds[1][k]))
+judge("8", "Couple: the part of the main count from new infections doesn't change. Largest difference in any draw", {(COUPLE, p): unchanged_reach(p) for p in PLACES}, lambda x: x == 0)
+judge("8", "Couple: the main count falls by a factor below 1.05", {(COUPLE, p): middle(run, COUPLE, "usual", p, MAIN) for p in PLACES}, lambda x: 1 / 1.05 < x <= 1)
+judge("8", "Groups: the main count falls, by less than a quarter", {(g, p): middle(run, g, "usual", p, MAIN) for g in ONGOING for p in PLACES}, lambda x: 0.75 < x < 1)
+judge("9", "Groups: infections a year are 0.75 to 1 times as many", {(g, p): middle(run, g, "usual", p, "per_year_ex_trich") for g in ONGOING for p in PLACES}, lambda x: 0.75 <= x <= 1)
+judge("10", "Trichomoniasis falls less than chlamydia: one ratio of days ÷ the other above 1", {(g, p): middle(run, g, "usual", p, "days_infected_trichomoniasis") / middle(run, g, "usual", p, "days_infected_chlamydia") for g in GROUPS for p in OTHERS}, lambda x: x > 1)
+judge("11", "Couple: your risk of HIV doesn't change, under any setting. Largest difference in any draw", {(COUPLE, p): max(furthest(run.risk(f"{of_setting(COUPLE, w)}@{p}")["infections_hiv"], run.risk(f"{COUPLE}@{p}")["infections_hiv"]) for w in SETTINGS) for p in PLACES}, lambda x: x == 0)
+judge("12", "Two partners: your risk of HIV falls by a factor below 1.05", {(g, p): middle(run, g, "usual", p, "infections_hiv") for g in TWO_PARTNERS for p in PLACES}, lambda x: 1 / 1.05 < x < 1)
+judge("12", "Line of four: your risk of HIV is 0.75 to 0.99 times as high", {(LINE_OF_FOUR, p): middle(run, LINE_OF_FOUR, "usual", p, "infections_hiv") for p in PLACES}, lambda x: 0.75 <= x <= 0.99)
+judge("13", "Couple, outside MSM: days with HIV and not knowing are 0.2 to 0.65 times as many", {(COUPLE, p): middle(run, COUPLE, "usual", p, "days_unaware_hiv") for p in OTHERS}, lambda x: 0.2 <= x <= 0.65)
+judge("13", "Couple, MSM: 0.6 to 0.95 times", {(COUPLE, "msm"): middle(run, COUPLE, "usual", "msm", "days_unaware_hiv")}, lambda x: 0.6 <= x <= 0.95)
+show(expected, ["no.", "expected"], "Table A10.7. What was expected of notification before any result, and what came out. Each figure is a median over the draws, and the range runs over the groups and places the expectation names. It fails if any of them is outside.")
+t = pd.DataFrame(expected)
+whole = t.groupby("no.", sort=False)["held"].apply(lambda x: (x == "yes").all())
+print(f"{int(whole.sum())} of {len(whole)} expectations held in full: {', '.join(whole.index[whole])}. Failed somewhere: {', '.join(whole.index[~whole])}.")
 ''')
 code(r'''
 notified = rows_for(lambda s: s in NOTIFICATION)
-show(every_column(notified), ["scenario", "place"], "Table A10.1. The scenarios about notification: ratio to the scenario each is compared with, median (90% interval). The columns and marks are those of Table A2.1.")
-''')
-code(r'''
-show(by_infection(notified), ["scenario", "place"], "Table A10.2. The same scenarios by infection, as ratios to the scenario each is compared with: median (90% interval). The columns are those of Table A2.2.")
+show(every_column(notified), ["scenario", "place"], "Table A10.8. The scenarios about notification on the count each is measured by: ratio to the scenario each is compared with, median (90% interval). The columns and marks are those of Table A2.1. The three groups that are new here are compared with the like group in which nobody tests.")
 same_group = notified.scenario.str.contains("_notify")
 print(f"Reading gap above its limit: {int(notified.over[same_group].sum())} of {int(same_group.sum())} comparisons of a group with notification and without it, "
       f"and {int(notified.over[~same_group].sum())} of the other {int((~same_group).sum())}.")
 ''')
+md(r'''
+**Which way a diagnosis clears changes little.** No verdict differs between the site and the whole person (Table A10.2). Where the whole person is cleared, notification cuts the days infected slightly less for heterosexual people: with usual notification the ratio is up to 0.08 higher, and with "always" up to 0.09. The share of what "always" does moves by 0.05 at most (Table A10.3).
+
+**By infection, usual notification does most for syphilis and least for trichomoniasis**, in every group and place (Table A10.4). It leaves between 0.16 and 0.44 times the days with syphilis, 0.20 to 0.78 with gonorrhea, 0.26 to 0.85 with chlamydia and 0.66 to 0.89 with trichomoniasis. Trichomoniasis was expected to fall less than chlamydia, because routine tests look for it in only a share of people.
+
+**The count of infections moves less than the days.** Usual notification leaves the main count at 0.99 to 1.00 times in the couple and in the groups with two partners (Table A10.4). In the line of four it is between 0.78 and 0.98 times. The verdict there is "lower" for MSM, "lower or about the same" for heterosexual people and "about the same" for WSW (Table A10.8).
+
+**For HIV, notification mostly shortens the time you have it without knowing** (Table A10.5). Usual notification leaves between 0.33 and 0.90 times those days outside WSW. For WSW it is 0.82 times where all three test every three months, and 0.96 to 0.99 elsewhere. Your risk of catching it changes only in the line of four. There usual notification leaves between 0.50 and 0.58 times the risk, except for WSW, where it hardly changes.
+
+**What matters in the process is whether ongoing partners are notified and go for care** (Figure A10.1). If they did both as often as main partners do, the ratio in the group with two ongoing partners would fall from 0.52 to 0.36 for MSM, and by 0.15 to 0.17 in the other places. The other variations move it by 0.08 at most. In the couple no variation moves it by more than 0.03, and three of the five change nothing.
+
+**The simulation gives notification slightly more than the arithmetic does** (Table A10.6). The two agree in 45 of 60 cases. In all 15 that fail, the arithmetic leaves too many days. Over all 60 its ratio is 1.09 (0.89–1.40) times the simulated one, as median and range. Part of this is that a failed treatment sends no notice in the arithmetic.
+
+**Waiting takes some of it back.** With delays and a pause in sex while people wait, the ratio rises by 0.01 to 0.02 in the median. With delays and no pause it rises by 0.05 to 0.07, and by up to 0.19 (the lines under Table A10.6). The arithmetic's figure lies between the two in the median. Five of the 60 cases rest on fewer than 400 infections, too few to judge.
+
+**What was expected, and what the failures mean** (Table A10.7). Of the 13 expectations 7 held in full and 6 failed somewhere. Nearly all the failures say the same thing: in this model notification does more than was expected.
+
+- *Usual and seldom notification get closer to "always" than expected (2 and 3).* Usual notification gets 0.78 to 0.85 of what "always" does in the couple, where at most 0.8 was expected, and 0.45 to 0.79 in the groups, where at most 0.55 was. Seldom gets up to 0.56 in the couple and up to 0.28 in the groups, where at most 0.4 and less than 0.15 were expected. The bands started from the chance that one notice succeeds. They probably allowed too little for a partner who is missed once and reached after the next diagnosis.
+- *Passing a notice on matters in the line of four (7).* If nobody passed one on, you would be infected on 1.19 to 1.29 times as many days. Less than 1.1 was expected. That counted only notices that start at the far end and have to be sent three times. But all four people test, so a notice can start nearer to you. In the group with two ongoing partners passing on matters little (Figure A10.1), and in the couple there is nobody to pass a notice on to.
+- *You catch infections less often than expected (9).* Usual notification leaves between 0.31 and 0.98 times the infections a year in the groups, reinfections counted, where at least 0.75 was expected. The line of four has the lowest, 0.31 to 0.47. The likely reason is that fewer partners are left to reinfect you.
+- *HIV in the line of four (12)* falls to between 0.50 and 0.58 times outside WSW, where at least 0.75 was expected.
+- *WSW are the exception (12 and 13).* Notification hardly changes their risk of HIV in the line of four (0.99 times), or their days with HIV and not knowing in the couple (0.96 times). More was expected of both.
+
+**These failures show that the model's arithmetic was misjudged beforehand, not that notification does this much in life.** Studies of couples suggest that the model makes too much of treating partners (results notebook, §7 and §9).
+
+**The reading gap is counted apart here.** The rule asks whether the choice of reading moves a ratio by more than its uncertainty. A group with notification and the same group without it share nearly everything, so the uncertainty is often a percent or less, and a gap of the same size can be above the limit. That happens in 36 of the 56 comparisons of this kind, and in none of the other 12 (the line under Table A10.8). The gaps themselves are small there: a factor of 1.14 at most. The rule is the one of §A2, unchanged.
+''')
 
 
 def main():
-    nb.main(__doc__, timeout=5400)
+    nb.main(__doc__, timeout=14400)
 
 
 if __name__ == "__main__":

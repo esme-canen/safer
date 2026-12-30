@@ -116,6 +116,8 @@ from .describe import Prevention, Scenario, Notification
 from .notification import hiv_notices, notices_for
 
 ERA = "2026"            # the only era a scenario is evaluated in
+SETTINGS = ("calculation", "calibrated", "below_one", "couple_budget", "lasting", "backdate", "joint", "treats", "most_sites", "couples_differ", "start",
+            "treatment_fails", "chunk")        # `ScenarioRun`'s own, each kept under its name
 
 # `Equilibrium.annual_risk`'s groups of infections; the first-passage reading has three of them
 GROUPS = {"any": lambda k: True, "any_ex_hpv": lambda k: k not in HPV_TYPES, "any_ex_hpv_trich": lambda k: k not in COUNTED_APART,
@@ -260,8 +262,7 @@ class ScenarioRun:
 
     def variant(self, **options) -> "ScenarioRun":
         """A run on the same network with the same scenarios and settings, but for the ones given."""
-        now = {name: getattr(self, name) for name in ("calculation", "calibrated", "below_one", "couple_budget", "lasting", "backdate", "joint", "treats",
-                                                       "most_sites", "couples_differ", "start", "treatment_fails", "chunk")}
+        now = {name: getattr(self, name) for name in SETTINGS}
         other = ScenarioRun(self.network, self.scenarios, **{**now, **options})
         other._H, other._tables, other._solved = self._H, self._tables, self._solved
         return other

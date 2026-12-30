@@ -60,12 +60,12 @@ Each is run two ways. At **perfect** adherence people use a condom every time an
 ## Summary (dataset v0.53, default seed)
 
 1. **As people really use them, biomedical does less harm than the 2016 ideal for everyone**: about a quarter to a half less, depending on the kind of sex (Figure 2.1).
-2. **Used perfectly, it depends on who you are.** Biomedical is clearly ahead for insertive MSM and for sex between women, and probably for versatile MSM. For receptive MSM the two are level. For heterosexual people the 2016 ideal, with a condom every time, is more likely ahead (Table 2.1).
+2. **Used perfectly, it depends on who you are.** Biomedical is clearly ahead for insertive MSM and for sex between women, and probably for versatile MSM. For receptive MSM the two are level. For men with female partners the 2016 ideal, with a condom every time, is probably ahead. For women with male partners the two are close to level, with the 2016 ideal ahead in 61% of draws of the uncertain inputs (Table 2.1). That depends on an assumed value, how easily chlamydia passes in oral sex: if it passes 2.2 times less easily, the 2016 ideal is ahead in 88% (appendix Table A6.4).
 3. **Biomedical trades some infections for others.** Where the 2016 ideal relied on condoms used every time, doxyPEP does about as well or better against chlamydia, gonorrhea and syphilis. It does not cover herpes, HPV or trichomoniasis, so those rise. HIV rises for MSM, whose 2016 ideal already had PrEP, and falls for heterosexual people, whose ideal did not (Table 2.1). For heterosexual people the biggest rise is trichomoniasis, about fourfold.
 4. **For receptive and versatile MSM, HIV is most of the harm whenever PrEP is missing or doses are skipped** (Table 4.1). For women with male partners most of it is chlamydia.
-5. **Adding condoms to biomedical helps, as far as they are used**: about a third to two thirds less harm if they are used every time, and about a tenth less if they are used as often as people really do (Figure 5.1).
+5. **Adding condoms to biomedical helps, as far as they are used**: about a third to two thirds less harm if they are used every time, and about a tenth to a seventh less if they are used as often as people really do (Figure 5.1, Table 5.1).
 6. **Following each decade's ideal costs far less health than it did in 1996**: less than half as much for everyone except women with male partners, for whom the gain is smaller and less certain (Figure 6.1).
-7. **The ranking is steadier than the percentages.** A simpler calculation agrees on which strategy is ahead, and puts the chance of infection several times lower for heterosexual people (Figure 7.1, Table 7.2).
+7. **The ranking is steadier than the percentages.** A simpler calculation never points to the opposite strategy, though it leans further towards the 2016 ideal for women with male partners at perfect adherence. It puts the chance of infection several times lower for heterosexual people (Figure 7.1, Table 7.2).
 ''')
 
 SETUP = r'''
@@ -332,8 +332,8 @@ md(r'''
 
 - *Insertive MSM and sex between women: biomedical is ahead.* DoxyPEP prevents syphilis, which is most of the harm for insertive MSM, and chlamydia, which is most of it between women.
 - *Versatile MSM: biomedical is probably ahead. Receptive MSM: level.* The 2016 ideal already had PrEP, so without condoms HIV and HPV rise several-fold. That offsets the gain on syphilis.
-- *Women with male partners: the 2016 ideal is more likely ahead*, in 80% of draws. Most of their harm is chlamydia, and there doxyPEP does about as well as a condom every time. The other infections decide it, and without condoms trichomoniasis, herpes and HPV all rise.
-- *Men with female partners: the 2016 ideal is more likely ahead*, in 93% of draws. Biomedical leaves them much less chlamydia, but chlamydia does men little harm, so herpes and HPV weigh more.
+- *Women with male partners: close to level.* The 2016 ideal is ahead in 61% of draws, and the interval runs from about a third less harm under biomedical to two thirds more. Most of their harm is chlamydia, and there doxyPEP does about as well as a condom every time, or a little better. Against that, trichomoniasis, herpes and HPV all rise without condoms. The simple calculation, the check in §7, leans further towards the 2016 ideal, which is ahead in 75% of its draws (Table 7.1). "Close to level" also depends on an assumed value, how easily chlamydia passes in oral sex (§7).
+- *Men with female partners: the 2016 ideal is probably ahead*, in 89% of draws. Biomedical leaves them much less chlamydia, but chlamydia does men little harm, so herpes and HPV weigh more.
 
 PrEP also cuts HIV and hepatitis B for heterosexual people. Both are so rare for them that it hardly changes the total.
 
@@ -357,7 +357,7 @@ display(ratio_table(BIO_VS_2016, ("perfect", "realistic"), "adherence", lower="b
 ''')
 
 md(r'''
-**With more or fewer partners** the comparison comes out the same way (Table 2.2). The one that moves is women with male partners at perfect adherence: the more partners, the further ahead the 2016 ideal. How risk itself rises with partners is the network notebook's subject (its §1 and §4).
+**With more or fewer partners** the comparison comes out much the same (Table 2.2). The one that moves is women with male partners at perfect adherence: with two new partners a year the strategies are level, and with fifteen the 2016 ideal is more likely ahead, in 76% of draws. How risk itself rises with partners is the network notebook's subject (its §1 and §4).
 ''')
 
 code(r'''
@@ -456,15 +456,15 @@ plt.show()
 md(r'''
 Moving from the 2016 ideal to biomedical, both used perfectly (Table 3.1):
 
-- **Down:** syphilis for MSM; chlamydia for everyone except women with male partners, for whom it is level; HIV and hepatitis B for heterosexual people and WSW.
+- **Down:** syphilis for MSM; chlamydia for everyone, least surely for women with male partners (in 72% of draws); HIV and hepatitis B for heterosexual people and WSW.
 - **Up:** trichomoniasis for heterosexual people, about fourfold, the largest rise they have. Herpes and HPV rise wherever the 2016 ideal had condoms. HIV and hepatitis B rise for MSM, from a very low level. Syphilis rises for women, also from a very low level, mainly because it has become commoner among their partners.
-- **Mixed:** gonorrhea, against which doxyPEP works least well. It falls for insertive MSM, and probably for men with female partners. It probably rises for receptive MSM and for women with male partners.
+- **Mixed:** gonorrhea, against which doxyPEP works least well. It falls for insertive MSM and, a little, between women, and probably for men with female partners. It probably rises for receptive MSM and for women with male partners.
 
 **The commonest infections left under biomedical** are the HPV types no vaccine covers, trichomoniasis for heterosexual people, and gonorrhea for MSM.
 
 **Role matters as much as strategy.** Under each of these strategies receptive MSM have at least four times the HIV risk of insertive MSM.
 
-**Testing for trichomoniasis has to be asked for.** Most routine tests leave it out: in the US about a third of women who test, and a fifth of men, are tested for it. The 2026 strategies ask for it every time. That is mainly why heterosexual people spend about a third fewer days with an untreated infection under biomedical than under the 2016 ideal, despite catching more (appendix Table A3.1). A woman on the same schedule who didn't ask would carry untreated trichomoniasis for about four times as long (appendix Table A6.3b).
+**Testing for trichomoniasis has to be asked for.** Most routine tests leave it out: in the US about a third of women who test, and a fifth of men, are tested for it. The 2026 strategies ask for it every time. That is mainly why heterosexual people spend about 40% fewer days with an untreated infection under biomedical than under the 2016 ideal, despite catching more (appendix Table A3.1). A woman on the same schedule who didn't ask would carry untreated trichomoniasis for about four times as long (appendix Table A6.3b).
 ''')
 
 code(r'''
@@ -524,8 +524,8 @@ for i, (prof, pool) in enumerate(SCENARIOS, 1):
 md(r'''
 - **Receptive and versatile MSM: HIV or syphilis.** HIV is most of the harm with no prevention, and whenever condoms and PrEP are used only as often as people really use them. With the 2016 ideal used perfectly, most of it is syphilis. With biomedical used perfectly, the two share it.
 - **Insertive MSM: mostly syphilis**, until PrEP doses are skipped under biomedical, when HIV overtakes it.
-- **Women with male partners: chlamydia**, which is over half the harm under every strategy, because it can cause pelvic inflammatory disease.
-- **Men with female partners: no single infection.** Herpes and HPV together are about half.
+- **Women with male partners: chlamydia**, which is over half the harm under both strategies and with no prevention, because it can cause pelvic inflammatory disease.
+- **Men with female partners: no single infection.** Herpes and HPV together are from about two fifths to two thirds, and more under biomedical than under the 2016 ideal.
 - **Sex between women: chlamydia, then herpes.**
 
 The HPV types no vaccine covers are the commonest infection under biomedical for everyone but insertive MSM, and a small share of the harm for all of them. Table 4.1 has the shares.
@@ -558,7 +558,7 @@ comparison_figure("5.1", CONDOMS_VS_BIO, "with condoms", BIOC_C, "without", BIO_
 ''')
 
 md(r'''
-**Adding condoms lowers the harm for everyone who can use them.** Used every time, they take off a third to nearly two thirds; used as often as people really use them, about a tenth. They do most against HIV, hepatitis B and trichomoniasis, and least against the infections oral sex passes on. That is why insertive MSM gain little against chlamydia, gonorrhea and syphilis (Table 5.1).
+**Adding condoms lowers the harm for everyone who can use them.** Used every time, they take off a third to nearly two thirds; used as often as people really use them, about a tenth to a seventh. They do most against HIV, hepatitis B, trichomoniasis and, for MSM, HPV, and least against the infections oral sex passes on. That is why insertive MSM gain little against chlamydia, gonorrhea and syphilis (Table 5.1).
 ''')
 
 code(r'''
@@ -568,7 +568,7 @@ display(ratio_table(CONDOMS_VS_BIO, ("perfect", "realistic"), "adherence", lower
 ''')
 
 md(r'''
-**Adherence** (Table 5.2). Going from perfect to realistic use multiplies the 2016 ideal's harm by about two for heterosexual people and insertive MSM, and by three and a half or more for versatile and receptive MSM. Biomedical's harm rises two- to threefold for MSM, all of it through PrEP, and hardly at all for heterosexual people, whose HIV risk is very small either way.
+**Adherence** (Table 5.2). Going from perfect to realistic use multiplies the 2016 ideal's harm by about 1.7 to 1.8 for heterosexual people and insertive MSM, and by three and a half or more for versatile and receptive MSM. Biomedical's harm rises two- to threefold for MSM, all of it through PrEP, and hardly at all for heterosexual people, whose HIV risk is very small either way.
 
 This flatters biomedical somewhat. DoxyPEP and testing are assumed to be used just as well at both levels, because nobody has measured how people really use them.
 ''')
@@ -667,8 +667,8 @@ plt.show()
 ''')
 
 md(r'''
-- **Heterosexual people: mostly healthier partners.** Harm is down by more than half for men. For women it is down less, and the interval includes no change at all. Swapping condoms for biomedical added little for men and probably cost women something. Part of the reason partners are healthier is what everyone else did: condoms, vaccines and treatment.
-- **MSM: everything helped.** Harm is down by about 70–80%. For receptive and versatile MSM the partners, better HIV treatment and the strategy did about equal parts; for insertive MSM the strategy did most. The curable infections went the other way, and became commoner.
+- **Heterosexual people: mostly healthier partners.** Harm is down by more than half for men. For women it is down less, and the interval includes no change at all. Swapping condoms for biomedical changed little for either: the middle estimate is a small gain for men and a small loss for women, and both intervals include no change. Part of the reason partners are healthier is what everyone else did: condoms, vaccines and treatment.
+- **MSM: several things helped.** Harm is down by about 70–80%. For receptive and versatile MSM healthier partners, better HIV treatment and the strategy did roughly equal parts. For insertive MSM the strategy did most and better treatment the rest; the change in partners made no clear difference. The curable infections went the other way, and became commoner.
 - **Sex between women:** harm is down by about two thirds, through healthier partners and doxyPEP in about equal parts.
 - **Since 2016** partners have changed little, so the comparison in §2 is mostly one of strategies.
 
@@ -716,7 +716,7 @@ plt.show()
 ''')
 
 md(r'''
-**On harm, the two agree on which strategy is ahead**, or that it is too close to call, for every kind of sex at both adherence levels. They differ in how far, most of all for receptive and versatile MSM at realistic adherence, where the simple one has the strategies closer to level (Table 7.1). On the chance of catching something they part in one place: for receptive and versatile MSM at perfect adherence the simple one puts biomedical clearly ahead, and the network one has it level or only probably ahead. They share their inputs, so agreement means the answer does not hang on how the model is built. It is not a second source of evidence.
+**On harm, the two never point to opposite strategies**: for every kind of sex at both adherence levels they agree on which is ahead, or at least one of them finds the two close. They differ in how far, most of all for receptive and versatile MSM at realistic adherence, where the simple one has the strategies closer to level (Table 7.1). For women with male partners at perfect adherence the simple one leans further towards the 2016 ideal, which is ahead in 75% of its draws against the network one's 61%. On the chance of catching something they part in one place: for receptive and versatile MSM at perfect adherence the simple one puts biomedical clearly ahead, and the network one has it level or only probably ahead. They share their inputs, so agreement means the answer does not hang on how the model is built. It is not a second source of evidence.
 ''')
 
 code(r'''
@@ -758,8 +758,9 @@ display(pd.DataFrame(rows_).set_index(["scenario", "strategy"]).style.set_captio
 md(r'''
 **What could change the answers**
 
-- **Heterosexual people at perfect adherence** (appendix Table A6.4). How often condoms fail matters most: at the top of the measured range, the 2016 ideal's lead disappears for women and nearly so for men. Giving testing credit for less harm, which this notebook does not do, would put biomedical ahead for women but not for men. How often people have sex with each new partner does not change who is ahead.
-- **MSM at perfect adherence** (appendix Table A6.4). The comparison turns on syphilis, where several inputs are partly assumed, and on which partners come along with the one-time ones. With no casual partners biomedical looks better, and with a main partner who also has others it looks worse.
+- **Women with male partners at perfect adherence.** The strategies are close enough that a few inputs decide which is ahead. Two matter most, and neither is well known: how well doxyPEP prevents chlamydia in the cervix and vagina, and how easily chlamydia passes in oral sex (appendix Figure A5.1). The second is an assumption. If chlamydia passes 2.2 times less easily that way, the 2016 ideal is ahead in 88% of draws, with biomedical doing 1.32 times the harm (appendix Table A6.4). Whether the lower value would be the better assumption is an open question. How often condoms fail matters too (same table): at the top of the measured range biomedical is more likely ahead (69% of draws), and at the bottom the 2016 ideal is (78%). With twice as much sex with each new partner the two are level, and with half as much the 2016 ideal is more likely ahead (71%). Giving testing credit for less harm, which this notebook does not do, would put biomedical clearly ahead.
+- **Men with female partners at perfect adherence** (appendix Table A6.4). The 2016 ideal stays ahead under every change in that table. Its lead is smallest if condoms fail as often as the top of the range (ahead in 67% of draws).
+- **MSM at perfect adherence** (appendix Table A6.4). The comparison turns on syphilis, where several inputs are partly assumed, and on which partners come along with the one-time ones. With no casual partners biomedical looks better, and with a main partner who also has others it looks worse. For receptive MSM, how often condoms fail matters about as much. Giving testing credit for less harm would put the 2016 ideal, which tests as often, ahead for receptive and versatile MSM.
 - **Herpes and HPV are poorly measured.** The two measurements of how easily herpes passes differ thirty-fold, and how easily HPV passes rests on one study for vaginal sex, one for anal sex and an assumption for oral sex. They matter most for men with female partners.
 - **DoxyPEP has not been shown to work in the cervix and vagina.** The model extrapolates from trials in men and transgender women (appendix Figure A5.1).
 - **The harm measure leaves things out**: side effects, antibiotic resistance, cost, hassle, and any benefit of finding an infection sooner.
