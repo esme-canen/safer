@@ -80,25 +80,33 @@ class ByHand:
         later = rates_of(run, replace(then or sc, name=f"{(then or sc).name} {untested}", people=people), k)
         self.Q = {name: self.generator(x, d) for name, x in (("before", z), ("during", later))}
         self.heard = lambda s, i: self.notice(later, d, s, i)
+        self.works, self.draw = later.works, d
         self.brought = np.concatenate([run._carries(sc, k, p)[1][:, d] for p in sc.people])
 
     def notice(self, z, d, s, i):
-        """{state: chance} after the other of the two was notified of a diagnosis of person i, whose own infections in `s` are as they are left."""
+        """{state: chance} after the other of the two was notified of a diagnosis of person i, whose own infections in `s` are as they are left.
+
+        Whoever is treated because of the notice is treated at the sites the document gives, and a share of courses of treatment leaves the
+        infection where it was (`SiteRates.works`): the course clears every site it covers or none of them."""
         other, out = {b for b in s if self.owner[b] != i}, {}
         if z.tell:
             return {s - other: 1.0}
+        subsets = lambda of: [set(c) for r in range(len(of) + 1) for c in itertools.combinations(sorted(of), r)]
+        works = 1.0 if z.works is None else z.works[next(b for b in range(self.S) if self.owner[b] != i), d]
         for pattern, p in by_messages(z.notices, i, [[False, True], [True, False]], d).items() if z.notices is not None else [((0, 0), 1.0)]:
-            cases = [(s, p)]
-            if pattern[1 - i] == TREATED:
-                cases = [(s - other, p)]
+            if pattern[1 - i] == TREATED:                                                   # treated at every site, whatever they have
+                given = [(other, p)]
             elif pattern[1 - i] == TESTED:
-                for r in range(len(other) + 1):
-                    for some in map(set, itertools.combinations(sorted(other), r)):         # the sites found
-                        q = p * np.prod([z.finds[b, d] if b in some else 1 - z.finds[b, d] for b in other])
-                        cases.append((s - (other if some and z.treats == "person" else some), q))
-                cases = cases[1:]
-            for t, q in cases:
-                out[t] = out.get(t, 0.0) + q
+                given = []
+                for some in subsets(other):                                                 # the sites found
+                    q = p * np.prod([z.finds[b, d] if b in some else 1 - z.finds[b, d] for b in other])
+                    given.append((other if some and z.treats == "person" else some, q))
+            else:
+                out[s] = out.get(s, 0.0) + p
+                continue
+            for sites, q in given:                                                          # the one course either clears those sites or leaves them
+                for t, r in ((s - sites, q * works), (s, q * (1 - works))) if sites else ((s, q),):
+                    out[t] = out.get(t, 0.0) + r
         return out
 
     def generator(self, z, d):
@@ -127,6 +135,22 @@ class ByHand:
     def without(self, s, who):
         return frozenset(a for a in s if self.owner[a] != who)
 
+    def treated(self, s, who) -> dict:
+        """{state: chance} after every site of the people in `who` has been treated: one course each, which clears every site of theirs
+        or none of them (`SiteRates.works`). One state, for certain, where treatment always works."""
+        if self.works is None or not any(self.owner[a] in who for a in s):
+            return {frozenset(a for a in s if self.owner[a] not in who): 1.0}
+        out = {}
+        for which in itertools.product((False, True), repeat=len(who)):
+            cured = {a for a in s if self.owner[a] in {w for w, ok in zip(who, which) if ok}}
+            p = 1.0
+            for w, ok in zip(who, which):
+                works = self.works[next(b for b in range(self.S) if self.owner[b] == w), self.draw]
+                p *= works if ok else 1 - works
+            t = frozenset(s - cured)
+            out[t] = out.get(t, 0.0) + p
+        return out
+
     def study(self, years, start, looked, visits, treated=None):
         """(chance that one or more are counted, new infections counted) with `looked` (the tested sites of you, of your partner) through the visits. As shares of everyone at
         the start; `self.stayed` is the share who are there at the first visit that is counted."""
@@ -140,10 +164,9 @@ class ByHand:
         # a history: (state, whether the next positive is new, how many have been counted, whether you are still there)
         people = {}
         for s, p in now.items():
-            if start == "just_treated":
-                s = frozenset() if treated else self.without(s, 0)
-            key = (s, start != "followed", 0, True)
-            people[key] = people.get(key, 0.0) + p / total
+            for t, q in (self.treated(s, (0, 1) if treated else (0,)) if start == "just_treated" else {s: 1.0}).items():
+                key = (t, start != "followed", 0, True)
+                people[key] = people.get(key, 0.0) + p * q / total
         last = 0.0
         for day in visits.days:
             if day == visits.days[len(visits.uncounted)]:
@@ -157,12 +180,18 @@ class ByHand:
                         counted, fresh = counted + (mine and fresh and day not in visits.uncounted), not mine or visits.treats != "nobody" and visits.after_positive == "treated"
                         there = not (mine and visits.leave)
                         if visits.treats == "both" and (mine or theirs):
-                            s = frozenset()
+                            after = self.treated(s, (0, 1))
                         elif visits.treats == "found":
-                            s = self.without(s, 0) if mine else s
-                            s = self.without(s, 1) if theirs else s
+                            after = self.treated(s, tuple(w for w, yes in ((0, mine), (1, theirs)) if yes))
+                        else:
+                            after = {s: 1.0}
                         if mine != theirs and (visits.notices == "all" or visits.notices == "later" and day > 0):
-                            for t, q in self.heard(s, 0 if mine else 1).items():
+                            for t, q in after.items():
+                                for u, r in self.heard(t, 0 if mine else 1).items():
+                                    moved[u, fresh, counted, there] = moved.get((u, fresh, counted, there), 0.0) + p * q * r
+                            continue
+                        if len(after) > 1 or next(iter(after)) != s:
+                            for t, q in after.items():
                                 moved[t, fresh, counted, there] = moved.get((t, fresh, counted, there), 0.0) + p * q
                             continue
                     moved[s, fresh, counted, there] = moved.get((s, fresh, counted, there), 0.0) + p
@@ -234,9 +263,10 @@ def test_a_couple_who_notify_each_other_is_the_couple_written_out(run, side, k, 
 
 
 def test_the_limits_of_notification_in_the_read_outs(run):
-    """Nobody told is nobody notified. With everything sure and a diagnosis that clears the person it is `tell: true`. What is found on day 0 is all that "later" leaves out. And of a couple
+    """Nobody told is nobody notified. With everything sure, a diagnosis that clears the person and treatment that always works it is `tell: true`; where a course can fail,
+    `tell: true` is the better of the two, since it is the bound in which the treatment works for everyone. What is found on day 0 is all that "later" leaves out. And of a couple
     in which the partner is notified of what you were found with, you are infected again less often."""
-    sites, k, person = {"you": ("cervicovaginal",), "partner": ("urethral",)}, "gonorrhea", run.variant(treats="person")
+    sites, k, person = {"you": ("cervicovaginal",), "partner": ("urethral",)}, "gonorrhea", run.variant(treats="person", treatment_fails=False)
     sure = couple(tell=StudyNotification("usual", told=1.0, care=1.0, treated_at_once=1.0))
     versions = {name: replace(sure, name=f"{sure.name} {name}", tell=tell) for name, tell in (("nobody", False), ("not told", Notification("usual", told=0.0)), ("all", True), ("usual", Notification("usual")))}
     entry = lambda notices, first=0.0: Visits((first, 60.0, 200.0), "followed", "found", notices=notices)
@@ -244,6 +274,8 @@ def test_the_limits_of_notification_in_the_read_outs(run):
     for notices in readout.NOTICES:
         assert close(counted(run, versions["not told"], entry(notices)), counted(run, versions["nobody"], entry("none")), rtol=1e-12)
         assert close(counted(person, sure, entry(notices)), counted(person, versions["all"], entry(notices)))
+        failing = run.variant(treats="person")
+        assert np.all(counted(failing, sure, entry(notices)) > counted(failing, versions["all"], entry(notices)))
     assert np.array_equal(counted(run, versions["usual"], entry("all", 5.0)), counted(run, versions["usual"], entry("later", 5.0)))
     none, later, all_ = (counted(run, versions["usual"], entry(notices)) for notices in readout.NOTICES)
     assert np.all(all_ < later) and np.all(later < none)
@@ -287,6 +319,8 @@ def test_the_counting_agrees_with_couples_simulated_one_by_one(run):
     owner, eta, rho, inflow = z.owner, z.eta[..., d], z.rho[:, d], z.inflow[:, d]
     brought = np.concatenate([run._carries(sc, k, p)[1][:, d] for p in sc.people])
     looked, rng = [np.array([True, True, False, False, False, False]), np.array([False] * 3 + [True, True, False])], np.random.default_rng(4)
+    works = np.ones(len(owner)) if z.works is None else z.works[:, d]
+    cured = lambda who: rng.random() < works[np.flatnonzero(owner == who)[0]]   # one course for the person, at every site of theirs
 
     def live(sick, years):
         while True:
@@ -305,14 +339,17 @@ def test_the_counting_agrees_with_couples_simulated_one_by_one(run):
             if visits.start == "just_treated":
                 if not (sick & looked[0]).any():
                     continue
-                sick[owner == 0], results = False, ["treated"]
+                results = ["treated"]                       # treated, whether or not it works: the counting goes by the study's record
+                if cured(0):
+                    sick[owner == 0] = False
             for day in visits.days:
                 sick, last = live(sick, (day - last) / 365), day
                 positive = [(sick & x).any() for x in looked]
                 results.append("+" if positive[0] else "-")
                 for who in (0, 1) if visits.partner_tested else (0,):
                     if positive[who] and visits.treats == "found":
-                        sick[owner == who] = False
+                        if cured(who):
+                            sick[owner == who] = False
                         results += ["treated"] * (who == 0)
             counts.append(sum(b == "+" and a in ("-", "treated") for a, b in zip(results, results[1:])))
         return np.array(counts)
@@ -329,7 +366,8 @@ def test_the_counting_agrees_with_couples_simulated_one_by_one(run):
 
 def test_where_nothing_passes_between_the_two_each_is_alone(run):
     """Without transmission in the couple the partner's infection has nothing to do with yours, each follows the closed form of one site, a day-old couple
-    carries what the two brought, and nobody is infected again by an untreated partner."""
+    carries what the two brought, and nobody is infected again by an untreated partner: with treatment that always works nobody is counted at all, and where a course
+    can fail it is those whose own treatment on the first day failed, found still infected at a visit."""
     sites = {"you": ("cervicovaginal",), "partner": ("urethral",)}
     apart = couple(encounters=1e-9)
     z = run.site_rates(apart, "trichomoniasis")
@@ -341,8 +379,10 @@ def test_where_nothing_passes_between_the_two_each_is_alone(run):
             assert close(got[name], z.inflow[i] / fast + (brought[i] - z.inflow[i] / fast) * np.exp(-fast * years), rtol=1e-6), (years, name)
         assert close(got["chance"], got["partner"], rtol=1e-6)
     alone = couple(encounters=1e-9, partners=(0.0, 2.0))
-    again = follow_up(run, alone, "chlamydia", sites, Visits((90.0, 180.0), "just_treated"), partners_treated=0.0)
-    assert again["ever"].max() < 1e-9
+    visits, y = Visits((90.0, 180.0), "just_treated"), run.site_rates(alone, "chlamydia")
+    assert follow_up(run.variant(treatment_fails=False), alone, "chlamydia", sites, visits, partners_treated=0.0)["ever"].max() < 1e-9
+    again = follow_up(run, alone, "chlamydia", sites, visits, partners_treated=0.0)
+    assert close(again["ever"], (1 - y.works[0]) * np.exp(-y.rho[0] * 90 / 365), rtol=1e-5)
 
 
 def test_where_everything_passes_the_two_are_infected_together(run):
@@ -351,9 +391,13 @@ def test_where_everything_passes_the_two_are_infected_together(run):
     sites, sc = {"you": ("cervicovaginal",), "partner": ("urethral",)}, couple(encounters=2e4, condoms=0.0, partners=(0.0, 0.0))
     assert concordance(run, sc, "trichomoniasis", sites)["chance"].min() > 0.98
     assert follow_up(run, sc, "trichomoniasis", sites, Visits((90.0,), "just_treated"), partners_treated=0.0)["ever"].min() > 0.95
-    # with both treated and nobody from outside there is nothing left to catch
-    cured = follow_up(run, sc, "trichomoniasis", sites, Visits((90.0,), "just_treated"), partners_treated=1.0)
+    # with both treated and nobody from outside there is nothing left to catch, unless one of the two courses of treatment failed: then it is held by both again
+    visits = Visits((90.0,), "just_treated")
+    cured = follow_up(run.variant(treatment_fails=False), sc, "trichomoniasis", sites, visits, partners_treated=1.0)
     assert not cured["ever"].any() and not cured["counted"].any()
+    left = follow_up(run, sc, "trichomoniasis", sites, visits, partners_treated=1.0)["ever"]
+    fails = 1 - np.prod(run.site_rates(sc, "trichomoniasis").works, axis=0)      # one site each, so one course each
+    assert np.all(left <= fails + 1e-12) and np.all(left > 0.95 * fails)
 
 
 def made_up(eta, rho, inflow, owner, D=2):

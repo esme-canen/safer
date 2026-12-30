@@ -43,9 +43,11 @@ Conventions, everywhere:
     hazards    eta[i, l] and Seed.h[i] are hazards a year into member i. They are 0 where there is no
                partnership; `age` says which partnerships exist (nan where there is none) and how old each is.
                A partnership of age 0 is new, any other is established.
-    notifying  With `tell`, a diagnosis of anyone (rate delta, part of the removal rate rho) clears everyone. With `notices`
+    notifying  With `tell`, a diagnosis of anyone (rate delta, part of the removal rate rho) clears everyone, whatever `works` says: it is
+               the bound in which the day's treatment works for everyone (the share of courses that fail is in delta already). With `notices`
                (`notification.Notices`), people are notified of it: at that moment each of the others is left alone, treated (cleared of
-               everything) or tested, and then cleared of what the test finds, with the chances of `notification.patterns`. A notice goes along
+               everything) or tested, and then cleared of what the test finds, with the chances of `notification.patterns`, and of `works`
+               where a course of treatment can fail. A notice goes along
                the partnerships in force, through you and through people who have nothing too. What it finds starts no further notice. With
                neither, a diagnosis clears what was diagnosed and nothing else, and `notices` is worked as that and what it changes, so that
                with nobody notified the figures are the same to the last digit. HIV differs: there what a notice finds is a diagnosis like any
@@ -77,7 +79,7 @@ from scipy.linalg import expm
 from scipy.sparse import coo_array, csr_array
 from scipy.special import exprel, pdtrc
 
-from .notification import TESTED, TREATED, Notices, patterns
+from .notification import LEFT, TESTED, TREATED, Notices, patterns
 
 CHUNK = 1000        # draws per block where a generator is held for every draw: (1000, 64, 64) is 33 MB
 LONGEST = 10.0      # years of history the replay takes in one matrix exponential (`replay`)
@@ -110,6 +112,7 @@ class Seed:
     flow: np.ndarray       # (D,) rate a year at which the person catches it from outside partners
     entered: float         # years ago this person's first partnership began (the replay starts the seed there)
     finds: np.ndarray | None = None     # (D,) with `GroupRates.notices`: the chance that a test taken because of a notice finds it at this site
+    works: np.ndarray | None = None     # (D,) the chance that the course of treatment a notice brings about clears this site; None: it always does
 
 
 @dataclass(frozen=True, eq=False)
@@ -126,6 +129,7 @@ class GroupRates:
     seeds: list            # of Seed
     notices: Notices | None = None      # people notify each other with these chances; `tell` is then False
     finds: np.ndarray | None = None     # (n, D) with `notices`: the chance that a test taken because of a notice finds an infected member's infection
+    works: np.ndarray | None = None     # (n, D) the chance that the course of treatment a notice brings about clears an infected member; None: it always does
 
     def __post_init__(self):
         n, D = self.rho.shape
@@ -184,13 +188,17 @@ class GroupRates:
 # ------------------------------------------------------------------------------------------------------------------
 
 def _check_notices(rates, n) -> None:
-    """Raises unless `rates` (of either kind) of n people has both `notices` and `finds`, of the right shapes and without `tell`, or neither."""
+    """Raises unless `rates` (of either kind) of n people has both `notices` and `finds`, of the right shapes and without `tell`, or neither.
+    `works`, the chance that the course of treatment a notice brings about clears the site or person, is optional: None is treatment that always works.
+    It is one course a person, so every site of theirs carries the same value and the course clears all it covers or none of it."""
     notices, finds = rates.notices, rates.finds
+    S, D = rates.rho.shape
+    if rates.works is not None and rates.works.shape != (S, D):
+        raise ValueError(f"{type(rates).__name__}: `works` is {rates.works.shape}, not {(S, D)}")
     if notices is None and finds is None:
         return
     if notices is None or finds is None or rates.tell:
         raise ValueError(f"{type(rates).__name__}: `notices` and `finds` go together, and not with `tell`")
-    S, D = rates.rho.shape
     if finds.shape != (S, D) or notices.at_once.shape != (D,) or any(x.shape != (n, n, D) for x in (notices.notified, notices.onward, notices.care)):
         raise ValueError(f"{type(rates).__name__} for {n} people: `finds` or an array of `notices` has the wrong shape")
 
@@ -203,20 +211,22 @@ def _notices_of(notices, people=slice(None), draws=slice(None)) -> Notices | Non
     return Notices(of(notices.notified), of(notices.onward), of(notices.care), notices.at_once[draws])
 
 
-def _cleared(notices, finds, in_force) -> dict:
+def _cleared(notices, finds, in_force, works=None) -> dict:
     """{i: {set: (D,) chance}}: with every person one state, the chance that the notice of a diagnosis of member i clears, of the others, those in
     the set (a bitmask) who are infected, and nobody else. The empty set is left out, and nobody is in it for whom nothing can come of the notice.
-    `finds` (n, D): the chance that a test finds each person's infection. Empty without `notices`."""
+    `finds` (n, D): the chance that a test finds each person's infection. `works` (n, D) or None: the chance that the course of treatment that
+    follows clears them, which is where treatment failure enters a notice (`ScenarioRun._with_failure`); None is treatment that always works.
+    Empty without `notices`."""
     out = {}
     for i in range(len(in_force)) if notices is not None else ():
         out[i] = {}
         for pattern, chance in patterns(notices, i, in_force).items():
             cases = [(0, chance)]
             for j, what in enumerate(pattern):
-                if what == TREATED:
-                    cases = [(those | 1 << j, p) for those, p in cases]
-                elif what == TESTED:
-                    cases = [case for those, p in cases for case in ((those, p * (1 - finds[j])), (those | 1 << j, p * finds[j]))]
+                # treated at every site, or tested and then treated for what was found; either way the treatment may not work
+                if what in (TREATED, TESTED):
+                    c = (1.0 if works is None else works[j]) * (1.0 if what == TREATED else finds[j])
+                    cases = [case for those, p in cases for case in ((those, p * (1 - c)), (those | 1 << j, p * c))]
             for those, p in cases:
                 if those:
                     out[i][those] = out[i].get(those, 0.0) + p
@@ -319,15 +329,22 @@ def _seed_finds(rates, seed) -> np.ndarray | None:
     return None if rates.notices is None else np.concatenate([rates.finds[:seed.member], seed.finds[None], rates.finds[seed.member + 1:]])
 
 
+def _seed_works(rates, seed) -> np.ndarray | None:
+    """`rates.works` with the seed's own site in its person's row, as `_seed_finds` does for `finds`."""
+    if rates.notices is None or rates.works is None or seed.works is None:
+        return None
+    return np.concatenate([rates.works[:seed.member], seed.works[None], rates.works[seed.member + 1:]])
+
+
 def _absorbed(rates, on, seed=None, below=None):
     """The chance of reaching you from every state of one block of the reach chain with the partnerships `on` ((n, n) bool) in force: the
     block and x (D, N). The ordinary block when `seed` is None; a seed's block needs `below`, the ordinary block's x."""
     press = _pressure(rates.eta * on[:, :, None])
     if seed is None:
-        block = _block(press, rates.rho, rates.delta, rates.tell, cleared=_cleared(rates.notices, rates.finds, on))
+        block = _block(press, rates.rho, rates.delta, rates.tell, cleared=_cleared(rates.notices, rates.finds, on, rates.works))
         return block, _solve(-block.Q, block.hit)
     block = _block(press, rates.rho, rates.delta, rates.tell, (seed.member, seed.h * on[:, seed.member, None], seed.rho, seed.delta),
-                   _cleared(rates.notices, _seed_finds(rates, seed), on))
+                   _cleared(rates.notices, _seed_finds(rates, seed), on, _seed_works(rates, seed)))
     return block, _solve(-block.Q, block.hit + (block.down @ below[..., None])[..., 0])
 
 
@@ -436,8 +453,8 @@ def _with_source(rates: GroupRates, seed: Seed, on, sl) -> np.ndarray:
     N = n_seed + (1 << (rates.n - 1)) - 1 + 2
     HIT = N - 2
     press = _pressure((rates.eta * on[:, :, None])[..., sl])
-    cleared, cleared_seed = ({i: {those: p[sl] for those, p in sent.items()} for i, sent in _cleared(rates.notices, finds, on).items()}
-                             for finds in (rates.finds, _seed_finds(rates, seed)))
+    cleared, cleared_seed = ({i: {those: p[sl] for those, p in sent.items()} for i, sent in _cleared(rates.notices, finds, on, works).items()}
+                             for finds, works in ((rates.finds, rates.works), (_seed_finds(rates, seed), _seed_works(rates, seed))))
     ordinary = _block(press, rates.rho[:, sl], rates.delta[:, sl], rates.tell, cleared=cleared)
     block = _block(press, rates.rho[:, sl], rates.delta[:, sl], rates.tell, (j, (seed.h * on[:, j, None])[:, sl], seed.rho[sl], seed.delta[sl]), cleared_seed)
     G = np.zeros((c, N + 1, N + 1))
@@ -924,6 +941,7 @@ class SiteRates:
     # group is then followed from the day it began, or, if that is today, from today. None: it is taken to have lasted for ever (`site_chain`)
     start: np.ndarray | None = None
     notices: Notices | None = None      # people notify each other with these chances; `tell` is then False. Among people, not sites
+    works: np.ndarray | None = None     # (S, D) the chance that a course of treatment clears a site, the same for every site of a person; None: it always works
     finds: np.ndarray | None = None     # (S, D) with `notices`: the chance that a test taken because of a notice finds an infection there
 
     def __post_init__(self):
@@ -950,7 +968,7 @@ class SiteRates:
 
     def part(self, sites=slice(None), draws=slice(None)) -> "SiteRates":
         """Only these sites, in ascending order, and these draws. Nobody is renumbered."""
-        rows = {name: getattr(self, name)[sites][:, draws] for name in ("rho", "delta", "inflow", "prior", "start", "finds") if getattr(self, name) is not None}
+        rows = {name: getattr(self, name)[sites][:, draws] for name in ("rho", "delta", "inflow", "prior", "start", "finds", "works") if getattr(self, name) is not None}
         return replace(self, owner=self.owner[sites], eta=self.eta[sites][:, sites][:, :, draws], notices=_notices_of(self.notices, draws=draws), **rows)
 
     def among(self, on) -> "SiteRates":
@@ -991,8 +1009,10 @@ class SiteRates:
         group is followed from the day it began (`start`)."""
         kinds = np.where(np.isnan(self.age), 0, np.where(self.age > 0, 1, 2)) if self.start is None else np.nan_to_num(self.age, nan=-1.0)
         chances = () if self.notices is None else (self.notices.notified, self.notices.onward, self.notices.care, self.notices.at_once, self.finds)
-        h = hashlib.blake2b(repr((self.n, self.S, self.D, self.tell, bool(chances), self.treats, self.owner.tolist(), kinds.tolist())).encode())
-        for x in (self.eta, self.rho, self.delta, self.inflow, self.prior, *(() if self.start is None else (self.start,)), *chances):
+        h = hashlib.blake2b(repr((self.n, self.S, self.D, self.tell, bool(chances), self.works is None, self.treats, self.owner.tolist(),
+                                  kinds.tolist())).encode())
+        for x in (self.eta, self.rho, self.delta, self.inflow, self.prior, *(() if self.start is None else (self.start,)),
+                  *(() if self.works is None else (self.works,)), *chances):
             h.update(np.ascontiguousarray(x))
         return h.digest()
 
@@ -1468,10 +1488,22 @@ class _Moves:
         for i in np.unique(z.owner):
             others = np.flatnonzero(z.owner != i)
             some = np.zeros((1 << len(others), self.D))     # for each set of the others' sites, all infected: the chance that the notice clears one of them or more
+            sets = np.arange(1 << len(others))
             for pattern, chance in patterns(z.notices, i, in_force).items():
-                what = np.array(pattern)[z.owner[others]][:, None]
-                if what.any():
-                    some += chance * (1 - _products(np.ones((len(others), self.D)), np.where(what == TREATED, 0.0, np.where(what == TESTED, 1 - z.finds[others], 1.0))))
+                if not np.array(pattern)[z.owner[others]].any():
+                    continue
+                kept = np.ones((1 << len(others), self.D))  # that the notice leaves every infected site of this set where it is
+                for j in np.unique(z.owner[others]):
+                    if pattern[j] == LEFT:
+                        continue
+                    own = np.flatnonzero(z.owner[others] == j)              # where this person's sites sit in `others`
+                    works = 1.0 if z.works is None else z.works[others[own[0]]]     # one course for the person, at every site it covers (`SiteRates.works`)
+                    if pattern[j] == TREATED:                               # treated at every site they have, so the course is all that can fail
+                        theirs = np.where(np.arange(1 << len(own))[:, None] > 0, 1 - works, 1.0)
+                    else:                                                   # tested at every site and treated for what was found: nothing found, or the course failed
+                        theirs = (1 - works) + works * _products(np.ones((len(own), self.D)), 1 - z.finds[others[own]])
+                    kept = kept * theirs[sum(((sets >> int(q) & 1) << r for r, q in enumerate(own)), np.zeros(len(sets), int))]
+                some += chance * (1 - kept)
             theirs = sum(((m >> a & 1) << q for q, a in enumerate(others)), np.zeros(self.N, int))
             for at, X in [(at, X) for owner, at, X in ones if owner == i] if some.any() else ():
                 clear = m[m >> at & (1 << X) - 1 == 0]

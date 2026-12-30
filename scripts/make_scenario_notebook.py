@@ -57,7 +57,7 @@ It covers men who have sex with men (MSM), women with male partners, men with fe
 
 *Elsewhere:* the [appendix](scenarios_appendix.ipynb) has the analysis behind this notebook. [docs/scenario_model.md](docs/scenario_model.md) has the rules for reading the results, written down before any result existed, and what was changed since.
 
-## Summary (dataset v0.52, default seed)
+## Summary (dataset v0.53, default seed)
 
 Figures in brackets are 90% intervals. "Between ... and ..." gives the lowest and highest middle estimate over the four groups of people above; the tables cited have the intervals. "Dating" is someone with the usual number of new partners a year: [[n: usual number for MSM and for the others, Table 1.1]].
 

@@ -56,21 +56,23 @@ def comes_of(who, n, on, tell) -> dict:
     return out
 
 
-def after(ill, who, gone, what, owner, finds, whole) -> dict:
-    """{the sites still infected: chance}, when the sites `gone` of person `who` are cleared by a diagnosis and `what` comes of it for the others."""
+def after(ill, who, gone, what, owner, finds, whole, works=None) -> dict:
+    """{the sites still infected: chance}, when the sites `gone` of person `who` are cleared by a diagnosis and `what` comes of it for the others.
+    `works` (by site, the same for every site of a person): the chance that the one course of treatment the notice brings about clears what it
+    covers; it clears all of that or none of it."""
     ends = {frozenset(ill) - gone: 1.0}
     for j, happens in enumerate(what):
         theirs = [y for y in ill if owner[y] == j and j != who]
-        if happens == TREATED:
-            ends = {left - set(theirs): q for left, q in ends.items()}      # nobody else's sites are in question yet, so no two of them meet
-        elif happens == TESTED and theirs:
-            new = {}
-            for hit in itertools.product((True, False), repeat=len(theirs)):
-                r = math.prod(finds[y] if yes else 1 - finds[y] for y, yes in zip(theirs, hit))
-                found = set(theirs) if whole and any(hit) else {y for y, yes in zip(theirs, hit) if yes}
-                for left, q in ends.items():
-                    new[left - found] = new.get(left - found, 0.0) + q * r
-            ends = new
+        if not theirs or happens == NOTHING:
+            continue
+        ok, new = 1.0 if works is None else works[theirs[0]], {}
+        for hit in itertools.product((True, False), repeat=len(theirs)) if happens == TESTED else [(True,) * len(theirs)]:
+            r = math.prod(finds[y] if yes else 1 - finds[y] for y, yes in zip(theirs, hit)) if happens == TESTED else 1.0
+            found = set(theirs) if happens == TREATED or whole and any(hit) else {y for y, yes in zip(theirs, hit) if yes}
+            for left, q in ends.items():
+                for t, chance in ((left - found, q * r * ok), (left, q * r * (1 - ok))) if found else ((left, q * r),):
+                    new[t] = new.get(t, 0.0) + chance
+        ends = new
     return ends
 
 
@@ -97,7 +99,7 @@ class Curable:
                 Q[k, self.at[s - {x}]] += g["clears"][x]
                 gone = {y for y in s if own[y] == own[x]} if self.whole else {x}
                 for what, p in fates[own[x]].items():
-                    for left, q in after(s, own[x], gone, what, own, finds, self.whole_find).items():
+                    for left, q in after(s, own[x], gone, what, own, finds, self.whole_find, g.get("works")).items():
                         Q[k, self.at[left]] += g["found"][x] * p * q
         np.fill_diagonal(Q, 0.0)
         np.fill_diagonal(Q, -Q.sum(1))
@@ -432,7 +434,7 @@ def group_of(spec) -> dict:
         passes[np.ix_(mine[j], mine[i])] = -spec["encounters"][min(i, j), max(i, j)] * np.log1p(-chance.T)
     years, diagnosed = flat([[a for a, _ in own] for own in spec["mean"]]), flat([[b for _, b in own] for own in spec["mean"]])
     diagnosed = np.ones(n) if hiv else diagnosed            # there it ends in nothing else
-    return dict(n=n, owner=owner, age=spec["age"], passes=passes, outside=flat(spec["inflow"]), clears=(1 - diagnosed) / years, found=diagnosed / years, start=flat(spec["start"]) + flat(spec["prior"]) * (flat(spec["start"]) == 0), aware=spec.get("aware"),
+    return dict(n=n, owner=owner, age=spec["age"], passes=passes, outside=flat(spec["inflow"]), clears=(1 - diagnosed) / years, found=diagnosed / years, works=flat([[w] * len(own) for w, own in zip(spec["works"], spec["sites"])]), start=flat(spec["start"]) + flat(spec["prior"]) * (flat(spec["start"]) == 0), aware=spec.get("aware"),
                 tell={**spec["tell"], "finds": flat(spec["tell"]["finds"])} if spec["tell"] else None)
 
 
@@ -477,8 +479,9 @@ def test_the_reach_of_every_infection_in_a_scenario(run, name, k):
                 rho, delta = (seed.rho[d], seed.delta[d]) if it_is_the_seed else (rates.rho[i, d], rates.delta[i, d])
                 go((alive and not it_is_the_seed, ill - {i}), rho - delta)
                 finds = [at_its_site if alive and l == j else rates.finds[l, d] for l in range(n)]
+                works = None if rates.works is None else [rates.works[l, d] for l in range(n)]
                 for what, p in fates[i].items():
-                    for left, r in after(everyone, i, {i}, what, range(n), finds, False).items():
+                    for left, r in after(everyone, i, {i}, what, range(n), finds, False, works).items():
                         go((alive and j in left, left - {j} if alive else left), delta * p * r)
         assert np.isclose(got, np.linalg.solve(leave, hit)[at[True, frozenset()]], rtol=1e-9)
 

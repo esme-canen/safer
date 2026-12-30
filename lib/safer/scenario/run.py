@@ -156,7 +156,8 @@ def edge_name(mode: str, doxypep: bool, prep: str) -> str:
 def wrong_settings(**settings) -> list[str]:
     """What is wrong with the values of these settings of `ScenarioRun`, as messages; `describe.validate` asks the same of an input's levels."""
     allowed = {"calculation": ("network", "simple"), "below_one": ("linear", "power"), "lasting": ("history", "history_no_removal", "steady"),
-               "backdate": (True, False), "joint": ("sites", "lumped"), "treats": ("site", "person"), "couples_differ": (True, False), "start": ("met", "long_run")}
+               "backdate": (True, False), "joint": ("sites", "lumped"), "treats": ("site", "person"), "couples_differ": (True, False), "start": ("met", "long_run"),
+               "treatment_fails": (True, False)}
     wrong = [f"{name}={x!r}: one of {allowed[name]}" for name, x in settings.items() if name in allowed and x not in allowed[name]]
     budget = settings.get("couple_budget")
     if budget is not None and not (describe._number(budget) and budget > 0):
@@ -194,6 +195,11 @@ class ScenarioRun:
                    population model has it, where each site has a course of its own; or every site of the "person", as the
                    usual treatments do. With `tell` true it clears everyone either way; with a `Notification`, what a test taken because
                    of a notice finds is cleared in the same way
+    treatment_fails   whether a share of the treatments of a curable infection leave the person infected
+                   (`treatment_failure_share`, one row an infection): then a diagnosis clears nothing in them and the infection goes
+                   on at the same rates, so it can be found again (`_with_failure`). False: treatment always works, as it does
+                   everywhere else in the project, so that a described person's infections last exactly as long as those of the
+                   population type they are read from. docs/scenario_model.md, change 14
     most_sites     joint="sites": the most body sites a group's chain may have for one infection. A larger group is worked
                    lumped, for that infection, and `parts` says so. Five heterosexual people in a line have 12 sites if you are a
                    man and 13 if you are a woman, so the same group can be worked differently in two places: say which chain
@@ -216,7 +222,8 @@ class ScenarioRun:
 
     def __init__(self, network: Network, scenarios: dict[str, Scenario] | None = None, *, calculation: str = "network", calibrated: bool = True,
                  below_one: str = "linear", couple_budget: float | None = 5.0, lasting: str = "history", backdate: bool = True,
-                 joint: str = "sites", treats: str = "site", most_sites: int = 12, couples_differ: bool = False, start: str = "met", chunk: int = 1000):
+                 joint: str = "sites", treats: str = "site", most_sites: int = 12, couples_differ: bool = False, start: str = "met",
+                 treatment_fails: bool = True, chunk: int = 1000):
         # each changes what a scenario would name or count: a second structure for some infections, established partners in
         # the background that a scenario then names again, another definition of a new partnership. With them refused,
         # `eq.st_of(k)` is `eq.st` for every infection; the lines below that repeat `Equilibrium.person` read `eq.st`, as it does
@@ -225,13 +232,15 @@ class ScenarioRun:
         if refused:
             raise ValueError(f"the scenario model does not run on a network built with NetOptions({', '.join(refused)})")
         wrong = wrong_settings(calculation=calculation, below_one=below_one, couple_budget=couple_budget, lasting=lasting, backdate=backdate,
-                               joint=joint, treats=treats, most_sites=most_sites, couples_differ=couples_differ, start=start)
+                               joint=joint, treats=treats, most_sites=most_sites, couples_differ=couples_differ, start=start,
+                               treatment_fails=treatment_fails)
         if wrong:
             raise ValueError("; ".join(wrong))
         self.network, self.model = network, network.model
         self.calculation, self.calibrated, self.below_one, self.couple_budget = calculation, calibrated, below_one, couple_budget
         self.lasting, self.backdate, self.chunk = lasting, backdate, chunk
         self.joint, self.treats, self.most_sites, self.couples_differ, self.start = joint, treats, most_sites, couples_differ, start
+        self.treatment_fails = treatment_fails
         self.scenarios: dict[str, Scenario] = {}
         self._results: dict = {}        # Scenario -> (risk, parts)
         self._bg: dict = {}             # outside rates
@@ -252,7 +261,7 @@ class ScenarioRun:
     def variant(self, **options) -> "ScenarioRun":
         """A run on the same network with the same scenarios and settings, but for the ones given."""
         now = {name: getattr(self, name) for name in ("calculation", "calibrated", "below_one", "couple_budget", "lasting", "backdate", "joint", "treats",
-                                                       "most_sites", "couples_differ", "start", "chunk")}
+                                                       "most_sites", "couples_differ", "start", "treatment_fails", "chunk")}
         other = ScenarioRun(self.network, self.scenarios, **{**now, **options})
         other._H, other._tables, other._solved = self._H, self._tables, self._solved
         return other
@@ -608,7 +617,7 @@ class ScenarioRun:
         followed = curable and self._followed(sc)
 
         def kept(gone, work, rates):
-            key = (sc, k, gone, self.lasting, followed)
+            key = (sc, k, gone, self.lasting, followed, self.treatment_fails)
             if key not in self._tables:
                 self._tables[key] = work(rates)
             return self._tables[key]
@@ -658,7 +667,7 @@ class ScenarioRun:
         tables = []
         for some, _ in patterns:
             rates = base if not some else self._rates(sc, k, some)["rates"] if treated else base.without(some)
-            key = (sc, k, some, self.lasting, "replay", float(years))
+            key = (sc, k, some, self.lasting, "replay", float(years), self.treatment_fails)
             if key not in self._tables:
                 self._tables[key] = engine.replay(rates, years=years, chunk=self.chunk)
             tables.append(dict(self._tables[key], stock=table(rates, "stock"), flow=table(rates, "flow")))
@@ -857,7 +866,7 @@ class ScenarioRun:
         for what a person carried on joining, before today or today, the chance that it was at any of their sites (`sites`)."""
         start, prior = (np.stack([1 - np.prod(1 - chance[sites.owner == i], axis=0) for i in range(rates.n)]) for chance in (sites.start, sites.prior))
         return engine.SiteRates(n=rates.n, tell=rates.tell, treats="site", owner=np.arange(rates.n), eta=rates.eta, rho=rates.rho, delta=rates.delta,
-                                inflow=rates.inflow, prior=prior, age=rates.age, start=start, notices=rates.notices, finds=rates.finds)
+                                inflow=rates.inflow, prior=prior, age=rates.age, start=start, notices=rates.notices, finds=rates.finds, works=rates.works)
 
     def _no_steady_figure(self, sc: Scenario, k) -> str | None:
         """Why infection k has no figure in this run's reading of a named group; None where it has one. `lasting="steady"`
@@ -965,7 +974,8 @@ class ScenarioRun:
             rho = np.broadcast_to(self._removal(k, None), rho.shape)
         built["by_site"] = engine.SiteRates(n=len(people), tell=rates.tell, treats=self.treats, owner=np.repeat(np.arange(len(people)), count), eta=eta,
                                             rho=rho, delta=np.concatenate([e["delta"] for e in ends]), inflow=inflow, prior=prior, age=rates.age, start=start,
-                                            notices=rates.notices, finds=None if rates.notices is None else np.concatenate(built["finds"]))
+                                            notices=rates.notices, finds=None if rates.notices is None else np.concatenate(built["finds"]),
+                                            works=None if built["works"] is None else np.concatenate(built["works"]))
         return built["by_site"]
 
     def _your_inflow(self, sc: Scenario, k, any_site) -> np.ndarray:
@@ -1078,6 +1088,7 @@ class ScenarioRun:
         # by name: `like_for_like` evaluates a copy that is not in the run, with the same people and partnerships
         notices = notices_for(self, sc.name) if k in CURABLE and isinstance(sc.tell, Notification) else None
         finds = None if notices is None else [self._finds(sc, k, p) for p in people]
+        works = [self._works(sc, k, p) for p in people] if self.treatment_fails and k in CURABLE else None
         brings = {j: self._brings(sc, k, people[j]) for j in range(1, n)}
         # your own rate is the any-site one; a named person's introductions are counted by site and summed, as `ongoing_partner` counts them
         inflow = np.stack([self._new_partners(sc, k)[0]] + [brings[j]["lam"].sum(0) for j in range(1, n)])
@@ -1104,13 +1115,14 @@ class ScenarioRun:
                 else:
                     stock = note["stock"] = today if joining else np.zeros(D)
                 seeds.append(engine.Seed(member=j, site=site, h=h, rho=e["rho"][y], delta=e["delta"][y], stock=stock, flow=flow[y], entered=entered,
-                                         finds=None if notices is None else finds[j][y]))
+                                         finds=None if notices is None else finds[j][y], works=None if works is None else works[j][y]))
                 notes.append(note)
         # a person taken as one state is found with the average over their sites, by where the infection sits
         rates = engine.GroupRates(n=n, tell=sc.tell is True, eta=eta, rho=np.stack([e["lumped_rho"] for e in ends]),
                                   delta=np.stack([e["lumped_delta"] for e in ends]), age=age, inflow=inflow, prior=prior, seeds=seeds, notices=notices,
-                                  finds=None if notices is None else np.stack([(e["q"] * found).sum(0) for e, found in zip(ends, finds)]))
-        return dict(rates=rates, seeds=notes, immune={j: brings[j]["immune"] for j in brings}, ends=ends, brings=brings, finds=finds)
+                                  finds=None if notices is None else np.stack([(e["q"] * found).sum(0) for e, found in zip(ends, finds)]),
+                                  works=None if works is None else np.stack([(e["q"] * ok).sum(0) for e, ok in zip(ends, works)]))
+        return dict(rates=rates, seeds=notes, immune={j: brings[j]["immune"] for j in brings}, ends=ends, brings=brings, finds=finds, works=works)
 
     def _brings(self, sc: Scenario, k, p) -> dict:
         """What a named person has of infection k:
@@ -1465,6 +1477,16 @@ class ScenarioRun:
         side = describe.side_of(self.network.ds, sc, p)
         return np.stack([self.network.natural_history(k, sc.system, side, x, ERA)[3] for x in self._population(sc.system).comps[k][side]])
 
+    def _works(self, sc: Scenario, k, p) -> np.ndarray:
+        """(X, D) the chance that a course of treatment given to a person because of a notice clears the infection: one less the share of treatments
+        that fail (`_with_failure`), or 1 where treatment always works. It is one course, so it clears every site it covers or none of them, and the
+        row is the person's: the same value stands at each of their sites. A notice's treatment is as likely to fail as any other; what differs is
+        only that the person was not diagnosed first."""
+        side = describe.side_of(self.network.ds, sc, p)
+        X = len(self._population(sc.system).comps[k][side])
+        f = self.network.g("treatment_failure_share", k, ERA, host=self.network.host(sc.system, side))
+        return np.broadcast_to(1 - f, (X, self.network.D))
+
     def _removal(self, k, routine) -> np.ndarray:
         """(D,) rate a year at which a lasting infection, in someone who does not know of it, stops being a source.
         HSV-2 and hepatitis B: never. HPV clears, at the rate the population's own steady state uses, and the person
@@ -1500,7 +1522,7 @@ class ScenarioRun:
         if describe.routine_kind(nw.ds, routine) == "behaviour":
             w, dur, det = self._background(eq, lambda: eq._parts(k, side))
             b = eq.st_of(k).behaviours[side].index(routine)
-            return (w * dur).sum(0)[b], (w * det).sum(0)[b]
+            return self._with_failure(k, system, side, (w * dur).sum(0)[b], (w * det).sum(0)[b])
         spec, sysm = self._spec(routine), nw.net["systems"][system]
         interval, asked = spec["testing_interval_days"], spec.get("trich_test_interval_days")
         # (2, D): the years and the chance of a diagnosis at site x for someone tested there every `days`
@@ -1518,7 +1540,30 @@ class ScenarioRun:
             else:
                 out.append(at(x, interval))
         dur, det = np.stack(out, axis=1)
-        return dur, det
+        return self._with_failure(k, system, side, dur, det)
+
+    def _with_failure(self, k, system, side, dur, det) -> tuple:
+        """`_course`'s (years, chance of a diagnosis) with the share of treatments that leave the person infected
+        (`treatment_fails`; `treatment_failure_share`, which is per infection and, for trichomoniasis, per sex).
+
+        A failed treatment clears nothing, and the infection goes on at the same rates, so it can be found again. With
+        clearance at rate c, diagnosis at rate d and a share f of treatments failing, each diagnosis is an independent
+        coin, so the infection ends at rate c + (1 - f) d: the expected duration is multiplied by 1 / (1 - det x f) and
+        the share of endings that are a diagnosis becomes det (1 - f) / (1 - det x f). Both stay below 1, and the rate of
+        ending stays above the rate of ending in a diagnosis, which the engine needs (`GroupRates.delta` is part of `rho`).
+
+        A diagnosis covers every site the treatment is given at, so failure is per course and not per site: one coin for the
+        person (`_works`, `engine._cleared`, `engine._Moves.sent`). With `treats="person"` that is the whole of them, with
+        `treats="site"` the site found.
+
+        What this leaves out: in life a failed treatment is still a diagnosis, so the partner is still notified. Here the
+        notice goes with the *successful* diagnoses alone, so notification does a little less than it should. The
+        simulation has the exact process (`sim.py`, `_Group.failing`), so the two together say how much that costs."""
+        if not self.treatment_fails or k not in CURABLE:
+            return dur, det
+        f = self.network.g("treatment_failure_share", k, ERA, host=self.network.host(system, side))
+        kept = 1 - det * f                          # the share of the diagnosis rate that still ends the infection
+        return dur / kept, det * (1 - f) / kept
 
     def _spec(self, routine) -> dict:
         """A routine of any kind as the strategy the network's model knows it by (a behaviour b as `net_<b>`)."""

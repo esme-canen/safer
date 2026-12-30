@@ -591,7 +591,8 @@ def test_a_scenario_in_which_nobody_is_notified_is_the_one_without_notification(
 
 
 def test_a_scenario_in_which_everything_is_sure_is_the_one_with_perfect_notification(network, scenarios, monkeypatch):
-    """The whole person is cleared. The test misses nothing in the group, and what it misses in the couple."""
+    """The whole person is cleared. The test misses nothing in the group, and what it misses in the couple. With treatment that always works: `tell: true`
+    is the bound in which the course works for everyone it is given to, where notices give each their own chance of failing (`ScenarioRun._works`)."""
     def sure(run, scenario):
         sc = run.scenarios[scenario]
         at = {p.name: i for i, p in enumerate(sc.people)}
@@ -607,7 +608,7 @@ def test_a_scenario_in_which_everything_is_sure_is_the_one_with_perfect_notifica
             for module in (run_module, notification):
                 monkeypatch.setattr(module, "notices_for", sure)
         for options in ({}, {"calculation": "simple"}, {"joint": "lumped"}):
-            run = ScenarioRun(network, {name: scenarios[name]}, treats="person", **options)
+            run = ScenarioRun(network, {name: scenarios[name]}, treats="person", treatment_fails=False, **options)
             want, got = run.risk(replace(scenarios[name], name="perfect", tell=True)), run.risk(notifying(scenarios[name], "sure"))
             assert all(close(got[key], want[key], rtol=1e-6) for key in want), (name, options)
             assert all(np.array_equal(got[key], want[key]) for key in want if key.endswith("hiv"))         # there the two are one problem

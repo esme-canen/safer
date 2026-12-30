@@ -1,4 +1,4 @@
-# Safer — STI risk parameter dataset (v0.52)
+# Safer — STI risk parameter dataset (v0.53)
 
 This is the parameter dataset for a Monte Carlo / Bayesian model of **one person's annual STI risk**. It compares the "responsible" safer-sex practice of four decades (1996, 2006, 2016, 2026), each evaluated against its own decade's partner pool.
 
@@ -16,8 +16,8 @@ Since v0.47 it also feeds a third model, the **scenario model** (`scenarios.ipyn
 |---|---|
 | `CHANGELOG.md` | What each dataset version changed, newest first |
 | `EXCLUDED_REFERENCES.md` | References considered for some part of the model and not used, what for and why, above all those that contradict the model. Kept up to date with every version. |
-| `data/parameters.csv` | 492 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
-| `data/sources.csv` | 289 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
+| `data/parameters.csv` | 497 rows. One row per parameter × pathogen × era × partner pool × host × act. Each row has a distribution, quality grade, `basis`, source IDs and notes. |
+| `data/sources.csv` | 294 sources: `source_id`, citation, canonical URL, and (v0.15) `doi`, `pmid`, `pmcid`, `fulltext_url` from `source_links.csv` |
 | `data/source_links.csv` | Per source: identifiers, an open full-text URL (plus alternates), how it was found (`status`: open / web / none / no_url / manual) and when. Written by `fetch_sources.py`; hand edits are kept. |
 | `data/strategies.yaml` | The decade-ideal strategies, what each era actually had available, and the scenario grid |
 | `data/network.yaml` | Network model configuration: systems and sides, which infections each system has (by site, or imported), activity classes, behaviour types, validation cohorts (v0.13; all nine infections since v0.19). Since v0.23 each behaviour names the row giving the share of its tests that include rectal and throat swabs (`swabs`), and a system lists the sites this applies to (`partial_swab_sites`: MSM only); since v0.28 what a new partnership is (`new_partner_encounters`: one encounter for MSM; `by_partner_count`, from NSFG, elsewhere since v0.36) and a system's ongoing partner kinds (`ongoing`); since v0.36 the established partners that heterosexual people and WSW can be given alongside new ones (`overlap`, off by default) and the class whose couples are exclusive (`exclusive_class`); since v0.29 whether people change activity class (`class_turnover`: heterosexual and WSW), since v0.32 the infections a partner can give you only once (`caught_once`: HSV-2, HIV and hepatitis B, heterosexual and WSW), for which exposure can be made the number of distinct partners (the default until v0.35, off since), and for a cohort how its hazard ratios were counted (`hazard_ratio_counts: visits` for PrEPX) and, for `incidence_ratio` targets, the reference group (`ratio_reference`) |
@@ -187,17 +187,17 @@ The full model (`lib/safer`) instead applies vaccine efficacy **per person** and
 |---|---|---|
 | A | RCT, national probability survey, regulatory fact | 46 |
 | B | Surveillance, large cohort, meta-analysis, good model fit | 95 |
-| C | Weak, old, single-site, derived or extrapolated | 163 |
-| X | Our conjecture or a scenario choice | 188 |
+| C | Weak, old, single-site, derived or extrapolated | 166 |
+| X | Our conjecture or a scenario choice | 190 |
 
 The `basis` column says how each value was obtained:
 
 | Basis | Meaning | Rows |
 |---|---|---|
 | measured | Taken directly from a source, possibly with a range we set | 113 |
-| derived | Computed from sourced numbers (the arithmetic is in the note) | 125 |
-| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 101 |
-| assumed | No usable source; our judgment (the note says why) | 112 |
+| derived | Computed from sourced numbers (the arithmetic is in the note) | 128 |
+| extrapolated | Carried to another era, act, site or population than the source measured. The note says from what | 102 |
+| assumed | No usable source; our judgment (the note says why) | 113 |
 | scenario | Project choices (age at vaccination, HIV disclosure, suppressed HIV not transmitted) | 3 |
 | definitional | Regulatory or structural facts (licensure dates, no drug activity, treated infections, undiagnosed fraction of curable STIs) | 38 |
 

@@ -34,6 +34,8 @@ import copy
 import math
 from dataclasses import dataclass, replace
 
+import itertools
+
 import numpy as np
 import pandas as pd
 
@@ -228,14 +230,41 @@ class _States:
         bits = lambda which, at: int(sum(1 << (at + x) for x in np.flatnonzero(which)))
         self.all = [bits(np.ones(first), 0), bits(np.ones(rates.S - first), first)]
         self.found = [(self.m & bits(found[k, i], at) > 0) if (k, i) in found else None for i, at in ((0, 0), (1, first))]
+        self.sites = [np.flatnonzero(rates.owner == i) for i in (0, 1)]
+        self.works = rates.works                # the chance that a treatment clears each site; None where it always does
 
-    def cleared(self, weights, *who) -> np.ndarray:
-        """The weights after every site of these people has been cleared; `who` holds (0 or 1, the states in which it happens)."""
-        to = self.m.copy()
-        for i, where in who:
-            to = np.where(where, to & ~self.all[i], to)
+    def cleared(self, weights, *who, sure=False) -> np.ndarray:
+        """The weights after every site of these people has been treated; `who` holds (0 or 1, the states in which it happens).
+
+        Where a share of treatments leave the infection where it is (`SiteRates.works`, from `ScenarioRun._with_failure`), the course
+        either works, and clears every site it covers, or fails and leaves them all: it is one course for the person. This is what a
+        study's own treatment does: it is given, and it works or it does not. `sure`: clear them whatever `works` says, for `tell`
+        true, where the engine does the same (a diagnosis clears everyone, the treatment included; failure is in the rate of
+        diagnosis already)."""
+        if self.works is None or sure:
+            to = self.m.copy()
+            for i, where in who:
+                to = np.where(where, to & ~self.all[i], to)
+            out = np.zeros(weights.shape)
+            np.add.at(out, to, weights)
+            return out
+        # who is treated is read from the state as it was, so the states are split by that before anything is cleared, and each
+        # person's course works or not on its own
         out = np.zeros(weights.shape)
-        np.add.at(out, to, weights)
+        for which in itertools.product((False, True), repeat=len(who)):
+            mask = np.ones(len(self.m), bool)
+            for (_, where), treated in zip(who, which):
+                mask = mask & (where if treated else ~where)
+            if not mask.any():
+                continue
+            parts = [(self.m.copy(), weights * mask[:, None])]
+            for (i, _), treated in zip(who, which):
+                if not treated or not len(self.sites[i]):
+                    continue
+                works = self.works[self.sites[i][0]]       # a person's sites share the chance: the row is theirs, not the site's
+                parts = [p for to, part in parts for p in ((np.where(mask, to & ~self.all[i], to), part * works), (to, part * (1 - works)))]
+            for to, part in parts:
+                np.add.at(out, to, part)
         return out
 
     def notified(self, weights, i, rates) -> np.ndarray:
@@ -243,7 +272,7 @@ class _States:
         or tested at every site and treated for what was found, as after any diagnosis (`notification.patterns`)."""
         j, everywhere = 1 - i, np.ones(len(self.m), bool)
         if rates.tell:
-            return self.cleared(weights, (j, everywhere))
+            return self.cleared(weights, (j, everywhere), sure=True)
         if rates.notices is None:
             return weights
         out = np.zeros(weights.shape)
@@ -257,16 +286,19 @@ class _States:
         return out
 
     def tested(self, weights, j, rates) -> np.ndarray:
-        """The weights after person j was tested at every site: each infected one is found with its chance, and cleared, or with `treats` "person" all of theirs are."""
+        """The weights after person j was tested at every site: each infected one is found with its chance, and cleared, or with `treats` "person" all of theirs are.
+        What is found is cleared only if the course of treatment works, all of it at once (`cleared`, `SiteRates.works`); what is not found stays infected, as before."""
         has = {a: (self.m >> a & 1 > 0)[:, None] for a in np.flatnonzero(rates.owner == j)}
         if rates.treats == "person":
             missed = np.prod([np.where(here, 1 - rates.finds[a], 1.0) for a, here in has.items()], axis=0)
             return weights * missed + self.cleared(weights * (1 - missed), (j, np.ones(len(self.m), bool)))
+        works = 1.0 if rates.works is None or not len(self.sites[j]) else rates.works[self.sites[j][0]]
+        treated = weights * works                           # the course worked, and clears what the tests found
         for a, here in has.items():
-            found = np.where(here, weights * rates.finds[a], 0.0)
-            weights = weights - found
-            np.add.at(weights, self.m & ~(1 << a), found)
-        return weights
+            found = np.where(here, treated * rates.finds[a], 0.0)
+            treated = treated - found
+            np.add.at(treated, self.m & ~(1 << a), found)
+        return treated + weights * (1 - works)
 
 
 def _share(part, whole) -> np.ndarray:
@@ -412,8 +444,8 @@ def follow_up(run: ScenarioRun, scenario, infections, sites: dict, visits: Visit
             elif not treated or k not in index:
                 start = _given(now, ~you)
             elif case:
-                start = np.zeros(now.shape)
-                start[0] = 1.0
+                # both were treated on the first day, each site of each: with treatment that always works that is "nobody is infected" for certain
+                start = states.cleared(_given(now, you), (0, you), (1, np.ones(len(states.m), bool)))
             else:
                 start = states.cleared(_given(now, you), (0, you))
             walks[case][k] = _walk(after, states, start, visits)

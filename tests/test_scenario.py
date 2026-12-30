@@ -1657,33 +1657,47 @@ def odds_alone(rate, by_site, years):
     return np.prod(1 + lam * years, axis=0) - 1
 
 
-def clearance_of_a_behaviour(nw, eq, k, side, b):
+def with_failure(nw, k, system, side, dur, det, fails=True):
+    """(years, the chance that an infection ends in a diagnosis) after the share of courses of treatment that leave the
+    person infected (`treatment_failure_share`, dataset v0.53; the scenario model alone). A failed course clears nothing
+    and the infection goes on at the same rates, so each diagnosis is a coin of its own: the years are multiplied by
+    1/(1 - det f) and the share of endings that are a diagnosis becomes det (1 - f)/(1 - det f). Written from the
+    dataset's note; `ScenarioRun._with_failure` is the code under test. `fails=False`: as if treatment always worked."""
+    if not fails or k not in CURABLE:
+        return dur, det
+    f = nw.g("treatment_failure_share", k, "2026", host=nw.host(system, side))
+    kept = 1 - det * f
+    return dur / kept, det * (1 - f) / kept
+
+
+def clearance_of_a_behaviour(nw, eq, k, side, b, fails=True):
     """(D,) rate at which an infection ends in someone with network behaviour b, whichever site it is at: one over
     the mean years it lasts, each site counted by how readily one encounter without a condom infects it. Written
     with the network's own strategy for the behaviour (its doxyPEP and PrEP, condoms scaled to none)."""
     if k in HPV_TYPES:
         return 1 / nw.g("prevalent_years_per_infection", k, "2026")
-    years = eq._durations(k, side)[eq.st.behaviours[side].index(b)]                                                     # (X, D)
+    years = course_of_a_behaviour(nw, eq, k, side, b, fails)[0]                                                        # (X, D)
     enters = -np.expm1(nw.log_escape(k, eq.system, side, "2026", eq._recipient(b), 0.0, encounters=1)).sum(1)          # (X, D)
     return enters.sum(0) / (enters * years).sum(0)
 
 
-def course_of_a_behaviour(nw, eq, k, side, b):
+def course_of_a_behaviour(nw, eq, k, side, b, fails=True):
     """((X, D) years a curable infection lasts at each site of someone with network behaviour b, (X, D) the chance that
     it ends in a diagnosis): the population type as `Network.behaviour_parts` has it, the people whose routine tests
-    can find the infection at the site and the rest."""
+    can find the infection at the site and the rest, and then the courses of treatment that fail (`with_failure`)."""
     cells = [nw.behaviour_parts(k, eq.system, side, x, "2026", b) for x in eq.comps[k][side]]
-    return tuple(np.stack([sum(share * part[i] for share, *part in cell) for cell in cells]) for i in (0, 1))
+    dur, det = (np.stack([sum(share * part[i] for share, *part in cell) for cell in cells]) for i in (0, 1))
+    return with_failure(nw, k, eq.system, side, dur, det, fails)
 
 
-def sites_of_a_behaviour(nw, eq, k, side, b):
+def sites_of_a_behaviour(nw, eq, k, side, b, fails=True):
     """(X, D) where an infection caught inside a named group sits, at a random moment of it, in someone with network
     behaviour b: each site by how readily one encounter without a condom infects it (the network's own strategy for
     the behaviour: its doxyPEP and PrEP), and for a curable infection times the years it lasts there."""
     enters = -np.expm1(nw.log_escape(k, eq.system, side, "2026", eq._recipient(b), 0.0, encounters=1)).sum(1)          # (X, D)
     if len(enters) == 1:
         return np.ones_like(enters)
-    held = enters * course_of_a_behaviour(nw, eq, k, side, b)[0] if k in CURABLE else enters
+    held = enters * course_of_a_behaviour(nw, eq, k, side, b, fails)[0] if k in CURABLE else enters
     return held / held.sum(0)
 
 
@@ -1693,26 +1707,31 @@ def entry_by_site(nw, eq, k, side, strategy, profile):
     return -np.expm1(nw.log_escape(k, eq.system, side, "2026", strategy, 0.0, encounters=1, profile=profile)).sum(1)
 
 
-def years_of_a_strategy(nw, eq, k, side, pool, strategy):
+def years_of_a_strategy(nw, eq, k, side, pool, strategy, fails=True):
     """(X, D) years a curable infection lasts at each site of someone described by a strategy: the strategy model's
-    untreated days there (`Model._untreated_days_at`)."""
+    untreated days there (`Model._untreated_days_at`), and then the courses of treatment that fail (`with_failure`),
+    whose chance of a diagnosis comes from `under_tests` at the strategy's own interval."""
     spec, host = nw.model.cfg["strategies"][strategy], nw.host(eq.system, side)
-    return np.stack([nw.model._untreated_days_at(k, "2026", host, spec["testing_interval_days"], nw._site(eq.system, side, x), pool,
-                                                 spec.get("trich_test_interval_days")) for x in eq.comps[k][side]]) / 365
+    years = np.stack([nw.model._untreated_days_at(k, "2026", host, spec["testing_interval_days"], nw._site(eq.system, side, x), pool,
+                                                  spec.get("trich_test_interval_days")) for x in eq.comps[k][side]]) / 365
+    if not fails or k not in CURABLE:
+        return years
+    det = under_tests(nw, eq, k, side, spec["testing_interval_days"], spec.get("trich_test_interval_days"), fails=False)[1]
+    return with_failure(nw, k, eq.system, side, years, det)[0]
 
 
-def sites_of_a_strategy(nw, eq, k, side, pool, strategy, profile):
+def sites_of_a_strategy(nw, eq, k, side, pool, strategy, profile, fails=True):
     """(X, D) `sites_of_a_behaviour` for someone described by a strategy and an act profile."""
     enters = entry_by_site(nw, eq, k, side, strategy, profile)
     if len(enters) == 1:
         return np.ones_like(enters)
-    held = enters * years_of_a_strategy(nw, eq, k, side, pool, strategy) if k in CURABLE else enters
+    held = enters * years_of_a_strategy(nw, eq, k, side, pool, strategy, fails) if k in CURABLE else enters
     return held / held.sum(0)
 
 
-def clearance_of_a_strategy(nw, eq, k, side, pool, strategy, profile):
+def clearance_of_a_strategy(nw, eq, k, side, pool, strategy, profile, fails=True):
     """(D,) `clearance_of_a_behaviour` for someone described by a strategy and an act profile."""
-    years = years_of_a_strategy(nw, eq, k, side, pool, strategy)                    # (X, D)
+    years = years_of_a_strategy(nw, eq, k, side, pool, strategy, fails)             # (X, D)
     if len(years) == 1:
         return 1 / years[0]
     enters = entry_by_site(nw, eq, k, side, strategy, profile)
@@ -1804,7 +1823,9 @@ def test_dating_with_a_decade_ideal_is_personrun(nw, run, lumped, person_run, pr
                 assert close(got[mine], want[theirs], rtol=1e-9), (mine, strategy, prof)
             if k in CURABLE and eq.comps[k][side] == ["any"]:
                 infected = got[f"days_infected_{k}"] / 365
-                assert close(365 * infected / (1 - infected), want[f"untreated_days_{k}"], rtol=1e-9), (k, strategy)
+                # `PersonRun` has treatment always work, so its untreated days are these times the years the courses that fail add
+                longer = (years_of_a_strategy(nw, eq, k, side, pool, strategy) / years_of_a_strategy(nw, eq, k, side, pool, strategy, fails=False))[0]
+                assert close(365 * infected / (1 - infected), want[f"untreated_days_{k}"] * longer, rtol=1e-9), (k, strategy)
             if k in CURABLE:
                 # no curable infection has a vaccine, so the expected acquisitions a year are the rate itself
                 new, rho = got[f"infections_{k}"], clearance_of_a_strategy(nw, eq, k, side, pool, strategy, prof)
@@ -1938,6 +1959,7 @@ def test_your_own_testing_shortens_your_time_infected_and_leaves_first_acquisiti
     assert np.all(b["per_year"] >= a["per_year"]) and np.any(b["per_year"] > a["per_year"])
     for routine, got, interval in ((untested, a, None), (tested, b, 91)):
         lam, years = rate("syphilis", routine), nw.duration_years("syphilis", system, side, "any", "2026", interval)
+        years = with_failure(nw, "syphilis", system, side, years, nw.detection("syphilis", system, side, "any", "2026", interval))[0]
         assert close(got["days_infected_syphilis"], 365 * lam * years / (1 + lam * years), rtol=1e-12)
         assert close(got["per_year_syphilis"], lam / (1 + lam * years), rtol=1e-12)
     assert np.array_equal(a["days_infected_hpv_other"], b["days_infected_hpv_other"])
@@ -2352,17 +2374,22 @@ def test_a_typed_established_open_partner_is_ongoing_partner_for_curable_infecti
     strategy (then your own): the two branches of `_encounter_hazard`. With no outside partners of your own it is
     your whole risk. The seeds say why: at each of the partner's sites, the type's new infections a year times
     h D / (1 + h D), and no stock (an established partner's state is the group's own). An MSM partner without the
-    population's unnamed ongoing partners brings only what his new partners give him, which is less."""
+    population's unnamed ongoing partners brings only what his new partners give him, which is less. The network model has treatment
+    always work, so this is the run without the courses that fail (`treatment_fails`); with them the partner stays infectious longer and
+    more of each infection reaches you."""
     eq = nw.solve(system, "2026")
     st, s2 = eq.st, eq.st.partner[side]
     keeps = "population" if system == "msm" else 0
+    failing, lumped = lumped, lumped.variant(treatment_fails=False)
     for mine in (own, BIO):
         for cls, b in types_of(eq, side):
             a2, b2 = st.classes.index(cls), st.behaviours[s2].index(b)
             sc = typed_pair(nw, system, side, mine, cls, b, ongoing=keeps)
             risk, parts = lumped.risk(sc), lumped.parts(sc)
+            worse = failing.risk(sc)
             for k in (k for k in eq.pathogens if k in CURABLE):
                 want = eq.ongoing_partner(k, side, mine, cls, b)
+                assert np.all(worse[k] > risk[k]), (k, mine, cls, b)
                 assert close(-np.expm1(-parts["group"][k]), want, rtol=1e-9), (k, mine, cls, b)
                 assert close(risk[k], want, rtol=1e-9) and not parts["new"][k].any() and np.any(want > 0), (k, mine, cls, b)
                 seeds = parts["seeds"][k]
@@ -2441,9 +2468,11 @@ def test_a_typed_member_of_a_new_closed_group_is_closed_group_member(nw, lumped,
     brought, a curable infection ever before it clears and a lasting one in the first year, and after a negative
     test on the day only what the test missed (lasting infections replayed with nothing ending, in the draws in
     which nobody of the partner's side is vaccinated). A test lowers chlamydia and leaves herpes as it was. Two such
-    partners who are not each other's are independent: one minus the product of escaping each."""
+    partners who are not each other's are independent: one minus the product of escaping each. The network model's own figures have
+    treatment always work, so the curable infections are read from the run without the courses that fail (`treatment_fails`)."""
     eq = nw.solve(system, "2026")
     s2 = eq.st.partner[side]
+    lumped = lumped.variant(treatment_fails=False)
     by_run = lambda k: lumped if k in CURABLE else unremoved
     for cls, b in types_of(eq, side):
         group = {}
@@ -2561,9 +2590,11 @@ def test_what_was_brought_is_added_to_the_network_models_figure(nw, run, forever
     A person who joins today brings the same as before, and what an established person has caught from outside is counted back to the day
     they joined and no further: so someone new to you who has a partner of two years has caught less than in the long run, and has some left.
     That is seen in `carry`, which the default run reads only for a group with too many sites (`most_sites`): it otherwise has what the pair holds
-    today itself, `held_today`, in place of both."""
+    today itself, `held_today`, in place of both. The network model has treatment always work, so both runs here are without the courses
+    that fail (`treatment_fails`)."""
     eq = nw.solve(system, "2026")
     s2, keeps = eq.st.partner[side], "population" if system == "msm" else 0
+    run, forever = run.variant(treatment_fails=False), forever.variant(treatment_fails=False)
     for cls, b in types_of(eq, side):
         for together in ("years", "long"):
             sc = typed_pair(nw, system, side, own, cls, b, ongoing=keeps, together=together, you={"partners": 2})
@@ -2725,7 +2756,7 @@ def test_named_ongoing_partners_reproduce_the_populations_inflow_before_kappa(nw
     is imported, the population has no such term for it, and the steady reading has no figure. The population's partners have no beginning, so it is the long-run reading."""
     eq = nw.solve("msm", "2026")
     st, own = eq.st, "quarterly"
-    steady = ScenarioRun(nw, lasting="steady", joint="lumped", start="long_run")
+    steady = ScenarioRun(nw, lasting="steady", joint="lumped", start="long_run", treatment_fails=False)   # it reproduces the population's own inflow
     cw = st.class_weights("men", 5.0)                                                       # the reference man: (A, D)
     parts = {}
     for kind in st.ongoing:
@@ -2942,6 +2973,7 @@ def test_your_diagnosis_rate_follows_your_routine_and_pieces_that_spell_out_a_be
     assert nw.model.cfg["strategies"][BIO]["trich_test_interval_days"] == interval
     for k in curable:
         years, found = (np.stack([at(k, system, side, x, "2026", interval) for x in eq.comps[k][side]]) for at in (nw.duration_years, nw.detection))
+        years, found = with_failure(nw, k, system, side, years, found)       # the courses of treatment that fail, as the scenario model has them
         rho, delta = lumped(sites_of_a_strategy(nw, eq, k, side, pool, BIO, profile), years, found)
         got = yours(BIO, k)
         assert close(got.rho[0], rho, rtol=1e-10) and close(got.delta[0], delta, rtol=1e-10) and np.all(delta > 0) and np.all(delta < rho), k
@@ -2961,7 +2993,7 @@ def test_your_diagnosis_rate_follows_your_routine_and_pieces_that_spell_out_a_be
                 assert np.array_equal(full.delta[0], got.delta[0]) and np.array_equal(full.rho[0], got.rho[0]), (k, name)
             if k == "trichomoniasis":
                 days = behaviour["testing_interval_days"]
-                years, found = (at(k, system, side, "any", "2026", days) for at in (nw.duration_years, nw.detection))
+                years, found = with_failure(nw, k, system, side, *(at(k, system, side, "any", "2026", days) for at in (nw.duration_years, nw.detection)))
                 assert eq.comps[k][side] == ["any"] and np.all(nw.model.test_share(k, "2026", host) < 1)
                 assert close(asked.rho[0], 1 / years, rtol=1e-12) and close(asked.delta[0], found / years, rtol=1e-12) and np.all(asked.delta[0] > got.delta[0]), name
             else:
@@ -3185,16 +3217,15 @@ def among_people_like(eq, k, side, behaviour, partners, figure):
     return np.clip(among / np.maximum(1 - eq.immune[k][side], 1e-12), 0, 1)
 
 
-def under_tests(nw, eq, k, side, days, asked=None):
+def under_tests(nw, eq, k, side, days, asked=None, fails=True):
     """((X, D) years a curable infection lasts at each site of someone on `side` whose tests, every `days`, look at
     every site, (X, D) the chance that it ends in a diagnosis): `Network.duration_years` and `Network.detection`.
     Trichomoniasis is on the routine panel of a share of people only; the rest, and anyone with no routine tests,
     are tested for it when they ask: every `asked` days, or never."""
     at = lambda every: np.stack([[course(k, eq.system, side, x, "2026", every) for x in eq.comps[k][side]] for course in (nw.duration_years, nw.detection)])
     panel = nw.model.test_share(k, "2026", nw.host(eq.system, side))
-    if panel is None:
-        return tuple(at(days))
-    return tuple(at(asked) if days is None else panel * at(days) + (1 - panel) * at(asked))
+    dur, det = at(days) if panel is None else at(asked) if days is None else panel * at(days) + (1 - panel) * at(asked)
+    return with_failure(nw, k, eq.system, side, dur, det, fails)
 
 
 def test_a_described_persons_prior_is_chosen_per_infection_and_a_stated_past_of_zero_is_used(nw, lumped):
@@ -3334,9 +3365,10 @@ def test_a_described_established_open_pair_is_flow_times_x_over_one_plus_x_from_
         k, panel = "trichomoniasis", nw.model.test_share("trichomoniasis", "2026", nw.host(system, s2))
         at = lambda days: nw.duration_years(k, system, s2, "any", "2026", days)[None]
         assert eq.comps[k][s2] == ["any"] and np.all(panel > 0) and np.all(panel < 1)
-        assert close(under_tests(nw, eq, k, s2, 91)[0], panel * at(91) + (1 - panel) * at(None), rtol=1e-12)
+        assert close(under_tests(nw, eq, k, s2, 91, fails=False)[0], panel * at(91) + (1 - panel) * at(None), rtol=1e-12)
         asks, only_asks = replace(pieces, trich_test_interval_days=91), Prevention(condoms="realistic", trich_test_interval_days=91)
-        for routine, like, years in ((asks, NEAREST[system], at(91)), (only_asks, "unscreened", at(91))):
+        asked = lambda days: with_failure(nw, k, system, s2, at(days), nw.detection(k, system, s2, "any", "2026", days)[None])[0]
+        for routine, like, years in ((asks, NEAREST[system], asked(91)), (only_asks, "unscreened", asked(91))):
             got = lumped.parts(pair(routine))["group"][k]              # the run registers the routine's pieces as a strategy when it takes the scenario in
             want = reading(k, routine, like, years)[0]
             assert close(got, want, rtol=1e-9) and want.any(), routine
@@ -6691,7 +6723,12 @@ def test_what_the_simulation_is_given_is_what_the_chain_is_given_and_plain(run, 
                     clinics.add((k, i, 0 < covers < 1, spec["asked"][i] is not None))
                     mean = lambda form: covers * form(*nat, spec["interval"][i]) + (1 - covers) * form(*nat, spec["asked"][i])
                     if k in CURABLE:
-                        assert close(spec["mean"][i][x], [mean(expected_untreated_days) / 365, mean(detection_probability)], 1e-12), (sc.name, k)
+                        # the rates the chain has, courses of treatment that fail included: this draw's share, written out again here
+                        years, det = mean(expected_untreated_days) / 365, mean(detection_probability)
+                        fails = run.network.g("treatment_failure_share", k, "2026", host=run.network.host(sc.system, describe.side_of(run.network.ds, sc, sc.people[i])))[d]
+                        kept = 1 - det * fails
+                        assert close(spec["mean"][i][x], [years / kept, det * (1 - fails) / kept], 1e-12), (sc.name, k)
+                        assert close(spec["works"][i], 1 - fails, 1e-12), (sc.name, k)
                     else:
                         assert spec["nat"][i][x] == (365 * spec["mean"][i][x][0], 0, 0, 0)
             assert [(seed.member, seed.site) for seed in rates.seeds] == [(j, spec["sites"][j][x]) for j, x in spec["seeds"]]

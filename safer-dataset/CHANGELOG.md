@@ -2,6 +2,23 @@
 
 One section per dataset version, newest first. Every change to the data (`scripts/build_dataset.py`, `data/strategies.yaml`, `data/network.yaml`, `data/scenarios.yaml` since v0.47, and `data/couple_targets.yaml` since v0.49) gets a new version and a section here. The [README](README.md) describes the dataset as it stands.
 
+## v0.53
+
+Treatment that sometimes fails, in the scenario model alone. Five new rows and five new sources, and the model's open question 1 loses one of its three untouched parts. Nothing in the strategy or network model changes, and no committed notebook figure moves; the scenario notebooks have not been run again.
+
+**Data.**
+
+- **`data/parameters.csv`**: a new group `treatment` with five rows of **`treatment_failure_share`**, the share of courses of treatment of a diagnosed curable infection that leave the person still infected: chlamydia PERT(0.03, 0.08, 0.13), grade C, derived; gonorrhea PERT(0.005, 0.02, 0.08), C, derived; trichomoniasis PERT(0.03, 0.069, 0.12) in women, C, derived, and PERT(0.07, 0.126, 0.20) in men, X, extrapolated; syphilis PERT(0, 0.02, 0.08), X, assumed and the weakest of the five. These are *use*-effectiveness figures where any exist, not trial efficacy: what fails in the field is adherence, re-exposure counted as failure and the drug, and no study here separates them. Each row's note gives the arithmetic.
+- **`data/sources.csv`**: four new sources, all with open full texts. `kissinger2016_azithro_failure` (the azithromycin arm of a chlamydia treatment trial, reclassified), `batteiger2010_ct_repeat` (210 adolescent women followed quarterly with ompA genotyping, which separates failure from re-infection: use-effectiveness 92.1%), `geisler2015_ct_trial` (directly observed treatment, which bounds the drug's own contribution), `howe2017_tv_meta` (meta-analysis of metronidazole for trichomoniasis, single dose against multi-dose), and `tu2011_ct_markov`, which fits this model's own arithmetic — a treated infection that persists, a new one, or neither — to 1,173 quarterly tests of the same cohort as Batteiger 2010 and puts failure at 9.6%. Its wide upper tail is not taken into the range; its per-act figure for chlamydia is recorded in `EXCLUDED_REFERENCES.md` and in `docs/dev/model_choices.md`, since it runs against the v0.52 cut.
+- **`EXCLUDED_REFERENCES.md`**: Batteiger 2010's entry in section 10 is now marked as used in part, for this share, and its note is corrected: treatment failure **raises** repeat infection, where the note had it lowering the figure the model was already too high on. Its findings on immunity and on the different-genotype share are still not used.
+- 497 rows (492), 294 sources (289), 163 targets.
+
+**What reads it.** The scenario model alone (`lib/safer/scenario/`). The strategy and network models still have treatment always work, so a named person's curable infections now last longer than those of the population type they are read from — a stated limitation, and the reason `ScenarioRun(treatment_fails=False)` exists.
+
+**In the model** (`docs/scenario_model.md`, change 14; `docs/dev/scenario_code.md`). A failed course clears nothing and the infection goes on at the same rates, so it can be found again. Each diagnosis is a coin of its own: `ScenarioRun._with_failure` multiplies the expected duration by 1/(1 − det × f) and takes the share of endings that are a diagnosis to det(1 − f)/(1 − det × f), which keeps the rate of ending above the rate of ending in a diagnosis, as the engine needs. It is **one course a person**, which clears every site it covers or none of them; with `treats="person"` that is all their sites, with `treats="site"` the site found. `tell: true` keeps its meaning as a bound: there a diagnosis clears everyone, treatment included.
+
+**What it leaves out.** In the arithmetic the notice of a diagnosis rides on the rate of diagnosis, which the share that fails thins, so a failed course sends no notice. The simulation has the exact process (`sim.py`, `_Group.failing`), so the two together price it.
+
 ## v0.52
 
 One value: chlamydia's transmission per act of vaginal sex, cut by a factor of about 2.2. It is the **one change made because of the test on studies of couples**, which is closed, and the project owner asked for it to be documented as such: an accurate model matters more here than a pre-specified one, as long as the places where that rigour was given up are named (`docs/scenario_tests.md`, the record of 28 December 2026). Also one decision of the owner's about HIV in the scenario model, which moves almost nothing.

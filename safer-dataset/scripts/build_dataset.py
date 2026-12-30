@@ -1,4 +1,4 @@
-"""Build the Safer STI risk parameter dataset (v0.52).
+"""Build the Safer STI risk parameter dataset (v0.53).
 
 Writes data/parameters.csv, data/sources.csv and data/validation_targets.csv from the tables below, so that
 every number lives next to its source ids, quality grade and notes. sources.csv also carries each
@@ -1376,6 +1376,64 @@ P("focal_age_at_hpv_vaccination", G, "all", "all", "all", "all", "point", "", 25
   "Age when the focal person was (or would be) vaccinated. Selects the prior-exposure band; above the licensed band it sets off_label.")
 
 # ---------------------------------------------------------------------------
+# Treatment that does not work (v0.53; the scenario model only, docs/scenario_model.md, change 14)
+#    The share of treatments of a diagnosed curable infection that leave the person still infected. In the model a
+#    diagnosis then clears nothing, and the infection goes on at the same rates, so it can be found again: the expected
+#    duration is multiplied by 1 / (1 - det x f), where det is the chance that the infection would be diagnosed at all.
+#    These are *use*-effectiveness figures where they exist, not trial efficacy: what fails in the field is mostly
+#    adherence, re-exposure counted as failure, and the drug, and they cannot be told apart in any of these studies.
+#    Only the scenario model reads them. The strategy and network models still have treatment always work, so a named
+#    person's infections last longer than those of the population type they are read from (a stated limitation).
+# ---------------------------------------------------------------------------
+G = "treatment"
+
+P("treatment_failure_share", G, "chlamydia", "all", "all", "all", "pert", 0.03, 0.08, 0.13, "share of treatments", "C",
+  "kissinger2016_azithro_failure;batteiger2010_ct_repeat;tu2011_ct_markov;geisler2015_ct_trial;cdc_sti_tx_2021", basis="derived", notes=
+  "DERIVED from the field studies, which agree on about 6-13%. Kissinger 2016 harmonised three prospective studies of men with chlamydia-related "
+  "non-gonococcal urethritis given azithromycin 1 g and re-analysed them: failure was 12.8% (31 of 242) crude, 6.2% (15 of 242) when possible "
+  "re-infections and early tests were reclassified as negative, and 10.9% (15 of 138) when they were excluded. Batteiger 2010 followed 210 adolescent "
+  "women quarterly with ompA genotyping, which separates re-infection from failure: 13.7% of paired repeat infections were probable or possible "
+  "failures, and over all 318 episodes with an outcome the use-effectiveness of treatment was 92.1%, i.e. 7.9% failure. The mode is that figure "
+  "rounded. The low end is supervised trial efficacy, which bounds the drug's own contribution: Geisler 2015 gave directly observed treatment in "
+  "youth correctional facilities and saw 5 failures of 155 on azithromycin (3.2%) and 0 of 155 on doxycycline (95% CI 0.0-2.4%). The high end is "
+  "Kissinger's crude figure. Doxycycline, a 7-day course, has been first line since 2021 (CDC, cdc_sti_tx_2021) and is the better drug under "
+  "observation, so in 2026 the field figure is carried by not finishing the course rather than by the drug: the range is kept at the field studies' "
+  "and not lowered for the change of drug, which no field study here measures. Tu 2011 fits the same arithmetic as this model's (a treated "
+  "infection that persists, a new infection, or neither) to 1173 quarterly tests of 200 adolescent women in the same cohort as Batteiger 2010, and "
+  "puts the use-effectiveness failure at 9.6% (median 9.8%, 95% credible interval 0.081-0.322); its upper tail is not taken into the range, because "
+  "the prior was Beta(0.1, 0.9) with an effective sample size of 1 and quarterly data cannot separate a failed course from re-infection by the same "
+  "untreated partner within the quarter.")
+P("treatment_failure_share", G, "gonorrhea", "all", "all", "all", "pert", 0.005, 0.02, 0.08, "share of treatments", "C",
+  "cdc_sti_tx_2021", basis="derived", notes=
+  "DERIVED from CDC's own synthesis of the treatment trials (cdc_sti_tx_2021, Gonococcal Infections), used as a review of its own field. A single "
+  "injection of ceftriaxone 250 mg cured >99% of anogenital infections of circulating isolates (95% CI 97.6-99.7%), and the recommended dose is now "
+  "500 mg; so failure at urogenital and rectal sites is about 0.3-2.4%. The pharynx is harder: 'few antimicrobial regimens reliably cure >90% of "
+  "gonococcal pharyngeal infections'. The row is one value for every site, so the mode is set a little above the anogenital figure and the high end "
+  "covers a person whose infection is pharyngeal. Not site-specific, which it should be: most gonorrhea in the model's heterosexual couples is "
+  "urogenital, and most of a man's throat infections among MSM would clear at the high end of this range. Resistance could move this value in a way "
+  "nothing here anticipates.")
+P("treatment_failure_share", G, "trichomoniasis", "all", "f", "all", "pert", 0.03, 0.069, 0.12, "share of treatments", "C",
+  "howe2017_tv_meta;cdc_sti_tx_2021", basis="derived", notes=
+  "DERIVED by pooling the six trials of Howe 2017's meta-analysis (Table 2) over the multi-dose arms, which is what CDC recommends for women "
+  "(metronidazole 500 mg twice a day for 7 days): 32 failures of 462 women followed, 6.9%. The arms by study are 2/74, 3/49, 7/83, 11/130, 5/66 and "
+  "4/60. Range from the studies' spread, widened for two things that both push the true value down and cannot be separated: not every positive test "
+  "at follow-up was a failure rather than re-infection from an untreated partner, and all but one trial read the result by microscopy, whose "
+  "sensitivity can be as low as 48%. All but one of the six was published before 1982.")
+P("treatment_failure_share", G, "trichomoniasis", "all", "m", "all", "pert", 0.07, 0.126, 0.20, "share of treatments", "X",
+  "howe2017_tv_meta;cdc_sti_tx_2021", basis="extrapolated", notes=
+  "EXTRAPOLATED: men get a single 2 g dose of metronidazole, which CDC still recommends for them, and the trials that measured it were in women. "
+  "Pooling Howe 2017's single-dose arms gives 60 failures of 475 (12.6%), against 6.9% for multi-dose; the meta-analysis's own pooled risk ratio is "
+  "1.87 (95% CI 1.23-2.82). The mode is that pooled figure, applied to men unchanged, which nothing measures: 'no randomized trials are available "
+  "that compare these doses among men' (cdc_sti_tx_2021). The caveats of the women's row apply here too.")
+P("treatment_failure_share", G, "syphilis", "all", "all", "all", "pert", 0.0, 0.02, 0.08, "share of treatments", "X",
+  "cdc_sti_tx_2021", basis="assumed", notes=
+  "ASSUMED, and the weakest of these rows. What the model needs is the chance that a treated person still passes syphilis on, and no study here "
+  "measures it. Benzathine penicillin G is held to clear early syphilis reliably, and CDC gives no failure rate for it; what the guidelines do "
+  "define is inadequate *serologic* response (a nontreponemal titre that does not fall fourfold), which is common but is not the same thing and is "
+  "not evidence of persisting infectiousness. A low value with a tail, so that syphilis is not alone among the curable infections in having "
+  "treatment never fail. Nothing in the results should be read as a measurement of syphilis after treatment.")
+
+# ---------------------------------------------------------------------------
 # Partners notifying each other (the scenario model; docs/scenario_model.md, "Partners notifying each other")
 # ---------------------------------------------------------------------------
 G = "notification"
@@ -2238,6 +2296,11 @@ SOURCES = [
     ("ymhp_oral", "Young Men's HPV study: oral HPV among young MSM, Chicago and Los Angeles 2012-14 (9v types 4.0%).", "https://stacks.cdc.gov/view/cdc/59153/cdc_59153_DS1.pdf"),
     ("smith2015_condom_msm", "Smith DK, et al. Condom effectiveness for HIV prevention by consistency of use among MSM in the United States. JAIDS 2015;68:337-44.", "https://pubmed.ncbi.nlm.nih.gov/25469526/"),
     ("johnson2018_condom_msm", "Johnson WD, O'Leary A, Flores SA. Per-partner condom effectiveness against HIV for men who have sex with men. AIDS 2018;32:1499-505.", "https://doi.org/10.1097/QAD.0000000000001832"),
+    ("kissinger2016_azithro_failure", "Kissinger PJ, White S, Manhart LE, Schwebke J, Taylor SN, Mena L, Khosropour CM, Wilcox L, Schmidt N, Martin DH. Azithromycin treatment failure for Chlamydia trachomatis among heterosexual men with nongonococcal urethritis. Sex Transm Dis 2016;43:599-602.", "https://doi.org/10.1097/OLQ.0000000000000489"),
+    ("batteiger2010_ct_repeat", "Batteiger BE, Tu W, Ofner S, Van Der Pol B, Stothard DR, Orr DP, Katz BP, Fortenberry JD. Repeated Chlamydia trachomatis genital infections in adolescent women. J Infect Dis 2010;201:42-51.", "https://doi.org/10.1086/648734"),
+    ("geisler2015_ct_trial", "Geisler WM, Uniyal A, Lee JY, Lensing SY, Johnson S, Perry RCW, Kadrnka CM, Kerndt PR. Azithromycin versus doxycycline for urogenital Chlamydia trachomatis infection. N Engl J Med 2015;373:2512-21.", "https://doi.org/10.1056/NEJMoa1502599"),
+    ("tu2011_ct_markov", "Tu W, Ghosh P, Katz BP. A stochastic model for assessing Chlamydia trachomatis transmission risk using longitudinal observational data. J R Stat Soc Ser A Stat Soc 2011;174:975-89.", "https://doi.org/10.1111/j.1467-985X.2011.00691.x"),
+    ("howe2017_tv_meta", "Howe K, Kissinger PJ. Single-dose compared with multidose metronidazole for the treatment of trichomoniasis in women: a meta-analysis. Sex Transm Dis 2017;44:29-34.", "https://doi.org/10.1097/OLQ.0000000000000537"),
     ("cdc_sti_tx_2021", "Workowski KA, Bachmann LH, Chan PA, Johnston CM, Muzny CA, Park I, Reno H, Zenilman JM, Bolan GA. Sexually Transmitted Infections Treatment Guidelines, 2021. MMWR Recomm Rep 2021;70(4):1-187.", "https://doi.org/10.15585/mmwr.rr7004a1"),
     ("cdc_std_tx_2006", "CDC. Sexually transmitted diseases treatment guidelines, 2006. MMWR 2006;55(RR-11): MSM screening at least annually; every 3-6 months with multiple or anonymous partners.", "https://cdc.gov/MMWr/preview/mmwrhtml/rr5511a1.htm"),
     ("cdc_prep_2014", "US Public Health Service. Preexposure prophylaxis for the prevention of HIV infection in the United States - 2014 clinical practice guideline (HIV test every 3 months; STI screening 3-6 months).", "https://stacks.cdc.gov/view/cdc/23109"),
